@@ -32,3 +32,5 @@ brainstorming/poc/.cursor/
 # PoC: lockfile and results not needed for review
 brainstorming/poc/electron-poc/package-lock.json
 brainstorming/poc/electron-poc/results-rebuilt.json
+.seh/
+harness.credentials.local.json
