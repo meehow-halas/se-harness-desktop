@@ -43,4 +43,31 @@ export const migrations: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 3,
+    name: 'projects and workspaces',
+    up: `
+      CREATE TABLE projects (
+        id                 TEXT PRIMARY KEY NOT NULL,
+        name               TEXT NOT NULL,
+        harness_profile_id TEXT NOT NULL REFERENCES harness_profiles(id),
+        directory          TEXT,
+        created_at         TEXT NOT NULL,
+        deleted_at         TEXT
+      );
+      CREATE TABLE workspaces (
+        id                 TEXT PRIMARY KEY NOT NULL,
+        project_id         TEXT NOT NULL REFERENCES projects(id),
+        name               TEXT NOT NULL,
+        harness_profile_id TEXT NOT NULL REFERENCES harness_profiles(id),
+        directory          TEXT,
+        x                  INTEGER NOT NULL DEFAULT 0,
+        y                  INTEGER NOT NULL DEFAULT 0,
+        width              INTEGER NOT NULL DEFAULT 784,
+        height             INTEGER NOT NULL DEFAULT 224,
+        created_at         TEXT NOT NULL,
+        deleted_at         TEXT
+      );
+    `,
+  },
 ];

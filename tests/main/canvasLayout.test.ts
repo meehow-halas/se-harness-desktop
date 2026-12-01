@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import {
+  columnsFor,
+  clampZoom,
+  dropPosition,
+  effectiveHeight,
+  findFreePosition,
+  fitResize,
+  fitZoom,
+  type Frame,
+  frameHeightForRows,
+  frameWidthForColumns,
+  minFrameHeight,
+  pushDown,
+  resizeFrom,
+  rowsFor,
+  snap,
+} from '../../src/shared/canvasLayout';
+
+const frame = (id: string, x: number, y: number, width: number, height: number): Frame => ({ id, x, y, width, height });
+
+describe('frame sizes at 100%', () => {
+  it('3 columns is 784 px wide and 1 row is 224 px high (the new-frame default)', () => {
+    expect(frameWidthForColumns(3)).toBe(784);
+    expect(frameHeightForRows(1)).toBe(224);
+  });
+
+  it('reads columns back from a width, for any column count', () => {
+    for (const cols of [1, 2, 4, 7]) {
+      expect(columnsFor(frameWidthForColumns(cols))).toBe(cols);
+    }
+    expect(columnsFor(frameWidthForColumns(1) - 8)).toBe(1);
+  });
+
+  it('shows 7 tiles as 3 rows in 3 columns and 2 rows in 4 columns', () => {
+    expect(rowsFor(7, 3)).toBe(3);
+    expect(rowsFor(7, 4)).toBe(2);
+    expect(minFrameHeight(7, 3)).toBe(frameHeightForRows(3));
+  });
+
+  it('never goes below what the tiles need, and keeps a taller saved height', () => {
+    expect(effectiveHeight(224, 7, 3)).toBe(frameHeightForRows(3));
+    expect(effectiveHeight(1000, 1, 3)).toBe(1000);
+  });
+});
+
+describe('snap and collision', () => {
+  it('snaps to the 8 px grid', () => {
+    expect(snap(13)).toBe(16);
+    expect(snap(11)).toBe(8);
+    expect(snap(-3)).toBe(0);
+  });
+
+  it('refuses a drop that overlaps and returns the snapped position otherwise', () => {
+    const frames = [frame('a', 0, 0, 784, 224), frame('b', 800, 0, 784, 224)];
+    expect(dropPosition(frames, 'b', { x: 700, y: 0, width: 784, height: 224 })).toBeNull();
+    expect(dropPosition(frames, 'b', { x: 812, y: 0, width: 784, height: 224 })).toEqual({ x: 816, y: 0, width: 784, height: 224 });
+  });
+
+  it('pushes frames below a grown frame down together, without overlap', () => {
+    const frames = [frame('a', 0, 0, 784, 224), frame('b', 0, 240, 784, 224), frame('c', 0, 480, 784, 224)];
+    const grown = [frame('a', 0, 0, 784, 392), frame('b', 0, 240, 784, 224), frame('c', 0, 480, 784, 224)];
+    const pushed = pushDown(grown, 'a');
+    expect(pushed.find((f) => f.id === 'a')?.y).toBe(0);
+    expect(pushed.find((f) => f.id === 'b')?.y).toBe(392);
+    expect(pushed.find((f) => f.id === 'c')?.y).toBe(616);
+  });
+
+  it('stops a resize at the neighbour edge, keeping the snapped size that fits', () => {
+    const frames = [frame('a', 0, 0, 784, 224), frame('b', 900, 0, 784, 224)];
+    const rect = fitResize(frames, 'a', { x: 0, y: 0, width: 1200, height: 224 }, { width: 272, height: 224 }, 'x');
+    expect(rect).toEqual({ x: 0, y: 0, width: 896, height: 224 });
+  });
+
+  it('stops a height resize at the frame below, on the 8 px grid', () => {
+    const frames = [frame('a', 0, 0, 784, 224), frame('b', 0, 240, 784, 224)];
+    const rect = fitResize(frames, 'a', { x: 0, y: 0, width: 784, height: 400 }, { width: 272, height: 224 }, 'y');
+    expect(rect).toEqual({ x: 0, y: 0, width: 784, height: 240 });
+  });
+});
+
+describe('placement and zoom', () => {
+  it('places a new frame at the first free spot in the visible area, overlapping nothing', () => {
+    const frames = [frame('a', 0, 0, 784, 224)];
+    const spot = findFreePosition(frames, { width: 784, height: 224 }, { x: 0, y: 0, width: 800, height: 600 });
+    expect(spot.x % 8).toBe(0);
+    expect(spot.y % 8).toBe(0);
+    const placed = frame('new', spot.x, spot.y, 784, 224);
+    expect(frames.every((f) => f.x + f.width <= placed.x || placed.x + placed.width <= f.x || f.y + f.height <= placed.y || placed.y + placed.height <= f.y)).toBe(true);
+    expect(spot).toEqual({ x: 784, y: 0 });
+  });
+
+  it('keeps zoom within 50–150 and fits all frames without zooming above 100%', () => {
+    expect(clampZoom(40)).toBe(50);
+    expect(clampZoom(200)).toBe(150);
+    expect(fitZoom({ x: 0, y: 0, width: 400, height: 300 }, { width: 800, height: 600 })).toBe(100);
+    expect(fitZoom({ x: 0, y: 0, width: 1600, height: 300 }, { width: 800, height: 600 })).toBe(50);
+  });
+});
+
+describe('resize from any edge', () => {
+  it('a west-edge drag stops at the neighbour on the left and keeps the right edge', () => {
+    const frameB = frame('b', 800, 0, 784, 224);
+    const all = [frameB, frame('a', 0, 0, 784, 224)];
+    const rect = resizeFrom(all, 'b', { x: 800, y: 0, width: 784, height: 224 }, { w: true }, { dx: -600, dy: 0 }, { width: 272, height: 224 });
+    expect(rect).toEqual({ x: 784, y: 0, width: 800, height: 224 });
+  });
+
+  it('a north-edge drag keeps the bottom edge and respects the minimum height', () => {
+    const all = [frame('a', 0, 0, 784, 224)];
+    const rect = resizeFrom(all, 'a', { x: 0, y: 400, width: 784, height: 224 }, { n: true }, { dx: 0, dy: 400 }, { width: 272, height: 224 });
+    expect(rect).toEqual({ x: 0, y: 400, width: 784, height: 224 });
+  });
+
+  it('a north-west corner drag that fits moves both edges', () => {
+    const all = [frame('a', 0, 0, 784, 224)];
+    const rect = resizeFrom(all, 'a', { x: 800, y: 400, width: 784, height: 224 }, { n: true, w: true }, { dx: -64, dy: -64 }, { width: 272, height: 224 });
+    expect(rect).toEqual({ x: 736, y: 336, width: 848, height: 288 });
+  });
+});

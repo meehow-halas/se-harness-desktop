@@ -1,0 +1,458 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { FrameGeometryDto, WorkspaceDto } from '../../shared/api';
+import {
+  clampZoom,
+  columnsFor,
+  dropPosition,
+  effectiveHeight,
+  resizeFrom,
+  type ResizeEdges,
+  fitZoom,
+  frameWidthForColumns,
+  minFrameHeight,
+  minFrameWidth,
+  overlaps,
+  SNAP,
+  snap,
+  ZOOM_STEP,
+  type Frame,
+  type Rect,
+} from '../../shared/canvasLayout';
+import { centreOn, scaleOf, zoomAround, type CanvasView } from './canvasView';
+import { STRINGS } from './strings';
+
+const ROW_STEP = 168;
+
+type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+const EDGE_ALL: ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+
+function edgesOf(edge: ResizeEdge): ResizeEdges {
+  return { n: edge.includes('n'), s: edge.includes('s'), e: edge.includes('e'), w: edge.includes('w') };
+}
+type Gesture =
+  | { kind: 'pan'; startX: number; startY: number; origin: CanvasView }
+  | { kind: 'move'; id: string; startX: number; startY: number; origin: Rect }
+  | { kind: 'resize'; id: string; edge: ResizeEdge; startX: number; startY: number; origin: Rect };
+
+export interface CanvasProps {
+  workspaces: WorkspaceDto[];
+  view: CanvasView;
+  onViewChange(view: CanvasView): void;
+  onGeometry(id: string, geometry: FrameGeometryDto): Promise<void>;
+  onFrameAction(id: string, action: 'edit' | 'rename' | 'position'): void;
+  onLayoutError(retry: () => void): void;
+  onAnnounce(text: string): void;
+  profileName(id: string): string;
+  selectedId: string | null;
+  onSelect(id: string): void;
+  focusRequest: { id: string; nonce: number } | null;
+}
+
+// Frames of one project: position and size on the 8 px grid, drawn with auto-grown height (no tiles yet, so 1 row).
+export function Canvas(props: CanvasProps) {
+  const { workspaces, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest } = props;
+  const [menuFrame, setMenuFrame] = useState<string | null>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const frameRefs = useRef(new Map<string, HTMLDivElement>());
+  const gestureRef = useRef<Gesture | null>(null);
+  const [live, setLive] = useState<CanvasView | null>(null);
+  const [preview, setPreview] = useState<{ id: string; rect: Rect; collidesWith: string | null } | null>(null);
+  const shown = live ?? view;
+  const latestView = useRef(shown);
+  latestView.current = shown;
+  const persistTimer = useRef<number | null>(null);
+  const viewChangeRef = useRef(onViewChange);
+  viewChangeRef.current = onViewChange;
+  // A parent view change (project switch, or a persisted write) replaces any local gesture preview.
+  useEffect(() => {
+    setLive(null);
+  }, [view]);
+  useEffect(
+    () => () => {
+      if (persistTimer.current === null) return;
+      window.clearTimeout(persistTimer.current);
+      persistTimer.current = null;
+      if (pendingView.current) viewChangeRef.current(pendingView.current);
+      pendingView.current = null;
+    },
+    [],
+  );
+
+  const frames: Frame[] = useMemo(
+    () => workspaces.map((w) => ({ id: w.id, x: w.x, y: w.y, width: w.width, height: w.height })),
+    [workspaces],
+  );
+  const byId = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
+  // Tab and screen-reader order: row by row, left to right (004 D26).
+  const ordered = useMemo(() => [...workspaces].sort((a, b) => a.y - b.y || a.x - b.x), [workspaces]);
+
+  const rectOf = (w: WorkspaceDto): Rect => {
+    const cols = columnsFor(w.width);
+    return { x: w.x, y: w.y, width: w.width, height: effectiveHeight(w.height, 0, cols) };
+  };
+
+  const nameOf = (id: string): string => byId.get(id)?.name ?? '';
+
+  // Pending pan/zoom: written after 300 ms, or at once on unmount so a switch does not drop it.
+  const pendingView = useRef<CanvasView | null>(null);
+  function schedulePersist(next: CanvasView) {
+    if (persistTimer.current !== null) window.clearTimeout(persistTimer.current);
+    pendingView.current = next;
+    persistTimer.current = window.setTimeout(() => {
+      persistTimer.current = null;
+      pendingView.current = null;
+      viewChangeRef.current(next);
+    }, 300);
+  }
+
+  // Wheel: plain pans both axes (trackpad), Shift pans horizontally, Cmd/Ctrl zooms around the pointer.
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const anchor = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      const current = latestView.current;
+      let next: CanvasView;
+      if (e.ctrlKey || e.metaKey) {
+        const step = e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
+        next = zoomAround(current, clampZoom(current.zoom + step), anchor);
+      } else if (e.shiftKey) {
+        next = { ...current, panX: current.panX - (e.deltaY || e.deltaX) };
+      } else {
+        next = { ...current, panX: current.panX - e.deltaX, panY: current.panY - e.deltaY };
+      }
+      setLive(next);
+      schedulePersist(next);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+    // schedulePersist reads viewChangeRef, so the listener never holds a stale callback.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keyboard zoom shortcuts (004 D25): Cmd/Ctrl +, -, 0, 1 (fit all). Inactive is not needed: no terminal yet.
+  const shortcutRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  shortcutRef.current = (e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    if (e.key === '=' || e.key === '+') zoomBy(ZOOM_STEP);
+    else if (e.key === '-') zoomBy(-ZOOM_STEP);
+    else if (e.key === '0') setZoom(100);
+    else if (e.key === '1') fitAll();
+    else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => shortcutRef.current(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  function commitView(next: CanvasView) {
+    setLive(null);
+    onViewChange(next);
+  }
+
+  function viewportSize(): { width: number; height: number } {
+    const el = viewportRef.current;
+    return el ? { width: el.clientWidth, height: el.clientHeight } : { width: 800, height: 600 };
+  }
+
+  function zoomBy(delta: number) {
+    const size = viewportSize();
+    commitView(zoomAround(latestView.current, clampZoom(latestView.current.zoom + delta), { x: size.width / 2, y: size.height / 2 }));
+  }
+
+  function setZoom(percent: number) {
+    const size = viewportSize();
+    commitView(zoomAround(latestView.current, clampZoom(percent), { x: size.width / 2, y: size.height / 2 }));
+  }
+
+  function fitAll() {
+    if (frames.length === 0) return;
+    const size = viewportSize();
+    const minX = Math.min(...frames.map((f) => f.x));
+    const minY = Math.min(...frames.map((f) => f.y));
+    const maxX = Math.max(...frames.map((f) => f.x + f.width));
+    const maxY = Math.max(...frames.map((f) => f.y + f.height));
+    const bounds = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+    const zoom = fitZoom(bounds, size);
+    commitView(centreOn({ ...latestView.current, zoom }, bounds, size));
+  }
+
+  // Focusing a frame (selection or keyboard) scrolls it into view.
+  useLayoutEffect(() => {
+    if (!focusRequest) return;
+    const w = byId.get(focusRequest.id);
+    if (!w) return;
+    const size = viewportSize();
+    const next = centreOn(latestView.current, rectOf(w), size);
+    commitView(next);
+    frameRefs.current.get(w.id)?.focus({ preventScroll: true });
+  }, [focusRequest?.nonce]);
+
+  function onBackgroundDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('[data-frame]')) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    gestureRef.current = { kind: 'pan', startX: e.clientX, startY: e.clientY, origin: latestView.current };
+    onSelect('');
+  }
+
+  function startFrameGesture(e: React.PointerEvent<HTMLElement>, id: string, mode: 'move' | ResizeEdge) {
+    if (e.button !== 0) return;
+    // Buttons in the header (New session, Workspace actions) are not drag handles.
+    if (mode === 'move' && (e.target as HTMLElement).closest('button')) return;
+    e.stopPropagation();
+    const w = byId.get(id);
+    if (!w) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    onSelect(id);
+    const origin = rectOf(w);
+    gestureRef.current =
+      mode === 'move'
+        ? { kind: 'move', id, startX: e.clientX, startY: e.clientY, origin }
+        : { kind: 'resize', id, edge: mode, startX: e.clientX, startY: e.clientY, origin };
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const g = gestureRef.current;
+    if (!g) return;
+    const s = scaleOf(latestView.current);
+    if (g.kind === 'pan') {
+      setLive({ ...g.origin, panX: g.origin.panX + (e.clientX - g.startX), panY: g.origin.panY + (e.clientY - g.startY) });
+      return;
+    }
+    const dx = (e.clientX - g.startX) / s;
+    const dy = (e.clientY - g.startY) / s;
+    if (g.kind === 'move') {
+      const cand = { x: g.origin.x + dx, y: g.origin.y + dy, width: g.origin.width, height: g.origin.height };
+      const rect = { ...cand, x: snap(cand.x), y: snap(cand.y) };
+      const clash = frames.find((f) => f.id !== g.id && overlaps(f, rect));
+      setPreview({ id: g.id, rect, collidesWith: clash ? clash.id : null });
+      return;
+    }
+    const ed = edgesOf(g.edge);
+    const min = { width: minFrameWidth(), height: minFrameHeight(0, 1) };
+    const fitted = resizeFrom(frames, g.id, g.origin, ed, { dx, dy }, min);
+    // The requested rect (before stopping at a neighbour) decides whether to show the collision warning.
+    const sdx = ed.e || ed.w ? snap(dx) : 0;
+    const sdy = ed.s || ed.n ? snap(dy) : 0;
+    const requested: Rect = {
+      x: ed.w ? g.origin.x + sdx : g.origin.x,
+      y: ed.n ? g.origin.y + sdy : g.origin.y,
+      width: g.origin.width + (ed.e ? sdx : 0) - (ed.w ? sdx : 0),
+      height: g.origin.height + (ed.s ? sdy : 0) - (ed.n ? sdy : 0),
+    };
+    const clash = frames.find((f) => f.id !== g.id && overlaps(f, requested));
+    setPreview({ id: g.id, rect: fitted, collidesWith: clash ? clash.id : null });
+  }
+
+  async function onPointerUp() {
+    const g = gestureRef.current;
+    gestureRef.current = null;
+    if (!g) return;
+    if (g.kind === 'pan') {
+      const moved = latestView.current;
+      commitView({ ...moved });
+      return;
+    }
+    const p = preview;
+    setPreview(null);
+    if (!p || p.id !== g.id) return;
+    const w = byId.get(g.id);
+    if (!w) return;
+    if (g.kind === 'move') {
+      const valid = dropPosition(frames, g.id, p.rect);
+      if (!valid) {
+        onAnnounce(STRINGS.refusedMove(w.name, nameOf(p.collidesWith ?? '')));
+        return;
+      }
+      if (valid.x === w.x && valid.y === w.y) return;
+      await save(w, { x: valid.x, y: valid.y, width: w.width, height: w.height }, `${w.name} moved to X ${valid.x}, Y ${valid.y}`);
+      return;
+    }
+    if (p.collidesWith) {
+      onAnnounce(STRINGS.refusedResize(w.name));
+      return;
+    }
+    if (p.rect.width === w.width && p.rect.height === w.height) return;
+    await save(w, { x: p.rect.x, y: p.rect.y, width: p.rect.width, height: p.rect.height }, STRINGS.resized(w.name, columnsFor(p.rect.width), p.rect.height));
+  }
+
+  // Keyboard move and resize on a focused frame (004 D26). Same rules as the pointer.
+  function onFrameKey(e: React.KeyboardEvent<HTMLDivElement>, w: WorkspaceDto) {
+    if (e.target !== e.currentTarget) return;
+    const step = e.shiftKey ? 64 : SNAP;
+    const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
+    if (!arrow || !e.altKey) return;
+    e.preventDefault();
+    if (e.altKey && e.ctrlKey) {
+      // One tile column is 256 px, one tile row is 168 px (see canvasLayout).
+      const width = frameWidthForColumns(Math.max(1, columnsFor(w.width) + arrow[0]));
+      const height = Math.max(minFrameHeight(0, 1), w.height + arrow[1] * ROW_STEP);
+      const candidate = { x: w.x, y: w.y, width, height };
+      if (!frames.every((f) => f.id === w.id || !overlaps(f, candidate))) {
+        const clash = frames.find((f) => f.id !== w.id && overlaps(f, candidate));
+        onAnnounce(STRINGS.refusedResize(w.name, nameOf(clash?.id ?? '')));
+        return;
+      }
+      if (height < minFrameHeight(0, 1)) {
+        onAnnounce(STRINGS.refusedSmaller(w.name));
+        return;
+      }
+      void save(w, { x: w.x, y: w.y, width, height }, STRINGS.resized(w.name, columnsFor(width), height));
+      return;
+    }
+    if (!e.altKey) return;
+    const candidate = { x: w.x + arrow[0] * step, y: w.y + arrow[1] * step, width: w.width, height: w.height };
+    const valid = dropPosition(frames, w.id, candidate);
+    if (!valid) {
+      const clash = frames.find((f) => f.id !== w.id && overlaps(f, candidate));
+      onAnnounce(STRINGS.refusedMove(w.name, nameOf(clash?.id ?? '')));
+      return;
+    }
+    void save(w, { x: valid.x, y: valid.y, width: w.width, height: w.height }, `${w.name} moved to X ${valid.x}, Y ${valid.y}`);
+  }
+
+  async function save(w: WorkspaceDto, geometry: FrameGeometryDto, announcement: string) {
+    try {
+      await onGeometry(w.id, geometry);
+      onAnnounce(announcement);
+    } catch {
+      onAnnounce(STRINGS.layoutNotSaved);
+      onLayoutError(() => void save(w, geometry, announcement));
+    }
+  }
+
+  const transform = `translate(${shown.panX}px, ${shown.panY}px) scale(${scaleOf(shown)})`;
+
+  return (
+    <div className="canvas-root">
+      <div
+        ref={viewportRef}
+        className="canvas-viewport"
+        role="region"
+        aria-label={STRINGS.canvasLabel}
+        onPointerDown={onBackgroundDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={() => void onPointerUp()}
+        onPointerCancel={() => void onPointerUp()}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          const pan = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] } as Record<string, [number, number]>;
+          const d = pan[e.key];
+          if (!d) return;
+          e.preventDefault();
+          commitView({ ...latestView.current, panX: latestView.current.panX + d[0], panY: latestView.current.panY + d[1] });
+        }}
+        tabIndex={0}
+      >
+        <div className="canvas-world" style={{ transform, transformOrigin: '0 0' }}>
+          {ordered.map((w) => {
+            const base = rectOf(w);
+            const p = preview && preview.id === w.id ? preview : null;
+            const rect = p ? p.rect : base;
+            const warning = p ? p.collidesWith : null;
+            const isSelected = selectedId === w.id;
+            return (
+              <div
+                key={w.id}
+                ref={(el) => {
+                  if (el) frameRefs.current.set(w.id, el);
+                  else frameRefs.current.delete(w.id);
+                }}
+                data-frame
+                role="group"
+                aria-label={STRINGS.frameLabel(w.name, 0)}
+                tabIndex={0}
+                aria-current={isSelected ? 'true' : undefined}
+                className={`frame${isSelected ? ' frame-selected' : ''}${warning ? ' frame-warning' : ''}`}
+                style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
+                onFocus={() => onSelect(w.id)}
+                onKeyDown={(e) => onFrameKey(e, w)}
+              >
+                <div className="frame-header" onPointerDown={(e) => startFrameGesture(e, w.id, 'move')}>
+                  <span aria-hidden="true" className="frame-grip">⠿</span>
+                  <span className="frame-name" title={w.name}>
+                    {w.name}
+                  </span>
+                  <span className="frame-harness" title="Harness">
+                    {profileName(w.harnessProfileId)}
+                  </span>
+                  <span className="frame-status-slot" aria-hidden="true" />
+                  <span className="frame-cost-slot" aria-hidden="true" />
+                  <button type="button" className="frame-new" disabled title={STRINGS.newSessionSoon}>
+                    <span aria-hidden="true">+</span>
+                    <span className="visually-hidden">New session</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="frame-menu"
+                    aria-label="Workspace actions"
+                    aria-haspopup="menu"
+                    aria-expanded={menuFrame === w.id}
+                    onClick={() => setMenuFrame(menuFrame === w.id ? null : w.id)}
+                  >
+                    ⋯
+                  </button>
+                </div>
+                {menuFrame === w.id ? (
+                  <div
+                    className="frame-menu-list"
+                    role="menu"
+                    aria-label="Workspace actions"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setMenuFrame(null);
+                    }}
+                  >
+                    {(['edit', 'rename', 'position'] as const).map((action) => (
+                      <button
+                        key={action}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuFrame(null);
+                          onFrameAction(w.id, action);
+                        }}
+                      >
+                        {action === 'edit' ? 'Edit' : action === 'rename' ? 'Rename' : 'Position and size…'}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="frame-body">
+                  <div className="tile-placeholder">No sessions yet</div>
+                </div>
+                {warning ? <div className="frame-warning-text">{STRINGS.overlaps(nameOf(warning))}</div> : null}
+                {EDGE_ALL.map((edge) => (
+                  <div
+                    key={edge}
+                    className={`resize-handle resize-${edge}`}
+                    aria-hidden="true"
+                    onPointerDown={(e) => startFrameGesture(e, w.id, edge)}
+                  />
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="zoom-toolbar" role="toolbar" aria-label="Zoom">
+        <button type="button" aria-label="Zoom out" onClick={() => zoomBy(-ZOOM_STEP)} disabled={shown.zoom <= 50}>
+          −
+        </button>
+        <button type="button" aria-label="Reset zoom to 100%" onClick={() => setZoom(100)}>
+          {shown.zoom}%
+        </button>
+        <button type="button" aria-label="Zoom in" onClick={() => zoomBy(ZOOM_STEP)} disabled={shown.zoom >= 150}>
+          +
+        </button>
+        <button type="button" onClick={fitAll}>
+          Fit all
+        </button>
+      </div>
+    </div>
+  );
+}

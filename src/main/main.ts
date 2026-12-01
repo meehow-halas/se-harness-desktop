@@ -10,6 +10,9 @@ import { registerHarnessIpc } from './harness/ipc';
 import { ProfileStore } from './harness/profiles';
 import { createProbe, loadTestedCursorVersions } from './harness/probe';
 import { HarnessService } from './harness/service';
+import { registerDirectoryPicker } from './projects/directoryPicker';
+import { registerProjectIpc } from './projects/ipc';
+import { ProjectStore } from './projects/projectStore';
 import { runPtySmoke, SMOKE_MARKER } from './packagingSmoke';
 import { ensureSingleInstance } from './singleInstance';
 import { showMainWindow } from './singleInstance';
@@ -62,12 +65,15 @@ async function bootstrap(): Promise<void> {
   app.on('will-quit', () => db?.close());
 
   // Harness profiles (003): built-ins on first start, paths and versions probed on start.
+  const projects = new ProjectStore(db);
   const harness = new HarnessService(
-    new ProfileStore(db),
+    new ProfileStore(db, projects),
     createProbe(() => process.env.PATH ?? ''),
     loadTestedCursorVersions(path.join(app.getAppPath(), 'resources', 'adapters', 'cursor.json')),
   );
   registerHarnessIpc(ipcMain, harness);
+  registerProjectIpc(ipcMain, projects);
+  registerDirectoryPicker(ipcMain, dialog);
   await harness.seedBuiltIns();
   void harness.refreshAll();
 
@@ -93,11 +99,11 @@ async function runPackagingSmoke(): Promise<void> {
 if (process.env.SEH_PACKAGING_SMOKE === '1') {
   void runPackagingSmoke();
 } else {
-const isPrimary = ensureSingleInstance(app, () => {
-  mainWindow = showMainWindow(mainWindow, createWindow);
-});
+  const isPrimary = ensureSingleInstance(app, () => {
+    mainWindow = showMainWindow(mainWindow, createWindow);
+  });
 
-if (isPrimary) {
-  void bootstrap();
-}
+  if (isPrimary) {
+    void bootstrap();
+  }
 }
