@@ -49,6 +49,7 @@
     },
     "files": [
       "dist/**/*",
+      "resources/**/*",
       "package.json"
     ],
     "asarUnpack": [

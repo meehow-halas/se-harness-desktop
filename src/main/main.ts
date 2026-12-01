@@ -6,6 +6,10 @@ import { runMigrations } from './db/migrate';
 import * as pty from 'node-pty';
 import { importLoginShellEnv } from './env';
 import { registerIpc } from './ipc';
+import { registerHarnessIpc } from './harness/ipc';
+import { ProfileStore } from './harness/profiles';
+import { createProbe, loadTestedCursorVersions } from './harness/probe';
+import { HarnessService } from './harness/service';
 import { runPtySmoke, SMOKE_MARKER } from './packagingSmoke';
 import { ensureSingleInstance } from './singleInstance';
 import { showMainWindow } from './singleInstance';
@@ -56,6 +60,16 @@ async function bootstrap(): Promise<void> {
     settings: new KeyValueStore(db, 'settings'),
   });
   app.on('will-quit', () => db?.close());
+
+  // Harness profiles (003): built-ins on first start, paths and versions probed on start.
+  const harness = new HarnessService(
+    new ProfileStore(db),
+    createProbe(() => process.env.PATH ?? ''),
+    loadTestedCursorVersions(path.join(app.getAppPath(), 'resources', 'adapters', 'cursor.json')),
+  );
+  registerHarnessIpc(ipcMain, harness);
+  await harness.seedBuiltIns();
+  void harness.refreshAll();
 
   mainWindow = createWindow();
   app.on('activate', () => {

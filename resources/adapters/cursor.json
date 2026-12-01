@@ -1,0 +1,4 @@
+{
+  "_comment": "Cursor Agent versions tested with this app, as the tool prints them (cursor-agent --version). A version not on this list shows a warning on the profile; it never blocks a session (003, 010).",
+  "testedVersions": ["2026.12.01-2cce722"]
+}

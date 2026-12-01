@@ -1,17 +1,27 @@
-import { useState } from 'react';
+import { HarnessesView } from './settings/HarnessesView';
 
+// Settings shell: section navigation (no tabs). Sections are added by later features in the order
+// General (006), Notifications (012), Harnesses (003), Prices (015). Harnesses is the only one for now.
 export function App() {
-  const [reply, setReply] = useState('not called');
-
   return (
-    <main className="app">
-      <h1>SE Harness</h1>
-      <button type="button" onClick={() => void window.seh.ping().then(setReply)}>
-        Ping main process
-      </button>
-      <p>
-        Main process replied: <output>{reply}</output>
-      </p>
-    </main>
+    <div className="app">
+      <header>
+        <h1>Settings</h1>
+      </header>
+      <div className="settings-layout">
+        <nav aria-label="Settings sections">
+          <ul>
+            <li>
+              <a href="#harnesses" aria-current="page">
+                Harnesses
+              </a>
+            </li>
+          </ul>
+        </nav>
+        <main>
+          <HarnessesView />
+        </main>
+      </div>
+    </div>
   );
 }
