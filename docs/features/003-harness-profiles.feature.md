@@ -1,7 +1,7 @@
 ---
 id: 003-harness-profiles
 title: Harness profiles
-status: implemented
+status: done
 type: feature
 depends: [001-app-foundation]
 relates: [004-projects-and-workspaces, 005-tmux-session-backend, 006-terminal-view-and-session-actions, 009-claude-code-and-omp-status-adapters, 010-cursor-status-adapter, 013-usage-collection-and-pricing, 016-agent-session-orchestration]
