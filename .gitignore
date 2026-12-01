@@ -37,3 +37,6 @@ harness.credentials.local.json
 
 # Build output
 dist/
+
+# Packaged app output (electron-builder)
+release/

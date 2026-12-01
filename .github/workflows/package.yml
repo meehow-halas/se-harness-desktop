@@ -1,0 +1,73 @@
+name: package
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: package (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            os: macos-latest
+          - name: linux-x64
+            os: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Linux runtime dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libfuse2 tmux
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Electron binary downloaded
+        run: npm run check:electron-dist
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build packed app (macOS, ad-hoc signed dmg)
+        if: runner.os == 'macOS'
+        run: npm run dist:mac:dmg
+
+      - name: Build packages (Linux AppImage and deb)
+        if: runner.os == 'Linux'
+        run: npm run dist:linux
+
+      - name: spawn-helper is executable (macOS)
+        if: runner.os == 'macOS'
+        run: npm run check:packaged -- "release/mac-arm64/SE Harness.app/Contents/Resources/app.asar.unpacked"
+
+      - name: spawn-helper is executable (Linux)
+        if: runner.os == 'Linux'
+        run: npm run check:packaged -- "release/linux-unpacked/resources/app.asar.unpacked"
+
+      - name: Packed app runs a PTY (macOS)
+        if: runner.os == 'macOS'
+        run: npm run smoke:packaged -- "release/mac-arm64/SE Harness.app/Contents/MacOS/SE Harness"
+
+      - name: Packed app runs a PTY (Linux, from the packed directory)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run smoke:packaged -- release/linux-unpacked/se-harness --no-sandbox
+
+      - name: Install the deb and run a PTY from it (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./release/*.deb
+          xvfb-run -a npm run smoke:packaged -- "/opt/SE Harness/se-harness" --no-sandbox

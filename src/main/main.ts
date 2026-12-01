@@ -3,8 +3,10 @@ import path from 'node:path';
 import { openDatabase, type Db } from './db/database';
 import { KeyValueStore } from './db/keyValueStore';
 import { runMigrations } from './db/migrate';
+import * as pty from 'node-pty';
 import { importLoginShellEnv } from './env';
 import { registerIpc } from './ipc';
+import { runPtySmoke, SMOKE_MARKER } from './packagingSmoke';
 import { ensureSingleInstance } from './singleInstance';
 import { showMainWindow } from './singleInstance';
 
@@ -61,10 +63,27 @@ async function bootstrap(): Promise<void> {
   });
 }
 
+// Packaging smoke mode: prove that a PTY works inside the packed app, then exit. No window, no database.
+async function runPackagingSmoke(): Promise<void> {
+  await app.whenReady();
+  const result = await runPtySmoke(
+    (file, args, options) => pty.spawn(file, args, options),
+    '/bin/sh',
+    ['-c', `echo ${SMOKE_MARKER}`],
+    process.env,
+  );
+  console.log(JSON.stringify({ packagingSmoke: result }));
+  app.exit(result.ok ? 0 : 1);
+}
+
+if (process.env.SEH_PACKAGING_SMOKE === '1') {
+  void runPackagingSmoke();
+} else {
 const isPrimary = ensureSingleInstance(app, () => {
   mainWindow = showMainWindow(mainWindow, createWindow);
 });
 
 if (isPrimary) {
   void bootstrap();
+}
 }

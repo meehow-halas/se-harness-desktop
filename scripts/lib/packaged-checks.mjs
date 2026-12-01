@@ -1,0 +1,62 @@
+// Pure checks shared by the CI scripts and their tests. No Electron needed.
+import fs from 'node:fs';
+import path from 'node:path';
+
+// Walks a directory tree and returns every regular file whose name matches, sorted.
+export function findFiles(root, matches) {
+  const found = [];
+  if (!fs.existsSync(root)) return found;
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && matches(full)) found.push(full);
+    }
+  };
+  walk(root);
+  return found.sort();
+}
+
+export function isExecutable(file) {
+  return (fs.statSync(file).mode & 0o100) !== 0;
+}
+
+// node-pty resolves its native files from build/Release first (lib/utils.js), so the packed app runs
+// node-pty/build/Release/spawn-helper. Prebuilt copies under node-pty/prebuilds are not executed by the
+// app and ship without u+x from the npm tarball; they are not checked.
+export function checkSpawnHelpers(unpackedDir) {
+  const helpers = findFiles(
+    unpackedDir,
+    (f) => path.basename(f) === 'spawn-helper' && f.split(path.sep).slice(-4).join('/') === 'node-pty/build/Release/spawn-helper',
+  );
+  if (helpers.length === 0) {
+    return { ok: false, reason: `no node-pty/build/Release/spawn-helper under ${unpackedDir}` };
+  }
+  const notExecutable = helpers.filter((f) => !isExecutable(f));
+  if (notExecutable.length > 0) {
+    return { ok: false, reason: `spawn-helper without u+x: ${notExecutable.join(', ')}` };
+  }
+  return { ok: true, files: helpers };
+}
+
+// Named helpers (sehd-hook, sehd) must exist under app.asar.unpacked and be executable.
+export function checkExecutables(unpackedDir, names) {
+  const problems = [];
+  for (const name of names) {
+    const hits = findFiles(unpackedDir, (f) => path.basename(f) === name);
+    if (hits.length === 0) problems.push(`${name} missing`);
+    else if (!hits.every(isExecutable)) problems.push(`${name} not executable`);
+  }
+  return problems.length === 0 ? { ok: true } : { ok: false, reason: problems.join('; ') };
+}
+
+// Electron's binary is downloaded during install; a silent failure leaves dist/ empty or without path.txt.
+export function checkElectronDist(projectRoot) {
+  const electronDir = path.join(projectRoot, 'node_modules', 'electron');
+  const dist = path.join(electronDir, 'dist');
+  if (!fs.existsSync(dist)) return { ok: false, reason: `${dist} is missing` };
+  if (!fs.existsSync(path.join(electronDir, 'path.txt'))) {
+    return { ok: false, reason: `${path.join(electronDir, 'path.txt')} is missing (binary download incomplete)` };
+  }
+  return { ok: true };
+}
