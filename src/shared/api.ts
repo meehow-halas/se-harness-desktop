@@ -24,6 +24,7 @@ export const IPC = {
   sessionResize: 'sessions:resize',
   sessionClose: 'sessions:close',
   sessionEvent: 'sessions:event',
+  sessionStatus: 'sessions:status',
   sessionList: 'sessions:list',
   sessionStart: 'sessions:start',
   sessionEnd: 'sessions:end',
@@ -145,6 +146,16 @@ export interface SessionsApi {
   close(sessionId: string): Promise<void>;
   // Returns the unsubscribe function.
   onEvent(listener: (event: SessionAttachEvent) => void): () => void;
+  // A session's status changed (009). Returns the unsubscribe function.
+  onHookStatus(listener: (change: SessionHookStatusDto) => void): () => void;
+}
+
+// Hook-driven session status as the window receives it (009). `status` is one of the status strings in src/main/status/adapters.ts.
+export interface SessionHookStatusDto {
+  sessionId: string;
+  status: string;
+  at: number;
+  annotation: string | null;
 }
 
 export interface DialogApi {

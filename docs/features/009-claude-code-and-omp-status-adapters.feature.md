@@ -1,7 +1,7 @@
 ---
 id: 009-claude-code-and-omp-status-adapters
 title: Claude Code and omp status adapters
-status: todo
+status: done
 type: feature
 depends: [008-status-endpoint]
 relates: [003-harness-profiles, 010-cursor-status-adapter, 011-status-display-aggregation-and-unread, 013-usage-collection-and-pricing]

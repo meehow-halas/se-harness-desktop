@@ -592,3 +592,83 @@ describe('hook events', () => {
     expect(await new TmuxServer(`${SOCKET}-none`).serverState()).toBe('absent');
   });
 });
+
+describe('harness status injection (009)', () => {
+  it('appends the harness arguments after the profile args, then marks the session starting', async () => {
+    const started: Array<[string, string | null]> = [];
+    const { svc } = makeService(
+      {
+        status: {
+          environment: (id) => ({ SEHD_TOKEN: `t-${id}` }),
+          invalidate: () => undefined,
+          harnessArgs: (builtIn) => ['--settings', `{"kind":"${builtIn ?? 'none'}"}`],
+          started: (id, builtIn) => started.push([id, builtIn]),
+        },
+      },
+      { builtIn: 'claude-code', args: ['--profile-arg'] },
+    );
+    const argvFile = path.join(dir, 'argv');
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await waitFor(() => (fs.existsSync(argvFile) ? true : null));
+    const argv = argvOf(argvFile);
+    expect(argv.indexOf('--settings')).toBeGreaterThan(argv.indexOf('--profile-arg'));
+    expect(argv[argv.indexOf('--settings') + 1]).toBe('{"kind":"claude-code"}');
+    expect(started).toEqual([[session.id, 'claude-code']]);
+  });
+
+  it('does not mark a session starting when tmux refused to create it', async () => {
+    const started: string[] = [];
+    const failingTmux = Object.assign(Object.create(tmuxServer) as TmuxServer, {
+      createSession: () => Promise.reject(new Error('tmux refused')),
+    });
+    const { svc } = makeService({
+      tmux: failingTmux,
+      status: {
+        environment: (id) => ({ SEHD_TOKEN: `t-${id}` }),
+        invalidate: () => undefined,
+        started: (id) => started.push(id),
+      },
+    });
+    await expect(svc.start(baseInput({ STUB_SLEEP: '1' }))).rejects.toThrow(/tmux refused/);
+    expect(started).toEqual([]);
+  });
+});
+
+describe('omp provider from the profile (009 Q6)', () => {
+  it('a new session reports the provider of its profile at start, and a changed profile value reaches the next session', async () => {
+    const seen: Array<[string, string | null]> = [];
+    const status = {
+      environment: (id: string) => ({ SEHD_TOKEN: `t-${id}` }),
+      invalidate: () => undefined,
+      started: (id: string, _builtIn: string | null, provider: string | null) => seen.push([id, provider]),
+    };
+    const before = makeService({ status }, { builtIn: 'omp', provider: 'anthropic' });
+    const first = await before.svc.start(baseInput({ STUB_SLEEP: '1' }));
+    const after = makeService({ status }, { builtIn: 'omp', provider: 'openai' });
+    const second = await after.svc.start(baseInput({ STUB_SLEEP: '1' }));
+    expect(seen).toEqual([
+      [first.id, 'anthropic'],
+      [second.id, 'openai'],
+    ]);
+  });
+});
+
+describe('status of a session whose row cannot be recorded (009)', () => {
+  it('is never marked starting', async () => {
+    const started: string[] = [];
+    const store = new SessionStore(db);
+    store.insert = () => {
+      throw new Error('db refused');
+    };
+    const { svc } = makeService({
+      store,
+      status: {
+        environment: (id) => ({ SEHD_TOKEN: `t-${id}` }),
+        invalidate: () => undefined,
+        started: (id) => started.push(id),
+      },
+    });
+    await expect(svc.start(baseInput({ STUB_SLEEP: '1' }))).rejects.toThrow(/db refused/);
+    expect(started).toEqual([]);
+  });
+});

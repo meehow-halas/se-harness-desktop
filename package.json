@@ -60,6 +60,7 @@
     "asarUnpack": [
       "**/node_modules/node-pty/**",
       "**/sehd-hook",
+      "**/omp-hook.ts",
       "**/sehd"
     ],
     "mac": {

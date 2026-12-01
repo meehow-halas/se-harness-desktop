@@ -8,6 +8,7 @@ import {
   type SehApi,
   type SessionAttachEvent,
   type SessionStartDto,
+  type SessionHookStatusDto,
   type SessionThumbnailEvent,
   type WorkspaceInputDto,
 } from '../shared/api';
@@ -70,6 +71,11 @@ const api: SehApi = {
       const wrapped = (_event: IpcRendererEvent, payload: SessionAttachEvent): void => listener(payload);
       ipcRenderer.on(IPC.sessionEvent, wrapped);
       return () => ipcRenderer.removeListener(IPC.sessionEvent, wrapped);
+    },
+    onHookStatus: (listener: (change: SessionHookStatusDto) => void) => {
+      const wrapped = (_event: IpcRendererEvent, payload: SessionHookStatusDto): void => listener(payload);
+      ipcRenderer.on(IPC.sessionStatus, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sessionStatus, wrapped);
     },
   },
   projects: {

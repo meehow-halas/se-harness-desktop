@@ -1,4 +1,5 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, shell } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import { openDatabase, type Db } from './db/database';
 import { KeyValueStore } from './db/keyValueStore';
@@ -24,6 +25,11 @@ import { SessionStore } from './sessions/sessionStore';
 import { StatusRouter } from './status/router';
 import { startStatusServer } from './status/server';
 import { sehdHookPath } from './status/paths';
+import { SessionStatusStore } from './status/store';
+import { publishToWindow } from './status/publish';
+import { StatusMonitor } from './status/monitor';
+import { parseClaudeAdapterConfig } from './status/adapterConfig';
+import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath } from './status/harnessArgs';
 import { TmuxServer } from './sessions/tmuxServer';
 import { runPtySmoke, SMOKE_MARKER } from './packagingSmoke';
 import { ensureSingleInstance } from './singleInstance';
@@ -113,6 +119,31 @@ async function bootstrap(): Promise<void> {
   const statusSocket = path.join(app.getPath('userData'), 'run', 'status.sock');
   const hookPath = sehdHookPath(app.isPackaged, app.getAppPath(), process.resourcesPath);
   await startStatusServer(statusRouter, statusSocket).catch((err: unknown) => console.warn('Status endpoint did not start:', err));
+  // Session status (009): hook events → status per session, published to the window on sessions:status.
+  const claudeConfig = parseClaudeAdapterConfig(
+    fs.readFileSync(path.join(app.getAppPath(), 'resources', 'adapters', 'claude-code.json'), 'utf8'),
+  );
+  const statusStore = new SessionStatusStore(
+    publishToWindow((channel, payload) => mainWindow?.webContents.send(channel, payload)),
+  );
+  const monitor = new StatusMonitor({
+    store: statusStore,
+    tmuxName: (id) => `seh-${id}`,
+    paneText: (name) => tmux.paneText(name),
+    windowActivity: (name) => tmux.windowActivity(name),
+    trustPatterns: claudeConfig.trustDialogPatterns,
+    trustCheckAfterMs: claudeConfig.trustCheckAfterMs,
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  });
+  // The helper sends `claude` or `omp` as the harness name (sehd-hook <harness> <event>).
+  for (const event of CLAUDE_HOOK_EVENTS) {
+    statusRouter.subscribe('claude', event, (d) => monitor.onHook(d.sessionId, 'claude', d.event, d.payload));
+  }
+  for (const event of OMP_HOOK_EVENTS) {
+    statusRouter.subscribe('omp', event, (d) => monitor.onHook(d.sessionId, 'omp', d.event, d.payload));
+  }
+  const ompModule = ompHookModulePath(app.isPackaged, app.getAppPath(), process.resourcesPath);
   const sessions = new SessionService({
     store: new SessionStore(db),
     tmux,
@@ -127,7 +158,12 @@ async function bootstrap(): Promise<void> {
         SEHD_SOCKET: statusSocket,
         SEHD_HOOK: hookPath,
       }),
-      invalidate: (sessionId) => statusRouter.invalidateSession(sessionId),
+      invalidate: (sessionId) => {
+        statusRouter.invalidateSession(sessionId);
+        monitor.ended(sessionId);
+      },
+      harnessArgs: (builtIn) => harnessHookArgs(builtIn, ompModule),
+      started: (sessionId, builtIn, provider) => monitor.started(sessionId, builtIn ?? '', provider),
     },
   });
   // Open view (006): one `tmux attach` PTY at a time; output and exit go to the window.

@@ -92,6 +92,20 @@ export class TmuxServer {
     return null;
   }
 
+  // The pane's visible text (009: trust dialog check). null when tmux did not answer or the session is gone.
+  async paneText(name: string): Promise<string | null> {
+    const r = await this.run(['capture-pane', '-p', '-t', `=${name}:`]);
+    return r.code === 0 ? r.stdout : null;
+  }
+
+  // The window's last activity time (009: the 60 s idle rule checks that output keeps changing). null when unknown.
+  async windowActivity(name: string): Promise<number | null> {
+    const r = await this.run(['display-message', '-p', '-t', `=${name}:`, '#{window_activity}']);
+    if (r.code !== 0) return null;
+    const value = r.stdout.trim();
+    return /^\d+$/.test(value) ? Number(value) : null;
+  }
+
   // One tmux invocation: the server (when absent) starts with the first command, which runs with stdio ignored.
   // Options and hooks come before new-session in the same chain, so they are set before the harness can exit.
   createSession(input: NewSessionInput): Promise<void> {

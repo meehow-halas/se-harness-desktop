@@ -29,6 +29,10 @@ export interface SessionStatusPort {
   environment(sessionId: string): Readonly<Record<string, string>>;
   // The session has ended: its token stops working.
   invalidate(sessionId: string): void;
+  // Extra harness arguments for a session of this built-in kind (009: --settings / --hook injection).
+  harnessArgs?(builtIn: string | null): string[];
+  // The tmux session was created: the status is `starting` (009).
+  started?(sessionId: string, builtIn: string | null, provider: string | null): void;
 }
 
 export interface StartSessionInput {
@@ -109,7 +113,7 @@ export class SessionService {
     }
     const command = buildSessionCommand({
       command: profile.resolvedPath,
-      args: profile.args,
+      args: [...profile.args, ...(this.deps.status?.harnessArgs?.(profile.builtIn) ?? [])],
       env: { ...passed, ...profile.env, ...(input.env ?? {}) },
       templates: { model: profile.modelTemplate, prompt: profile.promptTemplate },
       model: values.model,
@@ -146,7 +150,10 @@ export class SessionService {
       createdAt: this.now(),
     };
     try {
-      return this.deps.store.insert(row);
+      const session = this.deps.store.insert(row);
+      // Only a recorded session is marked starting: a failed insert leaves no status behind (009).
+      this.deps.status?.started?.(id, profile.builtIn, profile.provider);
+      return session;
     } catch (err) {
       this.deps.status?.invalidate(id);
       // Never leave an unrecorded tmux session of this app behind; say so if it could not be removed.
