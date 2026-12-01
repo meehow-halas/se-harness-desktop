@@ -10,6 +10,7 @@ import type {
   WorkspaceDto,
 } from '../../shared/api';
 import { StatusBadge, UnreadDot } from '../status/StatusBadge';
+import { ANNOUNCE_BATCH_MS, announcementFor, type StatusNotice } from '../status/announce';
 import { columnsFor, findFreePosition, frameWidthForColumns, minFrameHeight, frameHeightForRows, NEW_FRAME_COLUMNS, snap } from '../../shared/canvasLayout';
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
@@ -57,6 +58,10 @@ function isCanvasView(value: unknown): value is CanvasView {
 }
 
 // Empty status and cost slots keep the node size fixed (004 D: slots reserved for 011 and 015).
+// Stable empty values for the status props, so memoised children do not see a new object on every render.
+const NO_UNREAD: readonly string[] = [];
+const NO_WORKSPACE_STATUS: Record<string, StatusAggregateDto> = {};
+
 // Workspace status in the tree (011): top status Badge, unread dot, attention number and the counters.
 function WorkspaceStatus(props: { agg: StatusAggregateDto | undefined }) {
   const agg = props.agg;
@@ -164,6 +169,8 @@ export function ProjectsView() {
     return () => {
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('blur', onBlur);
+      // Leaving the view (or unmounting) means nothing is Visible any more.
+      void window.seh.status.setVisibility(null, false).catch(() => undefined);
     };
   }, [openId]);
   // A lost session has no terminal: focus starts on Back to canvas (006 D15).
@@ -204,14 +211,21 @@ export function ProjectsView() {
   const [summary, setSummary] = useState<StatusSummaryDto | null>(null);
   // The last hook status per session (011): tiles and the open view show it; a session with none is Unknown.
   const [liveStatus, setLiveStatus] = useState<Record<string, string>>({});
+  const [statusError, setStatusError] = useState(false);
+  const noticeQueue = useRef<StatusNotice[]>([]);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     let active = true;
     const refresh = () => {
       window.seh.status.summary().then(
         (value) => {
-          if (active) setSummary(value);
+          if (!active) return;
+          setSummary(value);
+          setStatusError(false);
         },
-        () => undefined,
+        () => {
+          if (active) setStatusError(true);
+        },
       );
     };
     refresh();
@@ -219,11 +233,42 @@ export function ProjectsView() {
       setLiveStatus((prev) => ({ ...prev, [change.sessionId]: change.status }));
       refresh();
     });
+    // Output can mark a hidden session unread (011): refresh the summary at most once a second while output flows.
+    let throttle: ReturnType<typeof setTimeout> | null = null;
+    const offEvents = window.seh.sessions.onEvent((event) => {
+      if (event.kind !== 'data' || throttle !== null) return;
+      throttle = setTimeout(() => {
+        throttle = null;
+        refresh();
+      }, 1000);
+    });
     return () => {
       active = false;
       off();
+      offEvents();
+      if (throttle !== null) clearTimeout(throttle);
     };
   }, [sessionsReload]);
+
+  // Live announcements (011 D11, D17): needs input or error of a session that is not Visible, batched every 2 s.
+  // The queue lives in refs: a reload of the sessions list must not drop the notices of the batch in progress.
+  useEffect(() => {
+    const off = window.seh.sessions.onHookStatus((change) => {
+      if (change.status !== 'needs_input' && change.status !== 'error') return;
+      if (openId === change.sessionId && document.hasFocus()) return;
+      const session = Object.values(sessionsByWorkspace).flat().find((s) => s.id === change.sessionId);
+      if (!session) return;
+      const workspace = workspaces.find((w) => w.id === session.workspaceId);
+      noticeQueue.current.push({ sessionName: session.name, workspaceName: workspace?.name ?? 'workspace', status: change.status });
+      if (noticeTimer.current !== null) return;
+      noticeTimer.current = setTimeout(() => {
+        noticeTimer.current = null;
+        const batch = noticeQueue.current.splice(0, noticeQueue.current.length);
+        setAnnouncement(announcementFor(batch));
+      }, ANNOUNCE_BATCH_MS);
+    });
+    return () => off();
+  }, [openId, sessionsByWorkspace, workspaces]);
 
   useEffect(() => {
     let cancelled = false;
@@ -739,7 +784,8 @@ export function ProjectsView() {
               onRetrySessions={() => setSessionsReload((n) => n + 1)}
               thumbnails={thumbnails}
               liveStatus={liveStatus}
-              unreadIds={summary?.unread ?? []}
+              unreadIds={summary?.unread ?? NO_UNREAD}
+              workspaceStatus={summary?.workspaces ?? NO_WORKSPACE_STATUS}
               onTileAction={onTileAction}
               onNewSession={(workspaceId) => {
                 const ws = workspaces.find((w) => w.id === workspaceId);
@@ -771,6 +817,14 @@ export function ProjectsView() {
       <div className="visually-hidden" role="status" aria-live="polite">
         {announcement}
       </div>
+      {statusError ? (
+        <div className="banner" role="alert">
+          <p>Status updates are not reaching the window. Restart the app if this continues.</p>
+          <button type="button" onClick={() => setStatusError(false)}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
       {toast ? (
         <div className="toast" role="status">
           <span>{toast.text}</span>

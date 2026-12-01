@@ -66,6 +66,15 @@ describe('status summary (011)', () => {
     expect(summary.snapshot().unread).toEqual(['s1']);
   });
 
+  it('output marks a hidden session unread, and output in the visible one does not', () => {
+    const { summary } = setup({ s1: 'working', s2: 'working' });
+    summary.setVisibility('s1', true);
+    summary.onOutput('s1');
+    expect(summary.snapshot().unread).toEqual([]);
+    summary.onOutput('s2');
+    expect(summary.snapshot().unread).toEqual(['s2']);
+  });
+
   it('opening the session with a focused window clears its mark; the mark is saved', () => {
     const { summary, getUnread } = setup({ s1: 'idle' }, []);
     summary.onStatusChanged('s1');

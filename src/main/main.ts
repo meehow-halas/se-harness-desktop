@@ -195,7 +195,11 @@ async function bootstrap(): Promise<void> {
     spawn: (file, args, options) => pty.spawn(file, [...args], options),
     env: () => definedEnv(getSessionEnv()),
     cwd: () => app.getPath('home'),
-    emit: (event) => mainWindow?.webContents.send(IPC.sessionEvent, event),
+    emit: (event) => {
+      // Output marks a hidden session unread (011); the window learns about it through its next summary refresh.
+      if (event.kind === 'data') summary?.onOutput(event.sessionId);
+      mainWindow?.webContents.send(IPC.sessionEvent, event);
+    },
   });
   // Tile thumbnails (006): refreshed every 2 s while the window is visible; changes go to the window.
   const thumbs = new ThumbnailService({

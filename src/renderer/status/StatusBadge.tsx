@@ -17,7 +17,7 @@ export function UnreadDot(props: { count: number }) {
   if (props.count <= 0) return null;
   const text = props.count === 1 ? 'unread' : `${props.count} unread`;
   return (
-    <span className="unread-dot" aria-hidden="false" title={text}>
+    <span className="unread-dot">
       <span className="visually-hidden">{text}</span>
     </span>
   );

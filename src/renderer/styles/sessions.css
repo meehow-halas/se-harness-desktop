@@ -399,6 +399,24 @@
   font-size: 12px;
 }
 
+/* Frame header status slot (011): up to 176 px; the counters truncate, the cost slot stays where it is. */
+.frame-status-slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 176px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.frame-status-slot__counts {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
 .tree-status__counts,
 .tree-status__attention {
   color: var(--color-muted);

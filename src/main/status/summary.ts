@@ -48,6 +48,11 @@ export class StatusSummary {
     this.unread.noteChange(sessionId, this.isVisible(sessionId));
   }
 
+  // New output from a session (011): marks it unread unless it is Visible right now.
+  onOutput(sessionId: string): void {
+    this.unread.noteChange(sessionId, this.isVisible(sessionId));
+  }
+
   // The session is gone for good (014 archive or delete): its mark no longer counts.
   forget(sessionId: string): void {
     this.unread.forget(sessionId);
