@@ -1,7 +1,7 @@
 ---
 id: 006-terminal-view-and-session-actions
 title: Terminal view and session actions
-status: in progress
+status: implemented
 type: feature
 depends: [004-projects-and-workspaces, 005-tmux-session-backend]
 relates: [007-background-run-and-app-exit, 011-status-display-aggregation-and-unread, 014-session-archive, 015-cost-presentation]
