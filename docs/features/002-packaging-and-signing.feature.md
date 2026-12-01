@@ -1,7 +1,7 @@
 ---
 id: 002-packaging-and-signing
 title: Packaging and signing
-status: implemented
+status: done
 type: feature
 depends: [001-app-foundation]
 relates: [008-status-endpoint, 012-notifications-badge-and-tray, 016-agent-session-orchestration]
