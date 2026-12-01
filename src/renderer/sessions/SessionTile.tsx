@@ -5,6 +5,9 @@ import { isDisplayStatus, statusDisplay } from '../status/display';
 import { StatusBadge, UnreadDot } from '../status/StatusBadge';
 import '../styles/sessions.css';
 
+// Tooltip suffix for an idle status that may be out of date (011 D4, same text as 009/010).
+export const STALE_NOTE = 'May be out of date';
+
 // The bottom lines of the screen that fit the 96 px preview at a legible size (006 D3).
 const PREVIEW_LINES = 6;
 
@@ -105,6 +108,8 @@ export interface SessionTileProps {
   liveStatus?: string | null;
   // Unread marker (011): shown as a dot, and named in the accessible name.
   unread?: boolean;
+  // The idle status may be out of date (011 D4): named in the Badge tooltip and the accessible name.
+  stale?: boolean;
   onAction(session: SessionDto, action: SessionTileAction): void;
 }
 
@@ -119,7 +124,7 @@ const MENU_LABEL: Record<SessionTileAction, string> = {
 // "⋯" menu is off the tab order (the canvas keeps one stop per frame); it opens by right-click, the ContextMenu key or
 // Shift+F10 on the focused tile, and by the "⋯" button. Focus moves into the menu on open and returns to the tile on
 // Escape or after a choice. F2 on the focused tile renames.
-export function SessionTile({ session, preview, liveStatus, unread = false, onAction }: SessionTileProps) {
+export function SessionTile({ session, preview, liveStatus, unread = false, stale = false, onAction }: SessionTileProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -185,7 +190,7 @@ export function SessionTile({ session, preview, liveStatus, unread = false, onAc
         <span className="session-tile__name" title={session.name}>
           {session.name}
         </span>
-        <StatusBadge status={liveStatus ?? null} narrow />
+        <StatusBadge status={liveStatus ?? null} narrow note={stale ? STALE_NOTE : undefined} />
         <button
           type="button"
           tabIndex={-1}

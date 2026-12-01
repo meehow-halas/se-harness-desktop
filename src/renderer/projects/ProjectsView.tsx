@@ -63,8 +63,10 @@ const NO_UNREAD: readonly string[] = [];
 const NO_WORKSPACE_STATUS: Record<string, StatusAggregateDto> = {};
 
 // Workspace status in the tree (011): top status Badge, unread dot, attention number and the counters.
-function WorkspaceStatus(props: { agg: StatusAggregateDto | undefined }) {
+function WorkspaceStatus(props: { agg: StatusAggregateDto | undefined; loading: boolean }) {
   const agg = props.agg;
+  // Loading (011 States): the slot is reserved and empty, marked busy.
+  if (props.loading) return <span className="tree-status" aria-busy="true" />;
   if (!agg || agg.summary === '') return null;
   return (
     <span className="tree-status">
@@ -212,6 +214,8 @@ export function ProjectsView() {
   // The last hook status per session (011): tiles and the open view show it; a session with none is Unknown.
   const [liveStatus, setLiveStatus] = useState<Record<string, string>>({});
   const [statusError, setStatusError] = useState(false);
+  // Sessions whose last status came with "may be out of date" (009/010 idle rule, 011 D4).
+  const [staleIds, setStaleIds] = useState<Record<string, boolean>>({});
   const noticeQueue = useRef<StatusNotice[]>([]);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -231,6 +235,7 @@ export function ProjectsView() {
     refresh();
     const off = window.seh.sessions.onHookStatus((change) => {
       setLiveStatus((prev) => ({ ...prev, [change.sessionId]: change.status }));
+      setStaleIds((prev) => (prev[change.sessionId] === (change.annotation !== null) ? prev : { ...prev, [change.sessionId]: change.annotation !== null }));
       refresh();
     });
     // Output can mark a hidden session unread (011): refresh the summary at most once a second while output flows.
@@ -665,7 +670,7 @@ export function ProjectsView() {
                               <span className="tree-name" title={ws.directory ?? `${ws.name} (${profileName(ws.harnessProfileId)})`}>{ws.name}</span>
                             </button>
                             {ws.directoryMissing ? <DirectoryWarning /> : null}
-                            <WorkspaceStatus agg={summary?.workspaces[ws.id]} />
+                            <WorkspaceStatus agg={summary?.workspaces[ws.id]} loading={summary === null} />
                             <TreeSlots />
                             <button type="button" className="node-menu" aria-label={`Actions for ${ws.name}`} onClick={() => setMenuFor(menuFor === wkey ? null : wkey)}>
                               ⋯
@@ -784,6 +789,7 @@ export function ProjectsView() {
               onRetrySessions={() => setSessionsReload((n) => n + 1)}
               thumbnails={thumbnails}
               liveStatus={liveStatus}
+              staleIds={staleIds}
               unreadIds={summary?.unread ?? NO_UNREAD}
               workspaceStatus={summary?.workspaces ?? NO_WORKSPACE_STATUS}
               onTileAction={onTileAction}

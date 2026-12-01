@@ -1,11 +1,12 @@
 import { isDisplayStatus, statusDisplay } from './display';
 
 // The status Badge (011): icon and text, never colour alone. `narrow` uses the short form (tile header).
-export function StatusBadge(props: { status: string | null; narrow?: boolean }) {
+export function StatusBadge(props: { status: string | null; narrow?: boolean; note?: string }) {
   if (!isDisplayStatus(props.status)) return null;
   const display = statusDisplay(props.status);
+  const tooltip = props.note ? `${display.tooltip} ${props.note}.` : display.tooltip;
   return (
-    <span className={`status-badge status-badge--${props.status}`} title={display.tooltip}>
+    <span className={`status-badge status-badge--${props.status}`} title={tooltip}>
       <span aria-hidden="true" data-icon={display.icon} className="status-badge__icon" />
       <span className="status-badge__text">{props.narrow ? display.short : display.label}</span>
     </span>

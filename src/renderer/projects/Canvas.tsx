@@ -55,6 +55,8 @@ export interface CanvasProps {
   thumbnails: Record<string, string | null>;
   // The last hook status per session id (011), and the unread session ids.
   liveStatus: Record<string, string>;
+  // Sessions whose idle status is "may be out of date" (011 D4).
+  staleIds: Record<string, boolean>;
   unreadIds: readonly string[];
   // Aggregates per workspace id for the frame header status slot (011).
   workspaceStatus: Record<string, StatusAggregateDto>;
@@ -65,7 +67,7 @@ export interface CanvasProps {
 // Frames of one project: position and size on the 8 px grid, drawn with auto-grown height. Session tiles sit in the
 // frame body (006).
 export function Canvas(props: CanvasProps) {
-  const { workspaces, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, onRetrySessions, thumbnails, liveStatus, unreadIds, workspaceStatus, onTileAction, onNewSession } = props;
+  const { workspaces, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, onRetrySessions, thumbnails, liveStatus, staleIds, unreadIds, workspaceStatus, onTileAction, onNewSession } = props;
   const [menuFrame, setMenuFrame] = useState<string | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const frameRefs = useRef(new Map<string, HTMLDivElement>());
@@ -478,6 +480,7 @@ export function Canvas(props: CanvasProps) {
                           preview={thumbnails[session.id] ?? null}
                           liveStatus={session.status === 'running' ? (liveStatus[session.id] ?? 'unknown') : 'exited'}
                           unread={unreadIds.includes(session.id)}
+                          stale={staleIds[session.id] === true}
                           onAction={onTileAction}
                         />
                       ))}
