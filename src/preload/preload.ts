@@ -44,6 +44,12 @@ const api: SehApi = {
   app: {
     accessibilityEnabled: () => ipcRenderer.invoke(IPC.appAccessibilityEnabled),
   },
+  prices: {
+    overrides: () => ipcRenderer.invoke(IPC.usageOverrideList),
+    unpriced: () => ipcRenderer.invoke(IPC.usageUnpricedList),
+    save: (price: unknown) => ipcRenderer.invoke(IPC.usageOverrideSave, price),
+    remove: (provider: string, model: string) => ipcRenderer.invoke(IPC.usageOverrideRemove, provider, model),
+  },
   status: {
     summary: () => ipcRenderer.invoke(IPC.statusSummary),
     setVisibility: (sessionId: string | null, windowFocused: boolean) =>

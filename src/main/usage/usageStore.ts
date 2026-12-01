@@ -166,6 +166,16 @@ export class UsageStore {
     return run();
   }
 
+  // Every (provider, model) with unpriced records, with the count (015 Settings > Prices list).
+  unpricedPairs(): Array<{ provider: string; model: string; records: number }> {
+    return this.db
+      .prepare(
+        `SELECT provider, model, COUNT(*) AS records FROM usage_records
+          WHERE cost_usd_equiv IS NULL GROUP BY provider, model ORDER BY provider, model`,
+      )
+      .all() as Array<{ provider: string; model: string; records: number }>;
+  }
+
   // Totals of one session. Priced records add to the cost; unpriced ones only count (013: never as 0 cost).
   totalsForSession(sessionId: string): SessionTotals {
     const row = this.db

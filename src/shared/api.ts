@@ -42,6 +42,7 @@ export const IPC = {
   usageOverrideList: 'usage:override:list',
   usageOverrideSave: 'usage:override:save',
   usageOverrideRemove: 'usage:override:remove',
+  usageUnpricedList: 'usage:unpriced:list',
   // The session open in the viewport and window focus, reported by the window (011 Visible rule).
   sessionsVisibility: 'sessions:visibility',
   clipboardWrite: 'clipboard:write',
@@ -101,6 +102,31 @@ export interface StatusApi {
   setVisibility(sessionId: string | null, windowFocused: boolean): Promise<void>;
 }
 
+// Price overrides and unpriced models (013 Q5, Q7; Settings > Prices).
+export interface PriceOverrideDto {
+  provider: string;
+  model: string;
+  input: number;
+  cacheWrite5m: number;
+  cacheWrite1h: number;
+  cacheRead: number;
+  output: number;
+}
+
+export interface UnpricedPairDto {
+  provider: string;
+  model: string;
+  records: number;
+}
+
+export interface PricesApi {
+  overrides(): Promise<PriceOverrideDto[]>;
+  unpriced(): Promise<UnpricedPairDto[]>;
+  // Stores the price and reprices the unpriced records of that model; returns how many were repriced.
+  save(price: PriceOverrideDto): Promise<{ repriced: number }>;
+  remove(provider: string, model: string): Promise<void>;
+}
+
 export interface SehApi {
   ping(): Promise<string>;
   uiState: KeyValueApi;
@@ -111,6 +137,7 @@ export interface SehApi {
   dialog: DialogApi;
   sessions: SessionsApi;
   status: StatusApi;
+  prices: PricesApi;
   clipboard: ClipboardApi;
   app: AppApi;
   shell: ShellApi;

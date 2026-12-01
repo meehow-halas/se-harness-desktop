@@ -9,11 +9,12 @@ export interface OverridesPorts {
   shipped(): PriceTable;
   getList(): PriceOverride[];
   setList(list: PriceOverride[]): void;
-  store: Pick<UsageStore, 'repriceUnpriced'>;
+  store: Pick<UsageStore, 'repriceUnpriced' | 'unpricedPairs'>;
 }
 
 export function registerOverridesIpc(ipc: IpcHandleTarget, ports: OverridesPorts): void {
   ipc.handle(IPC.usageOverrideList, () => ports.getList());
+  ipc.handle(IPC.usageUnpricedList, () => ports.store.unpricedPairs());
 
   // Save: stores the override and reprices the unpriced records of that model in one transaction. Returns the count.
   ipc.handle(IPC.usageOverrideSave, (_e, input: unknown) => {

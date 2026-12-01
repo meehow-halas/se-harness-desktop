@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { GeneralView } from './settings/GeneralView';
 import { HarnessesView } from './settings/HarnessesView';
+import { PricesView } from './settings/PricesView';
 import { ProjectsView } from './projects/ProjectsView';
 
 // Two screens: the projects workspace (default) and Settings (#settings). Settings sections: General (first, also at
 // #settings) and Harnesses (#settings/harnesses).
 type Screen = 'projects' | 'settings';
-type Section = 'general' | 'harnesses';
+type Section = 'general' | 'harnesses' | 'prices';
 
 function currentScreen(): Screen {
   const hash = window.location.hash;
@@ -14,7 +15,9 @@ function currentScreen(): Screen {
 }
 
 function currentSection(): Section {
-  return window.location.hash === '#settings/harnesses' ? 'harnesses' : 'general';
+  if (window.location.hash === '#settings/harnesses') return 'harnesses';
+  if (window.location.hash === '#settings/prices') return 'prices';
+  return 'general';
 }
 
 export function App() {
@@ -63,9 +66,16 @@ export function App() {
                 Harnesses
               </a>
             </li>
+            <li>
+              <a href="#settings/prices" aria-current={section === 'prices' ? 'page' : undefined}>
+                Prices
+              </a>
+            </li>
           </ul>
         </nav>
-        <main>{section === 'general' ? <GeneralView /> : <HarnessesView />}</main>
+        <main>
+          {section === 'general' ? <GeneralView /> : section === 'harnesses' ? <HarnessesView /> : <PricesView />}
+        </main>
       </div>
     </div>
   );
