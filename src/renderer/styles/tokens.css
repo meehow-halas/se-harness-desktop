@@ -1,0 +1,19 @@
+/* Colour tokens: the only place colour literals live. Each token has a light and a dark value.
+   Light is the default; data-theme="dark" (set by theme.ts from the OS scheme) switches the set. */
+
+:root,
+:root[data-theme='light'] {
+  --color-bg: #ffffff;
+  --color-fg: #1f2328;
+  --color-muted: #59636e;
+  --color-accent: #0969da;
+  --color-border: #d1d9e0;
+}
+
+:root[data-theme='dark'] {
+  --color-bg: #0d1117;
+  --color-fg: #e6edf3;
+  --color-muted: #9198a1;
+  --color-accent: #4493f8;
+  --color-border: #3d444d;
+}

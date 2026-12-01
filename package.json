@@ -1,0 +1,35 @@
+{
+  "name": "se-harness-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron desktop app for running several AI agent sessions in parallel",
+  "main": "dist/main/main.js",
+  "type": "commonjs",
+  "scripts": {
+    "build": "tsc -p tsconfig.main.json && node scripts/build-preload.mjs && vite build",
+    "dev:renderer": "vite",
+    "start": "npm run build && electron .",
+    "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
+    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "better-sqlite3": "13.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "shell-env": "^4.0.3"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.5.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}
