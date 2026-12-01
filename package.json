@@ -61,7 +61,8 @@
       "**/node_modules/node-pty/**",
       "**/sehd-hook",
       "**/omp-hook.ts",
-      "**/sehd"
+      "**/sehd",
+      "**/claude-statusline.sh"
     ],
     "mac": {
       "target": [

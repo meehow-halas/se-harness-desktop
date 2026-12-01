@@ -5,3 +5,9 @@ export function sehdHookPath(isPackaged: boolean, appPath: string, resourcesPath
   if (isPackaged) return path.join(resourcesPath, 'app.asar.unpacked', 'resources', 'status', 'sehd-hook');
   return path.join(appPath, 'resources', 'status', 'sehd-hook');
 }
+
+// Where the Claude Code statusline helper is on disk (013). Same layout and asarUnpack rule as sehd-hook.
+export function claudeStatuslinePath(isPackaged: boolean, appPath: string, resourcesPath: string): string {
+  if (isPackaged) return path.join(resourcesPath, 'app.asar.unpacked', 'resources', 'status', 'claude-statusline.sh');
+  return path.join(appPath, 'resources', 'status', 'claude-statusline.sh');
+}

@@ -17,16 +17,29 @@ export const CLAUDE_HOOK_EVENTS = [
 export const OMP_HOOK_EVENTS = ['agent_start', 'agent_end', 'tool_approval_requested', 'session_shutdown'] as const;
 
 // `"$SEHD_HOOK" claude <event>`: the hook's JSON arrives on stdin; the helper always exits 0 (008).
-export function claudeSettingsJson(): string {
+// With `statusLine`, the statusline command is the claude-statusline helper with the user's own command as its argument
+// (013): the app records usage from the JSON, and the user's statusline still runs.
+export function claudeSettingsJson(statusLine?: { helperPath: string; userCommand: string }): string {
   const hooks = Object.fromEntries(
     CLAUDE_HOOK_EVENTS.map((event) => [event, [{ hooks: [{ type: 'command', command: `"$SEHD_HOOK" claude ${event}` }] }]]),
   );
-  return JSON.stringify({ hooks });
+  if (statusLine === undefined) return JSON.stringify({ hooks });
+  const command = `sh ${shellQuote(statusLine.helperPath)} ${shellQuote(statusLine.userCommand)}`;
+  return JSON.stringify({ hooks, statusLine: { type: 'command', command } });
+}
+
+// POSIX single-quote quoting: a value with a quote is written as '\'' so the shell reads it back unchanged.
+export function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
 // Extra harness arguments for a session of this built-in kind. Empty for kinds without a status adapter.
-export function harnessHookArgs(builtIn: string | null, ompHookModule: string): string[] {
-  if (builtIn === 'claude-code') return ['--settings', claudeSettingsJson()];
+export function harnessHookArgs(
+  builtIn: string | null,
+  ompHookModule: string,
+  claudeStatusLine?: { helperPath: string; userCommand: string },
+): string[] {
+  if (builtIn === 'claude-code') return ['--settings', claudeSettingsJson(claudeStatusLine)];
   if (builtIn === 'omp') return ['--hook', ompHookModule];
   // Cursor (010): interactive sessions (never -p) with --trust; the app's entries skip the trust prompt (D2, D7).
   if (builtIn === 'cursor-agent') return ['--trust'];

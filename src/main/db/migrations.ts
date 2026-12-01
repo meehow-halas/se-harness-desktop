@@ -113,4 +113,39 @@ export const migrations: readonly Migration[] = [
     // Per-session working directory chosen in New session (006 D12). NULL: the session uses its workspace's directory.
     up: `ALTER TABLE sessions ADD COLUMN directory TEXT;`,
   },
+  {
+    version: 7,
+    name: 'usage records',
+    // One row per model turn (013). cost_usd_equiv NULL = no price (never 0). Names are denormalized for history.
+    up: `
+      CREATE TABLE usage_records (
+        id                        INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts                        TEXT NOT NULL,
+        project_id                TEXT NOT NULL,
+        project_name              TEXT NOT NULL,
+        workspace_id              TEXT NOT NULL,
+        workspace_name            TEXT NOT NULL,
+        session_id                TEXT NOT NULL,
+        session_name              TEXT NOT NULL,
+        harness                   TEXT NOT NULL,
+        provider                  TEXT NOT NULL,
+        model                     TEXT NOT NULL,
+        model_source              TEXT NOT NULL CHECK (model_source IN ('log', 'config')),
+        input_tokens              INTEGER NOT NULL,
+        output_tokens             INTEGER NOT NULL,
+        cache_read_tokens        INTEGER NOT NULL,
+        cache_write_5m_tokens    INTEGER NOT NULL,
+        cache_write_1h_tokens    INTEGER NOT NULL,
+        cache_write_unknown_tokens INTEGER NOT NULL,
+        context_tier              TEXT NOT NULL CHECK (context_tier IN ('base', 'over_100k')),
+        mode                      TEXT NOT NULL,
+        source                    TEXT NOT NULL CHECK (source IN ('log', 'estimate')),
+        cost_usd_equiv            REAL,
+        price_version             TEXT
+      );
+      CREATE INDEX usage_by_session ON usage_records(session_id);
+      CREATE INDEX usage_by_workspace ON usage_records(workspace_id);
+      CREATE INDEX usage_by_project ON usage_records(project_id);
+    `,
+  },
 ];

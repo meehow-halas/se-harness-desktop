@@ -24,11 +24,16 @@ import { IPC } from '../shared/api';
 import { SessionStore } from './sessions/sessionStore';
 import { StatusRouter } from './status/router';
 import { startStatusServer } from './status/server';
-import { sehdHookPath } from './status/paths';
+import { claudeStatuslinePath, sehdHookPath } from './status/paths';
+import { ClaudeTurnTracker } from './usage/claudeTurns';
+import { readUserStatuslineCommand } from './usage/userStatusline';
 import { SessionStatusStore } from './status/store';
 import { publishToWindow } from './status/publish';
 import { StatusSummary } from './status/summary';
 import { registerSummaryIpc } from './status/summaryIpc';
+import { UsageStore } from './usage/usageStore';
+import { recordCursorStop, type RecorderSession } from './usage/recorder';
+import { loadNewestPriceTable } from './usage/priceFile';
 
 // ui_state key for the unread session ids (011): they survive restarts.
 const UNREAD_KEY = 'status.unread';
@@ -186,7 +191,14 @@ async function bootstrap(): Promise<void> {
         statusRouter.invalidateSession(sessionId);
         monitor.ended(sessionId);
       },
-      harnessArgs: (builtIn) => harnessHookArgs(builtIn, ompModule),
+      harnessArgs: (builtIn) =>
+        harnessHookArgs(
+          builtIn,
+          ompModule,
+          builtIn === 'claude-code'
+            ? { helperPath: claudeStatuslinePath(app.isPackaged, app.getAppPath(), process.resourcesPath), userCommand: readUserStatuslineCommand(app.getPath('home')) }
+            : undefined,
+        ),
       started: (sessionId, builtIn, provider) => monitor.started(sessionId, builtIn ?? '', provider),
     },
   });
@@ -222,6 +234,43 @@ async function bootstrap(): Promise<void> {
     sessionsOf: (workspaceId) => sessions.list(workspaceId).map((s) => ({ id: s.id, running: s.status === 'running' })),
   });
   registerSummaryIpc(ipcMain, summary);
+  // Usage (013): a Cursor stop payload becomes one usage record, priced from the newest shipped price table.
+  const priceTable = loadNewestPriceTable(path.join(app.getAppPath(), 'resources', 'pricing'), (line) => console.warn(line));
+  const usageStore = new UsageStore(db);
+  const usageLookup = (sessionId: string): RecorderSession | null => {
+    const s = sessions.get(sessionId);
+    const ws = s ? projects.getWorkspace(s.workspaceId) : null;
+    const pr = ws ? projects.getProject(ws.projectId) : null;
+    if (!s || !ws || !pr) return null;
+    return {
+      sessionId: s.id,
+      sessionName: s.name,
+      workspaceId: ws.id,
+      workspaceName: ws.name,
+      projectId: pr.id,
+      projectName: pr.name,
+      configModel: s.model,
+      mode: 'standard',
+    };
+  };
+  statusRouter.subscribe(CURSOR_HOOK_HARNESS, 'stop', (d) =>
+    recordCursorStop(
+      { store: usageStore, table: priceTable, lookup: usageLookup, now: () => new Date(), log: (line) => console.warn(line) },
+      d.sessionId,
+      d.payload,
+    ),
+  );
+  // Claude Code usage (013): turns open at UserPromptSubmit and close at Stop (+2 s) from the statusline snapshots.
+  const claudeTurns = new ClaudeTurnTracker({
+    lookup: usageLookup,
+    store: usageStore,
+    now: () => new Date(),
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  });
+  statusRouter.subscribe('claude', 'UserPromptSubmit', (d) => claudeTurns.onPromptSubmit(d.sessionId));
+  statusRouter.subscribe('claude', 'Stop', (d) => claudeTurns.onStop(d.sessionId));
+  statusRouter.subscribe('claude', 'statusline', (d) => claudeTurns.onStatusline(d.sessionId, d.payload));
   registerClipboardIpc(ipcMain, clipboard);
   ipcMain.handle(IPC.appAccessibilityEnabled, () => app.accessibilitySupportEnabled);
   ipcMain.handle(IPC.shellOpenExternal, async (_e, url: unknown) => {

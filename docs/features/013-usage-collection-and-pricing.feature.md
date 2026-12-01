@@ -1,9 +1,9 @@
 ---
 id: 013-usage-collection-and-pricing
 title: Usage collection and pricing
-status: todo
+status: in progress
 type: feature
-depends: [009-claude-code-and-omp-status-adapters, 010-cursor-status-adapter]
+depends: [009-claude-code-and-omp-status-adapters]
 relates: [008-status-endpoint, 015-cost-presentation]
 tracker:
 ui: false
