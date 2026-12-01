@@ -70,7 +70,10 @@
         "deb"
       ],
       "category": "Development",
-      "executableName": "se-harness"
-    }
+      "executableName": "se-harness",
+      "maintainer": "SE Harness <noreply@localhost>",
+      "vendor": "SE Harness"
+    },
+    "publish": null
   }
 }
