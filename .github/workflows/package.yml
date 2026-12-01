@@ -2,7 +2,7 @@ name: package
 
 on:
   push:
-    branches: [dev, main]
+    branches: [dev, main, v1-features-001-016]
   pull_request:
   workflow_dispatch:
 
