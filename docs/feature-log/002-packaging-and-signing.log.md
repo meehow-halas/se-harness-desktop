@@ -1,0 +1,17 @@
+# Feature log
+
+| date | agent | action | note |
+|------|-------|--------|------|
+| 2026-11-30 | architect | spec | First spec and prompt. Part of the v1 split 001–015 derived from brainstorming/requirements.md §11. |
+| 2026-11-30 | architect | user decision | Q1: v1 scope comes from brainstorming/requirements.md (§11 + §2–9) with decisions from brainstorming/open-risks.md, brainstorming/feasibility.md and brainstorming/poc-prompt.md; docs/prd.md is the frame. User: "tak, oraz z @brainstorming/poc-prompt.md" |
+| 2026-11-30 | architect | user decision | Q2: v1 split into 001–015 approved. User: "Tak, zatwierdzam" |
+| 2026-11-30 | architect | decisions | electron-builder, ad-hoc signing (internal distribution), CI +x and PTY smoke checks. Open risk: live Linux desktop test (open-risks.md pt 3). Pending Q5: live Linux test as release criterion here and in 012. depends: 001. relates: 012. |
+| 2026-11-30 | architect | proposed spec | Proposed change for Q5: in the acceptance criterion "Release criterion (pending Q5, recommended): before the first release, …" replace "(pending Q5, recommended)" with "(Q5)"; rest of the sentence unchanged. No separate task 016. |
+| 2026-11-30 | architect | user decision | Q5: the live Ubuntu 24.04 desktop test is a release criterion in 002 and 012, not a separate task. User approval: "Kryterium wydania" |
+| 2026-11-30 | architect | spec | Spec updated for Q5 and read back: acceptance criterion now "Release criterion (Q5): …", no pending marker left. Status stays todo. |
+| 2026-11-30 | architect | user decision | Q6: the live Linux desktop test stays a release criterion (Q5); owner made explicit: manual, by the user, before the first release. User: "Tak, zatwierdzam 1–5. rozwiążmy też ryzyka" |
+| 2026-11-30 | architect | spec | Q6 applied, read back (status todo). Release criterion now starts "Release criterion (Q5, Q6): manual, by the user, before the first release: …" (test content unchanged). Open-risk bullet now points to that criterion (manual, by the user, before the first release) and states it does not block implementation or review of this task. User: "Tak, zatwierdzam 1–5. rozwiążmy też ryzyka" |
+| 2026-11-30 | architect | user decision | Q7: review findings A7 and C8 applied as recommended. User approval: "zatwierdzam rekomendacje" |
+| 2026-11-30 | architect | spec | A7 applied, read back (status todo). Requirement "`asarUnpack: [\"**/node_modules/node-pty/**\"]`; …" → "`asarUnpack` covers `**/node_modules/node-pty/**` and the `sehd-hook` helper (008), so the helper is a real executable file outside `app.asar`; …". relates += 008. Reason: the 008 helper must be executable from the packed app; asar files cannot be exec'd. User approval: "zatwierdzam rekomendacje" |
+| 2026-11-30 | architect | spec | C8 applied, read back (status todo). Added requirement: CI runs on GitHub Actions with macOS and Linux runners. Prompt: "choose GitHub Actions unless the user says otherwise" → "GitHub Actions (decided; the repo has none yet)"; step 1 asarUnpack also lists `sehd-hook`. Reason: the repository is on GitHub; the CI platform was left open. User approval: "zatwierdzam rekomendacje" |
+| 2026-11-30 | architect | spec | Cosmetic fix applied, read back (status todo). Added AC: CI fails when `node_modules/electron/dist` is missing after install and passes when it exists (requirement had no AC). User approval (launch): "Also approved: the blocking and cosmetic fixes listed below" |

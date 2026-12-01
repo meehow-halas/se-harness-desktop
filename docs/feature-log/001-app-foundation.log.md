@@ -1,0 +1,14 @@
+# Feature log
+
+| date | agent | action | note |
+|------|-------|--------|------|
+| 2026-11-30 | architect | spec | First spec and prompt. Part of the v1 split 001–015 derived from brainstorming/requirements.md §11. |
+| 2026-11-30 | architect | user decision | Q1: v1 scope comes from brainstorming/requirements.md (§11 + §2–9) with decisions from brainstorming/open-risks.md, brainstorming/feasibility.md and brainstorming/poc-prompt.md; docs/prd.md is the frame. User: "tak, oraz z @brainstorming/poc-prompt.md" |
+| 2026-11-30 | architect | user decision | Q2: v1 split into 001–015 approved. User: "Tak, zatwierdzam" |
+| 2026-11-30 | architect | decisions | Main-process DB and PTY, better-sqlite3 13.2.0, React renderer, login-shell env import, macOS + Linux only. depends: none. relates: 002. |
+| 2026-11-30 | architect | user decision | Q3: Single instance added to 001 (requirement + acceptance criterion; relates += 007), requested by 007 Designer D5. Second launch shows/focuses the existing window, second process exits; consistent with 007 (Dock click / Linux tray reopen). User: "Ponowne uruchomienie aplikacji, gdy już działa: pokazać istniejące okno (single-instance)?" answered "Tak (rec.)" |
+| 2026-11-30 | architect | user decision | Q4: review findings A1, A2 and C7 applied as recommended. User approval: "zatwierdzam rekomendacje" |
+| 2026-11-30 | architect | spec | A1 applied, read back (status todo). Added requirement: SQLite table `ui_state` (key text primary key, value JSON) from a 001 migration, used by 004 (column width, expansion, selection, pan/zoom per project), 006 (dismissed hints, copy hint), 007 (first-close hint; Restored banner not persisted); added acceptance criterion (value survives restart, unwritten key returns no value). Reason: 004, 006 and 007 relied on "persisted UI state from 001" that 001 did not define. relates += 004, 006 (named by the new requirement). User approval: "zatwierdzam rekomendacje" |
+| 2026-11-30 | architect | spec | C7 applied, read back (status todo). Added requirement: colour tokens as CSS custom properties with a light and a dark value, tokens only, no hex literals; added acceptance criterion. Reason: all UX specs say "tokens only" but no spec defined the tokens. User approval: "zatwierdzam rekomendacje" |
+| 2026-11-30 | architect | prompt | A2 applied. Order: step 3 now creates the `ui_state` table and its get/set module; new step 5 single instance; new step 6 colour tokens; tests extended (ui_state restart, second launch). Reason: the spec already required single instance (Q3) but the prompt had no step for it or for ui_state. User approval: "zatwierdzam rekomendacje" |
+| 2026-11-30 | architect | prompt | Cosmetic fix: new dependencies "`shell-env` (or `fix-path` 5.x; …)" → "`shell-env` (ESM only, Node >= 20)"; shell-env is already the spec decision. User approval (launch): "Also approved: the blocking and cosmetic fixes listed below" |
