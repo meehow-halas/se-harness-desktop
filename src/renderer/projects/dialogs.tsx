@@ -12,7 +12,7 @@ export function Modal(props: { title: string; onClose(): void; busy?: boolean; c
 
   useEffect(() => {
     const panel = panelRef.current;
-    panel?.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
+    (panel?.querySelector<HTMLElement>('[data-initial-focus]') ?? panel?.querySelector<HTMLElement>('input, select, textarea, button'))?.focus();
     const returnTo = opener.current;
     return () => returnTo?.focus?.();
   }, []);

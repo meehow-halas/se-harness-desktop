@@ -28,6 +28,9 @@ import { sehdHookPath } from './status/paths';
 import { SessionStatusStore } from './status/store';
 import { publishToWindow } from './status/publish';
 import { StatusMonitor } from './status/monitor';
+import { CURSOR_HOOK_EVENTS, CURSOR_HOOK_HARNESS } from './status/cursorHooks';
+import { parseCursorAdapterConfig } from './status/cursorWindow';
+import { registerCursorHooksIpc } from './status/cursorHooksIpc';
 import { parseClaudeAdapterConfig } from './status/adapterConfig';
 import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath } from './status/harnessArgs';
 import { TmuxServer } from './sessions/tmuxServer';
@@ -106,6 +109,7 @@ async function bootstrap(): Promise<void> {
   );
   registerHarnessIpc(ipcMain, harness);
   registerProjectIpc(ipcMain, projects);
+  registerCursorHooksIpc(ipcMain, new KeyValueStore(db, 'settings'));
   registerDirectoryPicker(ipcMain, dialog);
   await harness.seedBuiltIns();
   void harness.refreshAll();
@@ -126,13 +130,20 @@ async function bootstrap(): Promise<void> {
   const statusStore = new SessionStatusStore(
     publishToWindow((channel, payload) => mainWindow?.webContents.send(channel, payload)),
   );
+  // Cursor (010): the same trust check and candidate window, with the patterns from cursor.json.
+  const cursorConfig = parseCursorAdapterConfig(
+    fs.readFileSync(path.join(app.getAppPath(), 'resources', 'adapters', 'cursor.json'), 'utf8'),
+  );
   const monitor = new StatusMonitor({
     store: statusStore,
     tmuxName: (id) => `seh-${id}`,
     paneText: (name) => tmux.paneText(name),
     windowActivity: (name) => tmux.windowActivity(name),
-    trustPatterns: claudeConfig.trustDialogPatterns,
-    trustCheckAfterMs: claudeConfig.trustCheckAfterMs,
+    trust: {
+      claude: { patterns: claudeConfig.trustDialogPatterns, afterMs: claudeConfig.trustCheckAfterMs },
+      cursor: { patterns: cursorConfig.trustDialogPatterns, afterMs: cursorConfig.trustCheckAfterMs },
+    },
+    cursor: cursorConfig,
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   });
@@ -142,6 +153,9 @@ async function bootstrap(): Promise<void> {
   }
   for (const event of OMP_HOOK_EVENTS) {
     statusRouter.subscribe('omp', event, (d) => monitor.onHook(d.sessionId, 'omp', d.event, d.payload));
+  }
+  for (const event of CURSOR_HOOK_EVENTS) {
+    statusRouter.subscribe(CURSOR_HOOK_HARNESS, event, (d) => monitor.onHook(d.sessionId, CURSOR_HOOK_HARNESS, d.event, d.payload));
   }
   const ompModule = ompHookModulePath(app.isPackaged, app.getAppPath(), process.resourcesPath);
   const sessions = new SessionService({

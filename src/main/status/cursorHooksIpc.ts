@@ -1,0 +1,43 @@
+import type { IpcMain } from 'electron';
+import { IPC, type CursorHooksOfferDto } from '../../shared/api';
+import type { KeyValueStore } from '../db/keyValueStore';
+import { applyCursorHooks, offerCursorHooks } from './cursorHooksFile';
+
+// Settings key: directories where the user declined Cursor status tracking (010 D5, asked once per directory).
+export const DECLINED_KEY = 'cursorHooks.declined';
+
+function declinedList(store: KeyValueStore): string[] {
+  const value = store.get(DECLINED_KEY, []);
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+function asDirectory(value: unknown): string {
+  if (typeof value !== 'string' || value.trim() === '') throw new Error('A project folder is required.');
+  return value;
+}
+
+export function registerCursorHooksIpc(ipc: IpcMain, settings: KeyValueStore): void {
+  ipc.handle(IPC.cursorHooksOffer, (_e, directory: unknown): CursorHooksOfferDto => {
+    const dir = asDirectory(directory);
+    if (declinedList(settings).includes(dir)) return { kind: 'declined' };
+    const offer = offerCursorHooks(dir);
+    if (offer.kind === 'unchanged') return { kind: 'unchanged' };
+    if (offer.kind === 'error') return { kind: 'error', path: offer.path, reason: offer.reason, line: offer.line };
+    return {
+      kind: 'plan',
+      path: offer.path,
+      created: offer.plan.kind === 'create',
+      lines: offer.plan.diff,
+      truncated: offer.plan.truncated,
+      totalLines: offer.plan.totalLines,
+      changedEvents: offer.plan.changedEvents,
+    };
+  });
+  ipc.handle(IPC.cursorHooksApply, (_e, directory: unknown) => applyCursorHooks(asDirectory(directory)));
+  ipc.handle(IPC.cursorHooksDecline, (_e, directory: unknown) => {
+    const dir = asDirectory(directory);
+    const list = declinedList(settings);
+    if (!list.includes(dir)) settings.set(DECLINED_KEY, [...list, dir]);
+    return null;
+  });
+}

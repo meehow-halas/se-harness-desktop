@@ -6,6 +6,9 @@ export const IPC = {
   uiStateSet: 'ui-state:set',
   settingsGet: 'settings:get',
   settingsSet: 'settings:set',
+  cursorHooksOffer: 'cursor-hooks:offer',
+  cursorHooksApply: 'cursor-hooks:apply',
+  cursorHooksDecline: 'cursor-hooks:decline',
   harnessList: 'harness:list',
   harnessSave: 'harness:save',
   harnessRemove: 'harness:remove',
@@ -48,12 +51,35 @@ export interface KeyValueApi {
   set(key: string, value: JsonValue): Promise<void>;
 }
 
+// Cursor status tracking consent (010 D1–D6): the diff preview of `<directory>/.cursor/hooks.json`.
+export type CursorHooksOfferDto =
+  | { kind: 'unchanged' | 'declined' }
+  | { kind: 'error'; path: string; reason: string; line: number | null }
+  | {
+      kind: 'plan';
+      path: string;
+      created: boolean;
+      lines: Array<{ mark: '+' | '-' | ' '; text: string }>;
+      truncated: boolean;
+      totalLines: number;
+      changedEvents: string[];
+    };
+
+export type CursorHooksApplyDto = { ok: true } | { ok: false; message: string };
+
+export interface CursorHooksApi {
+  offer(directory: string): Promise<CursorHooksOfferDto>;
+  apply(directory: string): Promise<CursorHooksApplyDto>;
+  decline(directory: string): Promise<void>;
+}
+
 export interface SehApi {
   ping(): Promise<string>;
   uiState: KeyValueApi;
   settings: KeyValueApi;
   harness: HarnessApi;
   projects: ProjectsApi;
+  cursorHooks: CursorHooksApi;
   dialog: DialogApi;
   sessions: SessionsApi;
   clipboard: ClipboardApi;

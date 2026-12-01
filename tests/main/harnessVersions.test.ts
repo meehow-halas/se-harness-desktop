@@ -61,9 +61,9 @@ describe('harnessStatus', () => {
 
   it('Cursor Agent: a tested string is ready, any other string warns (never unavailable)', () => {
     expect(harnessStatus('cursor-agent', TESTED[0], TESTED).level).toBe('ready');
-    expect(harnessStatus('cursor-agent', '2026.11.22-e9042b2', TESTED)).toEqual({
+    expect(harnessStatus('cursor-agent', '2026.11.22-0000000', TESTED)).toEqual({
       level: 'warning',
-      reason: 'Version 2026.11.22-e9042b2 is not on the tested list',
+      reason: 'Cursor Agent 2026.11.22-0000000 has not been tested for status detection. Status may be less accurate.',
     });
   });
 

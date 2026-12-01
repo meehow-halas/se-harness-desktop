@@ -28,6 +28,8 @@ export function claudeSettingsJson(): string {
 export function harnessHookArgs(builtIn: string | null, ompHookModule: string): string[] {
   if (builtIn === 'claude-code') return ['--settings', claudeSettingsJson()];
   if (builtIn === 'omp') return ['--hook', ompHookModule];
+  // Cursor (010): interactive sessions (never -p) with --trust; the app's entries skip the trust prompt (D2, D7).
+  if (builtIn === 'cursor-agent') return ['--trust'];
   return [];
 }
 

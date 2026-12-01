@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FrameGeometryDto, HarnessProfileDto, ProjectDto, SessionDto, WorkspaceDto } from '../../shared/api';
+import type { CursorHooksOfferDto, FrameGeometryDto, HarnessProfileDto, ProjectDto, SessionDto, WorkspaceDto } from '../../shared/api';
 import { columnsFor, findFreePosition, frameWidthForColumns, minFrameHeight, frameHeightForRows, NEW_FRAME_COLUMNS, snap } from '../../shared/canvasLayout';
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
@@ -9,6 +9,7 @@ import { LostView } from '../sessions/LostView';
 import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
 import { EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
 import { Canvas } from './Canvas';
+import { CursorHooksConsentDialog } from '../status/CursorHooksConsentDialog';
 import { centreOn, DEFAULT_VIEW, visibleWorld, type CanvasView } from './canvasView';
 import { PositionDialog, ProjectDialog, WorkspaceDialog, type PositionValues } from './dialogs';
 import { STRINGS } from './strings';
@@ -86,6 +87,8 @@ export function ProjectsView() {
   const [treeWidth, setTreeWidth] = useState(DEFAULT_TREE_WIDTH);
   const [views, setViews] = useState<Record<string, CanvasView>>({});
   const [dialog, setDialog] = useState<Dialog>(null);
+  // Cursor status tracking consent (010 D1): set after a save that gives a Cursor harness a directory with no app entries.
+  const [cursorOffer, setCursorOffer] = useState<{ projectName: string; directory: string; offer: CursorHooksOfferDto } | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
   // Short confirmation or error with an optional Retry (004 States: toast on save success or failure).
@@ -347,6 +350,14 @@ export function ProjectsView() {
     setAnnouncement('Project saved');
     setToast({ text: 'Project saved', retry: null });
     setDialog(null);
+    await offerCursorHooks(saved.harnessProfileId, saved.directory, saved.name);
+  }
+
+  // 010 D1: the consent dialog opens only for a Cursor harness with a directory whose file needs app entries.
+  async function offerCursorHooks(profileId: string, directory: string | null, projectName: string): Promise<void> {
+    if (!directory || profiles.find((p) => p.id === profileId)?.builtIn !== 'cursor-agent') return;
+    const offer = await window.seh.cursorHooks.offer(directory);
+    if (offer.kind === 'plan' || offer.kind === 'error') setCursorOffer({ projectName, directory, offer });
   }
 
   async function saveWorkspace(workspace: WorkspaceDto | null, project: ProjectDto, input: { name: string; harnessProfileId: string; directory: string | null }) {
@@ -356,6 +367,7 @@ export function ProjectsView() {
       setAnnouncement('Workspace saved');
       setToast({ text: 'Workspace saved', retry: null });
       setDialog(null);
+      await offerCursorHooks(saved.harnessProfileId, saved.directory, project.name);
       return;
     }
     await createWorkspace(project, input);
@@ -695,6 +707,16 @@ export function ProjectsView() {
         </div>
       ) : null}
 
+      {cursorOffer && (cursorOffer.offer.kind === 'plan' || cursorOffer.offer.kind === 'error') ? (
+        <CursorHooksConsentDialog
+          projectName={cursorOffer.projectName}
+          directory={cursorOffer.directory}
+          offer={cursorOffer.offer}
+          onDone={() => setCursorOffer(null)}
+          onToast={(text) => setToast({ text, retry: null })}
+          onRetry={() => window.seh.cursorHooks.offer(cursorOffer.directory)}
+        />
+      ) : null}
       {dialog?.kind === 'newProject' ? (
         <ProjectDialog project={null} profiles={profiles} onClose={() => setDialog(null)} onSave={(input) => saveProject(input, null)} />
       ) : null}

@@ -46,10 +46,37 @@ export function ompStatus(event: string, payload: unknown): StatusForEvent {
   }
 }
 
-// `harness` is the name sehd-hook was called with: `claude` or `omp` (009).
+// Cursor (010): sessionStart → starting, beforeSubmitPrompt → working, stop → idle, sessionEnd → exited.
+// beforeShellExecution / preToolUse / afterShellExecution open and close the candidate window (cursorWindow.ts); they
+// change no status here. No "waiting" event exists in Cursor.
+export function cursorStatus(event: string, _payload: unknown): StatusForEvent {
+  switch (event) {
+    case 'sessionStart':
+      return 'starting';
+    case 'beforeSubmitPrompt':
+      return 'working';
+    case 'stop':
+      return 'idle';
+    case 'sessionEnd':
+      return 'exited';
+    default:
+      return null;
+  }
+}
+
+// Provider for usage (010 Q11): the `model` of the stop payload through the model-to-provider mapping (013 price table).
+// A model not in the mapping, or no model at all, gives `unknown`.
+export function cursorProvider(payload: unknown, mapping: Readonly<Record<string, string>>): string {
+  const model = field(payload, 'model');
+  if (typeof model !== 'string') return 'unknown';
+  return Object.prototype.hasOwnProperty.call(mapping, model) ? mapping[model] : 'unknown';
+}
+
+// `harness` is the name sehd-hook was called with: `claude`, `omp` (009) or `cursor` (010).
 export function harnessStatus(harness: string, event: string, payload: unknown): StatusForEvent {
   if (harness === 'claude') return claudeStatus(event, payload);
   if (harness === 'omp') return ompStatus(event, payload);
+  if (harness === 'cursor') return cursorStatus(event, payload);
   return null;
 }
 
@@ -57,4 +84,12 @@ function field(payload: unknown, key: string): unknown {
   return typeof payload === 'object' && payload !== null && !Array.isArray(payload)
     ? (payload as Record<string, unknown>)[key]
     : undefined;
+}
+
+// The hook harness name for a built-in kind (003 `builtIn`) or an already-hook name. The status endpoint and the monitor
+// use `claude`, `omp` and `cursor`; profiles use `claude-code`, `omp` and `cursor-agent`.
+export function hookHarnessName(name: string): string {
+  if (name === 'claude-code') return 'claude';
+  if (name === 'cursor-agent') return 'cursor';
+  return name;
 }

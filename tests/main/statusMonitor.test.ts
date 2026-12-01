@@ -33,8 +33,12 @@ function harness(options: {
       if (options.activityRead) return options.activityRead();
       return options.activity ? options.activity() : null;
     },
-    trustPatterns: parseClaudeAdapterConfig(readFileSync(CLAUDE_ADAPTER_CONFIG, 'utf8')).trustDialogPatterns,
-    trustCheckAfterMs: options.trustAfterMs ?? 10_000,
+    trust: {
+      claude: {
+        patterns: parseClaudeAdapterConfig(readFileSync(CLAUDE_ADAPTER_CONFIG, "utf8")).trustDialogPatterns,
+        afterMs: options.trustAfterMs ?? 10_000,
+      },
+    },
     setTimer: (fn, ms) => {
       const handle = nextHandle++;
       timers.set(handle, { at: now + ms, fn });
@@ -170,6 +174,17 @@ describe('60 s idle rule (009 Q4/Q5)', () => {
     expect(h.store.get('s1')?.annotation).toBe(STALE_ANNOTATION);
     h.monitor.onHook('s1', 'claude', 'UserPromptSubmit', {});
     expect(h.store.get('s1')).toMatchObject({ status: 'working', annotation: null });
+  });
+
+  it('applies the idle rule to a Cursor session (010): working → idle with the stale annotation after 60 s of no hook and no output change', async () => {
+    const h = harness({ activity: () => 100 });
+    h.monitor.started('s1', 'cursor');
+    h.monitor.onHook('s1', 'cursor', 'beforeSubmitPrompt', {});
+    await h.flush();
+    await h.advance(IDLE_RULE_MS - 1);
+    expect(h.store.get('s1')?.status).toBe('working');
+    await h.advance(1);
+    expect(h.store.get('s1')).toMatchObject({ status: 'idle', annotation: STALE_ANNOTATION });
   });
 
   it('does not apply the idle rule to omp sessions', async () => {

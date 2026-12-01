@@ -77,12 +77,12 @@ describe('harness hook injection (009)', () => {
     expect(claudeSettingsJson()).toBe(args[1]);
   });
 
-  it('loads the omp hook module with --hook and gives other kinds nothing', () => {
+  it('loads the omp hook module with --hook and gives cursor --trust and other kinds nothing', () => {
     expect(harnessHookArgs('omp', '/app/resources/status/omp-hook.ts')).toEqual([
       '--hook',
       '/app/resources/status/omp-hook.ts',
     ]);
-    expect(harnessHookArgs('cursor-agent', '/x.ts')).toEqual([]);
+    expect(harnessHookArgs('cursor-agent', '/x.ts')).toEqual(['--trust']);
     expect(harnessHookArgs(null, '/x.ts')).toEqual([]);
   });
 });

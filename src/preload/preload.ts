@@ -78,6 +78,11 @@ const api: SehApi = {
       return () => ipcRenderer.removeListener(IPC.sessionStatus, wrapped);
     },
   },
+  cursorHooks: {
+    offer: (directory: string) => ipcRenderer.invoke(IPC.cursorHooksOffer, directory),
+    apply: (directory: string) => ipcRenderer.invoke(IPC.cursorHooksApply, directory),
+    decline: (directory: string) => ipcRenderer.invoke(IPC.cursorHooksDecline, directory),
+  },
   projects: {
     list: () => ipcRenderer.invoke(IPC.projectList),
     create: (input: ProjectInputDto) => ipcRenderer.invoke(IPC.projectCreate, input),

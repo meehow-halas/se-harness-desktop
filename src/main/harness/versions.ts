@@ -57,7 +57,7 @@ export function harnessStatus(
   if (kind === 'cursor-agent') {
     return testedCursorVersions.includes(detected)
       ? { level: 'ready' }
-      : { level: 'warning', reason: `Version ${detected} is not on the tested list` };
+      : { level: 'warning', reason: `Cursor Agent ${detected} has not been tested for status detection. Status may be less accurate.` };
   }
   const min = MINIMUM_VERSIONS[kind];
   if (min !== undefined && compareVersions(detected, min) < 0) {

@@ -1,4 +1,10 @@
 {
-  "_comment": "Cursor Agent versions tested with this app, as the tool prints them (cursor-agent --version). A version not on this list shows a warning on the profile; it never blocks a session (003, 010).",
-  "testedVersions": ["2026.12.01-2cce722"]
+  "_comment": "Cursor status adapter (010). testedVersions: exact strings as cursor-agent prints them (cursor-agent --version); a version not on this list warns on the profile and never blocks (003, 010). approvalPatterns: regular expressions tested against the last 20 lines of the pane (capture-pane -p) only while a candidate window is open. trustDialogPatterns and trustCheckAfterMs: Workspace Trust Required after starting for 10 s → needs_input. possibleWaitingAfterMs: candidate window open this long without a match → possible waiting.",
+  "testedVersions": ["2026.11.22-e9042b2", "2026.12.01-2cce722"],
+  "approvalPatterns": ["Run this command\\?", "Waiting for approval\\.\\.\\.", "\\(esc or n\\)"],
+  "trustDialogPatterns": ["Workspace Trust Required"],
+  "trustCheckAfterMs": 10000,
+  "possibleWaitingAfterMs": 4000,
+  "paneTailLines": 20,
+  "paneReadIntervalMs": 500
 }
