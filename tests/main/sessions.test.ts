@@ -9,6 +9,7 @@ import { EventLog } from '../../src/main/sessions/eventLog';
 import { SessionService, type SessionServiceDeps } from '../../src/main/sessions/sessionService';
 import { SessionStore } from '../../src/main/sessions/sessionStore';
 import { TmuxServer } from '../../src/main/sessions/tmuxServer';
+import { StatusRouter } from '../../src/main/status/router';
 import type { HarnessProfile } from '../../src/main/harness/profiles';
 import type { Project, Workspace } from '../../src/main/projects/projectStore';
 
@@ -481,6 +482,110 @@ describe('hook events', () => {
       return svc.get(session.id)?.status === 'exited' ? true : null;
     });
     expect(svc.statesFingerprint()).not.toBe(running);
+  });
+
+  it('ending a session through its pane exit or End session invalidates its status token', async () => {
+    const invalidated: string[] = [];
+    const { svc } = makeService({
+      status: { environment: (id) => ({ SEHD_TOKEN: `t-${id}` }), invalidate: (id) => invalidated.push(id) },
+    });
+    const exited = await svc.start(baseInput({ STUB_EXIT: '7' }));
+    await waitFor(() => {
+      svc.drainEvents();
+      return svc.get(exited.id)?.status === 'exited' ? true : null;
+    });
+    expect(invalidated).toContain(exited.id);
+
+    const killed = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await waitFor(async () => (await tmuxServer.panes()).find((p) => p.sessionName === killed.tmuxName)?.pid);
+    await svc.end(killed.id);
+    await waitFor(() => {
+      svc.drainEvents();
+      return svc.get(killed.id)?.status === 'exited' ? true : null;
+    });
+    expect(invalidated).toContain(killed.id);
+  });
+
+  it('a failed start invalidates the token it issued, whether tmux or the store refused', async () => {
+    const issuedTmux: string[] = [];
+    const invalidatedByTmux: string[] = [];
+    const failingTmux = Object.assign(Object.create(tmuxServer) as TmuxServer, {
+      createSession: () => Promise.reject(new Error('tmux refused')),
+    });
+    const tmuxFailure = makeService({
+      tmux: failingTmux,
+      status: {
+        environment: (id) => {
+          issuedTmux.push(id);
+          return { SEHD_TOKEN: `t-${id}` };
+        },
+        invalidate: (id) => invalidatedByTmux.push(id),
+      },
+    });
+    await expect(tmuxFailure.svc.start(baseInput({ STUB_SLEEP: '1' }))).rejects.toThrow(/tmux refused/);
+    expect(issuedTmux).toHaveLength(1);
+    expect(invalidatedByTmux).toEqual(issuedTmux);
+
+    const issuedStore: string[] = [];
+    const invalidatedByStore: string[] = [];
+    const storeFailure = makeService({
+      store: Object.assign(new SessionStore(db), {
+        insert: () => {
+          throw new Error('database refused');
+        },
+      }),
+      status: {
+        environment: (id) => {
+          issuedStore.push(id);
+          return { SEHD_TOKEN: `t-${id}` };
+        },
+        invalidate: (id) => invalidatedByStore.push(id),
+      },
+    });
+    await expect(storeFailure.svc.start(baseInput({ STUB_SLEEP: '1' }))).rejects.toThrow(/database refused/);
+    expect(issuedStore).toHaveLength(1);
+    expect(invalidatedByStore).toEqual(issuedStore);
+  });
+
+  it('a token invalidated at end is rejected by the real router', async () => {
+    const router = new StatusRouter();
+    const issued: string[] = [];
+    const { svc } = makeService({
+      status: {
+        environment: (id) => {
+          const token = router.issueToken(id);
+          issued.push(token);
+          return { SEHD_TOKEN: token };
+        },
+        invalidate: (id) => router.invalidateSession(id),
+      },
+    });
+    const session = await svc.start(baseInput({ STUB_EXIT: '3' }));
+    expect(issued).toHaveLength(1);
+    expect(router.handle(JSON.stringify({ token: issued[0], kind: 'event', harness: 'h', event: 'e', payload: {} })).status).toBe(200);
+    await waitFor(() => {
+      svc.drainEvents();
+      return svc.get(session.id)?.status === 'exited' ? true : null;
+    });
+    expect(router.handle(JSON.stringify({ token: issued[0], kind: 'event', harness: 'h', event: 'e', payload: {} })).status).toBe(401);
+  });
+
+  it('a session asks for its status variables at start and keeps them out of its command', async () => {
+    const issued: string[] = [];
+    const { svc } = makeService({
+      status: {
+        environment: (id) => {
+          issued.push(id);
+          return { SEHD_TOKEN: 'secret-token-value', SEHD_SOCKET: '/s', SEHD_HOOK: '/h' };
+        },
+        invalidate: () => undefined,
+      },
+    });
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    expect(issued).toEqual([session.id]);
+    const pane = await tmuxServer.run(['display', '-p', '-t', `=${session.tmuxName}:`, '#{pane_start_command}']);
+    expect(pane.stdout).toContain('exec env');
+    expect(pane.stdout).not.toContain('secret-token-value');
   });
 
   it('reports the server as absent on a socket with no server', async () => {

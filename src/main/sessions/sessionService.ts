@@ -5,7 +5,7 @@ import type { Project, Workspace } from '../projects/projectStore';
 import { buildSessionCommand, effectiveValues } from './command';
 import type { EventLog } from './eventLog';
 import { hookCommands } from './eventLog';
-import { type NewSession, type Session, type SessionStore } from './sessionStore';
+import { type ExitReason, type NewSession, type Session, type SessionStore } from './sessionStore';
 import type { TmuxServer } from './tmuxServer';
 
 export interface SessionServiceDeps {
@@ -20,6 +20,15 @@ export interface SessionServiceDeps {
   now?: () => string;
   newId?: () => string;
   signal?: (pid: number, signal: NodeJS.Signals) => void;
+  // The status endpoint (008): a session's variables and its tokens. Optional: without it sessions start as before.
+  status?: SessionStatusPort;
+}
+
+export interface SessionStatusPort {
+  // Issues the session's token and returns the session variables (SEHD_TOKEN, SEHD_SOCKET, SEHD_HOOK).
+  environment(sessionId: string): Readonly<Record<string, string>>;
+  // The session has ended: its token stops working.
+  invalidate(sessionId: string): void;
 }
 
 export interface StartSessionInput {
@@ -109,15 +118,22 @@ export class SessionService {
 
     const id = this.newId();
     const tmuxName = `seh-${id}`;
-    await this.deps.tmux.createSession({
-      name: tmuxName,
-      cols: input.cols,
-      rows: input.rows,
-      cwd,
-      command,
-      serverOptions: SERVER_OPTIONS,
-      hooks: hookCommands(this.deps.events.file),
-    });
+    const statusEnv = this.deps.status?.environment(id) ?? {};
+    try {
+      await this.deps.tmux.createSession({
+        name: tmuxName,
+        cols: input.cols,
+        rows: input.rows,
+        cwd,
+        command,
+        serverOptions: SERVER_OPTIONS,
+        hooks: hookCommands(this.deps.events.file),
+        env: statusEnv,
+      });
+    } catch (err) {
+      this.deps.status?.invalidate(id);
+      throw err;
+    }
 
     const row: NewSession = {
       id,
@@ -132,6 +148,7 @@ export class SessionService {
     try {
       return this.deps.store.insert(row);
     } catch (err) {
+      this.deps.status?.invalidate(id);
       // Never leave an unrecorded tmux session of this app behind; say so if it could not be removed.
       const killed = await this.deps.tmux.killSession(tmuxName);
       if (killed.code !== 0) {
@@ -191,9 +208,9 @@ export class SessionService {
       const session = this.deps.store.listLive().find((s) => s.tmuxName === event.sessionName);
       if (!session || session.status !== 'running') continue;
       if (event.kind === 'pane-died') {
-        this.deps.store.end(session.id, { exitCode: event.exitStatus, exitReason: session.killRequested ? 'killed' : null }, this.now());
+        this.endRow(session.id, { exitCode: event.exitStatus, exitReason: session.killRequested ? 'killed' : null });
       } else {
-        this.deps.store.end(session.id, { exitCode: null, exitReason: 'lost' }, this.now());
+        this.endRow(session.id, { exitCode: null, exitReason: 'lost' });
       }
     }
   }
@@ -222,7 +239,7 @@ export class SessionService {
       }
       const pane = panes.find((p) => p.sessionName === session.tmuxName);
       if (session.status === 'running' && pane?.dead) {
-        this.deps.store.end(session.id, { exitCode: pane.deadStatus, exitReason: session.killRequested ? 'killed' : null }, this.now());
+        this.endRow(session.id, { exitCode: pane.deadStatus, exitReason: session.killRequested ? 'killed' : null });
       }
     }
   }
@@ -263,9 +280,15 @@ export class SessionService {
     }
   }
 
+  // Every end of a session goes through here, so its token is invalidated with it (008).
+  private endRow(id: string, outcome: { exitCode: number | null; exitReason: ExitReason | null }): void {
+    this.deps.store.end(id, outcome, this.now());
+    this.deps.status?.invalidate(id);
+  }
+
   private markGone(session: Session): void {
     if (session.status === 'running') {
-      this.deps.store.end(session.id, { exitCode: null, exitReason: 'lost' }, this.now());
+      this.endRow(session.id, { exitCode: null, exitReason: 'lost' });
     } else if (session.exitReason !== 'lost') {
       this.deps.store.markLost(session.id, this.now());
     }

@@ -21,6 +21,9 @@ import { registerSessionIpc } from './sessions/ipc';
 import { SessionService } from './sessions/sessionService';
 import { IPC } from '../shared/api';
 import { SessionStore } from './sessions/sessionStore';
+import { StatusRouter } from './status/router';
+import { startStatusServer } from './status/server';
+import { sehdHookPath } from './status/paths';
 import { TmuxServer } from './sessions/tmuxServer';
 import { runPtySmoke, SMOKE_MARKER } from './packagingSmoke';
 import { ensureSingleInstance } from './singleInstance';
@@ -105,6 +108,11 @@ async function bootstrap(): Promise<void> {
   const events = new EventLog(path.join(app.getPath('userData'), 'tmux-events.log'));
   events.skipExisting();
   const tmux = new TmuxServer(TMUX_SOCKET);
+  // Status endpoint (008): one socket for every session's hooks; each session has its own token (in memory only).
+  const statusRouter = new StatusRouter({ log: (line) => console.warn(line) });
+  const statusSocket = path.join(app.getPath('userData'), 'run', 'status.sock');
+  const hookPath = sehdHookPath(app.isPackaged, app.getAppPath(), process.resourcesPath);
+  await startStatusServer(statusRouter, statusSocket).catch((err: unknown) => console.warn('Status endpoint did not start:', err));
   const sessions = new SessionService({
     store: new SessionStore(db),
     tmux,
@@ -113,6 +121,14 @@ async function bootstrap(): Promise<void> {
     projects,
     guard: () => harness.tmuxGuard(),
     baseEnv: getSessionEnv,
+    status: {
+      environment: (sessionId) => ({
+        SEHD_TOKEN: statusRouter.issueToken(sessionId),
+        SEHD_SOCKET: statusSocket,
+        SEHD_HOOK: hookPath,
+      }),
+      invalidate: (sessionId) => statusRouter.invalidateSession(sessionId),
+    },
   });
   // Open view (006): one `tmux attach` PTY at a time; output and exit go to the window.
   const attach = new AttachManager({

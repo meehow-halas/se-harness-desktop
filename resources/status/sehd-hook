@@ -1,0 +1,75 @@
+#!/bin/bash
+# sehd-hook <harness> <event> (008): reads the hook's JSON from stdin and sends it to the status socket with the
+# session token. Always exits 0 within about two seconds and prints {} on stdout, even with the app not running and
+# even when stdin is never closed (the read is bounded). Takes SEHD_TOKEN and SEHD_SOCKET from the session environment.
+# The payload travels as a JSON string inside the envelope, so its text cannot add or change envelope keys; the app
+# parses it. Socket client: `nc -U -w 1` (BSD netcat on macOS; OpenBSD netcat on Linux). Other netcat variants are
+# not supported. LC_ALL=C is set so the character ranges below are ASCII on every system.
+export LC_ALL=C
+
+harness="$1"
+event="$2"
+
+send() {
+  local payload token esc
+  # Bounded read: a hook whose stdin stays open gets an empty payload after one second, so the harness never waits.
+  IFS= read -r -t 1 -d '' payload
+  # Trim surrounding whitespace (a trailing newline is common), then accept only what looks like a JSON object.
+  payload="${payload#"${payload%%[![:space:]]*}"}"
+  payload="${payload%"${payload##*[![:space:]]}"}"
+  case "$payload" in
+    '{'*'}') ;;
+    *) payload='{}' ;;
+  esac
+  # Escape for a JSON string: backslash, quote, and the control characters a hook payload can contain.
+  esc="${payload//\\/\\\\}"
+  esc="${esc//\"/\\\"}"
+  esc="${esc//$'\n'/\\n}"
+  esc="${esc//$'\r'/\\r}"
+  esc="${esc//$'\t'/\\t}"
+  # The other control characters (0x01-0x1F, except tab, newline and carriage return) must be escaped too.
+  esc="${esc//$'\x08'/\\b}"
+  esc="${esc//$'\x0c'/\\f}"
+  esc="${esc//$'\x01'/\\u0001}"
+  esc="${esc//$'\x02'/\\u0002}"
+  esc="${esc//$'\x03'/\\u0003}"
+  esc="${esc//$'\x04'/\\u0004}"
+  esc="${esc//$'\x05'/\\u0005}"
+  esc="${esc//$'\x06'/\\u0006}"
+  esc="${esc//$'\x07'/\\u0007}"
+  esc="${esc//$'\x0b'/\\u000b}"
+  esc="${esc//$'\x0e'/\\u000e}"
+  esc="${esc//$'\x0f'/\\u000f}"
+  esc="${esc//$'\x10'/\\u0010}"
+  esc="${esc//$'\x11'/\\u0011}"
+  esc="${esc//$'\x12'/\\u0012}"
+  esc="${esc//$'\x13'/\\u0013}"
+  esc="${esc//$'\x14'/\\u0014}"
+  esc="${esc//$'\x15'/\\u0015}"
+  esc="${esc//$'\x16'/\\u0016}"
+  esc="${esc//$'\x17'/\\u0017}"
+  esc="${esc//$'\x18'/\\u0018}"
+  esc="${esc//$'\x19'/\\u0019}"
+  esc="${esc//$'\x1a'/\\u001a}"
+  esc="${esc//$'\x1b'/\\u001b}"
+  esc="${esc//$'\x1c'/\\u001c}"
+  esc="${esc//$'\x1d'/\\u001d}"
+  esc="${esc//$'\x1e'/\\u001e}"
+  esc="${esc//$'\x1f'/\\u001f}"
+  token="$SEHD_TOKEN"
+  # The token is 64 lowercase hex characters from the app; anything else is not sent.
+  [ "${#token}" -eq 64 ] || return 0
+  case "$token" in *[!0-9a-f]*) return 0 ;; esac
+  printf '{"token":"%s","kind":"event","harness":"%s","event":"%s","payload":"%s"}\n' \
+    "$token" "$harness" "$event" "$esc" | nc -U -w 1 "$SEHD_SOCKET" >/dev/null 2>&1
+}
+
+case "$harness" in ''|*[!A-Za-z0-9_.-]*) printf '{}'; exit 0 ;; esac
+case "$event" in ''|*[!A-Za-z0-9_.-]*) printf '{}'; exit 0 ;; esac
+
+if [ -n "$SEHD_TOKEN" ] && [ -n "$SEHD_SOCKET" ] && command -v nc >/dev/null 2>&1; then
+  send
+fi
+
+printf '{}'
+exit 0

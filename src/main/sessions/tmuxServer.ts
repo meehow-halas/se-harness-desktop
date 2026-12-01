@@ -21,6 +21,8 @@ export interface NewSessionInput {
   command: string;
   serverOptions: readonly { scope: 'global' | 'server'; key: string; value: string }[];
   hooks: readonly { event: 'pane-died' | 'session-closed'; command: string }[];
+  // Session environment (008): passed with `new-session -e`, so values never appear in the command string.
+  env?: Readonly<Record<string, string>>;
 }
 
 // Wraps the tmux CLI on the app's dedicated server (`tmux -L <socket>`). Arguments go as argv, never through a shell.
@@ -112,6 +114,7 @@ export class TmuxServer {
       String(input.rows),
       '-c',
       input.cwd,
+      ...Object.entries(input.env ?? {}).flatMap(([key, value]) => ['-e', `${key}=${value}`]),
       input.command,
     );
     return new Promise((resolve, reject) => {
