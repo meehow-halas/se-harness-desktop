@@ -26,6 +26,11 @@ import { StatusRouter } from './status/router';
 import { startStatusServer } from './status/server';
 import { claudeStatuslinePath, sehdHookPath } from './status/paths';
 import { ClaudeTurnTracker } from './usage/claudeTurns';
+import { OmpTurnEstimator } from './usage/ompEstimate';
+import { registerOverridesIpc } from './usage/overridesIpc';
+import { parseOverrides } from './usage/overrides';
+
+const OVERRIDES_KEY = 'pricing.overrides';
 import { readUserStatuslineCommand } from './usage/userStatusline';
 import { SessionStatusStore } from './status/store';
 import { publishToWindow } from './status/publish';
@@ -203,15 +208,21 @@ async function bootstrap(): Promise<void> {
     },
   });
   // Open view (006): one `tmux attach` PTY at a time; output and exit go to the window.
+  // omp usage estimate (013): counts the text of each omp turn. Created below; attach calls it through the variable.
+  let ompEstimator: OmpTurnEstimator | null = null;
   const attach = new AttachManager({
     spawn: (file, args, options) => pty.spawn(file, [...args], options),
     env: () => definedEnv(getSessionEnv()),
     cwd: () => app.getPath('home'),
     emit: (event) => {
       // Output marks a hidden session unread (011); the window learns about it through its next summary refresh.
-      if (event.kind === 'data') summary?.onOutput(event.sessionId);
+      if (event.kind === 'data') {
+        summary?.onOutput(event.sessionId);
+        ompEstimator?.onOutput(event.sessionId, event.data);
+      }
       mainWindow?.webContents.send(IPC.sessionEvent, event);
     },
+    onInput: (sessionId, data) => ompEstimator?.onInput(sessionId, data),
   });
   // Tile thumbnails (006): refreshed every 2 s while the window is visible; changes go to the window.
   const thumbs = new ThumbnailService({
@@ -271,6 +282,41 @@ async function bootstrap(): Promise<void> {
   statusRouter.subscribe('claude', 'UserPromptSubmit', (d) => claudeTurns.onPromptSubmit(d.sessionId));
   statusRouter.subscribe('claude', 'Stop', (d) => claudeTurns.onStop(d.sessionId));
   statusRouter.subscribe('claude', 'statusline', (d) => claudeTurns.onStatusline(d.sessionId, d.payload));
+  // omp usage (013): agent_start … agent_end is one turn; the estimate is written at agent_end.
+  ompEstimator = new OmpTurnEstimator({
+    lookup: (sessionId) => {
+      const s = sessions.get(sessionId);
+      const ws = s ? projects.getWorkspace(s.workspaceId) : null;
+      const pr = ws ? projects.getProject(ws.projectId) : null;
+      if (!s || !ws || !pr) return null;
+      const profile = profiles.get(s.harnessProfileId);
+      return {
+        sessionId: s.id,
+        sessionName: s.name,
+        workspaceId: ws.id,
+        workspaceName: ws.name,
+        projectId: pr.id,
+        projectName: pr.name,
+        provider: profile?.provider ?? null,
+        configModel: s.model,
+        mode: 'standard',
+      };
+    },
+    table: priceTable,
+    store: usageStore,
+    now: () => new Date(),
+  });
+  const omp = ompEstimator;
+  statusRouter.subscribe('omp', 'agent_start', (d) => omp.onAgentStart(d.sessionId));
+  statusRouter.subscribe('omp', 'agent_end', (d) => void omp.onAgentEnd(d.sessionId));
+  // Price overrides (013 Q5, Q7): kept in settings, so they survive a restart and a reload of the shipped table.
+  const settingsStore = new KeyValueStore(db, 'settings');
+  registerOverridesIpc(ipcMain, {
+    shipped: () => priceTable,
+    getList: () => parseOverrides(settingsStore.get(OVERRIDES_KEY, [])),
+    setList: (list) => settingsStore.set(OVERRIDES_KEY, list.map((o) => ({ ...o }))),
+    store: usageStore,
+  });
   registerClipboardIpc(ipcMain, clipboard);
   ipcMain.handle(IPC.appAccessibilityEnabled, () => app.accessibilitySupportEnabled);
   ipcMain.handle(IPC.shellOpenExternal, async (_e, url: unknown) => {

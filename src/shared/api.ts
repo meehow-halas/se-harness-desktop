@@ -38,6 +38,10 @@ export const IPC = {
   sessionsChanged: 'sessions:changed',
   // Status summary per workspace and project, with unread marks (011). Read on demand.
   statusSummary: 'status:summary',
+  // Price overrides (013 Q5, Q7): list, save and reprice, remove.
+  usageOverrideList: 'usage:override:list',
+  usageOverrideSave: 'usage:override:save',
+  usageOverrideRemove: 'usage:override:remove',
   // The session open in the viewport and window focus, reported by the window (011 Visible rule).
   sessionsVisibility: 'sessions:visibility',
   clipboardWrite: 'clipboard:write',

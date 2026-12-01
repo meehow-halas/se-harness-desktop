@@ -33,6 +33,8 @@ export interface AttachManagerDeps {
   env: () => Record<string, string>;
   cwd: () => string;
   emit: (event: AttachEvent) => void;
+  // Text the user sent to an attached session (013: omp estimate counts it). Optional.
+  onInput?: (sessionId: string, data: string) => void;
 }
 
 interface Current {
@@ -79,7 +81,9 @@ export class AttachManager {
 
   // Input and resize go only to the open view of that session; anything else is ignored.
   input(sessionId: string, data: string): void {
-    if (this.current?.sessionId === sessionId) this.current.pty.write(data);
+    if (this.current?.sessionId !== sessionId) return;
+    this.current.pty.write(data);
+    this.deps.onInput?.(sessionId, data);
   }
 
   resize(sessionId: string, cols: number, rows: number): void {
