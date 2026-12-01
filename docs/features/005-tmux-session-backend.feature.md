@@ -1,7 +1,7 @@
 ---
 id: 005-tmux-session-backend
 title: tmux session backend
-status: todo
+status: done
 type: feature
 depends: [003-harness-profiles, 004-projects-and-workspaces]
 relates: [006-terminal-view-and-session-actions, 007-background-run-and-app-exit, 008-status-endpoint]

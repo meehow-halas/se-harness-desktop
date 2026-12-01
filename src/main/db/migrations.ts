@@ -70,4 +70,29 @@ export const migrations: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 4,
+    name: 'sessions',
+    // harness_profile_id has no foreign key: a profile in use by a session must not block a profile delete
+    // (the session keeps its snapshot of the profile id; see 005 known gaps in the feature log).
+    up: `
+      CREATE TABLE sessions (
+        id                 TEXT PRIMARY KEY NOT NULL,
+        workspace_id       TEXT NOT NULL REFERENCES workspaces(id),
+        harness_profile_id TEXT NOT NULL,
+        name               TEXT NOT NULL,
+        model              TEXT,
+        initial_prompt     TEXT,
+        tmux_name          TEXT NOT NULL UNIQUE,
+        status             TEXT NOT NULL CHECK (status IN ('running', 'exited')),
+        exit_code          INTEGER,
+        exit_reason        TEXT CHECK (exit_reason IN ('killed', 'lost') OR exit_reason IS NULL),
+        kill_requested     INTEGER NOT NULL DEFAULT 0,
+        created_at         TEXT NOT NULL,
+        ended_at           TEXT,
+        deleted_at         TEXT
+      );
+      CREATE INDEX sessions_by_workspace ON sessions(workspace_id);
+    `,
+  },
 ];

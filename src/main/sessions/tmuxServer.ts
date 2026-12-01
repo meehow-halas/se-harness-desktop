@@ -1,0 +1,141 @@
+import { execFile, spawn } from 'node:child_process';
+
+export interface TmuxResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+export interface PaneInfo {
+  sessionName: string;
+  pid: number | null;
+  dead: boolean;
+  deadStatus: number | null;
+}
+
+export interface NewSessionInput {
+  name: string;
+  cols: number;
+  rows: number;
+  cwd: string;
+  command: string;
+  serverOptions: readonly { scope: 'global' | 'server'; key: string; value: string }[];
+  hooks: readonly { event: 'pane-died' | 'session-closed'; command: string }[];
+}
+
+// Wraps the tmux CLI on the app's dedicated server (`tmux -L <socket>`). Arguments go as argv, never through a shell.
+export class TmuxServer {
+  constructor(readonly socket: string) {}
+
+  private argv(args: readonly string[]): string[] {
+    return ['-L', this.socket, ...args];
+  }
+
+  run(args: readonly string[]): Promise<TmuxResult> {
+    return new Promise((resolve) => {
+      execFile('tmux', this.argv(args), { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+        // A failure to run tmux at all (no binary, no exit code) is -1: unknown, not "server missing".
+        const code = err === null ? 0 : typeof err.code === 'number' ? err.code : -1;
+        resolve({ code, stdout: String(stdout), stderr: String(stderr) });
+      });
+    });
+  }
+
+  async exec(args: readonly string[]): Promise<string> {
+    const r = await this.run(args);
+    if (r.code !== 0) throw new Error(`tmux ${args[0]} failed: ${r.stderr.trim() || `exit ${r.code}`}`);
+    return r.stdout;
+  }
+
+  // running / absent (tmux says no server on this socket) / unknown (tmux could not be run or answered otherwise).
+  async serverState(): Promise<'running' | 'absent' | 'unknown'> {
+    const r = await this.run(['list-sessions', '-F', '#{session_name}']);
+    if (r.code === 0) return 'running';
+    // Only "no socket" means absent; a permission or other connection error is unknown.
+    if (/no server running|error connecting to .*No such file or directory/.test(r.stderr)) return 'absent';
+    return 'unknown';
+  }
+
+  // null when tmux did not answer: the caller must not treat that as "no sessions".
+  async sessionNames(): Promise<Set<string> | null> {
+    const r = await this.run(['list-sessions', '-F', '#{session_name}']);
+    if (r.code !== 0) return null;
+    return new Set(r.stdout.split('\n').filter((line) => line !== ''));
+  }
+
+  // tmux turns tabs in -F output into "_", so fields are separated by "|" (generated session names never contain it).
+  // null when tmux did not answer (same meaning as sessionNames).
+  async panes(): Promise<PaneInfo[] | null> {
+    const r = await this.run(['list-panes', '-a', '-F', '#{session_name}|#{pane_pid}|#{pane_dead}|#{pane_dead_status}']);
+    if (r.code !== 0) return null;
+    return r.stdout
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => {
+        const [sessionName = '', pid = '', dead = '', status = ''] = line.split('|');
+        return {
+          sessionName,
+          pid: /^\d+$/.test(pid) ? Number(pid) : null,
+          dead: dead === '1',
+          deadStatus: /^\d+$/.test(status) ? Number(status) : null,
+        };
+      });
+  }
+
+  // true / false (definitely gone: no session or no server) / null (tmux did not answer: unknown).
+  async hasSession(name: string): Promise<boolean | null> {
+    const r = await this.run(['has-session', '-t', `=${name}`]);
+    if (r.code === 0) return true;
+    if (/can't find session|no server running|No such file or directory/.test(r.stderr)) return false;
+    return null;
+  }
+
+  // One tmux invocation: the server (when absent) starts with the first command, which runs with stdio ignored.
+  // Options and hooks come before new-session in the same chain, so they are set before the harness can exit.
+  createSession(input: NewSessionInput): Promise<void> {
+    const chain: string[] = ['start-server'];
+    for (const opt of input.serverOptions) {
+      chain.push(';', 'set-option', opt.scope === 'server' ? '-s' : '-g', opt.key, opt.value);
+    }
+    for (const hook of input.hooks) {
+      chain.push(';', 'set-hook', '-g', hook.event, hook.command);
+    }
+    chain.push(
+      ';',
+      'new-session',
+      '-d',
+      '-s',
+      input.name,
+      '-x',
+      String(input.cols),
+      '-y',
+      String(input.rows),
+      '-c',
+      input.cwd,
+      input.command,
+    );
+    return new Promise((resolve, reject) => {
+      const child = spawn('tmux', this.argv(chain), { stdio: 'ignore' });
+      child.on('error', reject);
+      child.on('close', (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`tmux could not start session ${input.name} (exit ${code})`));
+      });
+    });
+  }
+
+  killSession(name: string): Promise<TmuxResult> {
+    return this.run(['kill-session', '-t', `=${name}`]);
+  }
+
+  capture(name: string, history: boolean): Promise<string> {
+    // "=name:" is the exact session's active pane (a bare "=name" is a session target, not a pane).
+    const target = `=${name}:`;
+    const args = history ? ['capture-pane', '-p', '-J', '-S', '-', '-E', '-', '-t', target] : ['capture-pane', '-p', '-t', target];
+    return this.exec(args);
+  }
+
+  attachArgs(name: string): string[] {
+    return this.argv(['-u', 'attach-session', '-t', `=${name}`]);
+  }
+}
