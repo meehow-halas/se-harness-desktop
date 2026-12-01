@@ -17,7 +17,8 @@ Each session is one harness process running in tmux on the app's own tmux server
 
 ## Requirements
 
-- Session: belongs to a workspace; harness pre-filled from the workspace (user may change); working directory from the workspace; optional model when the profile supports it; name.
+- Session: belongs to a workspace; harness pre-filled from the workspace (user may change); working directory from the workspace; optional model when the profile supports it; optional initial prompt (016); name.
+- Model and initial prompt reach the harness through the 003 profile templates; each substituted value is quoted in the tmux shell command so it arrives as one unchanged argument (no shell expansion). A value without a template is not passed.
 - Session name: stored with the session and editable after start (the change is stored). When none is given at start, the default is generated as "<harness name> <n>", numbered per workspace (for example "Claude Code 1", "Claude Code 2"). Names need not be unique within a workspace. The name is not the tmux session name; renaming does not touch tmux.
 - A new session is created with `new-session -x <cols> -y <rows>` set from the viewport size given by the caller (006).
 - All sessions run on a dedicated tmux server (`tmux -L <app socket name>`), never on the user's default server, with `remain-on-exit on`, `mouse on`, `history-limit 50000`, `status off`, `set-clipboard external` (default; must not be `on`), `window-size latest` (set by the app), and hooks `pane-died` and `session-closed` reporting to the app.
@@ -43,6 +44,7 @@ Each session is one harness process running in tmux on the app's own tmux server
 - When the PTY client of the open view ends and its tmux session no longer exists, the session ends as `exited`, reason `lost`, without waiting for the 30 s timer.
 - An env variable given to a session is visible inside its process; non-ASCII output is not replaced with `_` when attached with `-u`.
 - With tmux 3.3 (stubbed), session start is refused.
+- A session started with a model and an initial prompt that contain spaces, quotes and `$` passes each as one unchanged argument (checked with a stub harness that prints its argv).
 - A session started without a name gets "<harness name> <n>" with n numbered per workspace; a session started with a name keeps it.
 - Renaming a session stores the new name (still there after app restart) and leaves its tmux session name unchanged; two sessions in one workspace may have the same name.
 - A session started with a given size (for example 132x41) has `tmux display -p '#{window_width}x#{window_height}'` equal to that size before any client attaches.

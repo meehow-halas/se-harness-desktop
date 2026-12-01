@@ -4,7 +4,7 @@ title: Status endpoint
 status: todo
 type: feature
 depends: [005-tmux-session-backend]
-relates: [002-packaging-and-signing, 009-claude-code-and-omp-status-adapters, 010-cursor-status-adapter, 013-usage-collection-and-pricing]
+relates: [002-packaging-and-signing, 009-claude-code-and-omp-status-adapters, 010-cursor-status-adapter, 013-usage-collection-and-pricing, 016-agent-session-orchestration]
 tracker:
 ui: false
 ---
@@ -24,6 +24,7 @@ Harness hooks need one safe local channel to report status and usage events to t
 - Token → session map: an event changes only the session mapped to its token; a `session_id` in the payload never selects the target. The first harness `session_id` is stored; a different one later is logged.
 - Limits: payload > 1 MB → 413; invalid JSON → 400; missing or unknown token → 401; token invalidated when the session becomes `exited`.
 - Events are delivered to an in-process event bus that adapters subscribe to by harness and event name.
+- Request and response: besides one-way events, the endpoint takes a request that gets one JSON response on the same connection, under the same token, size and JSON rules. 008 owns this framing; 016 defines the `sehd` commands that use it.
 - Hooks must not modify user config files; injection only through CLI flags or session environment.
 
 ## Acceptance criteria
@@ -37,6 +38,7 @@ Harness hooks need one safe local channel to report status and usage events to t
 - `sehd-hook` prints `{}` on stdout for an event whose harness expects a JSON reply, also when the app is not running.
 - After a session's first harness `session_id` is stored, an event with a different `session_id` and the same token is logged and still changes only that session; the stored `session_id` stays the first one.
 - An accepted event reaches the event-bus subscribers of its harness and event name, and no subscriber of another harness or event name.
+- A request with a valid token gets one JSON response on the same connection; with no or an unknown token it gets 401 and no handler runs.
 - `sehd-hook <harness> <event>` reads `SEHD_TOKEN` and `SEHD_SOCKET` from its environment; with `SEHD_SOCKET` pointing to a test socket, the event arrives there.
 
 ## Architectural decisions

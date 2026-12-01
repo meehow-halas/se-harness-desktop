@@ -17,7 +17,7 @@ Users need to see what their agent work costs where they work: next to each sess
 
 ## Requirements
 
-- Tree: cost next to each session and workspace (and project), in the slots from 004; the slot shows cost only, tokens are in the tooltip, the accessible description and project details.
+- Tree: cost next to each workspace and project (no session nodes, 004), in the slots from 004; the slot shows cost only, tokens are in the tooltip, the accessible description and project details.
 - Project details: total plus breakdown per workspace and per session, with a filter "include archived" (default off).
 - Values with source `estimate` (or containing estimated parts) are visually distinct from `log` values; a cost reported by the harness (Claude Code) is labelled as such.
 - A missing price shows "No price" instead of a cost (tokens in the tooltip and details); it is never shown as 0.
@@ -31,11 +31,11 @@ Users need to see what their agent work costs where they work: next to each sess
 - A Cursor session without a price shows "No price" in the slot and its tokens in the tooltip; after a manual price is entered, it shows a cost.
 - Project details totals equal the sum of shown rows; toggling "include archived" adds archived workspaces and sessions and changes the total accordingly.
 - The tree values for a workspace equal the sum of its sessions.
-- UX: Tree nodes for session, workspace and project show cost in a 56 px slot right of the status slot; adding or changing a value changes no node width or height.
+- UX: Tree nodes for workspace and project show cost in a 56 px slot right of the status slot; adding or changing a value changes no node width or height.
 - UX: The frame header cost slot stays 56 px and shows the workspace cost.
 - UX: The session tile footer shows lifecycle text left and a 56 px cost slot right; the tile stays 240×152, lifecycle text truncates before the slot, accessible name stays "<name>, <status label>" (the 011 status Badge label, plus ", unread" when marked; 006 D1), cost in the accessible description.
 - UX: The open-view bar shows a 56 px cost slot after the status text and before the spacer; order Back to canvas, name, harness Badge, status text, cost, then actions; below 720 px the name truncates first and the slot stays.
-- UX: Tile, bar, tree and frame header show the same cost text for the same session.
+- UX: Tile and bar show the same cost text for the same session; tree node and frame header show the same cost text for the same workspace.
 - UX: Slot format: below $10 two decimals; $10 to $999 whole dollars; from $1,000 "$1.2k"; non-zero below one cent "<$0.01"; details and tooltips two decimals with thousands separators.
 - UX: log-only shows no mark; estimate-only prefix "~"; mixed "~" and "*"; each mark has hidden text and the tooltip names the state.
 - UX: Some unpriced records: "≥" before the cost; tooltip states the number of records without a price.
@@ -65,7 +65,7 @@ Users need to see what their agent work costs where they work: next to each sess
 
 ## UX/UI decisions
 
-- D1 Where numbers appear. Tree: cost in the 56 px slot of session, workspace and project nodes, right of the 64 px status slot. Frame header: workspace cost in the 56 px slot after the status slot. Session tile: 56 px cost slot at the right of the 24 px footer (change to 006 D1/D2). Open-view bar: 56 px cost slot after the status text, before the spacer (change to 006 D6). Project details: cost region. Archive list: 56 px slot per row. Slots keep their size empty or filled. Values come from the 013 aggregation; the renderer does no math. Tree values exclude archived items; a workspace value equals the sum of its sessions.
+- D1 Where numbers appear. Tree: cost in the 56 px slot of workspace and project nodes, right of the 64 px status slot. Frame header: workspace cost in the 56 px slot after the status slot. Session tile: 56 px cost slot at the right of the 24 px footer (change to 006 D1/D2). Open-view bar: 56 px cost slot after the status text, before the spacer (change to 006 D6). Project details: cost region. Archive list: 56 px slot per row. Slots keep their size empty or filled. Values come from the 013 aggregation; the renderer does no math. Tree values exclude archived items; a workspace value equals the sum of its sessions.
 - D1b Tile and bar. Tile footer: lifecycle text ("Running", "exited (7)", "killed", "lost") left, truncated before the cost slot; tile stays 240×152; primary name stays "<name>, <status label>" (the 011 status Badge label, plus ", unread" when marked; 006 D1; the footer lifecycle text is not part of it); cost goes into the accessible description. Bar: slot between status text and spacer; below 720 px the name truncates first. Ended or lost sessions show their last known cost the same way.
 - D2 Slot format. Text 12 px, tabular numerals, right-aligned, tokens only, never truncated. Below $10: two decimals ("$1.23"). $10 to $999: whole dollars ("$12", "$845"). From $1,000: one decimal and "k" ("$1.2k", "$12k"). Non-zero below one cent: "<$0.01". True zero with priced records: "$0.00". Project details and tooltips: two decimals with separators ("$1,234.56"). Tokens compact in tight places ("845", "12.3k", "1.2M"); full numbers with separators in tooltips and details. en-US via Intl, USD only. The slot shows cost only.
 - D3 Markers (text glyphs, never colour only; glyph aria-hidden, visually hidden word follows). log only: no mark ("$1.23"). estimate only: prefix "~" ("~$1.23", hidden "estimated"). Partly estimated: "~" prefix and "*" suffix ("~$1.23*", hidden "partly estimated"). Some records without a price: "≥" replaces "~" ("≥$1.23", hidden "at least"); tooltip lists all conditions. Harness-reported cost (Claude Code) counts as log: tooltip "Reported by Claude Code", Source column "Log (reported by harness)". "API price equivalent" in every tooltip, in the details column header, and as a note under the summary. Visible legend in the details cost region: "~ estimated from terminal output · * partly estimated · ≥ at least, some records have no price. Costs are API price equivalent, not what you were billed."

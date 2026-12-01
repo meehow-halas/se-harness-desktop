@@ -4,7 +4,7 @@ title: Packaging and signing
 status: todo
 type: feature
 depends: [001-app-foundation]
-relates: [008-status-endpoint, 012-notifications-badge-and-tray]
+relates: [008-status-endpoint, 012-notifications-badge-and-tray, 016-agent-session-orchestration]
 tracker:
 ui: false
 ---
@@ -18,7 +18,7 @@ Produce installable builds for macOS and Linux that run PTY sessions and can sho
 ## Requirements
 
 - `electron-builder` builds: macOS (arm64, `.app`/`.dmg`) and Linux (AppImage and/or `.deb`).
-- `asarUnpack` covers `**/node_modules/node-pty/**` and the `sehd-hook` helper (008), so the helper is a real executable file outside `app.asar`; `node-pty` is rebuilt for Electron by the builder.
+- `asarUnpack` covers `**/node_modules/node-pty/**`, the `sehd-hook` helper (008) and, once 016 adds it, the `sehd` CLI, so each helper is a real executable file outside `app.asar`; `node-pty` is rebuilt for Electron by the builder.
 - CI runs on GitHub Actions (the repository is on GitHub), with macOS and Linux runners.
 - macOS: always signed ad-hoc (`mac.identity: "-"`), with entitlement `com.apple.security.cs.disable-library-validation` or `hardenedRuntime: false`. No Developer ID, no notarization.
 - Install notes for macOS include `xattr -dr com.apple.quarantine <app>`.
@@ -31,6 +31,7 @@ Produce installable builds for macOS and Linux that run PTY sessions and can sho
 - A macOS build reports `Signature=adhoc` (`codesign -dv`) and starts after `xattr -dr com.apple.quarantine`.
 - The packed macOS app emits a notification `show` event (signed ad-hoc), not `failed`.
 - The CI `+x` check fails a build whose `spawn-helper` lacks the execute bit, and passes a correct one.
+- In the packed app, `sehd-hook` (and `sehd` once 016 exists) is an executable file under `app.asar.unpacked`.
 - The CI smoke test runs a PTY inside the packed app on macOS and Linux.
 - A Linux package installs and starts on Ubuntu 24.04.
 - CI fails when `node_modules/electron/dist` is missing after install, and passes when it exists.

@@ -21,7 +21,7 @@ The core promise of the app is that agents keep working while the user is not lo
 - Closing the last window does not quit the app: it stays in the dock (macOS) or tray (Linux) and keeps tracking statuses; reopening shows the window again. Quitting happens only through an explicit Quit.
 - On Quit, the app asks: "Leave sessions in background" or "End all sessions". "End all" ends the harness process of every live app session as End session does (005, 006): the tmux pane is kept (dead pane) and each session ends as `exited` with reason `killed`; the session list on the app's tmux socket does not change until the user deletes a session (014). "Leave" detaches only.
 - On app start, sessions that still exist on the app's tmux server are shown as live and reattach on open; their status is `unknown` until a status event arrives. Sessions that no longer exist are `exited` (reconciliation in 005).
-- Setting (off by default): while any session is `working`, prevent idle system sleep (`powerSaveBlocker`, `prevent-app-suspension`). The setting text says it does not prevent sleep on lid close.
+- Setting (off by default, stored in the 001 `settings` table): while any session is `working`, prevent idle system sleep (`powerSaveBlocker`, `prevent-app-suspension`). The setting text says it does not prevent sleep on lid close.
 - Minimal tray icon on Linux so the app is reachable with no window; richer tray content is 012.
 
 ## Acceptance criteria

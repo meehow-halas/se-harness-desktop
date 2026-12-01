@@ -6,7 +6,7 @@ Per-session hook injection for Claude Code and omp, and the event → status map
 
 ## Order
 
-1. Status store and publishing (session status, timestamp) shared with 010.
+1. Status store and publishing (session status, timestamp) shared with 010; adapter config files `resources/adapters/claude-code.json` and `resources/adapters/omp.json` (trust dialog pattern, Stop fallback patterns).
 2. Claude Code: build `--settings` per session with hooks calling `sehd-hook claude <event>`; mapping with required events (`PermissionRequest` → `needs_input`, `Stop` → `idle`) and optional ones (`Notification`, `StopFailure`); 10 s trust-dialog check (spec Requirements: Trust dialog).
 3. Stop fallback and the 60 s idle rule with the tmux `window_activity` check (spec Requirements: Fallback, Failed turn).
 4. omp: hook module shipped with the app calling `sehd-hook omp <event>`, `--hook` injection, mapping with `willContinue`.

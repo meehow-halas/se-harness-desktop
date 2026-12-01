@@ -7,7 +7,7 @@ Tokens and cost in the tree, project details with per-workspace and per-session 
 ## Order
 
 1. IPC for the 015 aggregates from 013 and live updates (in place, at most once per second per node).
-2. CostValue (format and marks "~", "~…*", "≥", "No price", "—", "Reported by Claude Code") in every 56 px cost slot: tree nodes (session, workspace, project; archived excluded), frame header (004), session tile footer and open-view bar (006), archive rows (014, regardless of the filter). Cost sentence in the accessible description; slots keep their size empty or filled.
+2. CostValue (format and marks "~", "~…*", "≥", "No price", "—", "Reported by Claude Code") in every 56 px cost slot: tree nodes (workspace, project; archived excluded), frame header (004), session tile footer and open-view bar (006), archive rows (014, regardless of the filter). Cost sentence in the accessible description; slots keep their size empty or filled.
 3. Project details cost region (014 slot) with breakdown table and "Include archived" filter (off on every open).
 4. Settings > Prices and the price dialog: save through the 013 "save price override and reprice" action, removal through "remove price override".
 5. Tests: sums, archived toggle, NULL vs priced, estimate marking.

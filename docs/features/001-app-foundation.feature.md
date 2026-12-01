@@ -4,7 +4,7 @@ title: App foundation
 status: todo
 type: feature
 depends: []
-relates: [002-packaging-and-signing, 004-projects-and-workspaces, 006-terminal-view-and-session-actions, 007-background-run-and-app-exit]
+relates: [002-packaging-and-signing, 004-projects-and-workspaces, 006-terminal-view-and-session-actions, 007-background-run-and-app-exit, 012-notifications-badge-and-tray, 016-agent-session-orchestration]
 tracker:
 ui: false
 ---
@@ -25,7 +25,9 @@ Create the application skeleton every other v1 feature builds on: an Electron ma
 - One main window. Platforms: macOS and Linux (requirements.md §9).
 - Single instance: launching the app again while it runs shows the existing window (restored if minimized, focused; created again if the last window was closed, the case of 007). The second launch starts no second instance: its process exits.
 - Persisted UI state: a SQLite table `ui_state` (`key` text primary key, `value` JSON), created by a 001 migration, read and written through one main-process module and the preload bridge. Later features keep view state there: 004 (left column width, tree expansion, selection, canvas pan and zoom per project), 006 (dismissed hints, including the copy hint), 007 (the first-close hint; the per-start "Restored" banner is not persisted).
+- App settings: a SQLite table `settings` (`key` text primary key, `value` JSON), created by a 001 migration, read and written through one main-process module and the preload bridge; a key never written returns the default given by the feature that owns it. Later features keep user settings there: 006 (screen reader toggle), 007 (keep the system awake), 012 (notification checkboxes), 016 (max child sessions per orchestrator). `ui_state` holds view state only; prices are not settings (013 price table).
 - Colour tokens: defined once in the renderer as CSS custom properties, each with a light and a dark value. UI code uses tokens only, no hex literals.
+- Theme: v1 follows the operating system theme (Electron `nativeTheme`, CSS `prefers-color-scheme`) and switches live when it changes; there is no manual light / dark choice in v1 (backlog: `docs/backlog/light-dark-system-theme.md`).
 
 ## Acceptance criteria
 
@@ -37,6 +39,8 @@ Create the application skeleton every other v1 feature builds on: an Electron ma
 - Without `LANG` in the login shell, the session environment exposes `LANG=en_US.UTF-8`.
 - With the app running (window open, minimized, or closed with the app still in the dock / tray), a second launch focuses and shows the existing app's window; the second process exits and only one app process remains.
 - A value written to `ui_state` under a key through the bridge is returned for that key after an app restart; a key never written returns no value.
+- A value written to `settings` under a key through the bridge is returned for that key after an app restart; a key never written returns the owning feature's default.
+- With the OS in dark mode the renderer uses the dark token values, in light mode the light ones; changing the OS theme while the app runs switches the tokens without a restart.
 - Colour tokens exist as CSS custom properties with a light and a dark value each; the renderer source has no hex colour literals outside the token definitions.
 
 ## Architectural decisions
@@ -46,3 +50,5 @@ Create the application skeleton every other v1 feature builds on: an Electron ma
 - `shell-env` style login-shell import instead of relying on `launchctl` (open-risks.md pt 14: Finder start has system PATH only).
 - React chosen for the renderer (feasibility.md, decisions 2026-11-30).
 - Windows is out of scope for v1.
+- User settings live in their own `settings` table, apart from `ui_state` view state, so each setting has one store and one default (consistency review 2026-12-01).
+- System theme only in v1; a manual theme switch is parked in the backlog (user decision 2026-12-01).

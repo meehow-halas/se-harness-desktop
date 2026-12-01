@@ -30,6 +30,7 @@ To show what each agent is doing, the app maps harness hook events to session st
   - `agent_end` with `willContinue !== true` → `idle` (`session_stop` is not an idle marker)
   - `session_shutdown` → `exited`.
 - Trust dialog: a Claude Code session in `starting` longer than 10 s → read the screen (`capture-pane -p`); the trust dialog pattern (kept in the adapter config file, not in code) → `needs_input`. This check, the required/optional event split above (`PermissionRequest` → `needs_input`, `Stop` → `idle`, `Notification` / `StopFailure` optional), the Stop fallback and the 60 s idle rule with the tmux output check are the spec the 009 prompt steps implement.
+- Adapter config files: patterns and per-harness settings live in `resources/adapters/claude-code.json` and `resources/adapters/omp.json` (same role as 010's `cursor.json`), not in code. 016 adds its empty-input pattern and orchestrator flag to these files.
 - Status changes are stored with a timestamp and published to the renderer.
 - No user config file (`~/.claude/settings.json`, `~/.omp`) is written; global user hooks may still fire and must not break the adapter.
 - The built-in profiles from 003 get status adapter `hooks` with these mappings.
@@ -51,5 +52,6 @@ To show what each agent is doing, the app maps harness hook events to session st
 - Hooks are the status source, no tmux heuristic (requirements.md §5, PoC pt 8). Only exceptions: the 010-worded screen-pattern fallback when a required Claude Code event never fires in the live check (Q3), and tmux `window_activity` as a guard that keeps `working` in the 60 s idle rule (Q5).
 - Codex is not a v1 harness (brainstorming/poc-prompt.md pt 10); no adapter or profile in v1.
 - omp `--hook` takes a TS module (PoC pt 7 correction).
+- One adapter config file per harness under `resources/adapters/` (`claude-code.json`, `omp.json`, `cursor.json`), so patterns change without code changes.
 - `idle` vs `needs_input` is distinguished only by approval events; a question in plain text ends the turn as `idle` (requirements.md §5).
 - Former open risk, resolved (Q3): Claude Code `Notification` and `StopFailure` were not triggered in the PoC (brainstorming/poc-prompt.md pt 6, feasibility.md PoC pt 6), while `UserPromptSubmit`, `PermissionRequest`, `Stop` and `SessionEnd` were. So they are optional inputs only; the required events are the ones the PoC saw, and the live check records what fires.

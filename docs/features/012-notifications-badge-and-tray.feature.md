@@ -4,7 +4,7 @@ title: Notifications, badge and tray
 status: todo
 type: feature
 depends: [006-terminal-view-and-session-actions, 007-background-run-and-app-exit, 011-status-display-aggregation-and-unread]
-relates: [002-packaging-and-signing]
+relates: [002-packaging-and-signing, 016-agent-session-orchestration]
 tracker:
 ui: true
 ---
@@ -17,7 +17,8 @@ Agents work while the user is elsewhere, so the app must call the user back when
 
 ## Requirements
 
-- Desktop notification when a session moves to `needs_input`, `idle` or `error` while the user is not viewing that session. Each of the three statuses can be turned on or off in settings (default: all on).
+- Desktop notification when a session moves to `needs_input`, `idle` or `error` while the user is not viewing that session. Each of the three statuses can be turned on or off in settings (default: all on; stored in the 001 `settings` table).
+- Child sessions (016): once 016 exists, a child session of an orchestrator raises no Idle notification, because its orchestrator is woken instead; Needs input and Error notify as for any session. Badge and tray count children as any session.
 - Clicking a notification opens the app on that session.
 - Badge on the dock icon (macOS) / launcher (Linux) shows the number of sessions needing attention: `needs_input`, `error`, or unread `idle`.
 - Tray icon shows the aggregated state (same aggregation as 011) and a menu listing sessions needing attention; choosing one opens it. It replaces the minimal Linux tray from 007 and is also present on macOS.
@@ -27,6 +28,7 @@ Agents work while the user is elsewhere, so the app must call the user back when
 
 - A hidden session going to `needs_input` raises one notification; the same change in the visible session raises none.
 - Turning off `idle` notifications stops them for `idle` and keeps `needs_input` and `error`.
+- A hidden child session (016) moving to `idle` raises no notification and still counts in badge and tray when unread; moving to `needs_input` raises one.
 - Clicking the notification shows the session's terminal.
 - The badge count equals the number of sessions in `needs_input`, `error` or unread `idle`, and updates when one is viewed or changes status.
 - The tray menu lists exactly the sessions needing attention and opens the chosen one.
@@ -58,7 +60,7 @@ Agents work while the user is elsewhere, so the app must call the user back when
 - Where. New section "Notifications" in Settings, directly after General (007), same navigation pattern as 003/007 (no tabs, no Save button, saved immediately). General untouched.
 - Settings fieldset. Heading "Notifications". One native fieldset, legend "Notify me when a session needs me", three native checkboxes, all checked by default, each with a description linked by aria-describedby: "Needs input" — "An agent is waiting for your answer or approval."; "Idle" — "An agent finished and is ready for your next prompt."; "Error" — "An agent reported an error." Note under fieldset: "Notifications appear only for sessions you are not looking at. The badge and the tray icon are always on and do not depend on these settings." A change is saved at once; on failure it reverts and shows "Could not save this setting. Try again." When all three are off, info line (role="status"): "All notifications are off. The badge and the tray still update."
 - Test button. "Send test notification" (shows a notification "Test notification" / "Notifications work."). Result line (role="status"): "Test notification sent." or the failure message. Disabled and aria-busy while sending.
-- When a notification fires. On a transition of a session into Needs input, Idle or Error while it is not Visible (011: open in viewport AND window focused), and the matching checkbox is on. Once per transition, no repeat for the same status. No notification for "Maybe needs input". Transitions out of Unknown after app restart do not notify for Idle (Needs input and Error do). More than 3 transitions within 2 s collapse into one notification "N sessions need you" (body "Open the app to see them."), whose click opens the canvas.
+- When a notification fires. On a transition of a session into Needs input, Idle or Error while it is not Visible (011: open in viewport AND window focused), and the matching checkbox is on. Once per transition, no repeat for the same status. No notification for "Maybe needs input". No Idle notification for a child session (016); Needs input and Error do notify. Transitions out of Unknown after app restart do not notify for Idle (Needs input and Error do). More than 3 transitions within 2 s collapse into one notification "N sessions need you" (body "Open the app to see them."), whose click opens the canvas.
 - Notification content. No custom sound, no silent flag (OS setting rules). No action buttons. No terminal text. Needs input: title "<session name> needs input"; body: adapter reason when given (e.g. "Cursor is waiting for your approval."), otherwise "<project> › <workspace>". Idle: title "<session name> is idle"; body "Ready for your next prompt. <project> › <workspace>". Error: title "<session name> has an error"; body reason when given, otherwise "Open the session to see details." Body one line, max 120 characters with ellipsis. Titles use the 011 live-region wording.
 - Click. Shows the window (restores if minimized or hidden, focuses it), selects project and workspace, opens the session in the viewport (006 D6), which clears unread (011). Session no longer exists: canvas opens with toast "That session is no longer available." Same for tray session items.
 - Badge. Count = 011 attention number: sessions in Needs input (incl. "Maybe needs input"), Error, or unread Idle; each session once; a Visible session in these states still counts. 0 clears the badge (no "0"). Value from 011 aggregation in main (same as tree numbers). macOS: Dock badge. Linux: app.setBadgeCount where supported; where the call returns false, window title becomes "(<n>) <app name>" while n > 0, and tray tooltip and menu carry the count. Not affected by notification settings.

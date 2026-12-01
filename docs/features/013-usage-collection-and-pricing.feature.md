@@ -69,7 +69,7 @@ Users want to know what each agent session costs. This feature records token usa
 ## Architectural decisions
 
 - Estimates are acceptable and the primary fallback (requirements.md §7 decision).
-- Claude Code transcript is not parsed (internal format); OTel and the omp JSONL log adapter are post-v1 (§11 pt 6).
+- Claude Code transcript is not parsed (internal format), also not by 016 (its `last_reply` comes from the `Stop` hook payload); OTel and the omp JSONL log adapter are post-v1 (§11 pt 6).
 - Proxy-based capture rejected (requirements.md §7).
 - v1 ships a pricing file covering the Anthropic models; the full multi-provider price list is post-v1 (§11 pt 6).
 - Cursor and non-Anthropic omp models: NULL cost until the user enters a price (open-risks.md pt 12).

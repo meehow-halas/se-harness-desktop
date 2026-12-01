@@ -6,7 +6,7 @@ Reproducible macOS (ad-hoc signed) and Linux builds plus CI checks for `spawn-he
 
 ## Order
 
-1. electron-builder config for macOS arm64 and Linux, asarUnpack for node-pty and the `sehd-hook` helper (008), ad-hoc identity and entitlements.
+1. electron-builder config for macOS arm64 and Linux, asarUnpack for node-pty, the `sehd-hook` helper (008) and the `sehd` CLI (016 adds it to the same list), ad-hoc identity and entitlements.
 2. Packed-app smoke test entry (spawn a PTY, exit code) and the `+x` check script.
 3. CI workflow running build, `+x` check, smoke test, `electron/dist` check on macOS and Linux runners.
 4. Install notes (macOS `xattr`, Linux tmux >= 3.4 requirement).
