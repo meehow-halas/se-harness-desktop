@@ -44,6 +44,11 @@ const api: SehApi = {
   app: {
     accessibilityEnabled: () => ipcRenderer.invoke(IPC.appAccessibilityEnabled),
   },
+  status: {
+    summary: () => ipcRenderer.invoke(IPC.statusSummary),
+    setVisibility: (sessionId: string | null, windowFocused: boolean) =>
+      ipcRenderer.invoke(IPC.sessionsVisibility, { sessionId, windowFocused }),
+  },
   sessions: {
     list: (workspaceId: string) => ipcRenderer.invoke(IPC.sessionList, workspaceId),
     search: (sessionId: string, query: string) => ipcRenderer.invoke(IPC.sessionSearch, sessionId, query),

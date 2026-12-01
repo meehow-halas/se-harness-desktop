@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { lastLines, parseAnsi, type AnsiSpan } from '../../shared/ansiRender';
 import type { SessionDto, SessionStatusDto } from '../../shared/api';
+import { isDisplayStatus, statusDisplay } from '../status/display';
+import { StatusBadge, UnreadDot } from '../status/StatusBadge';
 import '../styles/sessions.css';
 
 // The bottom lines of the screen that fit the 96 px preview at a legible size (006 D3).
@@ -99,6 +101,10 @@ export interface SessionTileProps {
   session: SessionDto;
   // Last thumbnail (live or stored); null when the session has none yet.
   preview: string | null;
+  // The live status (011): a display status, or 'unknown' before the first update. Omitted: no badge.
+  liveStatus?: string | null;
+  // Unread marker (011): shown as a dot, and named in the accessible name.
+  unread?: boolean;
   onAction(session: SessionDto, action: SessionTileAction): void;
 }
 
@@ -113,11 +119,14 @@ const MENU_LABEL: Record<SessionTileAction, string> = {
 // "⋯" menu is off the tab order (the canvas keeps one stop per frame); it opens by right-click, the ContextMenu key or
 // Shift+F10 on the focused tile, and by the "⋯" button. Focus moves into the menu on open and returns to the tile on
 // Escape or after a choice. F2 on the focused tile renames.
-export function SessionTile({ session, preview, onAction }: SessionTileProps) {
+export function SessionTile({ session, preview, liveStatus, unread = false, onAction }: SessionTileProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const lifecycle = lifecycleText(session);
+  // The accessible name says the live status when there is one (011 D5), else the lifecycle as before.
+  const liveDisplay = liveStatus && isDisplayStatus(liveStatus) ? statusDisplay(liveStatus) : null;
+  const accessibleStatus = liveDisplay ? liveDisplay.label : lifecycle;
   const items = menuActionsFor(session.status);
 
   // Focus goes to the first item when the menu opens, so Escape and the arrow keys work at once.
@@ -172,9 +181,11 @@ export function SessionTile({ session, preview, onAction }: SessionTileProps) {
       }}
     >
       <header className="session-tile__header">
+        <UnreadDot count={unread ? 1 : 0} />
         <span className="session-tile__name" title={session.name}>
           {session.name}
         </span>
+        <StatusBadge status={liveStatus ?? null} narrow />
         <button
           type="button"
           tabIndex={-1}
@@ -191,7 +202,7 @@ export function SessionTile({ session, preview, onAction }: SessionTileProps) {
         ref={openButton}
         type="button"
         className="session-tile__open"
-        aria-label={`${session.name}, ${lifecycle}`}
+        aria-label={`${session.name}, ${accessibleStatus}${unread ? ', unread' : ''}`}
         onClick={() => onAction(session, 'open')}
         onKeyDown={onTileKeyDown}
       >

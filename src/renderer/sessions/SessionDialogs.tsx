@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { SessionDto, WorkspaceDto } from '../../shared/api';
-import { Field, Modal } from '../projects/dialogs';
+import type { HarnessProfileDto, SessionDto, WorkspaceDto } from '../../shared/api';
+import { DirectoryField, Field, Modal } from '../projects/dialogs';
 
 // Blank names are refused (006 D21); surrounding spaces are trimmed on save.
 export function validateSessionName(name: string): string | null {
@@ -113,8 +113,11 @@ export function EndSessionDialog({ session, onEnded, onClose }: EndSessionDialog
 }
 
 interface NewSessionDialogProps {
+  // The workspace the dialog was opened from (pre-selected in the Workspace field).
   workspace: WorkspaceDto;
-  harnessName: string;
+  workspaces: WorkspaceDto[];
+  profiles: HarnessProfileDto[];
+  profileName(id: string): string;
   onStarted(session: SessionDto): void;
   onClose(): void;
 }
@@ -128,19 +131,39 @@ function viewportCells(): { cols: number; rows: number } {
 }
 
 // New session (006 D12): workspace and harness are fixed by the frame. Blank name means the generated default (005).
-export function NewSessionDialog({ workspace, harnessName, onStarted, onClose }: NewSessionDialogProps) {
+export function NewSessionDialog({ workspace, workspaces, profiles, profileName, onStarted, onClose }: NewSessionDialogProps) {
   const [name, setName] = useState('');
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [harnessId, setHarnessId] = useState(workspace.harnessProfileId);
+  const profile = profiles.find((p) => p.id === harnessId) ?? null;
+  // A harness not found on this machine blocks the start (006 D12); the message names it and Settings.
+  const unavailable = profile !== null && profile.resolvedPath === null;
+  const harnessLabel = profile === null ? profileName(harnessId) : profile.name;
+  // Working directory: empty means the workspace's (or project's) directory; Browse… picks another one for this session.
+  const [directory, setDirectory] = useState<string | null>(null);
+  const directoryMissing = directory === null && workspace.directoryMissing;
+  const directoryHint =
+    directory !== null ? 'Used for this session only' : workspace.directory ? `Uses workspace directory: ${workspace.directory}` : 'Uses the project directory';
+  const directoryError = directoryMissing ? `The directory does not exist: ${workspace.directory ?? ''}` : null;
 
   async function start(e: FormEvent) {
     e.preventDefault();
-    if (starting) return;
+    if (starting || unavailable || directoryMissing) return;
     setStarting(true);
     setError(null);
     try {
       const { cols, rows } = viewportCells();
-      onStarted(await window.seh.sessions.start({ workspaceId: workspace.id, name: name.trim() === '' ? null : name.trim(), cols, rows }));
+      onStarted(
+        await window.seh.sessions.start({
+          workspaceId: workspace.id,
+          harnessProfileId: harnessId,
+          directory,
+          name: name.trim() === '' ? null : name.trim(),
+          cols,
+          rows,
+        }),
+      );
     } catch (err) {
       setError(`Could not start the session. ${reasonOf(err)}`);
     } finally {
@@ -148,23 +171,41 @@ export function NewSessionDialog({ workspace, harnessName, onStarted, onClose }:
     }
   }
 
-  const directoryText = workspace.directory ?? 'Uses the project directory';
-
   return (
     <Modal title="New session" onClose={onClose} busy={starting}>
       <form onSubmit={(e) => void start(e)} noValidate>
-        <p>
-          <span className="field-label">Workspace</span> {workspace.name}
-        </p>
-        <p>
-          <span className="field-label">Harness</span> {harnessName}
-        </p>
-        <p>
-          <span className="field-label">Working directory</span> {directoryText}
-        </p>
-        <Field id="session-new-name" label="Session name (optional)" hint="Empty: a generated name is used.">
-          <input id="session-new-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Generated name" />
+        <Field id="session-new-workspace" label="Workspace">
+          <select id="session-new-workspace" value={workspace.id} disabled>
+            {workspaces.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
         </Field>
+        <Field id="session-new-harness" label="Harness">
+          <select id="session-new-harness" value={harnessId} onChange={(e) => setHarnessId(e.target.value)} disabled={starting}>
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <DirectoryField id="session-new-directory" value={directory} onChange={setDirectory} hint={directoryHint} />
+        {directoryError !== null ? (
+          <p role="alert" className="field-error">
+            {directoryError}
+          </p>
+        ) : null}
+        <Field id="session-new-name" label="Session name (optional)" hint="Empty: a generated name is used.">
+          <input id="session-new-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={`${harnessLabel} <n>`} />
+        </Field>
+        {unavailable ? (
+          <div role="alert" className="banner">
+            <p>{`${harnessLabel} is unavailable. Check Settings > Harnesses.`}</p>
+          </div>
+        ) : null}
         {error !== null ? (
           <div role="alert" className="banner">
             <p>{error}</p>
@@ -174,7 +215,7 @@ export function NewSessionDialog({ workspace, harnessName, onStarted, onClose }:
           <button type="button" onClick={onClose} disabled={starting}>
             Cancel
           </button>
-          <button type="submit" disabled={starting} aria-busy={starting}>
+          <button type="submit" disabled={starting || unavailable || directoryMissing} aria-busy={starting}>
             {starting ? 'Starting…' : 'Start session'}
           </button>
         </div>

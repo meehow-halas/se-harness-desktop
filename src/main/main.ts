@@ -27,6 +27,11 @@ import { startStatusServer } from './status/server';
 import { sehdHookPath } from './status/paths';
 import { SessionStatusStore } from './status/store';
 import { publishToWindow } from './status/publish';
+import { StatusSummary } from './status/summary';
+import { registerSummaryIpc } from './status/summaryIpc';
+
+// ui_state key for the unread session ids (011): they survive restarts.
+const UNREAD_KEY = 'status.unread';
 import { StatusMonitor } from './status/monitor';
 import { CURSOR_HOOK_EVENTS, CURSOR_HOOK_HARNESS } from './status/cursorHooks';
 import { parseCursorAdapterConfig } from './status/cursorWindow';
@@ -93,8 +98,9 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
+  const uiState = new KeyValueStore(db, 'ui_state');
   registerIpc(ipcMain, {
-    uiState: new KeyValueStore(db, 'ui_state'),
+    uiState,
     settings: new KeyValueStore(db, 'settings'),
   });
   app.on('will-quit', () => db?.close());
@@ -127,9 +133,13 @@ async function bootstrap(): Promise<void> {
   const claudeConfig = parseClaudeAdapterConfig(
     fs.readFileSync(path.join(app.getAppPath(), 'resources', 'adapters', 'claude-code.json'), 'utf8'),
   );
-  const statusStore = new SessionStatusStore(
-    publishToWindow((channel, payload) => mainWindow?.webContents.send(channel, payload)),
-  );
+  // The summary (011) is created after the sessions service; status changes reach it through this closure.
+  let summary: StatusSummary | null = null;
+  const sendStatus = publishToWindow((channel, payload) => mainWindow?.webContents.send(channel, payload));
+  const statusStore = new SessionStatusStore((change) => {
+    sendStatus(change);
+    summary?.onStatusChanged(change.sessionId);
+  });
   // Cursor (010): the same trust check and candidate window, with the patterns from cursor.json.
   const cursorConfig = parseCursorAdapterConfig(
     fs.readFileSync(path.join(app.getAppPath(), 'resources', 'adapters', 'cursor.json'), 'utf8'),
@@ -194,6 +204,20 @@ async function bootstrap(): Promise<void> {
     now: () => new Date().toISOString(),
   });
   registerSessionIpc(ipcMain, sessions, attach, thumbs);
+  summary = new StatusSummary({
+    statuses: statusStore,
+    unreadStore: {
+      load: () => {
+        const saved = uiState.get(UNREAD_KEY, []);
+        return new Set(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []);
+      },
+      save: (ids) => uiState.set(UNREAD_KEY, [...ids]),
+    },
+    projectIds: () => projects.listProjects().map((p) => p.id),
+    workspaceIds: (projectId) => projects.listWorkspaces(projectId).map((w) => w.id),
+    sessionsOf: (workspaceId) => sessions.list(workspaceId).map((s) => ({ id: s.id, running: s.status === 'running' })),
+  });
+  registerSummaryIpc(ipcMain, summary);
   registerClipboardIpc(ipcMain, clipboard);
   ipcMain.handle(IPC.appAccessibilityEnabled, () => app.accessibilitySupportEnabled);
   ipcMain.handle(IPC.shellOpenExternal, async (_e, url: unknown) => {

@@ -18,6 +18,8 @@ export interface Session {
   createdAt: string;
   endedAt: string | null;
   deletedAt: string | null;
+  // The session's own working directory (006 D12); null: the workspace's directory.
+  directory: string | null;
 }
 
 export interface NewSession {
@@ -29,6 +31,7 @@ export interface NewSession {
   initialPrompt: string | null;
   tmuxName: string;
   createdAt: string;
+  directory: string | null;
 }
 
 interface SessionRow {
@@ -46,6 +49,7 @@ interface SessionRow {
   created_at: string;
   ended_at: string | null;
   deleted_at: string | null;
+  directory: string | null;
 }
 
 const toSession = (r: SessionRow): Session => ({
@@ -63,6 +67,7 @@ const toSession = (r: SessionRow): Session => ({
   createdAt: r.created_at,
   endedAt: r.ended_at,
   deletedAt: r.deleted_at,
+  directory: r.directory,
 });
 
 export class SessionStore {
@@ -96,8 +101,8 @@ export class SessionStore {
   insert(input: NewSession): Session {
     this.db
       .prepare(
-        `INSERT INTO sessions (id, workspace_id, harness_profile_id, name, model, initial_prompt, tmux_name, status, kill_requested, created_at)
-         VALUES (@id, @workspaceId, @harnessProfileId, @name, @model, @initialPrompt, @tmuxName, 'running', 0, @createdAt)`,
+        `INSERT INTO sessions (id, workspace_id, harness_profile_id, name, model, initial_prompt, tmux_name, status, kill_requested, created_at, directory)
+         VALUES (@id, @workspaceId, @harnessProfileId, @name, @model, @initialPrompt, @tmuxName, 'running', 0, @createdAt, @directory)`,
       )
       .run(input);
     const session = this.get(input.id);

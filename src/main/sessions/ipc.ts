@@ -87,10 +87,18 @@ export function registerSessionIpc(
     const dto: Record<string, unknown> = { ...input };
     if (!isSessionId(dto.workspaceId)) throw new Error('A workspace id is required');
     if (dto.name !== undefined && dto.name !== null && typeof dto.name !== 'string') throw new Error('name must be a string');
+    if (dto.harnessProfileId !== undefined && dto.harnessProfileId !== null && typeof dto.harnessProfileId !== 'string') {
+      throw new Error('harnessProfileId must be a string');
+    }
+    if (dto.directory !== undefined && dto.directory !== null && typeof dto.directory !== 'string') {
+      throw new Error('directory must be a string');
+    }
     if (!isSize(dto.cols) || !isSize(dto.rows)) throw new Error('cols and rows must be whole numbers between 1 and 1000');
     const started = await sessions.start({
       workspaceId: dto.workspaceId,
       name: typeof dto.name === 'string' ? dto.name : undefined,
+      harnessProfileId: typeof dto.harnessProfileId === 'string' ? dto.harnessProfileId : undefined,
+      directory: typeof dto.directory === 'string' && dto.directory !== '' ? dto.directory : undefined,
       cols: dto.cols,
       rows: dto.rows,
     });

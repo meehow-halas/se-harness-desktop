@@ -175,6 +175,17 @@ describe('tmux session start', () => {
     expect(named.name).toBe('Mine');
   });
 
+  it('stores the directory chosen for a session and refuses a directory that does not exist', async () => {
+    const { svc } = makeService();
+    const chosen = await svc.start({ ...baseInput({ STUB_SLEEP: '1' }), directory: process.cwd() });
+    expect(chosen.directory).toBe(process.cwd());
+    const plain = await svc.start({ ...baseInput({ STUB_SLEEP: '1' }) });
+    expect(plain.directory).toBeNull();
+    await expect(
+      svc.start({ ...baseInput({ STUB_SLEEP: '1' }), directory: `${process.cwd()}/no-such-directory-010` }),
+    ).rejects.toThrow('The directory does not exist');
+  });
+
   it('renames a session, stores the name, and leaves the tmux session name unchanged', async () => {
     const { svc, store } = makeService();
     const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));

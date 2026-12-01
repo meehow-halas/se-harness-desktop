@@ -36,6 +36,10 @@ export const IPC = {
   sessionThumbnails: 'sessions:thumbnails',
   sessionThumbnail: 'sessions:thumbnail',
   sessionsChanged: 'sessions:changed',
+  // Status summary per workspace and project, with unread marks (011). Read on demand.
+  statusSummary: 'status:summary',
+  // The session open in the viewport and window focus, reported by the window (011 Visible rule).
+  sessionsVisibility: 'sessions:visibility',
   clipboardWrite: 'clipboard:write',
   clipboardRead: 'clipboard:read',
   sessionSearch: 'sessions:search',
@@ -73,6 +77,26 @@ export interface CursorHooksApi {
   decline(directory: string): Promise<void>;
 }
 
+// Status summary (011): aggregates per workspace and project, from the main process (same shape as StatusSummary).
+export interface StatusAggregateDto {
+  top: string | null;
+  counts: { needsInput: number; error: number; unread: number; working: number; idle: number; unknown: number; exited: number };
+  attention: number;
+  summary: string;
+}
+
+export interface StatusSummaryDto {
+  workspaces: Record<string, StatusAggregateDto>;
+  projects: Record<string, StatusAggregateDto>;
+  unread: string[];
+}
+
+export interface StatusApi {
+  summary(): Promise<StatusSummaryDto>;
+  // The session open in the viewport (null for none) and whether the app window has focus (011 Visible rule).
+  setVisibility(sessionId: string | null, windowFocused: boolean): Promise<void>;
+}
+
 export interface SehApi {
   ping(): Promise<string>;
   uiState: KeyValueApi;
@@ -82,6 +106,7 @@ export interface SehApi {
   cursorHooks: CursorHooksApi;
   dialog: DialogApi;
   sessions: SessionsApi;
+  status: StatusApi;
   clipboard: ClipboardApi;
   app: AppApi;
   shell: ShellApi;
@@ -126,6 +151,10 @@ export interface SessionStartDto {
   workspaceId: string;
   // Empty or missing: the generated default name ("<harness> <n>", 005).
   name?: string | null;
+  // Empty or missing: the workspace's harness.
+  harnessProfileId?: string | null;
+  // Empty or missing: the workspace's directory (or the project's).
+  directory?: string | null;
   cols: number;
   rows: number;
 }

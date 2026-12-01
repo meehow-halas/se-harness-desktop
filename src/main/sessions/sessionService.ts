@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
 import type { HarnessProfile } from '../harness/profiles';
 import type { TmuxGuard } from '../harness/service';
 import type { Project, Workspace } from '../projects/projectStore';
@@ -7,6 +8,15 @@ import type { EventLog } from './eventLog';
 import { hookCommands } from './eventLog';
 import { type ExitReason, type NewSession, type Session, type SessionStore } from './sessionStore';
 import type { TmuxServer } from './tmuxServer';
+
+// True when the path exists and is a directory (006 D12: a session directory must exist when the session starts).
+function isExistingDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
 
 export interface SessionServiceDeps {
   store: SessionStore;
@@ -38,6 +48,8 @@ export interface SessionStatusPort {
 export interface StartSessionInput {
   workspaceId: string;
   harnessProfileId?: string;
+  // The session's working directory (006 D12). Empty: the workspace's directory, else the project's.
+  directory?: string | null;
   name?: string;
   model?: string | null;
   initialPrompt?: string | null;
@@ -92,7 +104,9 @@ export class SessionService {
     const workspace = this.deps.projects.getWorkspace(input.workspaceId);
     if (!workspace) throw new Error(`Workspace ${input.workspaceId} does not exist`);
     const project = this.deps.projects.getProject(workspace.projectId);
-    const cwd = workspace.directory ?? project?.directory ?? null;
+    const override = input.directory ?? null;
+    if (override !== null && !isExistingDirectory(override)) throw new Error(`The directory does not exist: ${override}`);
+    const cwd = override ?? workspace.directory ?? project?.directory ?? null;
     if (cwd === null) throw new Error('The workspace has no directory to start the session in');
 
     const profile = this.deps.profiles.get(input.harnessProfileId ?? workspace.harnessProfileId);
@@ -148,6 +162,7 @@ export class SessionService {
       initialPrompt: values.prompt,
       tmuxName,
       createdAt: this.now(),
+      directory: override,
     };
     try {
       const session = this.deps.store.insert(row);

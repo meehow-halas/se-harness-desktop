@@ -107,4 +107,10 @@ export const migrations: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 6,
+    name: 'session directory',
+    // Per-session working directory chosen in New session (006 D12). NULL: the session uses its workspace's directory.
+    up: `ALTER TABLE sessions ADD COLUMN directory TEXT;`,
+  },
 ];

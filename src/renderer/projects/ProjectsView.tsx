@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CursorHooksOfferDto, FrameGeometryDto, HarnessProfileDto, ProjectDto, SessionDto, WorkspaceDto } from '../../shared/api';
+import type {
+  CursorHooksOfferDto,
+  FrameGeometryDto,
+  HarnessProfileDto,
+  ProjectDto,
+  SessionDto,
+  StatusAggregateDto,
+  StatusSummaryDto,
+  WorkspaceDto,
+} from '../../shared/api';
+import { StatusBadge, UnreadDot } from '../status/StatusBadge';
 import { columnsFor, findFreePosition, frameWidthForColumns, minFrameHeight, frameHeightForRows, NEW_FRAME_COLUMNS, snap } from '../../shared/canvasLayout';
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
@@ -47,6 +57,20 @@ function isCanvasView(value: unknown): value is CanvasView {
 }
 
 // Empty status and cost slots keep the node size fixed (004 D: slots reserved for 011 and 015).
+// Workspace status in the tree (011): top status Badge, unread dot, attention number and the counters.
+function WorkspaceStatus(props: { agg: StatusAggregateDto | undefined }) {
+  const agg = props.agg;
+  if (!agg || agg.summary === '') return null;
+  return (
+    <span className="tree-status">
+      <StatusBadge status={agg.top} narrow />
+      <UnreadDot count={agg.counts.unread} />
+      {agg.attention > 0 ? <span className="tree-status__attention">{`${agg.attention} need attention`}</span> : null}
+      <span className="tree-status__counts">{agg.summary}</span>
+    </span>
+  );
+}
+
 function TreeSlots() {
   return (
     <>
@@ -129,6 +153,19 @@ export function ProjectsView() {
   const [historyOpen, setHistoryOpen] = useState(false);
   // The open session as the list shows it now (status can change without a user action).
   const openNow = openSession ? (Object.values(sessionsByWorkspace).flat().find((s) => s.id === openSession.id) ?? openSession) : null;
+  // Visible (011) = the open session and window focus. The main process clears unread marks only on becoming Visible.
+  const openId = openSession?.id ?? null;
+  useEffect(() => {
+    const onFocus = () => void window.seh.status.setVisibility(openId, true).catch(() => undefined);
+    const onBlur = () => void window.seh.status.setVisibility(openId, false).catch(() => undefined);
+    void window.seh.status.setVisibility(openId, document.hasFocus()).catch(() => undefined);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [openId]);
   // A lost session has no terminal: focus starts on Back to canvas (006 D15).
   const backButton = useRef<HTMLButtonElement>(null);
   const terminalRef = useRef<TerminalHandle>(null);
@@ -137,8 +174,10 @@ export function ProjectsView() {
   }, [openNow?.id, openNow?.status]);
 
   function onTileAction(session: SessionDto, action: SessionTileAction) {
-    if (action === 'open') setOpenSession(session);
-    else if (action === 'search') {
+    if (action === 'open') {
+      setOpenSession(session);
+      setAnnouncement(`Terminal opened: ${session.name}`);
+    } else if (action === 'search') {
       setOpenSession(session);
       setHistoryOpen(true);
     } else if (action === 'rename') setSessionDialog({ kind: 'rename', session });
@@ -147,12 +186,44 @@ export function ProjectsView() {
 
   // Leaving the open view also closes the history panel: it belongs to one session's view.
   function closeOpenView() {
+    const returnTo = openSession?.id ?? null;
     setOpenSession(null);
     setHistoryOpen(false);
+    setAnnouncement('Back on canvas');
+    // Focus returns to the tile the session was opened from (006 D15); the canvas re-renders first, so wait a frame.
+    if (returnTo !== null) {
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLButtonElement>(`[data-session-id="${CSS.escape(returnTo)}"] .session-tile__open`)?.focus();
+      });
+    }
   }
 
   const [sessionsLoad, setSessionsLoad] = useState<'loading' | 'ready' | 'error'>('loading');
   const [sessionsReload, setSessionsReload] = useState(0);
+  // Status summary (011): refreshed when a session's status changes and on each sessions reload.
+  const [summary, setSummary] = useState<StatusSummaryDto | null>(null);
+  // The last hook status per session (011): tiles and the open view show it; a session with none is Unknown.
+  const [liveStatus, setLiveStatus] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      window.seh.status.summary().then(
+        (value) => {
+          if (active) setSummary(value);
+        },
+        () => undefined,
+      );
+    };
+    refresh();
+    const off = window.seh.sessions.onHookStatus((change) => {
+      setLiveStatus((prev) => ({ ...prev, [change.sessionId]: change.status }));
+      refresh();
+    });
+    return () => {
+      active = false;
+      off();
+    };
+  }, [sessionsReload]);
 
   useEffect(() => {
     let cancelled = false;
@@ -549,12 +620,14 @@ export function ProjectsView() {
                               <span className="tree-name" title={ws.directory ?? `${ws.name} (${profileName(ws.harnessProfileId)})`}>{ws.name}</span>
                             </button>
                             {ws.directoryMissing ? <DirectoryWarning /> : null}
+                            <WorkspaceStatus agg={summary?.workspaces[ws.id]} />
                             <TreeSlots />
                             <button type="button" className="node-menu" aria-label={`Actions for ${ws.name}`} onClick={() => setMenuFor(menuFor === wkey ? null : wkey)}>
                               ⋯
                             </button>
                             {menuFor === wkey ? (
                               <div className="node-menu-list">
+                                <button type="button" onClick={() => { setMenuFor(null); setSessionDialog({ kind: 'new', workspace: ws }); }}>New session</button>
                                 <button type="button" onClick={() => { setMenuFor(null); setDialog({ kind: 'editWorkspace', project, workspace: ws }); }}>Edit</button>
                                 <button type="button" onClick={() => { setMenuFor(null); setDialog({ kind: 'position', workspace: ws }); }}>Position and size…</button>
                               </div>
@@ -601,22 +674,29 @@ export function ProjectsView() {
                 }}
               >
                 {/* A lost session has no terminal: focus starts on Back to canvas (006 D15). */}
-                <button ref={backButton} type="button" onClick={closeOpenView}>
-                  Back to canvas
+                <button ref={backButton} type="button" onClick={closeOpenView} aria-keyshortcuts="Control+Shift+W Meta+Shift+W" title="Back to canvas (Cmd/Ctrl+Shift+W)">
+                  <span aria-hidden="true">←</span>
+                  <span>Back to canvas</span>
                 </button>
                 <span className="open-view__name">{openSession.name}</span>
+                <span className="open-view__harness">{profileName(openNow.harnessProfileId)}</span>
+                <StatusBadge status={openNow.status === 'running' ? (liveStatus[openNow.id] ?? 'unknown') : 'exited'} />
                 <span className="open-view__status">{lifecycleText(openNow)}</span>
                 <span className="open-view__spacer" />
                 {openNow.status !== 'lost' ? (
-                  <button type="button" onClick={() => setHistoryOpen(true)}>
-                    Search history
+                  <button type="button" aria-label="Search history" onClick={() => setHistoryOpen(true)}>
+                    <span aria-hidden="true">⌕</span>
+                    <span className="open-view__label">Search history</span>
                   </button>
                 ) : null}
                 {openNow.status === 'running' ? (
-                  <button type="button" onClick={() => setSessionDialog({ kind: 'end', session: openNow })}>
-                    End session…
+                  <button type="button" aria-label="End session" onClick={() => setSessionDialog({ kind: 'end', session: openNow })}>
+                    <span aria-hidden="true">✕</span>
+                    <span className="open-view__label">End session…</span>
                   </button>
                 ) : null}
+                {/* Cost slot (56 px, 015): reserved now, filled when usage collection exists. */}
+                <span className="open-view__cost" aria-hidden="true" />
               </div>
               {endedBannerText(openNow) !== null ? (
                 <p role="status" className="open-view__banner">
@@ -658,6 +738,8 @@ export function ProjectsView() {
               sessionsLoad={sessionsLoad}
               onRetrySessions={() => setSessionsReload((n) => n + 1)}
               thumbnails={thumbnails}
+              liveStatus={liveStatus}
+              unreadIds={summary?.unread ?? []}
               onTileAction={onTileAction}
               onNewSession={(workspaceId) => {
                 const ws = workspaces.find((w) => w.id === workspaceId);
@@ -757,7 +839,9 @@ export function ProjectsView() {
       {sessionDialog?.kind === 'new' ? (
         <NewSessionDialog
           workspace={sessionDialog.workspace}
-          harnessName={profileName(sessionDialog.workspace.harnessProfileId)}
+          workspaces={workspaces.filter((w) => w.projectId === sessionDialog.workspace.projectId)}
+          profiles={profiles}
+          profileName={profileName}
           onClose={() => setSessionDialog(null)}
           onStarted={(session) => {
             setSessionDialog(null);

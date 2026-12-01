@@ -124,6 +124,26 @@
   min-width: 28px;
 }
 
+.open-view__harness {
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.open-view__cost {
+  flex: 0 0 56px;
+  width: 56px;
+}
+
+@media (max-width: 720px) {
+  .open-view__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
 .open-view__name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -329,4 +349,58 @@
 .history-panel__results button:focus-visible,
 .history-panel button:focus-visible {
   outline: 2px solid var(--color-accent);
+}
+
+/* Status Badge and unread marker (011). Text and icon carry the meaning; colour only reinforces. */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.status-badge--needs_input {
+  font-weight: 700;
+  border-color: var(--color-accent);
+}
+
+.status-badge--maybe_needs_input {
+  border-style: dashed;
+  border-color: var(--color-accent);
+}
+
+.status-badge__icon {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+}
+
+.unread-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-bg);
+}
+
+.tree-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.tree-status__counts,
+.tree-status__attention {
+  color: var(--color-muted);
+  white-space: nowrap;
 }

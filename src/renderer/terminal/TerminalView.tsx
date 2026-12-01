@@ -14,6 +14,8 @@ export function canSendInput(exited: boolean, readOnly: boolean): boolean {
 
 // The first-copy hint is dismissed once, for good (006 D16). Stored in the 001 ui_state table.
 export const COPY_HINT_KEY = 'terminal.copyHintDismissed';
+// The one-time escape chord hint (006 D10), shown on the first open until dismissed.
+export const ESC_HINT_KEY = 'terminal.escHintDismissed';
 const TOAST_MS = 2000;
 
 // Message without the IPC wrapper Electron adds to a rejected invoke.
@@ -246,6 +248,29 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     if (termRef.current) termRef.current.options.disableStdin = readOnly;
   }, [readOnly]);
 
+  const [escHintShown, setEscHintShown] = useState(false);
+  useEffect(() => {
+    let active = true;
+    window.seh.uiState.get(ESC_HINT_KEY, false).then(
+      (value) => {
+        if (active && value !== true) setEscHintShown(true);
+      },
+      () => {
+        // Unreadable: the hint stays hidden for this run, which is the safe side.
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function dismissEscHint() {
+    setEscHintShown(false);
+    window.seh.uiState.set(ESC_HINT_KEY, true).catch((err: unknown) => {
+      setToast({ text: `Could not save the setting. ${reasonOf(err)}` });
+    });
+  }
+
   function dismissHint() {
     hintDismissed.current = true;
     setHintShown(false);
@@ -258,6 +283,14 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     <section aria-label={`Terminal: ${name}`} aria-busy={connecting} className="terminal-view">
       {linkHint !== null ? <p className="terminal-view__link-hint">{linkHint}</p> : null}
       {connecting && error === null ? <p className="terminal-view__connecting">{`Connecting to ${name}…`}</p> : null}
+      {escHintShown ? (
+        <div className="banner terminal-view__hint">
+          <p>{`Press ${isMacPlatform() ? 'Cmd' : 'Ctrl'}+Shift+B to reach the toolbar`}</p>
+          <button type="button" onClick={dismissEscHint}>
+            Got it
+          </button>
+        </div>
+      ) : null}
       {hintShown ? (
         <div className="banner terminal-view__hint">
           <p>
@@ -281,6 +314,9 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
           <p>{error}</p>
           <button type="button" onClick={() => setAttempt((n) => n + 1)}>
             Retry
+          </button>
+          <button type="button" onClick={() => onBack()}>
+            Back to canvas
           </button>
         </div>
       ) : null}

@@ -73,7 +73,7 @@ export function Field(props: { id: string; label: string; error?: string | null;
 }
 
 // Directory: read-only, chosen with the native dialog only (004 Directory selection).
-function DirectoryField(props: { id: string; value: string | null; onChange(p: string | null): void; hint?: string }) {
+export function DirectoryField(props: { id: string; value: string | null; onChange(p: string | null): void; hint?: string }) {
   async function browse() {
     const picked = await window.seh.dialog.pickDirectory();
     if (picked) props.onChange(picked);
