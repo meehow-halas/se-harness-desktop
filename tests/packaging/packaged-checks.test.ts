@@ -55,6 +55,14 @@ describe('checkSpawnHelpers', () => {
     expect(checkSpawnHelpers(root).ok).toBe(false);
   });
 
+  it('passes on Linux, where node-pty builds no spawn-helper', () => {
+    expect(checkSpawnHelpers(root, 'linux')).toEqual({ ok: true, skipped: 'spawn-helper is not built on linux' });
+  });
+
+  it('still fails on macOS when the helper is missing', () => {
+    expect(checkSpawnHelpers(root, 'darwin').ok).toBe(false);
+  });
+
   it('fails when the directory does not exist', () => {
     expect(checkSpawnHelpers(path.join(root, 'missing')).ok).toBe(false);
   });

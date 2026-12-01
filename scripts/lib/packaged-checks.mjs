@@ -21,10 +21,12 @@ export function isExecutable(file) {
   return (fs.statSync(file).mode & 0o100) !== 0;
 }
 
-// node-pty resolves its native files from build/Release first (lib/utils.js), so the packed app runs
+// node-pty builds spawn-helper only on macOS (binding.gyp, OS=="mac"), so Linux builds have none to check.
+// On macOS, node-pty resolves build/Release first (lib/utils.js), so the packed app runs
 // node-pty/build/Release/spawn-helper. Prebuilt copies under node-pty/prebuilds are not executed by the
 // app and ship without u+x from the npm tarball; they are not checked.
-export function checkSpawnHelpers(unpackedDir) {
+export function checkSpawnHelpers(unpackedDir, platform = process.platform) {
+  if (platform !== 'darwin') return { ok: true, skipped: `spawn-helper is not built on ${platform}` };
   const helpers = findFiles(
     unpackedDir,
     (f) => path.basename(f) === 'spawn-helper' && f.split(path.sep).slice(-4).join('/') === 'node-pty/build/Release/spawn-helper',
