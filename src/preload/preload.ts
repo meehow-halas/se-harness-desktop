@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import {
   IPC,
   type FrameGeometryDto,
@@ -6,6 +6,9 @@ import {
   type JsonValue,
   type ProjectInputDto,
   type SehApi,
+  type SessionAttachEvent,
+  type SessionStartDto,
+  type SessionThumbnailEvent,
   type WorkspaceInputDto,
 } from '../shared/api';
 
@@ -29,6 +32,34 @@ const api: SehApi = {
   },
   dialog: {
     pickDirectory: () => ipcRenderer.invoke(IPC.dialogPickDirectory),
+  },
+  clipboard: {
+    writeText: (text: string) => ipcRenderer.invoke(IPC.clipboardWrite, text),
+    readText: () => ipcRenderer.invoke(IPC.clipboardRead),
+  },
+  sessions: {
+    list: (workspaceId: string) => ipcRenderer.invoke(IPC.sessionList, workspaceId),
+    search: (sessionId: string, query: string) => ipcRenderer.invoke(IPC.sessionSearch, sessionId, query),
+    jump: (sessionId: string, line: number) => ipcRenderer.invoke(IPC.sessionJump, sessionId, line),
+    setVisible: (sessionIds: string[]) => ipcRenderer.send(IPC.sessionVisible, sessionIds),
+    thumbnails: (sessionIds: string[]) => ipcRenderer.invoke(IPC.sessionThumbnails, sessionIds),
+    onThumbnail: (listener: (event: SessionThumbnailEvent) => void) => {
+      const wrapped = (_event: IpcRendererEvent, payload: SessionThumbnailEvent): void => listener(payload);
+      ipcRenderer.on(IPC.sessionThumbnail, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sessionThumbnail, wrapped);
+    },
+    start: (input: SessionStartDto) => ipcRenderer.invoke(IPC.sessionStart, input),
+    end: (sessionId: string) => ipcRenderer.invoke(IPC.sessionEnd, sessionId),
+    rename: (sessionId: string, name: string) => ipcRenderer.invoke(IPC.sessionRename, sessionId, name),
+    open: (sessionId: string, cols: number, rows: number) => ipcRenderer.invoke(IPC.sessionOpen, sessionId, cols, rows),
+    input: (sessionId: string, data: string) => ipcRenderer.send(IPC.sessionInput, sessionId, data),
+    resize: (sessionId: string, cols: number, rows: number) => ipcRenderer.send(IPC.sessionResize, sessionId, cols, rows),
+    close: (sessionId: string) => ipcRenderer.invoke(IPC.sessionClose, sessionId),
+    onEvent: (listener: (event: SessionAttachEvent) => void) => {
+      const wrapped = (_event: IpcRendererEvent, payload: SessionAttachEvent): void => listener(payload);
+      ipcRenderer.on(IPC.sessionEvent, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sessionEvent, wrapped);
+    },
   },
   projects: {
     list: () => ipcRenderer.invoke(IPC.projectList),

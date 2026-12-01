@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { FrameGeometryDto, WorkspaceDto } from '../../shared/api';
+import type { FrameGeometryDto, SessionDto, WorkspaceDto } from '../../shared/api';
+import { SessionTile, type SessionTileAction } from '../sessions/SessionTile';
 import {
   clampZoom,
   columnsFor,
@@ -46,11 +47,19 @@ export interface CanvasProps {
   selectedId: string | null;
   onSelect(id: string): void;
   focusRequest: { id: string; nonce: number } | null;
+  // Sessions per workspace id, and the last thumbnail per session id (006 tiles).
+  sessions: Record<string, SessionDto[]>;
+  sessionsLoad: 'loading' | 'ready' | 'error';
+  onRetrySessions(): void;
+  thumbnails: Record<string, string | null>;
+  onTileAction(session: SessionDto, action: SessionTileAction): void;
+  onNewSession(workspaceId: string): void;
 }
 
-// Frames of one project: position and size on the 8 px grid, drawn with auto-grown height (no tiles yet, so 1 row).
+// Frames of one project: position and size on the 8 px grid, drawn with auto-grown height. Session tiles sit in the
+// frame body (006).
 export function Canvas(props: CanvasProps) {
-  const { workspaces, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest } = props;
+  const { workspaces, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, onRetrySessions, thumbnails, onTileAction, onNewSession } = props;
   const [menuFrame, setMenuFrame] = useState<string | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const frameRefs = useRef(new Map<string, HTMLDivElement>());
@@ -355,6 +364,7 @@ export function Canvas(props: CanvasProps) {
             const p = preview && preview.id === w.id ? preview : null;
             const rect = p ? p.rect : base;
             const warning = p ? p.collidesWith : null;
+            const frameSessions = sessions[w.id] ?? [];
             const isSelected = selectedId === w.id;
             return (
               <div
@@ -383,7 +393,7 @@ export function Canvas(props: CanvasProps) {
                   </span>
                   <span className="frame-status-slot" aria-hidden="true" />
                   <span className="frame-cost-slot" aria-hidden="true" />
-                  <button type="button" className="frame-new" disabled title={STRINGS.newSessionSoon}>
+                  <button type="button" className="frame-new" onClick={() => onNewSession(w.id)}>
                     <span aria-hidden="true">+</span>
                     <span className="visually-hidden">New session</span>
                   </button>
@@ -423,7 +433,36 @@ export function Canvas(props: CanvasProps) {
                   </div>
                 ) : null}
                 <div className="frame-body">
-                  <div className="tile-placeholder">No sessions yet</div>
+                  {sessionsLoad === 'loading' ? (
+                    <div className="tile-placeholder" role="status">
+                      Loading sessions…
+                    </div>
+                  ) : sessionsLoad === 'error' ? (
+                    <div className="tile-placeholder" role="alert">
+                      <span>Could not load sessions.</span>
+                      <button type="button" onClick={onRetrySessions}>
+                        Retry
+                      </button>
+                    </div>
+                  ) : frameSessions.length === 0 ? (
+                    <div className="tile-placeholder">
+                      <span>No sessions yet</span>
+                      <button type="button" onClick={() => onNewSession(w.id)}>
+                        New session
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="tile-grid">
+                      {frameSessions.map((session) => (
+                        <SessionTile
+                          key={session.id}
+                          session={session}
+                          preview={thumbnails[session.id] ?? null}
+                          onAction={onTileAction}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
                 {warning ? <div className="frame-warning-text">{STRINGS.overlaps(nameOf(warning))}</div> : null}
                 {EDGE_ALL.map((edge) => (

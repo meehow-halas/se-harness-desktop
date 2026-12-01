@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FrameGeometryDto, HarnessProfileDto, ProjectDto, WorkspaceDto } from '../../shared/api';
+import type { FrameGeometryDto, HarnessProfileDto, ProjectDto, SessionDto, WorkspaceDto } from '../../shared/api';
 import { columnsFor, findFreePosition, frameWidthForColumns, minFrameHeight, frameHeightForRows, NEW_FRAME_COLUMNS, snap } from '../../shared/canvasLayout';
+import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
+import { chordFor, isMacPlatform } from '../terminal/chords';
+import { endedBannerText, lifecycleText, type SessionTileAction } from '../sessions/SessionTile';
+import { LostView } from '../sessions/LostView';
+import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
+import { EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
 import { Canvas } from './Canvas';
 import { centreOn, DEFAULT_VIEW, visibleWorld, type CanvasView } from './canvasView';
 import { PositionDialog, ProjectDialog, WorkspaceDialog, type PositionValues } from './dialogs';
@@ -23,6 +29,13 @@ type Dialog =
   | { kind: 'newWorkspace'; project: ProjectDto }
   | { kind: 'editWorkspace'; project: ProjectDto; workspace: WorkspaceDto }
   | { kind: 'position'; workspace: WorkspaceDto }
+  | null;
+
+// Session dialogs (006): New session, Rename, End session.
+type SessionDialog =
+  | { kind: 'new'; workspace: WorkspaceDto }
+  | { kind: 'rename'; session: SessionDto }
+  | { kind: 'end'; session: SessionDto }
   | null;
 
 function isCanvasView(value: unknown): value is CanvasView {
@@ -90,6 +103,73 @@ export function ProjectsView() {
   useEffect(() => () => dragCleanup.current?.(), []);
   const [treeFocus, setTreeFocus] = useState<string | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
+
+  // Sessions of the loaded workspaces, their last thumbnails, and the one open terminal (006).
+  const [sessionsByWorkspace, setSessionsByWorkspace] = useState<Record<string, SessionDto[]>>({});
+  const [thumbnails, setThumbnails] = useState<Record<string, string | null>>({});
+  const [openSession, setOpenSession] = useState<SessionDto | null>(null);
+  const [sessionDialog, setSessionDialog] = useState<SessionDialog>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  // The open session as the list shows it now (status can change without a user action).
+  const openNow = openSession ? (Object.values(sessionsByWorkspace).flat().find((s) => s.id === openSession.id) ?? openSession) : null;
+  // A lost session has no terminal: focus starts on Back to canvas (006 D15).
+  const backButton = useRef<HTMLButtonElement>(null);
+  const terminalRef = useRef<TerminalHandle>(null);
+  useEffect(() => {
+    if (openNow?.status === 'lost') backButton.current?.focus();
+  }, [openNow?.id, openNow?.status]);
+
+  function onTileAction(session: SessionDto, action: SessionTileAction) {
+    if (action === 'open') setOpenSession(session);
+    else if (action === 'search') {
+      setOpenSession(session);
+      setHistoryOpen(true);
+    } else if (action === 'rename') setSessionDialog({ kind: 'rename', session });
+    else setSessionDialog({ kind: 'end', session });
+  }
+
+  // Leaving the open view also closes the history panel: it belongs to one session's view.
+  function closeOpenView() {
+    setOpenSession(null);
+    setHistoryOpen(false);
+  }
+
+  const [sessionsLoad, setSessionsLoad] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [sessionsReload, setSessionsReload] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    // No 'loading' here: a reload keeps the current tiles until the fresh list arrives (the grid must not unmount).
+    void (async () => {
+      try {
+        const lists: Record<string, SessionDto[]> = {};
+        for (const ws of workspaces) lists[ws.id] = await window.seh.sessions.list(ws.id);
+        const ids = Object.values(lists).flatMap((list) => list.map((s) => s.id));
+        const stored = ids.length > 0 ? await window.seh.sessions.thumbnails(ids) : {};
+        if (cancelled) return;
+        setSessionsByWorkspace(lists);
+        // Thumbnails pushed while this load was in flight are newer than the stored ones: they win.
+        setThumbnails((prev) => ({ ...stored, ...prev }));
+        setSessionsLoad('ready');
+      } catch {
+        if (!cancelled) setSessionsLoad('error');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaces, sessionsReload]);
+
+  useEffect(() => {
+    // Only live tiles are refreshed (main filters the set again); ended and lost tiles stay on their stored image.
+    const live = Object.values(sessionsByWorkspace)
+      .flat()
+      .filter((s) => s.status === 'running')
+      .map((s) => s.id);
+    window.seh.sessions.setVisible(live);
+  }, [sessionsByWorkspace]);
+
+  useEffect(() => window.seh.sessions.onThumbnail((event) => setThumbnails((prev) => ({ ...prev, [event.sessionId]: event.text }))), []);
 
   const selectedProject = useMemo(() => {
     if (!selection) return projects[0] ?? null;
@@ -461,8 +541,81 @@ export function ProjectsView() {
           </div>
         ) : null}
         <div className="canvas-host" ref={hostRef}>
-          {selectedProject && workspaces.length > 0 ? (
+          {openSession && openNow ? (
+            <div className="open-view">
+              <div
+                className="open-view__bar"
+                onKeyDown={(e) => {
+                  // Cmd/Ctrl+Shift+B from the bar goes back to the terminal (006 D10).
+                  if (chordFor(e, isMacPlatform()) === 'focusBar') {
+                    e.preventDefault();
+                    terminalRef.current?.focus();
+                  }
+                }}
+              >
+                {/* A lost session has no terminal: focus starts on Back to canvas (006 D15). */}
+                <button ref={backButton} type="button" onClick={closeOpenView}>
+                  Back to canvas
+                </button>
+                <span className="open-view__name">{openSession.name}</span>
+                <span className="open-view__status">{lifecycleText(openNow)}</span>
+                <span className="open-view__spacer" />
+                {openNow.status !== 'lost' ? (
+                  <button type="button" onClick={() => setHistoryOpen(true)}>
+                    Search history
+                  </button>
+                ) : null}
+                {openNow.status === 'running' ? (
+                  <button type="button" onClick={() => setSessionDialog({ kind: 'end', session: openNow })}>
+                    End session…
+                  </button>
+                ) : null}
+              </div>
+              {endedBannerText(openNow) !== null ? (
+                <p role="status" className="open-view__banner">
+                  {endedBannerText(openNow)}
+                </p>
+              ) : null}
+              <div className="open-view__body">
+                {openNow.status === 'lost' ? (
+                  <LostView session={openNow} lastScreen={thumbnails[openSession.id] ?? null} />
+                ) : (
+                  <TerminalView
+                    ref={terminalRef}
+                    key={openSession.id}
+                    sessionId={openSession.id}
+                    name={openSession.name}
+                    screenReaderMode={false}
+                    readOnly={openNow.status !== 'running'}
+                    onBack={closeOpenView}
+                    onFocusBar={() => backButton.current?.focus()}
+                    onSearch={() => setHistoryOpen(true)}
+                  />
+                )}
+                {historyOpen && openNow.status !== 'lost' ? (
+                  <HistorySearchPanel
+                    key={openSession.id}
+                    sessionId={openSession.id}
+                    onClose={() => {
+                      setHistoryOpen(false);
+                      terminalRef.current?.focus();
+                    }}
+                    onJumped={() => terminalRef.current?.focus()}
+                  />
+                ) : null}
+              </div>
+            </div>
+          ) : selectedProject && workspaces.length > 0 ? (
             <Canvas
+              sessions={sessionsByWorkspace}
+              sessionsLoad={sessionsLoad}
+              onRetrySessions={() => setSessionsReload((n) => n + 1)}
+              thumbnails={thumbnails}
+              onTileAction={onTileAction}
+              onNewSession={(workspaceId) => {
+                const ws = workspaces.find((w) => w.id === workspaceId);
+                if (ws) setSessionDialog({ kind: 'new', workspace: ws });
+              }}
               workspaces={workspaces}
               view={currentView}
               onViewChange={setView}
@@ -542,6 +695,40 @@ export function ProjectsView() {
           }}
           onClose={() => setDialog(null)}
           onSave={(values) => savePosition(dialog.workspace, values)}
+        />
+      ) : null}
+      {sessionDialog?.kind === 'new' ? (
+        <NewSessionDialog
+          workspace={sessionDialog.workspace}
+          harnessName={profileName(sessionDialog.workspace.harnessProfileId)}
+          onClose={() => setSessionDialog(null)}
+          onStarted={(session) => {
+            setSessionDialog(null);
+            setSessionsReload((n) => n + 1);
+            setOpenSession(session);
+          }}
+        />
+      ) : null}
+      {sessionDialog?.kind === 'rename' ? (
+        <RenameSessionDialog
+          session={sessionDialog.session}
+          onClose={() => setSessionDialog(null)}
+          onSaved={(session) => {
+            setSessionDialog(null);
+            setSessionsReload((n) => n + 1);
+            setOpenSession((open) => (open?.id === session.id ? session : open));
+          }}
+        />
+      ) : null}
+      {sessionDialog?.kind === 'end' ? (
+        <EndSessionDialog
+          session={sessionDialog.session}
+          onClose={() => setSessionDialog(null)}
+          onEnded={(session) => {
+            setSessionDialog(null);
+            setSessionsReload((n) => n + 1);
+            setOpenSession((open) => (open?.id === session.id ? session : open));
+          }}
         />
       ) : null}
     </div>

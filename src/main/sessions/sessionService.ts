@@ -236,6 +236,20 @@ export class SessionService {
     return this.deps.tmux.capture(this.require(id).tmuxName, mode === 'history');
   }
 
+  // History search jump (006 D17): copy-mode on the pane at that history line. An ended session's dead pane can be
+  // searched and jumped in; a lost one has no pane.
+  async jumpTo(id: string, line: number): Promise<void> {
+    const session = this.require(id);
+    if (session.exitReason === 'lost') throw new Error('This session ended and has no live terminal.');
+    try {
+      await this.deps.tmux.copyModeAt(session.tmuxName, line);
+    } catch (err) {
+      // The pane may be gone: reconcile so the list shows it, then say what happened in plain words.
+      await this.reconcile();
+      throw new Error(`The session's terminal could not be reached. ${(err as Error).message}`);
+    }
+  }
+
   private markGone(session: Session): void {
     if (session.status === 'running') {
       this.deps.store.end(session.id, { exitCode: null, exitReason: 'lost' }, this.now());

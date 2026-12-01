@@ -3,8 +3,9 @@ import type { HarnessProfileDto, ProjectDto, WorkspaceDto } from '../../shared/a
 import { STRINGS } from './strings';
 
 // Modal shell: focus moves in, Tab stays inside, Esc cancels, focus returns to the opener on close.
-export function Modal(props: { title: string; onClose(): void; children: ReactNode }) {
-  const { title, onClose, children } = props;
+// `busy`: a request is in flight; Escape does not close the dialog then (the result must land in it).
+export function Modal(props: { title: string; onClose(): void; busy?: boolean; children: ReactNode }) {
+  const { title, onClose, busy = false, children } = props;
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
@@ -19,7 +20,7 @@ export function Modal(props: { title: string; onClose(): void; children: ReactNo
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (e.key === 'Escape') {
       e.stopPropagation();
-      onClose();
+      if (!busy) onClose();
       return;
     }
     if (e.key !== 'Tab' || !panelRef.current) return;
@@ -47,7 +48,7 @@ export function Modal(props: { title: string; onClose(): void; children: ReactNo
 }
 
 // A field with its own error, linked with aria-describedby.
-function Field(props: { id: string; label: string; error?: string | null; hint?: string; children: ReactNode }) {
+export function Field(props: { id: string; label: string; error?: string | null; hint?: string; children: ReactNode }) {
   const hintId = `${props.id}-hint`;
   const errorId = `${props.id}-error`;
   const describedBy = [props.error ? errorId : null, props.hint ? hintId : null].filter(Boolean).join(' ') || undefined;

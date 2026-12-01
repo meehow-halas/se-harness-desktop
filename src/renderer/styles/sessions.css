@@ -1,0 +1,316 @@
+/* Session tiles (006 D1): 240 x 152, header 32 px, preview 96 px, footer 24 px. Colours from tokens only. */
+
+.tile-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.session-tile {
+  box-sizing: border-box;
+  width: 240px;
+  height: 152px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  /* Visible, so the tile menu can extend past the card's bottom edge; the preview clips its own text. */
+  overflow: visible;
+}
+
+.session-tile__header {
+  box-sizing: border-box;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+}
+
+.session-tile__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.session-tile__open {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  height: 96px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.session-tile__open:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.session-tile__preview,
+.session-tile__placeholder {
+  display: block;
+  height: 96px;
+  padding: 4px 8px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--term-bg);
+  color: var(--term-fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 14px;
+  white-space: pre;
+}
+
+.session-tile__line {
+  display: block;
+}
+
+.session-tile__placeholder {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  color: var(--color-muted);
+  background: var(--color-bg);
+  font-family: inherit;
+}
+
+.session-tile__preview-error {
+  display: block;
+  height: 96px;
+  padding: 4px 8px;
+  box-sizing: border-box;
+  color: var(--color-muted);
+}
+
+.session-tile__footer {
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.session-tile[data-status='lost'] .session-tile__footer,
+.session-tile[data-status='killed'] .session-tile__footer,
+.session-tile[data-status='exited'] .session-tile__footer {
+  font-style: italic;
+}
+
+/* Open view (006 D6): bar on top, terminal below, filling the canvas area. */
+.open-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.open-view__bar {
+  box-sizing: border-box;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.open-view__bar button {
+  min-height: 28px;
+  min-width: 28px;
+}
+
+.open-view__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.terminal-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--term-bg);
+}
+
+.terminal-view__xterm {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Tile menu (006 D4): header holds the name and the "⋯" button; the menu floats over the tile. */
+.session-tile {
+  position: relative;
+}
+
+.session-tile__header {
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.session-tile__menu-button {
+  min-width: 28px;
+  min-height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg);
+  cursor: pointer;
+}
+
+.session-tile__menu {
+  position: absolute;
+  top: 32px;
+  right: 4px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg);
+}
+
+.session-tile__menu button {
+  min-height: 28px;
+  text-align: left;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg);
+  cursor: pointer;
+}
+
+.session-tile__menu button:focus-visible,
+.session-tile__menu-button:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+
+.open-view__status {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.open-view__spacer {
+  flex: 1;
+}
+
+/* Lost view (006 D15): the stored screen is shown larger than a tile, without the tile's fixed height. */
+.lost-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+
+.lost-view__screen .session-tile__preview {
+  height: auto;
+  max-height: 480px;
+  overflow: auto;
+}
+
+.open-view__banner {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-muted);
+}
+
+/* History search panel (006 D17): 360 px, docked right, overlaying the terminal without resizing it. */
+.open-view__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.history-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 360px;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow: auto;
+  border-left: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-fg);
+}
+
+.history-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.history-panel__header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.history-panel input {
+  min-height: 28px;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.history-panel__status,
+.history-panel__cap {
+  color: var(--color-muted);
+  font-size: 12px;
+  margin: 0;
+}
+
+.history-panel__results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.history-panel__results button {
+  width: 100%;
+  min-height: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-panel__line {
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.history-panel__snippet {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.history-panel__results button:focus-visible,
+.history-panel button:focus-visible {
+  outline: 2px solid var(--color-accent);
+}

@@ -135,6 +135,18 @@ export class TmuxServer {
     return this.exec(args);
   }
 
+  // Jumps to history line `line` (0 = oldest, numbered as capture-pane numbers it): copy-mode on the pane, then the
+  // scroll offset that puts that line at the top. tmux's goto-line sets the offset (lines up from the bottom), so the
+  // offset is history_size - line.
+  async copyModeAt(name: string, line: number): Promise<void> {
+    const target = `=${name}:`;
+    const history = Number((await this.exec(['display', '-p', '-t', target, '#{history_size}'])).trim());
+    if (!Number.isInteger(history) || history < 0) throw new Error(`tmux did not report the history size of ${name}`);
+    const offset = Math.min(Math.max(history - line, 0), history);
+    await this.exec(['copy-mode', '-t', target]);
+    await this.exec(['send-keys', '-t', target, '-X', 'goto-line', String(offset)]);
+  }
+
   attachArgs(name: string): string[] {
     return this.argv(['-u', 'attach-session', '-t', `=${name}`]);
   }

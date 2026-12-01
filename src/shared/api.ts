@@ -19,6 +19,22 @@ export const IPC = {
   workspaceUpdate: 'workspaces:update',
   workspaceSetGeometry: 'workspaces:set-geometry',
   dialogPickDirectory: 'dialog:pick-directory',
+  sessionOpen: 'sessions:open',
+  sessionInput: 'sessions:input',
+  sessionResize: 'sessions:resize',
+  sessionClose: 'sessions:close',
+  sessionEvent: 'sessions:event',
+  sessionList: 'sessions:list',
+  sessionStart: 'sessions:start',
+  sessionEnd: 'sessions:end',
+  sessionRename: 'sessions:rename',
+  sessionVisible: 'sessions:visible',
+  sessionThumbnails: 'sessions:thumbnails',
+  sessionThumbnail: 'sessions:thumbnail',
+  clipboardWrite: 'clipboard:write',
+  clipboardRead: 'clipboard:read',
+  sessionSearch: 'sessions:search',
+  sessionJump: 'sessions:jump',
 } as const;
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -35,6 +51,83 @@ export interface SehApi {
   harness: HarnessApi;
   projects: ProjectsApi;
   dialog: DialogApi;
+  sessions: SessionsApi;
+  clipboard: ClipboardApi;
+}
+
+// The system clipboard, for the terminal only (006 D9, D16): OSC 52 and Cmd/Ctrl+C copy, Cmd/Ctrl+V paste.
+export interface ClipboardApi {
+  writeText(text: string): Promise<void>;
+  readText(): Promise<string>;
+}
+
+// Open view (006): one attached session at a time. Output and exit come back as events.
+export type SessionAttachEvent =
+  | { kind: 'data'; sessionId: string; data: string }
+  | { kind: 'exit'; sessionId: string; exitCode: number };
+
+// Session as the renderer sees it (006). No tmux names, no kill flags: those stay in main.
+export type SessionStatusDto = 'running' | 'exited' | 'killed' | 'lost';
+
+export interface SessionDto {
+  id: string;
+  workspaceId: string;
+  harnessProfileId: string;
+  name: string;
+  status: SessionStatusDto;
+  exitCode: number | null;
+  createdAt: string;
+  endedAt: string | null;
+}
+
+export interface SessionStartDto {
+  workspaceId: string;
+  // Empty or missing: the generated default name ("<harness> <n>", 005).
+  name?: string | null;
+  cols: number;
+  rows: number;
+}
+
+// A refreshed thumbnail for one session: the screen text as `capture-pane -e -p` returned it (ANSI kept).
+export interface SessionThumbnailEvent {
+  sessionId: string;
+  text: string;
+}
+
+// History search (006 D17): at most this many matches are returned; the total still counts all of them.
+export const HISTORY_RESULT_CAP = 200;
+
+// History search (006 D17): one line per match, split around the matched text for bold rendering.
+export interface HistoryMatchDto {
+  line: number;
+  before: string;
+  match: string;
+  after: string;
+}
+
+export interface HistorySearchDto {
+  total: number;
+  matches: HistoryMatchDto[];
+}
+
+export interface SessionsApi {
+  list(workspaceId: string): Promise<SessionDto[]>;
+  search(sessionId: string, query: string): Promise<HistorySearchDto>;
+  jump(sessionId: string, line: number): Promise<void>;
+  // Tiles on screen. Only live sessions among them are refreshed; the app refreshes nothing else.
+  setVisible(sessionIds: string[]): void;
+  // Last thumbnail per session (live or stored), null when there is none.
+  thumbnails(sessionIds: string[]): Promise<Record<string, string | null>>;
+  onThumbnail(listener: (event: SessionThumbnailEvent) => void): () => void;
+  start(input: SessionStartDto): Promise<SessionDto>;
+  end(sessionId: string): Promise<SessionDto>;
+  rename(sessionId: string, name: string): Promise<SessionDto>;
+  open(sessionId: string, cols: number, rows: number): Promise<void>;
+  input(sessionId: string, data: string): void;
+  resize(sessionId: string, cols: number, rows: number): void;
+  close(sessionId: string): Promise<void>;
+  // Returns the unsubscribe function.
+  onEvent(listener: (event: SessionAttachEvent) => void): () => void;
 }
 
 export interface DialogApi {

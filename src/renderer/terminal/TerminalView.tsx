@@ -1,0 +1,270 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import { WebglAddon } from '@xterm/addon-webgl';
+import '@xterm/xterm/css/xterm.css';
+import { chordFor, copyHintText, isMacPlatform } from './chords';
+import { decodeOsc52 } from './osc52';
+
+// Typed input goes to the harness only while the session runs: not after its exit, not in a read-only (ended) view.
+export function canSendInput(exited: boolean, readOnly: boolean): boolean {
+  return !exited && !readOnly;
+}
+
+// The first-copy hint is dismissed once, for good (006 D16). Stored in the 001 ui_state table.
+export const COPY_HINT_KEY = 'terminal.copyHintDismissed';
+const TOAST_MS = 2000;
+
+// Message without the IPC wrapper Electron adds to a rejected invoke.
+function reasonOf(err: unknown): string {
+  return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err);
+}
+
+export interface TerminalHandle {
+  focus(): void;
+}
+
+interface TerminalViewProps {
+  sessionId: string;
+  name: string;
+  // Changing this reattaches the view (xterm's screen reader mode is set when the terminal is created).
+  screenReaderMode: boolean;
+  // An ended session (006 D14): the dead pane stays readable; typing changes nothing. Changing it does not reattach.
+  readOnly: boolean;
+  // Escape chord and close chord (006 D9, D10): the app moves focus or closes the view.
+  onBack(): void;
+  onFocusBar(): void;
+  // Cmd/Ctrl+Shift+F (006 D9, D17): opens the history search panel.
+  onSearch(): void;
+}
+
+// The open view (006 D6, D8): one attached xterm over the viewport. Size comes from the fit addon; the tmux window
+// follows it through the main process. WebGL is used when available; on context loss it is disposed and xterm falls
+// back to the DOM renderer without blocking output or input. Copy comes from tmux (OSC 52) or the xterm selection
+// (Cmd/Ctrl+C); paste is bracketed (term.paste).
+export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(function TerminalView(
+  { sessionId, name, screenReaderMode, readOnly, onBack, onFocusBar, onSearch },
+  ref,
+) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const termRef = useRef<Terminal | null>(null);
+  useImperativeHandle(ref, () => ({ focus: () => termRef.current?.focus() }), []);
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+  const onFocusBarRef = useRef(onFocusBar);
+  onFocusBarRef.current = onFocusBar;
+  const onSearchRef = useRef(onSearch);
+  onSearchRef.current = onSearch;
+  // Read by the effect without being a dependency: a rename must not tear down the attached client.
+  const nameRef = useRef(name);
+  nameRef.current = name;
+  const [error, setError] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(true);
+  const [exitCode, setExitCode] = useState<number | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // A new object per message, so a repeated message restarts the timer.
+  const [toast, setToast] = useState<{ text: string } | null>(null);
+  const [hintShown, setHintShown] = useState(false);
+  const hintDismissed = useRef(true);
+
+  // Load the once-only hint state; it is shown on the first copy from the pane, if it was never dismissed.
+  useEffect(() => {
+    let active = true;
+    window.seh.uiState.get(COPY_HINT_KEY, false).then(
+      (value) => {
+        if (active) hintDismissed.current = value === true;
+      },
+      () => {
+        // Unreadable: the hint stays hidden for this run, which is the safe side.
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // The toast (role status, 2 s, no focus change).
+  useEffect(() => {
+    if (toast === null) return;
+    const timer = window.setTimeout(() => setToast(null), TOAST_MS);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    // Set false by the cleanup: any callback still in flight (a paste, a copy) then does nothing.
+    let active = true;
+    setError(null);
+    setConnecting(true);
+    setExitCode(null);
+
+    // On macOS, Option+drag selects in the terminal (not tmux); see selectionModifierText.
+    const term = new Terminal({
+      screenReaderMode,
+      cursorBlink: true,
+      allowProposedApi: false,
+      disableStdin: readOnlyRef.current,
+      macOptionClickForcesSelection: isMacPlatform(),
+    });
+    termRef.current = term;
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.open(container);
+    try {
+      const webgl = new WebglAddon();
+      webgl.onContextLoss(() => webgl.dispose());
+      term.loadAddon(webgl);
+    } catch {
+      // No WebGL: the DOM renderer is used.
+    }
+    fit.fit();
+
+    const api = window.seh.sessions;
+    const clipboard = window.seh.clipboard;
+
+    function copyText(text: string) {
+      clipboard.writeText(text).then(
+        () => {
+          if (active) setToast({ text: 'Copied' });
+        },
+        (err: unknown) => {
+          if (active) setToast({ text: `Copy failed. ${reasonOf(err)}` });
+        },
+      );
+    }
+
+    function pasteFromClipboard() {
+      if (readOnlyRef.current) return;
+      clipboard.readText().then(
+        (text) => {
+          if (active && text !== '') term.paste(text);
+        },
+        (err: unknown) => {
+          if (active) setToast({ text: `Paste failed. ${reasonOf(err)}` });
+        },
+      );
+    }
+
+    // App chords are taken before the harness sees them (006 D9). Returning false keeps xterm from handling the key.
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== 'keydown') return true;
+      const chord = chordFor(e, isMacPlatform());
+      if (chord === null) return true;
+      e.preventDefault();
+      if (chord === 'copy') {
+        const selection = term.getSelection();
+        if (selection !== '') copyText(selection);
+      } else if (chord === 'paste') {
+        pasteFromClipboard();
+      } else if (chord === 'back') {
+        onBackRef.current();
+      } else if (chord === 'focusBar') {
+        onFocusBarRef.current();
+      } else if (chord === 'search') {
+        onSearchRef.current();
+      }
+      return false;
+    });
+
+    // tmux sends OSC 52 when a drag in the pane ends (set-clipboard external, 005). The text goes to the system clipboard.
+    const osc52 = term.parser.registerOscHandler(52, (data) => {
+      const text = decodeOsc52(data);
+      if (text !== null && text !== '') {
+        copyText(text);
+        if (!hintDismissed.current) setHintShown(true);
+      }
+      return true;
+    });
+
+    let exited = false;
+    const offData = term.onData((data) => {
+      if (canSendInput(exited, readOnlyRef.current)) api.input(sessionId, data);
+    });
+    const offEvent = api.onEvent((event) => {
+      if (event.sessionId !== sessionId) return;
+      if (event.kind === 'data') {
+        term.write(event.data);
+        return;
+      }
+      exited = true;
+      setExitCode(event.exitCode);
+    });
+
+    const resizeObserver = new ResizeObserver(() => {
+      fit.fit();
+      api.resize(sessionId, term.cols, term.rows);
+    });
+    resizeObserver.observe(container);
+
+    api
+      .open(sessionId, term.cols, term.rows)
+      .then(() => {
+        if (active) setConnecting(false);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setConnecting(false);
+        setError(`Could not attach to ${nameRef.current}. ${reasonOf(err)}`);
+      });
+
+    return () => {
+      active = false;
+      termRef.current = null;
+      resizeObserver.disconnect();
+      osc52.dispose();
+      offData.dispose();
+      offEvent();
+      void api.close(sessionId);
+      term.dispose();
+    };
+  }, [sessionId, screenReaderMode, attempt]);
+
+  // Read-only follows the session status without reattaching.
+  useEffect(() => {
+    if (termRef.current) termRef.current.options.disableStdin = readOnly;
+  }, [readOnly]);
+
+  function dismissHint() {
+    hintDismissed.current = true;
+    setHintShown(false);
+    window.seh.uiState.set(COPY_HINT_KEY, true).catch((err: unknown) => {
+      setToast({ text: `Could not save the setting. ${reasonOf(err)}` });
+    });
+  }
+
+  return (
+    <div role="region" aria-label={`Terminal: ${name}`} aria-busy={connecting} className="terminal-view">
+      {connecting && error === null ? <p className="terminal-view__connecting">{`Connecting to ${name}…`}</p> : null}
+      {hintShown ? (
+        <div className="banner terminal-view__hint">
+          <p>
+            {copyHintText(isMacPlatform())}
+          </p>
+          <button type="button" onClick={dismissHint}>
+            Got it
+          </button>
+        </div>
+      ) : null}
+      {toast !== null ? (
+        <p role="status" className="terminal-view__toast">
+          {toast.text}
+        </p>
+      ) : null}
+      {exitCode !== null ? (
+        <p className="terminal-view__exited">{`Exited with code ${exitCode}. The output is read-only.`}</p>
+      ) : null}
+      {error !== null ? (
+        <div role="alert" className="terminal-view__error">
+          <p>{error}</p>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+            Retry
+          </button>
+        </div>
+      ) : null}
+      <div ref={containerRef} className="terminal-view__xterm" />
+    </div>
+  );
+});

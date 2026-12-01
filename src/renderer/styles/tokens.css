@@ -1,6 +1,7 @@
 /* Colour tokens: the only place colour literals live. Each token has a light and a dark value.
    Light is the default; data-theme="dark" (set by theme.ts from the OS scheme) switches the set. */
 
+/* Terminal palette (006): tile previews and the open view map ANSI colour names to the --term-* tokens. */
 :root,
 :root[data-theme='light'] {
   --color-bg: #ffffff;
@@ -8,6 +9,24 @@
   --color-muted: #59636e;
   --color-accent: #0969da;
   --color-border: #d1d9e0;
+  --term-bg: #ffffff;
+  --term-fg: #1f2328;
+  --term-black: #24292f;
+  --term-red: #cf222e;
+  --term-green: #116329;
+  --term-yellow: #4d2d00;
+  --term-blue: #0969da;
+  --term-magenta: #8250df;
+  --term-cyan: #1b7c83;
+  --term-white: #6e7781;
+  --term-bright-black: #57606a;
+  --term-bright-red: #a40e26;
+  --term-bright-green: #1a7f37;
+  --term-bright-yellow: #633c01;
+  --term-bright-blue: #218bff;
+  --term-bright-magenta: #a475f9;
+  --term-bright-cyan: #3192aa;
+  --term-bright-white: #8c959f;
 }
 
 :root[data-theme='dark'] {
@@ -16,4 +35,22 @@
   --color-muted: #9198a1;
   --color-accent: #4493f8;
   --color-border: #3d444d;
+  --term-bg: #0d1117;
+  --term-fg: #e6edf3;
+  --term-black: #484f58;
+  --term-red: #ff7b72;
+  --term-green: #3fb950;
+  --term-yellow: #d29922;
+  --term-blue: #58a6ff;
+  --term-magenta: #bc8cff;
+  --term-cyan: #39c5cf;
+  --term-white: #b1bac4;
+  --term-bright-black: #6e7681;
+  --term-bright-red: #ffa198;
+  --term-bright-green: #56d364;
+  --term-bright-yellow: #e3b341;
+  --term-bright-blue: #79c0ff;
+  --term-bright-magenta: #d2a8ff;
+  --term-bright-cyan: #56d4dd;
+  --term-bright-white: #f0f6fc;
 }

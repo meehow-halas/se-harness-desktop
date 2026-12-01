@@ -95,4 +95,16 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX sessions_by_workspace ON sessions(workspace_id);
     `,
   },
+  {
+    version: 5,
+    name: 'session_thumbnails',
+    // Last thumbnail per session (006): one row, overwritten. Not an archive; the full scrollback is 014.
+    up: `
+      CREATE TABLE session_thumbnails (
+        session_id  TEXT PRIMARY KEY NOT NULL REFERENCES sessions(id),
+        text        TEXT NOT NULL,
+        captured_at TEXT NOT NULL
+      );
+    `,
+  },
 ];

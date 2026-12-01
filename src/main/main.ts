@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor } from 'electron';
 import path from 'node:path';
 import { openDatabase, type Db } from './db/database';
 import { KeyValueStore } from './db/keyValueStore';
@@ -14,7 +14,12 @@ import { registerDirectoryPicker } from './projects/directoryPicker';
 import { registerProjectIpc } from './projects/ipc';
 import { ProjectStore } from './projects/projectStore';
 import { EventLog } from './sessions/eventLog';
+import { registerClipboardIpc } from './clipboard';
+import { AttachManager } from './sessions/attach';
+import { ThumbnailService, ThumbnailStore } from './sessions/thumbnails';
+import { registerSessionIpc } from './sessions/ipc';
 import { SessionService } from './sessions/sessionService';
+import { IPC } from '../shared/api';
 import { SessionStore } from './sessions/sessionStore';
 import { TmuxServer } from './sessions/tmuxServer';
 import { runPtySmoke, SMOKE_MARKER } from './packagingSmoke';
@@ -24,9 +29,19 @@ import { showMainWindow } from './singleInstance';
 const TMUX_SOCKET = 'seh';
 const EVENT_DRAIN_MS = 1000;
 const RECONCILE_MS = 30_000;
+const THUMBNAIL_MS = 2_000;
 
 let mainWindow: BrowserWindow | null = null;
 let db: Db | null = null;
+
+// process.env-style maps may hold undefined values; the PTY wants strings only.
+function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -89,15 +104,41 @@ async function bootstrap(): Promise<void> {
   // Harness sessions in tmux (005): dedicated server socket, events from hooks, reconciliation timers.
   const events = new EventLog(path.join(app.getPath('userData'), 'tmux-events.log'));
   events.skipExisting();
+  const tmux = new TmuxServer(TMUX_SOCKET);
   const sessions = new SessionService({
     store: new SessionStore(db),
-    tmux: new TmuxServer(TMUX_SOCKET),
+    tmux,
     events,
     profiles,
     projects,
     guard: () => harness.tmuxGuard(),
     baseEnv: getSessionEnv,
   });
+  // Open view (006): one `tmux attach` PTY at a time; output and exit go to the window.
+  const attach = new AttachManager({
+    spawn: (file, args, options) => pty.spawn(file, [...args], options),
+    env: () => definedEnv(getSessionEnv()),
+    cwd: () => app.getPath('home'),
+    emit: (event) => mainWindow?.webContents.send(IPC.sessionEvent, event),
+  });
+  // Tile thumbnails (006): refreshed every 2 s while the window is visible; changes go to the window.
+  const thumbs = new ThumbnailService({
+    tmux,
+    store: new ThumbnailStore(db),
+    now: () => new Date().toISOString(),
+  });
+  registerSessionIpc(ipcMain, sessions, attach, thumbs);
+  registerClipboardIpc(ipcMain, clipboard);
+  setInterval(() => {
+    if (!mainWindow?.isVisible()) return;
+    thumbs
+      .tick()
+      .then((updates) => {
+        for (const update of updates) mainWindow?.webContents.send(IPC.sessionThumbnail, update);
+      })
+      .catch((err: unknown) => console.warn('Thumbnail refresh failed:', err));
+  }, THUMBNAIL_MS);
+  app.on('will-quit', () => attach.close());
   const reconcile = (): void => {
     sessions.reconcile().catch((err: unknown) => console.warn('Session reconciliation failed:', err));
   };
