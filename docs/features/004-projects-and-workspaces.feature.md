@@ -1,7 +1,7 @@
 ---
 id: 004-projects-and-workspaces
 title: Projects and workspaces
-status: implemented
+status: done
 type: feature
 depends: [001-app-foundation, 003-harness-profiles]
 relates: [005-tmux-session-backend, 006-terminal-view-and-session-actions, 011-status-display-aggregation-and-unread, 014-session-archive, 015-cost-presentation]
