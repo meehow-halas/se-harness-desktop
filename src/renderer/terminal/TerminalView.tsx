@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
 import { chordFor, copyHintText, isMacPlatform } from './chords';
 import { decodeOsc52 } from './osc52';
@@ -67,6 +68,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   // A new object per message, so a repeated message restarts the timer.
   const [toast, setToast] = useState<{ text: string } | null>(null);
   const [hintShown, setHintShown] = useState(false);
+  const [linkHint, setLinkHint] = useState<string | null>(null);
   const hintDismissed = useRef(true);
 
   // Load the once-only hint state; it is shown on the first copy from the pane, if it was never dismissed.
@@ -120,6 +122,23 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     } catch {
       // No WebGL: the DOM renderer is used.
     }
+    // Links: the underline comes from the addon on hover; Cmd/Ctrl+click opens an http(s) link in the system browser.
+    // A plain click does nothing (006 D9, Q15).
+    const modifierName = isMacPlatform() ? 'Cmd' : 'Ctrl';
+    const links = new WebLinksAddon(
+      (event, uri) => {
+        const withModifier = isMacPlatform() ? event.metaKey : event.ctrlKey;
+        if (!withModifier) return;
+        window.seh.shell.openExternal(uri).catch((err: unknown) => {
+          if (active) setToast({ text: `Link could not be opened. ${reasonOf(err)}` });
+        });
+      },
+      {
+        hover: () => setLinkHint(`${modifierName}+click to open`),
+        leave: () => setLinkHint(null),
+      },
+    );
+    term.loadAddon(links);
     fit.fit();
 
     const api = window.seh.sessions;
@@ -236,7 +255,8 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   }
 
   return (
-    <div role="region" aria-label={`Terminal: ${name}`} aria-busy={connecting} className="terminal-view">
+    <section aria-label={`Terminal: ${name}`} aria-busy={connecting} className="terminal-view">
+      {linkHint !== null ? <p className="terminal-view__link-hint">{linkHint}</p> : null}
       {connecting && error === null ? <p className="terminal-view__connecting">{`Connecting to ${name}…`}</p> : null}
       {hintShown ? (
         <div className="banner terminal-view__hint">
@@ -265,6 +285,6 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
         </div>
       ) : null}
       <div ref={containerRef} className="terminal-view__xterm" />
-    </div>
+    </section>
   );
 });

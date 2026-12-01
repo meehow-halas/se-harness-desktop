@@ -31,10 +31,13 @@ export const IPC = {
   sessionVisible: 'sessions:visible',
   sessionThumbnails: 'sessions:thumbnails',
   sessionThumbnail: 'sessions:thumbnail',
+  sessionsChanged: 'sessions:changed',
   clipboardWrite: 'clipboard:write',
   clipboardRead: 'clipboard:read',
   sessionSearch: 'sessions:search',
   sessionJump: 'sessions:jump',
+  appAccessibilityEnabled: 'app:accessibility-enabled',
+  shellOpenExternal: 'shell:open-external',
 } as const;
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -53,6 +56,18 @@ export interface SehApi {
   dialog: DialogApi;
   sessions: SessionsApi;
   clipboard: ClipboardApi;
+  app: AppApi;
+  shell: ShellApi;
+}
+
+// Opens a link in the system browser. Only http and https links are opened (006 D9, Cmd/Ctrl+click in the terminal).
+export interface ShellApi {
+  openExternal(url: string): Promise<void>;
+}
+
+// Whether the OS reports assistive technology (006 D11). The terminal's screen reader mode follows it.
+export interface AppApi {
+  accessibilityEnabled(): Promise<boolean>;
 }
 
 // The system clipboard, for the terminal only (006 D9, D16): OSC 52 and Cmd/Ctrl+C copy, Cmd/Ctrl+V paste.
@@ -111,6 +126,8 @@ export interface HistorySearchDto {
 }
 
 export interface SessionsApi {
+  // Sent when a session ended or was lost in main; the window reloads its session lists (006 D2).
+  onChanged(listener: () => void): () => void;
   list(workspaceId: string): Promise<SessionDto[]>;
   search(sessionId: string, query: string): Promise<HistorySearchDto>;
   jump(sessionId: string, line: number): Promise<void>;

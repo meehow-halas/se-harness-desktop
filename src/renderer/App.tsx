@@ -1,17 +1,31 @@
 import { useEffect, useState } from 'react';
+import { GeneralView } from './settings/GeneralView';
 import { HarnessesView } from './settings/HarnessesView';
 import { ProjectsView } from './projects/ProjectsView';
 
-// Two screens: the projects workspace (default) and Settings (#settings). Settings sections are added by later features.
-function currentScreen(): 'projects' | 'settings' {
-  return window.location.hash === '#settings' ? 'settings' : 'projects';
+// Two screens: the projects workspace (default) and Settings (#settings). Settings sections: General (first, also at
+// #settings) and Harnesses (#settings/harnesses).
+type Screen = 'projects' | 'settings';
+type Section = 'general' | 'harnesses';
+
+function currentScreen(): Screen {
+  const hash = window.location.hash;
+  return hash === '#settings' || hash.startsWith('#settings/') ? 'settings' : 'projects';
+}
+
+function currentSection(): Section {
+  return window.location.hash === '#settings/harnesses' ? 'harnesses' : 'general';
 }
 
 export function App() {
   const [screen, setScreen] = useState(currentScreen);
+  const [section, setSection] = useState(currentSection);
 
   useEffect(() => {
-    const onHash = () => setScreen(currentScreen());
+    const onHash = () => {
+      setScreen(currentScreen());
+      setSection(currentSection());
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -40,15 +54,18 @@ export function App() {
         <nav aria-label="Settings sections">
           <ul>
             <li>
-              <a href="#settings" aria-current="page">
+              <a href="#settings" aria-current={section === 'general' ? 'page' : undefined}>
+                General
+              </a>
+            </li>
+            <li>
+              <a href="#settings/harnesses" aria-current={section === 'harnesses' ? 'page' : undefined}>
                 Harnesses
               </a>
             </li>
           </ul>
         </nav>
-        <main>
-          <HarnessesView />
-        </main>
+        <main>{section === 'general' ? <GeneralView /> : <HarnessesView />}</main>
       </div>
     </div>
   );

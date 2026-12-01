@@ -172,6 +172,19 @@ export class SessionService {
     return this.require(id);
   }
 
+  // Every live session's status, as one string: compared before and after an exit check to tell the window (006).
+  statesFingerprint(): string {
+    return JSON.stringify(this.deps.store.listLive().map((s) => [s.id, s.status, s.exitReason]));
+  }
+
+  // Running sessions as panes, taken before an exit check so their screen can be stored after it (006).
+  runningPanes(): { sessionId: string; tmuxName: string }[] {
+    return this.deps.store
+      .listLive()
+      .filter((s) => s.status === 'running' && s.exitReason === null)
+      .map((s) => ({ sessionId: s.id, tmuxName: s.tmuxName }));
+  }
+
   // Reads the hook event file and applies its events to running sessions.
   drainEvents(): void {
     for (const event of this.deps.events.drain()) {

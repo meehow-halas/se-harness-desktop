@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FrameGeometryDto, HarnessProfileDto, ProjectDto, SessionDto, WorkspaceDto } from '../../shared/api';
 import { columnsFor, findFreePosition, frameWidthForColumns, minFrameHeight, frameHeightForRows, NEW_FRAME_COLUMNS, snap } from '../../shared/canvasLayout';
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
+import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
 import { endedBannerText, lifecycleText, type SessionTileAction } from '../sessions/SessionTile';
 import { LostView } from '../sessions/LostView';
@@ -108,6 +109,19 @@ export function ProjectsView() {
   const [sessionsByWorkspace, setSessionsByWorkspace] = useState<Record<string, SessionDto[]>>({});
   const [thumbnails, setThumbnails] = useState<Record<string, string | null>>({});
   const [openSession, setOpenSession] = useState<SessionDto | null>(null);
+  // Screen reader mode (006 D11): the OS report or the Settings > General toggle. Off if neither can be read.
+  const [screenReaderMode, setScreenReaderMode] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([window.seh.app.accessibilityEnabled(), window.seh.settings.get(SCREEN_READER_KEY, false)])
+      .then(([osReports, stored]) => {
+        if (!cancelled) setScreenReaderMode(screenReaderModeOn(osReports, stored === true));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [sessionDialog, setSessionDialog] = useState<SessionDialog>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   // The open session as the list shows it now (status can change without a user action).
@@ -161,15 +175,36 @@ export function ProjectsView() {
   }, [workspaces, sessionsReload]);
 
   useEffect(() => {
-    // Only live tiles are refreshed (main filters the set again); ended and lost tiles stay on their stored image.
-    const live = Object.values(sessionsByWorkspace)
-      .flat()
-      .filter((s) => s.status === 'running')
-      .map((s) => s.id);
-    window.seh.sessions.setVisible(live);
-  }, [sessionsByWorkspace]);
+    // Only live tiles that are on screen are refreshed. IntersectionObserver clips against the canvas pane (overflow
+    // hidden) too, so a tile off the visible canvas area is not in the set. Ended and lost tiles keep their stored image.
+    const live = new Set(
+      Object.values(sessionsByWorkspace)
+        .flat()
+        .filter((s) => s.status === 'running')
+        .map((s) => s.id),
+    );
+    const inView = new Set<string>();
+    const send = (): void => window.seh.sessions.setVisible(Array.from(inView));
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const id = (entry.target as HTMLElement).dataset.sessionId;
+        if (id === undefined) continue;
+        if (entry.isIntersecting && live.has(id)) inView.add(id);
+        else inView.delete(id);
+      }
+      send();
+    });
+    document.querySelectorAll<HTMLElement>('article.session-tile[data-session-id]').forEach((el) => observer.observe(el));
+    return () => {
+      observer.disconnect();
+      inView.clear();
+      send();
+    };
+  }, [sessionsByWorkspace, openSession]);
 
   useEffect(() => window.seh.sessions.onThumbnail((event) => setThumbnails((prev) => ({ ...prev, [event.sessionId]: event.text }))), []);
+  // A session ended or was lost in main (exit, reconciliation): reload the lists so its tile and open view update.
+  useEffect(() => window.seh.sessions.onChanged(() => setSessionsReload((n) => n + 1)), []);
 
   const selectedProject = useMemo(() => {
     if (!selection) return projects[0] ?? null;
@@ -585,7 +620,7 @@ export function ProjectsView() {
                     key={openSession.id}
                     sessionId={openSession.id}
                     name={openSession.name}
-                    screenReaderMode={false}
+                    screenReaderMode={screenReaderMode}
                     readOnly={openNow.status !== 'running'}
                     onBack={closeOpenView}
                     onFocusBar={() => backButton.current?.focus()}

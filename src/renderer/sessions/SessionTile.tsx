@@ -164,6 +164,7 @@ export function SessionTile({ session, preview, onAction }: SessionTileProps) {
   return (
     <article
       className="session-tile"
+      data-session-id={session.id}
       data-status={session.status}
       onContextMenu={(e) => {
         e.preventDefault();

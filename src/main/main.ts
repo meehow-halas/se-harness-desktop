@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, shell } from 'electron';
 import path from 'node:path';
 import { openDatabase, type Db } from './db/database';
 import { KeyValueStore } from './db/keyValueStore';
@@ -129,6 +129,19 @@ async function bootstrap(): Promise<void> {
   });
   registerSessionIpc(ipcMain, sessions, attach, thumbs);
   registerClipboardIpc(ipcMain, clipboard);
+  ipcMain.handle(IPC.appAccessibilityEnabled, () => app.accessibilitySupportEnabled);
+  ipcMain.handle(IPC.shellOpenExternal, async (_e, url: unknown) => {
+    // Terminal output can contain any link: only web links leave the app (006 D9).
+    if (typeof url !== 'string') throw new Error('A link is required');
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw new Error('That is not a valid link.');
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('Only web links can be opened.');
+    await shell.openExternal(parsed.href);
+  });
   setInterval(() => {
     if (!mainWindow?.isVisible()) return;
     thumbs
@@ -143,15 +156,55 @@ async function bootstrap(): Promise<void> {
     sessions.reconcile().catch((err: unknown) => console.warn('Session reconciliation failed:', err));
   };
   reconcile();
-  setInterval(() => {
+  // A session that ended since `before` was taken keeps its dead pane (remain-on-exit): store its last screen (006).
+  // Stores the screen of each running session that has ended (natural exit, End session, lost: no screen then).
+  const storeEnded = async (before: { sessionId: string; tmuxName: string }[]): Promise<void> => {
+    for (const pane of before) {
+      const now = sessions.get(pane.sessionId);
+      if (now && now.status !== 'running' && now.exitReason !== 'lost') await thumbs.captureNow(pane);
+    }
+  };
+  // The window is told when any session's status changed, so its tiles and open view update (006 D2, D14, D15).
+  const drainAndNotify = (): void => {
+    const states = sessions.statesFingerprint();
+    const before = sessions.runningPanes();
     try {
       sessions.drainEvents();
     } catch (err) {
       console.warn('Session events failed:', err);
     }
-  }, EVENT_DRAIN_MS);
-  setInterval(reconcile, RECONCILE_MS);
-  powerMonitor.on('resume', reconcile);
+    storeEnded(before)
+      .catch((err: unknown) => console.warn('Storing ended screens failed:', err))
+      .finally(() => {
+        if (sessions.statesFingerprint() !== states) mainWindow?.webContents.send(IPC.sessionsChanged);
+      });
+  };
+  setInterval(drainAndNotify, EVENT_DRAIN_MS);
+  const reconcileAndStore = (): void => {
+    const states = sessions.statesFingerprint();
+    const before = sessions.runningPanes();
+    sessions
+      .reconcile()
+      .then(() => storeEnded(before))
+      .catch((err: unknown) => console.warn('Session reconciliation failed:', err))
+      .finally(() => {
+        if (sessions.statesFingerprint() !== states) mainWindow?.webContents.send(IPC.sessionsChanged);
+      });
+  };
+  setInterval(reconcileAndStore, RECONCILE_MS);
+  powerMonitor.on('resume', reconcileAndStore);
+  // On quit every running session's screen is stored once, then the app quits (006: on app exit).
+  let screensStored = false;
+  app.on('before-quit', (event) => {
+    if (screensStored) return;
+    event.preventDefault();
+    Promise.all(sessions.runningPanes().map((pane) => thumbs.captureNow(pane).catch(() => null)))
+      .catch(() => undefined)
+      .finally(() => {
+        screensStored = true;
+        app.quit();
+      });
+  });
 
   mainWindow = createWindow();
   app.on('activate', () => {

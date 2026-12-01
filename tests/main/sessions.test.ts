@@ -457,6 +457,32 @@ describe('hook events', () => {
     expect(ended.exitReason).toBe('killed');
   });
 
+  it('runningPanes lists a running session with its tmux name and drops it once it has ended', async () => {
+    const { svc } = makeService();
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    expect(svc.runningPanes()).toEqual([{ sessionId: session.id, tmuxName: session.tmuxName }]);
+    await waitFor(async () => (await tmuxServer.panes()).find((p) => p.sessionName === session.tmuxName)?.pid);
+    await svc.end(session.id);
+    await waitFor(() => {
+      svc.drainEvents();
+      return svc.get(session.id)?.status === 'exited' ? true : null;
+    });
+    expect(svc.runningPanes().map((p) => p.sessionId)).not.toContain(session.id);
+  });
+
+  it('statesFingerprint changes when a session ends, so the window is told', async () => {
+    const { svc } = makeService();
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    const running = svc.statesFingerprint();
+    await waitFor(async () => (await tmuxServer.panes()).find((p) => p.sessionName === session.tmuxName)?.pid);
+    await svc.end(session.id);
+    await waitFor(() => {
+      svc.drainEvents();
+      return svc.get(session.id)?.status === 'exited' ? true : null;
+    });
+    expect(svc.statesFingerprint()).not.toBe(running);
+  });
+
   it('reports the server as absent on a socket with no server', async () => {
     expect(await new TmuxServer(`${SOCKET}-none`).serverState()).toBe('absent');
   });

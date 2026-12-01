@@ -37,6 +37,12 @@ const api: SehApi = {
     writeText: (text: string) => ipcRenderer.invoke(IPC.clipboardWrite, text),
     readText: () => ipcRenderer.invoke(IPC.clipboardRead),
   },
+  shell: {
+    openExternal: (url: string) => ipcRenderer.invoke(IPC.shellOpenExternal, url),
+  },
+  app: {
+    accessibilityEnabled: () => ipcRenderer.invoke(IPC.appAccessibilityEnabled),
+  },
   sessions: {
     list: (workspaceId: string) => ipcRenderer.invoke(IPC.sessionList, workspaceId),
     search: (sessionId: string, query: string) => ipcRenderer.invoke(IPC.sessionSearch, sessionId, query),
@@ -47,6 +53,11 @@ const api: SehApi = {
       const wrapped = (_event: IpcRendererEvent, payload: SessionThumbnailEvent): void => listener(payload);
       ipcRenderer.on(IPC.sessionThumbnail, wrapped);
       return () => ipcRenderer.removeListener(IPC.sessionThumbnail, wrapped);
+    },
+    onChanged: (listener: () => void) => {
+      const wrapped = (): void => listener();
+      ipcRenderer.on(IPC.sessionsChanged, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sessionsChanged, wrapped);
     },
     start: (input: SessionStartDto) => ipcRenderer.invoke(IPC.sessionStart, input),
     end: (sessionId: string) => ipcRenderer.invoke(IPC.sessionEnd, sessionId),

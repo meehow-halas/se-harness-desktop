@@ -132,11 +132,27 @@
 }
 
 .terminal-view {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--term-bg);
+}
+
+/* Shown while the pointer is over a link; overlays the terminal so the terminal size does not change (006 D9). */
+.terminal-view__link-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  margin: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-size: 12px;
+  pointer-events: none;
 }
 
 .terminal-view__xterm {
