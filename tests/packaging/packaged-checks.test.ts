@@ -29,12 +29,12 @@ function writeFile(rel: string, mode: number): string {
 describe('checkSpawnHelpers', () => {
   it('passes when node-pty/build/Release/spawn-helper has the owner execute bit', () => {
     writeFile('node_modules/node-pty/build/Release/spawn-helper', 0o755);
-    expect(checkSpawnHelpers(root).ok).toBe(true);
+    expect(checkSpawnHelpers(root, 'darwin').ok).toBe(true);
   });
 
   it('fails when the spawn-helper the app runs lacks u+x', () => {
     writeFile('node_modules/node-pty/build/Release/spawn-helper', 0o644);
-    const result = checkSpawnHelpers(root);
+    const result = checkSpawnHelpers(root, 'darwin');
     expect(result.ok).toBe(false);
     expect(result.reason).toContain('without u+x');
   });
@@ -42,17 +42,17 @@ describe('checkSpawnHelpers', () => {
   it('ignores a non-executable prebuilt copy that the app does not run', () => {
     writeFile('node_modules/node-pty/build/Release/spawn-helper', 0o755);
     writeFile('node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper', 0o644);
-    expect(checkSpawnHelpers(root).ok).toBe(true);
+    expect(checkSpawnHelpers(root, 'darwin').ok).toBe(true);
   });
 
   it('fails when only a prebuilt copy exists (the app would not find build/Release)', () => {
     writeFile('node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper', 0o755);
-    expect(checkSpawnHelpers(root).ok).toBe(false);
+    expect(checkSpawnHelpers(root, 'darwin').ok).toBe(false);
   });
 
   it('fails when no spawn-helper exists under node-pty', () => {
     writeFile('node_modules/other/build/Release/spawn-helper', 0o755);
-    expect(checkSpawnHelpers(root).ok).toBe(false);
+    expect(checkSpawnHelpers(root, 'darwin').ok).toBe(false);
   });
 
   it('passes on Linux, where node-pty builds no spawn-helper', () => {
@@ -64,7 +64,7 @@ describe('checkSpawnHelpers', () => {
   });
 
   it('fails when the directory does not exist', () => {
-    expect(checkSpawnHelpers(path.join(root, 'missing')).ok).toBe(false);
+    expect(checkSpawnHelpers(path.join(root, 'missing'), 'darwin').ok).toBe(false);
   });
 });
 
