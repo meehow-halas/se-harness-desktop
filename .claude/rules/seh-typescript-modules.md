@@ -1,7 +1,7 @@
 ---
 paths:
-  - "brainstorming/poc/**/*.ts"
-  - "brainstorming/poc/**/*.tsx"
+  - "**/*.ts"
+  - "**/*.tsx"
 ---
 
 # TypeScript

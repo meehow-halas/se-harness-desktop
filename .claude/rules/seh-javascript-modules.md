@@ -4,6 +4,9 @@ paths:
   - "brainstorming/poc/**/*.jsx"
   - "brainstorming/poc/**/*.mjs"
   - "brainstorming/poc/**/*.cjs"
+  - "**/*.config.js"
+  - "**/*.config.cjs"
+  - "**/*.config.mjs"
 ---
 
 # JavaScript

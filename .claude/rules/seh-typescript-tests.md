@@ -1,8 +1,8 @@
 ---
 paths:
-  - "brainstorming/poc/**/*.test.ts"
-  - "brainstorming/poc/**/*.test.tsx"
-  - "brainstorming/poc/**/*.spec.ts"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "**/*.spec.ts"
 ---
 
 # TypeScript tests

@@ -133,10 +133,11 @@ If a `.seh/scripts/` helper refuses, copy that `BLOCKED:` line into the report, 
 
 Rule files written by seh. Read a file before working on the paths it names. Scope is advisory.
 
-- Read `.codex/rules/seh-javascript-modules.md` when working on `brainstorming/poc/**/*.js`, `brainstorming/poc/**/*.jsx`, `brainstorming/poc/**/*.mjs`, `brainstorming/poc/**/*.cjs`.
+- Read `.codex/rules/seh-javascript-modules.md` when working on `brainstorming/poc/**/*.js`, `brainstorming/poc/**/*.jsx`, `brainstorming/poc/**/*.mjs`, `brainstorming/poc/**/*.cjs`, `**/*.config.js`, `**/*.config.cjs`, `**/*.config.mjs`.
 - Read `.codex/rules/seh-javascript-tests.md` when working on `brainstorming/poc/**/*.test.js`, `brainstorming/poc/**/*.test.jsx`, `brainstorming/poc/**/*.spec.js`.
-- Read `.codex/rules/seh-python-modules.md` when working on `brainstorming/poc/**/*.py`.
-- Read `.codex/rules/seh-python-tests.md` when working on `brainstorming/poc/**/test_*.py`, `brainstorming/poc/**/*_test.py`.
-- Read `.codex/rules/seh-typescript-modules.md` when working on `brainstorming/poc/**/*.ts`, `brainstorming/poc/**/*.tsx`.
-- Read `.codex/rules/seh-typescript-tests.md` when working on `brainstorming/poc/**/*.test.ts`, `brainstorming/poc/**/*.test.tsx`, `brainstorming/poc/**/*.spec.ts`.
+- Read `.codex/rules/seh-typescript-modules.md` when working on `**/*.ts`, `**/*.tsx`.
+- Read `.codex/rules/seh-typescript-tests.md` when working on `**/*.test.ts`, `**/*.test.tsx`, `**/*.spec.ts`.
+- Read `.codex/rules/seh-ux-a11y-a11y.md` when working on `**/*.tsx`, `**/*.jsx`, `**/*.vue`, `**/*.svelte`, `**/*.html`, `**/*.razor`, `**/*.cshtml`.
+- Read `.codex/rules/seh-ux-a11y-states.md` when working on `**/*.tsx`, `**/*.jsx`, `**/*.vue`, `**/*.svelte`, `**/*.html`, `**/*.razor`, `**/*.cshtml`.
+- Read `.codex/rules/seh-ux-a11y-touch-i18n.md` when working on `**/*.tsx`, `**/*.jsx`, `**/*.vue`, `**/*.svelte`, `**/*.html`, `**/*.razor`, `**/*.cshtml`.
 <!-- seh:rules:end -->

@@ -1,6 +1,6 @@
 ---
 description: TypeScript — tests
-globs: brainstorming/poc/**/*.test.ts, brainstorming/poc/**/*.test.tsx, brainstorming/poc/**/*.spec.ts
+globs: **/*.test.ts, **/*.test.tsx, **/*.spec.ts
 alwaysApply: false
 ---
 

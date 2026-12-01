@@ -1,6 +1,6 @@
 ---
 description: TypeScript — modules
-globs: brainstorming/poc/**/*.ts, brainstorming/poc/**/*.tsx
+globs: **/*.ts, **/*.tsx
 alwaysApply: false
 ---
 
