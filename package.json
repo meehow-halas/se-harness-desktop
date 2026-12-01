@@ -6,6 +6,7 @@
   "main": "dist/main/main.js",
   "type": "commonjs",
   "scripts": {
+    "postinstall": "node node_modules/electron/install.js",
     "build": "tsc -p tsconfig.main.json && node scripts/build-preload.mjs && vite build",
     "dev:renderer": "vite",
     "start": "npm run build && electron .",
