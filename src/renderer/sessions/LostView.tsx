@@ -7,7 +7,7 @@ const LOST_SCREEN_LINES = 24;
 
 // A lost session (006 D15): its tmux session is gone, so there is no terminal to attach. The last stored screen stays
 // readable. The 014 project details list does not exist yet, so only its text is shown.
-export function LostView({ session, lastScreen }: { session: SessionDto; lastScreen: string | null }) {
+export function LostView({ session, lastScreen, onOpenDetails }: { session: SessionDto; lastScreen: string | null; onOpenDetails?: () => void }) {
   return (
     <div className="lost-view" data-session-id={session.id}>
       <p role="status" className="lost-view__message">
@@ -21,6 +21,11 @@ export function LostView({ session, lastScreen }: { session: SessionDto; lastScr
         <p className="lost-view__none">No stored screen for this session.</p>
       )}
       <p className="lost-view__history">Its history is in project details.</p>
+      {onOpenDetails ? (
+        <button type="button" onClick={onOpenDetails}>
+          Open project details
+        </button>
+      ) : null}
     </div>
   );
 }

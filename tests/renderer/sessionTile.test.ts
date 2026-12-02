@@ -46,11 +46,11 @@ describe('endedBannerText', () => {
 
 // Menu (006 D4): End session is offered only for live sessions.
 describe('menuActionsFor', () => {
-  it('offers End session only while the session is running', () => {
-    expect(menuActionsFor('running')).toEqual(['open', 'search', 'rename', 'end']);
-    expect(menuActionsFor('exited')).toEqual(['open', 'search', 'rename']);
-    expect(menuActionsFor('killed')).toEqual(['open', 'search', 'rename']);
-    expect(menuActionsFor('lost')).toEqual(['open', 'search', 'rename']);
+  it('offers End session only while the session is running; Delete session is last for every status', () => {
+    expect(menuActionsFor('running')).toEqual(['open', 'search', 'rename', 'end', 'delete']);
+    expect(menuActionsFor('exited')).toEqual(['open', 'search', 'rename', 'delete']);
+    expect(menuActionsFor('killed')).toEqual(['open', 'search', 'rename', 'delete']);
+    expect(menuActionsFor('lost')).toEqual(['open', 'search', 'rename', 'delete']);
   });
 });
 

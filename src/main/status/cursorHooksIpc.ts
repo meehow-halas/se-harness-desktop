@@ -1,7 +1,7 @@
 import type { IpcMain } from 'electron';
 import { IPC, type CursorHooksOfferDto } from '../../shared/api';
 import type { KeyValueStore } from '../db/keyValueStore';
-import { applyCursorHooks, offerCursorHooks } from './cursorHooksFile';
+import { applyCursorHooks, applyCursorRemoval, offerCursorHooks, offerCursorRemoval } from './cursorHooksFile';
 
 // Settings key: directories where the user declined Cursor status tracking (010 D5, asked once per directory).
 export const DECLINED_KEY = 'cursorHooks.declined';
@@ -34,6 +34,19 @@ export function registerCursorHooksIpc(ipc: IpcMain, settings: KeyValueStore): v
     };
   });
   ipc.handle(IPC.cursorHooksApply, (_e, directory: unknown) => applyCursorHooks(asDirectory(directory)));
+  ipc.handle(IPC.cursorHooksOfferRemoval, (_e, directory: unknown) => {
+    const offer = offerCursorRemoval(asDirectory(directory));
+    if (offer.kind !== 'plan') return offer;
+    const { plan, path } = offer;
+    return {
+      kind: 'plan',
+      path,
+      diff: plan.diff,
+      truncated: plan.truncated,
+      totalLines: plan.totalLines,
+    };
+  });
+  ipc.handle(IPC.cursorHooksApplyRemoval, (_e, directory: unknown) => applyCursorRemoval(asDirectory(directory)));
   ipc.handle(IPC.cursorHooksDecline, (_e, directory: unknown) => {
     const dir = asDirectory(directory);
     const list = declinedList(settings);

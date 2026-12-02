@@ -8,6 +8,8 @@ export const IPC = {
   settingsSet: 'settings:set',
   cursorHooksOffer: 'cursor-hooks:offer',
   cursorHooksApply: 'cursor-hooks:apply',
+  cursorHooksOfferRemoval: 'cursor-hooks:offer-removal',
+  cursorHooksApplyRemoval: 'cursor-hooks:apply-removal',
   cursorHooksDecline: 'cursor-hooks:decline',
   harnessList: 'harness:list',
   harnessSave: 'harness:save',
@@ -31,6 +33,12 @@ export const IPC = {
   sessionList: 'sessions:list',
   sessionStart: 'sessions:start',
   sessionEnd: 'sessions:end',
+  sessionArchive: 'sessions:archive',
+  workspaceArchive: 'workspaces:archive',
+  projectDeleteCounts: 'projects:delete-counts',
+  projectDeleteHard: 'projects:delete-hard',
+  projectArchiveList: 'projects:archive-list',
+  sessionStoredOutput: 'sessions:stored-output',
   sessionRename: 'sessions:rename',
   sessionVisible: 'sessions:visible',
   sessionThumbnails: 'sessions:thumbnails',
@@ -80,7 +88,15 @@ export interface CursorHooksApi {
   offer(directory: string): Promise<CursorHooksOfferDto>;
   apply(directory: string): Promise<CursorHooksApplyDto>;
   decline(directory: string): Promise<void>;
+  // Removal of the app's entries at project delete (014 step 5): the diff to show, then the removal.
+  offerRemoval(directory: string): Promise<CursorRemovalOfferDto>;
+  applyRemoval(directory: string): Promise<{ ok: true } | { ok: false; message: string }>;
 }
+
+export type CursorRemovalOfferDto =
+  | { kind: 'none' }
+  | { kind: 'plan'; path: string; diff: Array<{ mark: '+' | '-' | ' '; text: string }>; truncated: boolean; totalLines: number }
+  | { kind: 'error'; path: string; reason: string; line: number | null };
 
 // Status summary (011): aggregates per workspace and project, from the main process (same shape as StatusSummary).
 export interface StatusAggregateDto {
@@ -225,6 +241,8 @@ export interface SessionsApi {
   onThumbnail(listener: (event: SessionThumbnailEvent) => void): () => void;
   start(input: SessionStartDto): Promise<SessionDto>;
   end(sessionId: string): Promise<SessionDto>;
+  // Soft delete (014): stores the scrollback, ends the process, removes the tmux session. Not restorable.
+  archive(sessionId: string): Promise<void>;
   rename(sessionId: string, name: string): Promise<SessionDto>;
   open(sessionId: string, cols: number, rows: number): Promise<void>;
   input(sessionId: string, data: string): void;
@@ -346,4 +364,51 @@ export interface ProjectsApi {
   createWorkspace(projectId: string, input: WorkspaceInputDto, place: { x: number; y: number }): Promise<WorkspaceDto>;
   updateWorkspace(id: string, input: WorkspaceInputDto): Promise<WorkspaceDto>;
   setGeometry(id: string, geometry: FrameGeometryDto): Promise<WorkspaceDto>;
+  // Soft delete (014): the workspace and its sessions move to the archive.
+  archiveWorkspace(workspaceId: string): Promise<void>;
+  // Hard delete (014): counts for the confirmation, then the delete with the typed name.
+  deleteCounts(projectId: string): Promise<ProjectDeleteCountsDto>;
+  deleteProject(projectId: string, typedName: string): Promise<ProjectDeleteResultDto>;
+  archiveList(projectId: string): Promise<ArchiveListGroupDto[]>;
+  storedOutput(sessionId: string): Promise<StoredOutputDto | null>;
+}
+
+// Archive list of a project (014): archived workspaces and sessions, and ended sessions not yet archived.
+export interface ArchiveListSessionDto {
+  id: string;
+  name: string;
+  harnessName: string;
+  status: 'running' | 'exited' | 'killed' | 'lost';
+  exitCode: number | null;
+  archived: boolean;
+  deletedAt: string | null;
+  endedAt: string | null;
+}
+
+export interface ArchiveListGroupDto {
+  workspaceId: string;
+  workspaceName: string;
+  workspaceArchived: boolean;
+  workspaceDeletedAt: string | null;
+  sessions: ArchiveListSessionDto[];
+}
+
+// Stored scrollback of an ended or archived session (014), read-only; null when none was stored.
+export interface StoredOutputDto {
+  body: string;
+  truncated: boolean;
+  capturedAt: string;
+}
+
+export interface ProjectDeleteCountsDto {
+  workspaces: number;
+  sessions: number;
+  archived: number;
+  running: number;
+}
+
+// The result of the hard delete: what was removed, and the folders whose .cursor/hooks.json may hold app entries (taken
+// before the rows were removed, step 1 of the flow).
+export interface ProjectDeleteResultDto extends ProjectDeleteCountsDto {
+  cursorDirectories: string[];
 }

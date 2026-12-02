@@ -1,7 +1,7 @@
 ---
 id: 013-usage-collection-and-pricing
 title: Usage collection and pricing
-status: in progress
+status: done
 type: feature
 depends: [009-claude-code-and-omp-status-adapters]
 relates: [008-status-endpoint, 015-cost-presentation]

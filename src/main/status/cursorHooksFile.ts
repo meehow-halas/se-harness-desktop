@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { CursorHooksFileError, planCursorHooksAdd, type CursorHooksPlan } from './cursorHooks';
+import { CursorHooksFileError, planCursorHooksAdd, planCursorHooksRemove, type CursorHooksPlan } from './cursorHooks';
 
 // Reads and writes `<project directory>/.cursor/hooks.json` for Cursor status tracking (010 D1–D6). The planner is pure
 // (cursorHooks.ts); this module does the file I/O and turns failures into the reasons the dialog shows.
@@ -73,5 +73,42 @@ function safeUnlink(file: string): void {
     fs.unlinkSync(file);
   } catch {
     // The temporary file may not exist; nothing else to clean.
+  }
+}
+
+// Removal of the app's entries (010 D11, 014 step 5). Only the app's own entries go; other entries stay.
+export type CursorRemovalOffer =
+  | { kind: 'none' }
+  | { kind: 'plan'; path: string; plan: CursorHooksPlan }
+  | { kind: 'error'; path: string; reason: string; line: number | null };
+
+export function offerCursorRemoval(directory: string): CursorRemovalOffer {
+  const file = cursorHooksPath(directory);
+  const read = readExisting(file);
+  if (read.kind === 'error') return read;
+  if (read.text === null) return { kind: 'none' };
+  try {
+    const plan = planCursorHooksRemove(read.text);
+    return plan === null ? { kind: 'none' } : { kind: 'plan', path: file, plan };
+  } catch (err) {
+    if (err instanceof CursorHooksFileError) return { kind: 'error', path: file, reason: err.message, line: err.line };
+    throw err;
+  }
+}
+
+// Writes the file without the app's entries. The write is atomic; a failure returns the message and changes nothing.
+export function applyCursorRemoval(directory: string): { ok: true } | { ok: false; message: string } {
+  const file = cursorHooksPath(directory);
+  const offer = offerCursorRemoval(directory);
+  if (offer.kind === 'error') return { ok: false, message: `Could not update ${file}. ${offer.reason} The file was not changed.` };
+  if (offer.kind === 'none') return { ok: true };
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, offer.plan.text, 'utf8');
+    fs.renameSync(tmp, file);
+    return { ok: true };
+  } catch (err) {
+    safeUnlink(tmp);
+    return { ok: false, message: `Could not update ${file}. ${describeFsError(err)} The file was not changed.` };
   }
 }

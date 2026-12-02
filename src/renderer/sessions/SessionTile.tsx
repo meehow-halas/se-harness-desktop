@@ -25,11 +25,12 @@ export function lifecycleText(session: SessionDto): string {
   }
 }
 
-export type SessionTileAction = 'open' | 'search' | 'rename' | 'end';
+export type SessionTileAction = 'open' | 'search' | 'rename' | 'end' | 'delete';
 
 // Menu items (006 D4): Open, Search history, Rename; End session only for live sessions.
 export function menuActionsFor(status: SessionStatusDto): SessionTileAction[] {
-  return status === 'running' ? ['open', 'search', 'rename', 'end'] : ['open', 'search', 'rename'];
+  // Delete session (014) is last, after a separator in the menu; it is offered for every session.
+  return status === 'running' ? ['open', 'search', 'rename', 'end', 'delete'] : ['open', 'search', 'rename', 'delete'];
 }
 
 // Arrow / Home / End movement between menu items. Returns the index to focus; wraps at both ends.
@@ -55,7 +56,7 @@ function colourOf(name: string | null): string | undefined {
   return name.startsWith('#') ? name : `var(--term-${name})`;
 }
 
-function styleOf(span: AnsiSpan): CSSProperties {
+export function styleOf(span: AnsiSpan): CSSProperties {
   const fg = span.inverse ? span.bg : span.fg;
   const bg = span.inverse ? span.fg : span.bg;
   return {
@@ -118,6 +119,7 @@ const MENU_LABEL: Record<SessionTileAction, string> = {
   search: 'Search history',
   rename: 'Rename…',
   end: 'End session…',
+  delete: 'Delete session…',
 };
 
 // One session on the canvas (006 D1, D4). The primary button opens the session and carries the accessible name. The

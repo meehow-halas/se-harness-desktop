@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { HarnessProfileDto, SessionDto, WorkspaceDto } from '../../shared/api';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import type { HarnessProfileDto, ProjectDeleteResultDto, SessionDto, WorkspaceDto } from '../../shared/api';
 import { DirectoryField, Field, Modal } from '../projects/dialogs';
 
 // Blank names are refused (006 D21); surrounding spaces are trimmed on save.
@@ -108,6 +108,202 @@ export function EndSessionDialog({ session, onEnded, onClose }: EndSessionDialog
           {ending ? 'Ending…' : error !== null ? 'Try again' : 'End session'}
         </button>
       </div>
+    </Modal>
+  );
+}
+
+// Delete session (014): the session moves to the archive; its cost history and stored output stay. No undo in v1.
+// Cancel has the initial focus; the destructive button is "Delete session".
+export function DeleteSessionDialog({ session, onDeleted, onClose }: { session: SessionDto; onDeleted(): void; onClose(): void }) {
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
+
+  async function remove() {
+    if (deleting) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await window.seh.sessions.archive(session.id);
+      onDeleted();
+    } catch (err) {
+      setError(`Could not delete "${session.name}". ${reasonOf(err)}. The session was not changed.`);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  const running = session.status === 'running';
+  return (
+    <Modal title={`Delete session "${session.name}"?`} onClose={onClose} busy={deleting}>
+      <p>
+        {running
+          ? 'This stops the process and moves the session to the archive. Its cost history is kept and its output stays readable in project details. It cannot be restored in this version.'
+          : 'This moves the session to the archive. Its cost history is kept and its output stays readable in project details. It cannot be restored in this version.'}
+      </p>
+      {error !== null ? (
+        <div role="alert" className="banner">
+          <p>{error}</p>
+        </div>
+      ) : null}
+      <div className="dialog-actions">
+        <button type="button" ref={cancel} onClick={onClose} disabled={deleting}>
+          Cancel
+        </button>
+        <button type="button" onClick={() => void remove()} disabled={deleting} aria-busy={deleting}>
+          {deleting ? 'Deleting…' : error !== null ? 'Try again' : 'Delete session'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// Delete workspace (014): soft. Running sessions stop first and are listed (up to 10). Cancel has the initial focus.
+export function DeleteWorkspaceDialog({
+  workspace,
+  sessionCount,
+  runningNames,
+  onDeleted,
+  onClose,
+}: {
+  workspace: WorkspaceDto;
+  sessionCount: number;
+  runningNames: string[];
+  onDeleted(): void;
+  onClose(): void;
+}) {
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
+  const shown = runningNames.slice(0, 10);
+  const more = runningNames.length - shown.length;
+
+  async function remove() {
+    if (deleting) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await window.seh.projects.archiveWorkspace(workspace.id);
+      onDeleted();
+    } catch (err) {
+      setError(`Could not delete "${workspace.name}". ${reasonOf(err)}. Sessions already stopped stay stopped and keep their output.`);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <Modal title={`Delete workspace "${workspace.name}"?`} onClose={onClose} busy={deleting}>
+      {runningNames.length > 0 ? (
+        <>
+          <p>{`${runningNames.length} running sessions will be stopped:`}</p>
+          <ul>
+            {shown.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+          {more > 0 ? <p>{`and ${more} more`}</p> : null}
+        </>
+      ) : null}
+      <p>{`The workspace and its ${sessionCount} sessions move to the archive. Cost history is kept and output stays readable in project details. It cannot be restored in this version.`}</p>
+      {error !== null ? (
+        <div role="alert" className="banner">
+          <p>{error}</p>
+        </div>
+      ) : null}
+      <div className="dialog-actions">
+        <button type="button" ref={cancel} onClick={onClose} disabled={deleting}>
+          Cancel
+        </button>
+        <button type="button" onClick={() => void remove()} disabled={deleting} aria-busy={deleting}>
+          {deleting ? 'Deleting…' : error !== null ? 'Try again' : 'Delete workspace'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// The typed name matches when it is equal, ignoring surrounding spaces (014). Case matters.
+export function typedNameMatches(typed: string, name: string): boolean {
+  return typed.trim() === name.trim();
+}
+
+// Delete project permanently (014): the counts load first; the button stays disabled until the typed name matches.
+export function DeleteProjectDialog({
+  project,
+  onDeleted,
+  onClose,
+}: {
+  project: { id: string; name: string };
+  onDeleted(result: ProjectDeleteResultDto): void;
+  onClose(): void;
+}) {
+  const [counts, setCounts] = useState<{ workspaces: number; sessions: number; archived: number; running: number } | null>(null);
+  const [countError, setCountError] = useState<string | null>(null);
+  const [typed, setTyped] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
+
+  const loadCounts = useCallback(() => {
+    setCountError(null);
+    window.seh.projects.deleteCounts(project.id).then(setCounts, (err: unknown) => setCountError(reasonOf(err)));
+  }, [project.id]);
+  useEffect(() => loadCounts(), [loadCounts]);
+
+  const matches = typedNameMatches(typed, project.name);
+
+  async function remove(e?: FormEvent) {
+    e?.preventDefault();
+    if (deleting || !matches || counts === null) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      onDeleted(await window.seh.projects.deleteProject(project.id, typed));
+    } catch (err) {
+      const reason = reasonOf(err);
+      // Step 2 (sessions could not be stopped) arrives with its own text; anything else is the step 3 rollback.
+      setError(reason.startsWith('Could not stop') ? reason : `Could not delete the project. ${reason}. Nothing was removed.`);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <Modal title={`Delete project "${project.name}" permanently?`} onClose={onClose} busy={deleting}>
+      {countError !== null ? (
+        <div role="alert" className="banner">
+          <p>{`Could not read project data. ${countError}`}</p>
+          <button type="button" onClick={loadCounts}>
+            Retry
+          </button>
+        </div>
+      ) : counts === null ? (
+        <p aria-busy="true">Counting…</p>
+      ) : (
+        <p>{`This stops ${counts.running} running sessions and permanently removes the project, ${counts.workspaces} workspaces, ${counts.sessions} sessions (${counts.archived} archived), their stored output and all cost history. This cannot be undone.`}</p>
+      )}
+      <form onSubmit={(e) => void remove(e)} noValidate>
+        <Field id="project-delete-confirm" label="Type the project name to confirm">
+          <input id="project-delete-confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+        </Field>
+        {error !== null ? (
+          <div role="alert" className="banner">
+            <p>{error}</p>
+          </div>
+        ) : null}
+        <div className="dialog-actions">
+          <button type="button" ref={cancel} onClick={onClose} disabled={deleting}>
+            Cancel
+          </button>
+          <button type="submit" disabled={!matches || counts === null || deleting || countError !== null} aria-busy={deleting}>
+            {deleting ? 'Deleting…' : error !== null ? 'Try again' : 'Delete project permanently'}
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

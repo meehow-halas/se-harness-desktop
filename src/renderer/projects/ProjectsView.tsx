@@ -18,7 +18,9 @@ import { chordFor, isMacPlatform } from '../terminal/chords';
 import { endedBannerText, lifecycleText, type SessionTileAction } from '../sessions/SessionTile';
 import { LostView } from '../sessions/LostView';
 import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
-import { EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
+import { DeleteProjectDialog, DeleteSessionDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
+import { CursorRemovalDialog, type CursorRemovalItem } from './CursorRemovalDialog';
+import { ProjectDetailsView } from './ProjectDetailsView';
 import { Canvas } from './Canvas';
 import { CursorHooksConsentDialog } from '../status/CursorHooksConsentDialog';
 import { centreOn, DEFAULT_VIEW, visibleWorld, type CanvasView } from './canvasView';
@@ -42,6 +44,9 @@ type Dialog =
   | { kind: 'newWorkspace'; project: ProjectDto }
   | { kind: 'editWorkspace'; project: ProjectDto; workspace: WorkspaceDto }
   | { kind: 'position'; workspace: WorkspaceDto }
+  // Delete workspace (soft, 014) and delete project permanently (014).
+  | { kind: 'deleteWorkspace'; origin: 'tree' | 'frame'; workspace: WorkspaceDto; sessionCount: number; runningNames: string[] }
+  | { kind: 'deleteProject'; project: ProjectDto }
   | null;
 
 // Session dialogs (006): New session, Rename, End session.
@@ -49,6 +54,7 @@ type SessionDialog =
   | { kind: 'new'; workspace: WorkspaceDto }
   | { kind: 'rename'; session: SessionDto }
   | { kind: 'end'; session: SessionDto }
+  | { kind: 'delete'; session: SessionDto }
   | null;
 
 function isCanvasView(value: unknown): value is CanvasView {
@@ -123,7 +129,7 @@ export function ProjectsView() {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
   // Short confirmation or error with an optional Retry (004 States: toast on save success or failure).
-  const [toast, setToast] = useState<{ text: string; retry: (() => void) | null } | null>(null);
+  const [toast, setToast] = useState<{ text: string; retry: (() => void) | null; action?: { label: string; run: () => void } } | null>(null);
   useEffect(() => {
     if (!toast || toast.retry) return;
     const timer = window.setTimeout(() => setToast(null), 4000);
@@ -141,6 +147,61 @@ export function ProjectsView() {
 
   // Sessions of the loaded workspaces, their last thumbnails, and the one open terminal (006).
   const [sessionsByWorkspace, setSessionsByWorkspace] = useState<Record<string, SessionDto[]>>({});
+  // DOM focus after a delete (014): set by the delete handlers, applied after the render.
+  const [domFocus, setDomFocus] = useState<{ selector: string; nonce: number } | null>(null);
+  useEffect(() => {
+    if (domFocus === null) return;
+    document.querySelector<HTMLElement>(domFocus.selector)?.focus();
+  }, [domFocus]);
+
+  // Delete workspace (014): the dialog lists the sessions that will stop. `origin` says where the delete started, which
+  // decides where focus goes afterwards (the tree or the canvas frame).
+  function openDeleteWorkspace(ws: WorkspaceDto, origin: 'tree' | 'frame') {
+    const list = sessionsByWorkspace[ws.id] ?? [];
+    setDialog({
+      kind: 'deleteWorkspace',
+      origin,
+      workspace: ws,
+      sessionCount: list.length,
+      runningNames: list.filter((s) => s.status === 'running').map((s) => s.name),
+    });
+  }
+  // Project details (014): the Archive section covers the canvas while it is open. The opener gets focus back on Back.
+  const [detailsProjectId, setDetailsProjectId] = useState<string | null>(null);
+  const [detailsSessionId, setDetailsSessionId] = useState<string | null>(null);
+  const detailsOpener = useRef<HTMLElement | null>(null);
+  const detailsProject = detailsProjectId === null ? null : (projects.find((p) => p.id === detailsProjectId) ?? null);
+  function openDetails(projectId: string, sessionId: string | null = null) {
+    detailsOpener.current = document.activeElement as HTMLElement | null;
+    setDetailsSessionId(sessionId);
+    setDetailsProjectId(projectId);
+  }
+  function closeDetails() {
+    setDetailsProjectId(null);
+    setDetailsSessionId(null);
+    requestAnimationFrame(() => detailsOpener.current?.focus?.());
+  }
+  // The toast action after a delete (014): open the project details of the selected project.
+  function detailsAction(): { label: string; run: () => void } | undefined {
+    const id = selectedProject?.id;
+    return id ? { label: 'Open project details', run: () => openDetails(id) } : undefined;
+  }
+  // Cursor hook removals after a project delete (014 step 5): one dialog per file, in order.
+  const [cursorQueue, setCursorQueue] = useState<CursorRemovalItem[]>([]);
+  const [cursorTotal, setCursorTotal] = useState(0);
+  async function prepareCursorRemovals(directories: string[]) {
+    const items: CursorRemovalItem[] = [];
+    for (const directory of directories) {
+      try {
+        const offer = await window.seh.cursorHooks.offerRemoval(directory);
+        if (offer.kind !== 'none') items.push({ directory, offer });
+      } catch (err) {
+        items.push({ directory, offer: { kind: 'error', path: directory, reason: err instanceof Error ? err.message : String(err), line: null } });
+      }
+    }
+    setCursorTotal(items.length);
+    setCursorQueue(items);
+  }
   const [thumbnails, setThumbnails] = useState<Record<string, string | null>>({});
   const [openSession, setOpenSession] = useState<SessionDto | null>(null);
   // Screen reader mode (006 D11): the OS report or the Settings > General toggle. Off if neither can be read.
@@ -190,6 +251,7 @@ export function ProjectsView() {
       setOpenSession(session);
       setHistoryOpen(true);
     } else if (action === 'rename') setSessionDialog({ kind: 'rename', session });
+    else if (action === 'delete') setSessionDialog({ kind: 'delete', session });
     else setSessionDialog({ kind: 'end', session });
   }
 
@@ -602,6 +664,11 @@ export function ProjectsView() {
       <aside className="tree-pane" aria-label="Projects">
         <div className="tree-header">
           <h2>Projects</h2>
+          {selectedProject ? (
+            <button type="button" onClick={() => openDetails(selectedProject.id)}>
+              Project details
+            </button>
+          ) : null}
           <button type="button" onClick={() => setDialog({ kind: 'newProject' })}>
             New project
           </button>
@@ -630,6 +697,7 @@ export function ProjectsView() {
                       aria-selected={isSelected}
                       tabIndex={(treeFocus ?? visibleNodes[0]?.key) === key ? 0 : -1}
                       className={isSelected ? 'tree-item selected' : 'tree-item'}
+                      data-tree-id={`p:${project.id}`}
                       onFocus={() => setTreeFocus(key)}
                       onClick={() => {
                         setSelection({ kind: 'project', id: project.id });
@@ -645,8 +713,11 @@ export function ProjectsView() {
                     </button>
                     {menuFor === key ? (
                       <div className="node-menu-list">
+                        <button type="button" onClick={() => { setMenuFor(null); openDetails(project.id); }}>Project details</button>
                         <button type="button" onClick={() => { setMenuFor(null); setDialog({ kind: 'editProject', project }); }}>Edit</button>
                         <button type="button" onClick={() => { setMenuFor(null); setDialog({ kind: 'newWorkspace', project }); }}>New workspace</button>
+                        <hr aria-hidden="true" />
+                        <button type="button" className="destructive" onClick={() => { setMenuFor(null); setDialog({ kind: 'deleteProject', project }); }}>Delete project…</button>
                       </div>
                     ) : null}
                   </div>
@@ -664,6 +735,7 @@ export function ProjectsView() {
                               aria-selected={wSelected}
                               tabIndex={(treeFocus ?? visibleNodes[0]?.key) === wkey ? 0 : -1}
                               className={wSelected ? 'tree-item selected' : 'tree-item'}
+                              data-tree-id={`w:${ws.id}`}
                               onFocus={() => setTreeFocus(wkey)}
                               onClick={() => selectWorkspace(ws)}
                             >
@@ -680,6 +752,17 @@ export function ProjectsView() {
                                 <button type="button" onClick={() => { setMenuFor(null); setSessionDialog({ kind: 'new', workspace: ws }); }}>New session</button>
                                 <button type="button" onClick={() => { setMenuFor(null); setDialog({ kind: 'editWorkspace', project, workspace: ws }); }}>Edit</button>
                                 <button type="button" onClick={() => { setMenuFor(null); setDialog({ kind: 'position', workspace: ws }); }}>Position and size…</button>
+                                <hr aria-hidden="true" />
+                                <button
+                                  type="button"
+                                  className="destructive"
+                                  onClick={() => {
+                                    setMenuFor(null);
+                                    openDeleteWorkspace(ws, 'tree');
+                                  }}
+                                >
+                                  Delete workspace…
+                                </button>
                               </div>
                             ) : null}
                           </li>
@@ -711,6 +794,14 @@ export function ProjectsView() {
           </div>
         ) : null}
         <div className="canvas-host" ref={hostRef}>
+          {detailsProject ? (
+            <ProjectDetailsView
+              project={detailsProject}
+              initialSessionId={detailsSessionId}
+              onBack={closeDetails}
+              onDeleteProject={() => setDialog({ kind: 'deleteProject', project: detailsProject })}
+            />
+          ) : null}
           {openSession && openNow ? (
             <div className="open-view">
               <div
@@ -755,7 +846,11 @@ export function ProjectsView() {
               ) : null}
               <div className="open-view__body">
                 {openNow.status === 'lost' ? (
-                  <LostView session={openNow} lastScreen={thumbnails[openSession.id] ?? null} />
+                  <LostView
+                    session={openNow}
+                    lastScreen={thumbnails[openSession.id] ?? null}
+                    onOpenDetails={() => openDetails(selectedProject?.id ?? openNow.workspaceId, openNow.id)}
+                  />
                 ) : (
                   <TerminalView
                     ref={terminalRef}
@@ -805,6 +900,7 @@ export function ProjectsView() {
                 const ws = workspaces.find((w) => w.id === id);
                 if (!ws || !selectedProject) return;
                 if (action === 'position') setDialog({ kind: 'position', workspace: ws });
+                else if (action === 'delete') openDeleteWorkspace(ws, 'frame');
                 else setDialog({ kind: 'editWorkspace', project: selectedProject, workspace: ws });
               }}
               onLayoutError={(retry) => setToast({ text: STRINGS.layoutNotSaved, retry })}
@@ -834,6 +930,18 @@ export function ProjectsView() {
       {toast ? (
         <div className="toast" role="status">
           <span>{toast.text}</span>
+          {toast.action ? (
+            <button
+              type="button"
+              onClick={() => {
+                const run = toast.action?.run;
+                setToast(null);
+                run?.();
+              }}
+            >
+              {toast.action.label}
+            </button>
+          ) : null}
           {toast.retry ? (
             <button
               type="button"
@@ -883,6 +991,63 @@ export function ProjectsView() {
           onSave={(input) => saveWorkspace(dialog.workspace, dialog.project, input)}
         />
       ) : null}
+      {dialog?.kind === 'deleteWorkspace' ? (
+        <DeleteWorkspaceDialog
+          workspace={dialog.workspace}
+          sessionCount={dialog.sessionCount}
+          runningNames={dialog.runningNames}
+          onClose={() => setDialog(null)}
+          onDeleted={() => {
+            const ws = dialog.workspace;
+            const origin = dialog.origin;
+            setDialog(null);
+            // Focus (014 rule): the next sibling, else the previous one, else the parent (the project in the tree; the
+            // frame order on the canvas, with the frame as the last resort).
+            const index = workspaces.findIndex((w) => w.id === ws.id);
+            const next = workspaces.filter((w) => w.id !== ws.id);
+            const target = next[index] ?? next[index - 1] ?? null;
+            setWorkspaces(next);
+            setSessionsReload((n) => n + 1);
+            if (target) setSelection({ kind: 'workspace', id: target.id, projectId: target.projectId });
+            else if (selectedProject) setSelection({ kind: 'project', id: selectedProject.id });
+            // The dialog hands focus back to its opener when it closes; the frame focus is set after that, one frame later.
+            if (origin === 'frame' && target) requestAnimationFrame(() => setFocusRequest({ id: target.id, nonce: Date.now() }));
+            else if (target) setDomFocus({ selector: `[data-tree-id="w:${target.id}"]`, nonce: Date.now() });
+            else if (selectedProject) setDomFocus({ selector: `[data-tree-id="p:${selectedProject.id}"]`, nonce: Date.now() });
+            setAnnouncement(`"${ws.name}" moved to the archive`);
+            setToast({
+              text: `"${ws.name}" and its ${dialog.sessionCount} sessions moved to the archive`,
+              retry: null,
+              action: detailsAction(),
+            });
+          }}
+        />
+      ) : null}
+      {dialog?.kind === 'deleteProject' ? (
+        <DeleteProjectDialog
+          project={dialog.project}
+          onClose={() => setDialog(null)}
+          onDeleted={(result) => {
+            const id = dialog.project.id;
+            setDialog(null);
+            setProjects((list) => list.filter((p) => p.id !== id));
+            setSelection(null);
+            setAnnouncement(`"${dialog.project.name}" deleted`);
+            setToast({ text: `Project "${dialog.project.name}" deleted`, retry: null });
+            setSessionsReload((n) => n + 1);
+            void prepareCursorRemovals(result.cursorDirectories);
+          }}
+        />
+      ) : null}
+      {cursorQueue.length > 0 ? (
+        <CursorRemovalDialog
+          item={cursorQueue[0]}
+          index={cursorTotal - cursorQueue.length + 1}
+          total={cursorTotal}
+          onKept={(path) => setToast({ text: `Project deleted. Status hooks in ${path} were left in place.`, retry: null })}
+          onDone={() => setCursorQueue((q) => q.slice(1))}
+        />
+      ) : null}
       {dialog?.kind === 'position' ? (
         <PositionDialog
           name={dialog.workspace.name}
@@ -918,6 +1083,27 @@ export function ProjectsView() {
             setSessionDialog(null);
             setSessionsReload((n) => n + 1);
             setOpenSession((open) => (open?.id === session.id ? session : open));
+          }}
+        />
+      ) : null}
+      {sessionDialog?.kind === 'delete' ? (
+        <DeleteSessionDialog
+          session={sessionDialog.session}
+          onClose={() => setSessionDialog(null)}
+          onDeleted={() => {
+            const deleted = sessionDialog.session;
+            setSessionDialog(null);
+            setSessionsReload((n) => n + 1);
+            setOpenSession((open) => (open?.id === deleted.id ? null : open));
+            setAnnouncement(`"${deleted.name}" moved to the archive`);
+            setToast({ text: `"${deleted.name}" moved to the archive`, retry: null, action: detailsAction() });
+            // Focus (014 rule): the next tile in the frame, else the previous one, else the frame.
+            const frame = sessionsByWorkspace[deleted.workspaceId] ?? [];
+            const index = frame.findIndex((x) => x.id === deleted.id);
+            const rest = frame.filter((x) => x.id !== deleted.id);
+            const target = rest[index] ?? rest[index - 1] ?? null;
+            if (target) setDomFocus({ selector: `[data-session-id="${target.id}"] .session-tile__open`, nonce: Date.now() });
+            else setFocusRequest({ id: deleted.workspaceId, nonce: Date.now() });
           }}
         />
       ) : null}

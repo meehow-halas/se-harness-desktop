@@ -68,10 +68,12 @@ export class UsageStore {
   // Aggregates for the 015 cost UX (013 Q5): one scope (session, workspace or project). Tokens by type, the cost of priced
   // records only, record counts by source, unpriced records (count and tokens, never a 0 cost), whether a
   // harness-reported cost is in the scope, and the (provider, model) pairs with unpriced records.
-  // Archived items: 014 defines archiving; until then no record is archived and the flag changes nothing.
-  aggregate(scope: UsageScope, includeArchived = true): UsageAggregate {
-    void includeArchived;
-    const where = `${scope.kind === 'session' ? 'session_id' : scope.kind === 'workspace' ? 'workspace_id' : 'project_id'} = ?`;
+  // `archivedSessionIds` are the sessions in the archive (014). With includeArchived false they are left out.
+  aggregate(scope: UsageScope, includeArchived = true, archivedSessionIds: ReadonlySet<string> = new Set()): UsageAggregate {
+    const excluded = includeArchived ? [] : [...archivedSessionIds];
+    const notArchived = excluded.length > 0 ? ` AND session_id NOT IN (${excluded.map(() => '?').join(', ')})` : '';
+    const where = `${scope.kind === 'session' ? 'session_id' : scope.kind === 'workspace' ? 'workspace_id' : 'project_id'} = ?${notArchived}`;
+    const params = [scope.id, ...excluded];
     const t = this.db
       .prepare(
         `SELECT COUNT(*) AS records,
@@ -90,7 +92,7 @@ export class UsageStore {
                 SUM(CASE WHEN harness = 'claude-code' THEN 1 ELSE 0 END) AS claudeRecords
            FROM usage_records WHERE ${where}`,
       )
-      .get(scope.id) as {
+      .get(...params) as {
       records: number;
       input: number;
       output: number;
@@ -110,7 +112,7 @@ export class UsageStore {
         `SELECT provider, model, COUNT(*) AS records FROM usage_records
           WHERE ${where} AND cost_usd_equiv IS NULL GROUP BY provider, model ORDER BY provider, model`,
       )
-      .all(scope.id) as Array<{ provider: string; model: string; records: number }>;
+      .all(...params) as Array<{ provider: string; model: string; records: number }>;
     return {
       records: t.records,
       tokens: {

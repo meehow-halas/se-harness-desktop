@@ -21,7 +21,7 @@ function setup() {
   const stored: UsageRecord[] = [];
   const estimator = new OmpTurnEstimator({
     lookup: (id) => (id === 's1' ? info : null),
-    table,
+    table: () => table,
     store: { insert: (r) => void stored.push(r) },
     now: () => new Date('2026-12-01T10:00:00.000Z'),
   });
@@ -81,7 +81,7 @@ describe('omp estimate (013)', () => {
     const stored: UsageRecord[] = [];
     const estimator = new OmpTurnEstimator({
       lookup: () => ({ ...info, provider: null }),
-      table,
+      table: () => table,
       store: { insert: (r) => void stored.push(r) },
       now: () => new Date(0),
     });

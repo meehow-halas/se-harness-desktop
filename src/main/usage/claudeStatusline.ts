@@ -81,7 +81,7 @@ export function claudeTurnRecord(ctx: ClaudeRecordContext, delta: TurnDelta): Us
     cacheWrite5mTokens: 0,
     cacheWrite1hTokens: 0,
     cacheWriteUnknownTokens: 0,
-    contextTier: contextTierOf(delta.modelId, delta.inputTokens),
+    contextTier: contextTierOf(delta.modelId, delta.inputTokens) ?? 'base',
     mode: ctx.mode,
     source: 'log',
     costUsdEquiv: delta.costUsd,

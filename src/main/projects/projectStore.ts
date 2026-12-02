@@ -178,6 +178,16 @@ export class ProjectStore implements ProfileReferences {
     return rows.map(fromWorkspace);
   }
 
+  // Soft delete (014): the workspace moves to the archive; its sessions and usage records stay.
+  archiveWorkspace(id: string, at: string): boolean {
+    return this.db.prepare('UPDATE workspaces SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, id).changes === 1;
+  }
+
+  // Soft delete (014): the project moves to the archive (its workspaces and sessions are archived with it by the caller).
+  archiveProject(id: string, at: string): boolean {
+    return this.db.prepare('UPDATE projects SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, id).changes === 1;
+  }
+
   getWorkspace(id: string): Workspace | null {
     const row = this.db.prepare('SELECT * FROM workspaces WHERE id = ? AND deleted_at IS NULL').get(id) as
       | WorkspaceRow

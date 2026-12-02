@@ -25,6 +25,8 @@ export interface SessionServiceDeps {
   profiles: { get(id: string): HarnessProfile | null };
   projects: { getWorkspace(id: string): Workspace | null; getProject(id: string): Project | null };
   guard: () => Promise<TmuxGuard>;
+  // The session ended (exit, end, lost): the app stores its scrollback (014). Optional.
+  onEnded?(sessionId: string): void;
   // Login-shell environment (001): PATH, LANG and LC_* are passed to every session.
   baseEnv: () => NodeJS.ProcessEnv;
   now?: () => string;
@@ -306,6 +308,8 @@ export class SessionService {
   private endRow(id: string, outcome: { exitCode: number | null; exitReason: ExitReason | null }): void {
     this.deps.store.end(id, outcome, this.now());
     this.deps.status?.invalidate(id);
+    // The session has ended: its scrollback is stored from the dead pane (014). Errors do not change the end.
+    this.deps.onEnded?.(id);
   }
 
   private markGone(session: Session): void {

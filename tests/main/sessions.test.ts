@@ -225,6 +225,19 @@ describe('exit detection', () => {
     expect(ended.exitReason).toBeNull();
   });
 
+  it('calls onEnded once when a session ends, so its scrollback can be stored (014)', async () => {
+    const ended: string[] = [];
+    const { svc } = makeService({ onEnded: (id) => void ended.push(id) });
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await waitFor(async () => (await tmuxServer.panes()).find((p) => p.sessionName === session.tmuxName)?.pid);
+    await svc.end(session.id);
+    await waitFor(async () => {
+      await svc.reconcile();
+      return svc.get(session.id)?.status === 'exited' ? true : null;
+    });
+    expect(ended).toEqual([session.id]);
+  });
+
   it('End session signals the harness: exited, reason killed, tmux session kept with a dead pane and capturable output', async () => {
     const { svc } = makeService();
     const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));

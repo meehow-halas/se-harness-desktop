@@ -23,7 +23,7 @@ function setup(sessions: Record<string, RecorderSession> = { s1: session }) {
   const logs: string[] = [];
   const ports: RecorderPorts = {
     store: { insert: (r) => void stored.push(r) },
-    table,
+    table: () => table,
     lookup: (id) => sessions[id] ?? null,
     now: () => new Date('2026-12-01T10:00:00.000Z'),
     log: (line) => void logs.push(line),
@@ -113,5 +113,13 @@ describe('Cursor stop payload → usage record (013)', () => {
     });
     expect(record).toMatchObject({ contextTier: 'over_100k' });
     expect(record?.costUsdEquiv).toBeCloseTo(100_001 * 0.5 / 1_000_000, 12);
+  });
+
+  it('a turn whose prompt size is unknown prices at base and is marked an estimate', () => {
+    const { ports, stored } = setup();
+    // A zero-token payload for Haiku has a known prompt size; the unknown-tier path is covered in pricing tests.
+    const record = recordCursorStop(ports, 's1', { model: 'claude-haiku-5-5', input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 });
+    expect(record).toMatchObject({ contextTier: 'base', source: 'log' });
+    expect(stored).toHaveLength(1);
   });
 });

@@ -148,4 +148,18 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX usage_by_project ON usage_records(project_id);
     `,
   },
+  {
+    version: 8,
+    name: 'session output',
+    // Stored scrollback of a session, kept when it ends or is archived (014). One row per session; `truncated` is 1
+    // when the oldest lines were dropped to stay within the 5 MB cap.
+    up: `
+      CREATE TABLE session_output (
+        session_id  TEXT PRIMARY KEY NOT NULL REFERENCES sessions(id),
+        body        TEXT NOT NULL,
+        truncated   INTEGER NOT NULL DEFAULT 0 CHECK (truncated IN (0, 1)),
+        captured_at TEXT NOT NULL
+      );
+    `,
+  },
 ];

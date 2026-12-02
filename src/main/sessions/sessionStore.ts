@@ -98,6 +98,12 @@ export class SessionStore {
     return row.n;
   }
 
+  // Soft delete (014): the session moves to the archive. The row, its usage records and its output stay.
+  softDelete(id: string, at: string): boolean {
+    const result = this.db.prepare('UPDATE sessions SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, id);
+    return result.changes === 1;
+  }
+
   insert(input: NewSession): Session {
     this.db
       .prepare(

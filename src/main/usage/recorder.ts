@@ -19,7 +19,8 @@ export interface RecorderSession {
 
 export interface RecorderPorts {
   store: Pick<UsageStore, 'insert'>;
-  table: PriceTable;
+  // The table in effect now: shipped prices with the user's overrides in front. Read for every record.
+  table(): PriceTable;
   lookup(sessionId: string): RecorderSession | null;
   now(): Date;
   log(line: string): void;
@@ -42,7 +43,8 @@ export function recordCursorStop(ports: RecorderPorts, sessionId: string, payloa
 
   // Provider from the model through the price table's model-to-provider mapping (013 Q8); absent → `unknown`.
   const mapping: Record<string, string> = {};
-  for (const row of ports.table.rows) mapping[row.model] = row.provider;
+  const table = ports.table();
+  for (const row of table.rows) mapping[row.model] = row.provider;
   const provider = cursorProvider({ model }, mapping);
 
   const contextTier = contextTierOf(model, tokens.input + tokens.cacheRead + tokens.cacheWriteUnknown);
@@ -55,7 +57,7 @@ export function recordCursorStop(ports: RecorderPorts, sessionId: string, payloa
     cacheWrite1h: 0,
     cacheWriteUnknown: tokens.cacheWriteUnknown,
   };
-  const priced = priceRecord(ports.table, provider, model, usage, contextTier);
+  const priced = priceRecord(table, provider, model, usage, contextTier);
   const record: UsageRecord = {
     ts: ports.now().toISOString(),
     projectId: session.projectId,
@@ -74,12 +76,12 @@ export function recordCursorStop(ports: RecorderPorts, sessionId: string, payloa
     cacheWrite5mTokens: 0,
     cacheWrite1hTokens: 0,
     cacheWriteUnknownTokens: tokens.cacheWriteUnknown,
-    contextTier,
+    contextTier: contextTier ?? 'base',
     mode: session.mode,
     // Cursor reports its own usage (log). Only an unknown-TTL cache write that was priced makes it an estimate.
-    source: priced !== null && priced.estimated ? 'estimate' : 'log',
+    source: contextTier === null || (priced !== null && priced.estimated) ? 'estimate' : 'log',
     costUsdEquiv: priced === null ? null : priced.costUsd,
-    priceVersion: priced === null ? null : ports.table.version,
+    priceVersion: priced === null ? null : table.version,
   };
   ports.store.insert(record);
   return record;

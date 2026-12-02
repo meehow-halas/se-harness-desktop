@@ -75,7 +75,9 @@ function expandRow(row: unknown): PriceRow[] {
 
 // The context tier of a turn from its prompt size: input + cache read + cache write (all of them, 013).
 // Only Haiku 5.5 has a threshold: over 100,000 prompt tokens it pays the over_100k row for all its tokens.
-export function contextTierOf(model: string, promptTokens: number): ContextTier {
+// A null prompt size means the tier is unknown: the caller prices at base and marks the record as an estimate (013).
+export function contextTierOf(model: string, promptTokens: number | null): ContextTier | null {
+  if (promptTokens === null) return null;
   return model === 'claude-haiku-5-5' && promptTokens > OVER_100K_THRESHOLD ? 'over_100k' : 'base';
 }
 
@@ -87,17 +89,18 @@ export function priceRecord(
   provider: string,
   model: string,
   tokens: UsageTokens,
-  tier: ContextTier,
+  tier: ContextTier | null,
 ): PricedCost | null {
+  // An unknown tier (null) uses the base row (013).
   const row =
-    table.rows.find((r) => r.provider === provider && r.model === model && r.contextTier === tier) ??
+    (tier === null ? undefined : table.rows.find((r) => r.provider === provider && r.model === model && r.contextTier === tier)) ??
     table.rows.find((r) => r.provider === provider && r.model === model && r.contextTier === 'base');
   if (!row) return null;
   // Unknown-TTL cache writes are priced at the 5-minute price (013, the cheaper TTL).
   const cacheWriteCost = (tokens.cacheWrite5m + tokens.cacheWriteUnknown) * row.cacheWrite5m + tokens.cacheWrite1h * row.cacheWrite1h;
   const costUsd =
     (tokens.input * row.input + tokens.output * row.output + tokens.cacheRead * row.cacheRead + cacheWriteCost) / 1_000_000;
-  return { costUsd, estimated: tokens.cacheWriteUnknown > 0 };
+  return { costUsd, estimated: tier === null || tokens.cacheWriteUnknown > 0 };
 }
 
 // Estimate for a harness that reports no usage (omp, 013): stripped terminal characters divided by 4.

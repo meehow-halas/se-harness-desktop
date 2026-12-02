@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FrameGeometryDto, SessionDto, StatusAggregateDto, WorkspaceDto } from '../../shared/api';
 import { SessionTile, type SessionTileAction } from '../sessions/SessionTile';
 import { StatusBadge, UnreadDot } from '../status/StatusBadge';
@@ -41,7 +41,7 @@ export interface CanvasProps {
   view: CanvasView;
   onViewChange(view: CanvasView): void;
   onGeometry(id: string, geometry: FrameGeometryDto): Promise<void>;
-  onFrameAction(id: string, action: 'edit' | 'rename' | 'position'): void;
+  onFrameAction(id: string, action: 'edit' | 'rename' | 'position' | 'delete'): void;
   onLayoutError(retry: () => void): void;
   onAnnounce(text: string): void;
   profileName(id: string): string;
@@ -437,18 +437,27 @@ export function Canvas(props: CanvasProps) {
                       if (e.key === 'Escape') setMenuFrame(null);
                     }}
                   >
-                    {(['edit', 'rename', 'position'] as const).map((action) => (
-                      <button
-                        key={action}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setMenuFrame(null);
-                          onFrameAction(w.id, action);
-                        }}
-                      >
-                        {action === 'edit' ? 'Edit' : action === 'rename' ? 'Rename' : 'Position and size…'}
-                      </button>
+                    {(['edit', 'rename', 'position', 'delete'] as const).map((action) => (
+                      <Fragment key={action}>
+                        {action === 'delete' ? <hr aria-hidden="true" /> : null}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className={action === 'delete' ? 'destructive' : undefined}
+                          onClick={() => {
+                            setMenuFrame(null);
+                            onFrameAction(w.id, action);
+                          }}
+                        >
+                          {action === 'edit'
+                            ? 'Edit'
+                            : action === 'rename'
+                              ? 'Rename'
+                              : action === 'position'
+                                ? 'Position and size…'
+                                : 'Delete workspace…'}
+                        </button>
+                      </Fragment>
                     ))}
                   </div>
                 ) : null}

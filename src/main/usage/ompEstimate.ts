@@ -35,7 +35,8 @@ export interface OmpSessionInfo {
 
 export interface OmpEstimatePorts {
   lookup(sessionId: string): OmpSessionInfo | null;
-  table: PriceTable;
+  // The table in effect now (shipped prices with overrides). Read for every turn.
+  table(): PriceTable;
   store: { insert(record: UsageRecord): void };
   now(): Date;
 }
@@ -85,7 +86,8 @@ export class OmpTurnEstimator {
       cacheWriteUnknown: 0,
     };
     const tier = contextTierOf(model, usage.input);
-    const priced = priceRecord(this.ports.table, provider, model, usage, tier);
+    const table = this.ports.table();
+    const priced = priceRecord(table, provider, model, usage, tier);
     const record: UsageRecord = {
       ts: this.ports.now().toISOString(),
       projectId: info.projectId,
@@ -105,12 +107,12 @@ export class OmpTurnEstimator {
       cacheWrite5mTokens: 0,
       cacheWrite1hTokens: 0,
       cacheWriteUnknownTokens: 0,
-      contextTier: tier,
+      contextTier: tier ?? 'base',
       mode: info.mode,
       // An estimate is always marked as one (013), priced or not.
       source: 'estimate',
       costUsdEquiv: priced === null ? null : priced.costUsd,
-      priceVersion: priced === null ? null : this.ports.table.version,
+      priceVersion: priced === null ? null : table.version,
     };
     this.ports.store.insert(record);
     return record;

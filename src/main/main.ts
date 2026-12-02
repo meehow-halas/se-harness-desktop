@@ -19,6 +19,9 @@ import { registerClipboardIpc } from './clipboard';
 import { AttachManager } from './sessions/attach';
 import { ThumbnailService, ThumbnailStore } from './sessions/thumbnails';
 import { registerSessionIpc } from './sessions/ipc';
+import { registerArchiveIpc, registerStoredOutputIpc } from './sessions/archiveIpc';
+import { registerProjectArchiveIpc } from './projects/archiveProjectIpc';
+import { SessionOutputStore } from './sessions/outputStore';
 import { SessionService } from './sessions/sessionService';
 import { IPC } from '../shared/api';
 import { SessionStore } from './sessions/sessionStore';
@@ -28,7 +31,8 @@ import { claudeStatuslinePath, sehdHookPath } from './status/paths';
 import { ClaudeTurnTracker } from './usage/claudeTurns';
 import { OmpTurnEstimator } from './usage/ompEstimate';
 import { registerOverridesIpc } from './usage/overridesIpc';
-import { parseOverrides } from './usage/overrides';
+import { parseOverrides, tableWithOverrides } from './usage/overrides';
+import type { PriceTable } from './usage/pricing';
 
 const OVERRIDES_KEY = 'pricing.overrides';
 import { readUserStatuslineCommand } from './usage/userStatusline';
@@ -186,6 +190,15 @@ async function bootstrap(): Promise<void> {
     projects,
     guard: () => harness.tmuxGuard(),
     baseEnv: getSessionEnv,
+    // Scrollback is stored when a session ends (014), from its dead pane. Best effort: a failure keeps no copy.
+    onEnded: (sessionId) => {
+      const ended = sessions.get(sessionId);
+      if (!ended) return;
+      void tmux
+        .capture(ended.tmuxName, true)
+        .then((text) => sessionOutput.save(sessionId, text, new Date().toISOString()))
+        .catch((err: unknown) => console.warn(`Could not store the output of ${sessionId}:`, err));
+    },
     status: {
       environment: (sessionId) => ({
         SEHD_TOKEN: statusRouter.issueToken(sessionId),
@@ -231,6 +244,35 @@ async function bootstrap(): Promise<void> {
     now: () => new Date().toISOString(),
   });
   registerSessionIpc(ipcMain, sessions, attach, thumbs);
+  // Soft delete (014): scrollback stored first, then the tmux session removed, then the session is marked deleted.
+  const sessionStore = new SessionStore(db);
+  const sessionOutput = new SessionOutputStore(db);
+  // Workspace and project delete (014): the same steps per session; the project removal is one transaction.
+  const archiveFlow = {
+    end: (id: string) => sessions.end(id),
+    softDelete: (id: string, at: string) => sessionStore.softDelete(id, at),
+    output: sessionOutput,
+    capture: (name: string) => tmux.capture(name, true).then((t) => t, () => null),
+    removeTmux: (name: string) => tmux.killSession(name).then(() => undefined),
+  };
+  registerProjectArchiveIpc(ipcMain, {
+    db,
+    projects,
+    sessionsOf: (workspaceId) => sessions.list(workspaceId),
+    flow: archiveFlow,
+    profileBuiltIn: (profileId) => profiles.get(profileId)?.builtIn ?? null,
+    now: () => new Date().toISOString(),
+  });
+  registerStoredOutputIpc(ipcMain, sessionOutput);
+  registerArchiveIpc(ipcMain, {
+    get: (id) => sessions.get(id),
+    end: (id) => sessions.end(id),
+    softDelete: (id, at) => sessionStore.softDelete(id, at),
+    output: sessionOutput,
+    capture: (name) => tmux.capture(name, true).then((t) => t, () => null),
+    removeTmux: (name) => tmux.killSession(name).then(() => undefined),
+    now: () => new Date().toISOString(),
+  });
   summary = new StatusSummary({
     statuses: statusStore,
     unreadStore: {
@@ -247,6 +289,10 @@ async function bootstrap(): Promise<void> {
   registerSummaryIpc(ipcMain, summary);
   // Usage (013): a Cursor stop payload becomes one usage record, priced from the newest shipped price table.
   const priceTable = loadNewestPriceTable(path.join(app.getAppPath(), 'resources', 'pricing'), (line) => console.warn(line));
+  // The table in effect for each new record: shipped prices with the user's overrides in front (013 Q5, Q7).
+  const overrideStore = new KeyValueStore(db, 'settings');
+  const currentTable = (): PriceTable =>
+    tableWithOverrides(priceTable, parseOverrides(overrideStore.get(OVERRIDES_KEY, [])));
   const usageStore = new UsageStore(db);
   const usageLookup = (sessionId: string): RecorderSession | null => {
     const s = sessions.get(sessionId);
@@ -266,7 +312,7 @@ async function bootstrap(): Promise<void> {
   };
   statusRouter.subscribe(CURSOR_HOOK_HARNESS, 'stop', (d) =>
     recordCursorStop(
-      { store: usageStore, table: priceTable, lookup: usageLookup, now: () => new Date(), log: (line) => console.warn(line) },
+      { store: usageStore, table: currentTable, lookup: usageLookup, now: () => new Date(), log: (line) => console.warn(line) },
       d.sessionId,
       d.payload,
     ),
@@ -302,7 +348,7 @@ async function bootstrap(): Promise<void> {
         mode: 'standard',
       };
     },
-    table: priceTable,
+    table: currentTable,
     store: usageStore,
     now: () => new Date(),
   });
