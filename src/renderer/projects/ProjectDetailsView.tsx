@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ArchiveListGroupDto, ArchiveListSessionDto } from '../../shared/api';
 import { StoredOutputViewer } from './StoredOutputViewer';
+import { CostSection } from './CostSection';
+import { CostValue } from '../cost/CostValue';
+import { useCostSummaries, valueFor } from '../cost/useCostSummary';
 
 // Project details (014): the top bar, the cost region reserved for 015, and the Archive section with the stored
 // output viewer beside it (two columns above 720 px, stacked below).
@@ -48,6 +51,8 @@ export function ProjectDetailsView({
   // The archive row whose stored output is shown (014): null shows the viewer's "Select a session" state.
   const [viewing, setViewing] = useState<ArchiveListSessionDto | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  // Cost of each archived session for the archive rows (015 D11), whatever the "Include archived" filter says.
+  const { costs, error: costError } = useCostSummaries([project.id]);
   // Focus moves to the heading when the view opens (014).
   useEffect(() => heading.current?.focus(), []);
 
@@ -85,8 +90,7 @@ export function ProjectDetailsView({
         </button>
       </header>
 
-      {/* Cost region: reserved for 015 (totals, breakdown, "Include archived"); empty until 015. */}
-      <div className="project-details__cost" role="region" aria-label="Cost" />
+      <CostSection projectId={project.id} />
 
       <section aria-labelledby="archive-heading" className="project-details__archive">
         <h2 id="archive-heading">Archive</h2>
@@ -143,7 +147,7 @@ export function ProjectDetailsView({
                                 {date.iso !== null ? `${date.label} ${shortDateTime(date.iso)}` : date.label}
                               </span>
                             </button>
-                            <span className="archive-cost" aria-hidden="true" />
+                            <CostValue className="archive-cost" agg={valueFor(costs, 'sessions', s.id)} error={costError} />
                           </li>
                         );
                       })}

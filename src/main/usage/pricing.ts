@@ -5,15 +5,17 @@ export const OVER_100K_THRESHOLD = 100_000;
 
 export type ContextTier = 'base' | 'over_100k';
 
+// A null price means the row has no price for that token type (an override with only some prices, 015 D13). A record
+// that uses such a token type is unpriced, never priced at 0.
 export interface PriceRow {
   provider: string;
   model: string;
   contextTier: ContextTier;
-  input: number;
-  cacheWrite5m: number;
-  cacheWrite1h: number;
-  cacheRead: number;
-  output: number;
+  input: number | null;
+  cacheWrite5m: number | null;
+  cacheWrite1h: number | null;
+  cacheRead: number | null;
+  output: number | null;
 }
 
 export interface PriceTable {
@@ -97,10 +99,22 @@ export function priceRecord(
     table.rows.find((r) => r.provider === provider && r.model === model && r.contextTier === 'base');
   if (!row) return null;
   // Unknown-TTL cache writes are priced at the 5-minute price (013, the cheaper TTL).
-  const cacheWriteCost = (tokens.cacheWrite5m + tokens.cacheWriteUnknown) * row.cacheWrite5m + tokens.cacheWrite1h * row.cacheWrite1h;
-  const costUsd =
-    (tokens.input * row.input + tokens.output * row.output + tokens.cacheRead * row.cacheRead + cacheWriteCost) / 1_000_000;
+  const parts = [
+    priced(tokens.input, row.input),
+    priced(tokens.output, row.output),
+    priced(tokens.cacheRead, row.cacheRead),
+    priced(tokens.cacheWrite5m + tokens.cacheWriteUnknown, row.cacheWrite5m),
+    priced(tokens.cacheWrite1h, row.cacheWrite1h),
+  ];
+  if (parts.some((p) => p === null)) return null;
+  const costUsd = parts.reduce<number>((sum, p) => sum + (p ?? 0), 0) / 1_000_000;
   return { costUsd, estimated: tier === null || tokens.cacheWriteUnknown > 0 };
+}
+
+// Tokens × price for one token type. No tokens: 0 even without a price. Tokens with no price: null (unpriced).
+function priced(count: number, price: number | null): number | null {
+  if (count === 0) return 0;
+  return price === null ? null : count * price;
 }
 
 // Estimate for a harness that reports no usage (omp, 013): stripped terminal characters divided by 4.

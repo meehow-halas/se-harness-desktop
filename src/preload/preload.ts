@@ -44,11 +44,23 @@ const api: SehApi = {
   app: {
     accessibilityEnabled: () => ipcRenderer.invoke(IPC.appAccessibilityEnabled),
   },
+  costs: {
+    summary: (projectId: string) => ipcRenderer.invoke(IPC.usageSummary, projectId),
+    breakdown: (projectId: string, includeArchived: boolean) =>
+      ipcRenderer.invoke(IPC.usageBreakdown, projectId, includeArchived),
+    onChanged: (listener: () => void) => {
+      const wrapped = (): void => listener();
+      ipcRenderer.on(IPC.usageChanged, wrapped);
+      return () => ipcRenderer.removeListener(IPC.usageChanged, wrapped);
+    },
+  },
   prices: {
     overrides: () => ipcRenderer.invoke(IPC.usageOverrideList),
     unpriced: () => ipcRenderer.invoke(IPC.usageUnpricedList),
     save: (price: unknown) => ipcRenderer.invoke(IPC.usageOverrideSave, price),
     remove: (provider: string, model: string) => ipcRenderer.invoke(IPC.usageOverrideRemove, provider, model),
+    shipped: (provider: string, model: string) => ipcRenderer.invoke(IPC.usageShipped, provider, model),
+    shippedVersion: () => ipcRenderer.invoke(IPC.usageShippedVersion),
   },
   status: {
     summary: () => ipcRenderer.invoke(IPC.statusSummary),

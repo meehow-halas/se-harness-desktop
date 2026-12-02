@@ -3,6 +3,7 @@ import type {
   CursorHooksOfferDto,
   FrameGeometryDto,
   HarnessProfileDto,
+  CostAggregateDto,
   ProjectDto,
   SessionDto,
   StatusAggregateDto,
@@ -22,6 +23,8 @@ import { DeleteProjectDialog, DeleteSessionDialog, DeleteWorkspaceDialog, EndSes
 import { CursorRemovalDialog, type CursorRemovalItem } from './CursorRemovalDialog';
 import { ProjectDetailsView } from './ProjectDetailsView';
 import { Canvas } from './Canvas';
+import { CostValue, costDescId } from '../cost/CostValue';
+import { useCostSummaries, valueFor } from '../cost/useCostSummary';
 import { CursorHooksConsentDialog } from '../status/CursorHooksConsentDialog';
 import { centreOn, DEFAULT_VIEW, visibleWorld, type CanvasView } from './canvasView';
 import { PositionDialog, ProjectDialog, WorkspaceDialog, type PositionValues } from './dialogs';
@@ -84,11 +87,12 @@ function WorkspaceStatus(props: { agg: StatusAggregateDto | undefined; loading: 
   );
 }
 
-function TreeSlots() {
+// The status slot (011) is reserved and empty here; the cost slot (015) shows the node's cost in its 56 px slot.
+function TreeSlots({ cost, costError, descId }: { cost: CostAggregateDto | undefined; costError: boolean; descId: string }) {
   return (
     <>
       <span className="tree-slot tree-slot-status" aria-hidden="true" />
-      <span className="tree-slot tree-slot-cost" aria-hidden="true" />
+      <CostValue className="tree-slot tree-slot-cost" agg={cost} error={costError} descId={descId} />
     </>
   );
 }
@@ -273,6 +277,8 @@ export function ProjectsView() {
   const [sessionsReload, setSessionsReload] = useState(0);
   // Status summary (011): refreshed when a session's status changes and on each sessions reload.
   const [summary, setSummary] = useState<StatusSummaryDto | null>(null);
+  // Cost per project, workspace, session (015): refreshed on each usage change pushed by the main process.
+  const { costs, error: costError } = useCostSummaries(projects.map((p) => p.id));
   // The last hook status per session (011): tiles and the open view show it; a session with none is Unknown.
   const [liveStatus, setLiveStatus] = useState<Record<string, string>>({});
   const [statusError, setStatusError] = useState(false);
@@ -698,6 +704,7 @@ export function ProjectsView() {
                       tabIndex={(treeFocus ?? visibleNodes[0]?.key) === key ? 0 : -1}
                       className={isSelected ? 'tree-item selected' : 'tree-item'}
                       data-tree-id={`p:${project.id}`}
+                      aria-describedby={costDescId('tree-project', project.id)}
                       onFocus={() => setTreeFocus(key)}
                       onClick={() => {
                         setSelection({ kind: 'project', id: project.id });
@@ -707,7 +714,7 @@ export function ProjectsView() {
                       <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> <span className="tree-name" title={project.directory ?? project.name}>{project.name}</span>
                     </button>
                     {project.directoryMissing ? <DirectoryWarning /> : null}
-                    <TreeSlots />
+                    <TreeSlots cost={valueFor(costs, 'projects', project.id)} costError={costError} descId={costDescId('tree-project', project.id)} />
                     <button type="button" className="node-menu" aria-label={`Actions for ${project.name}`} onClick={() => setMenuFor(menuFor === key ? null : key)}>
                       ⋯
                     </button>
@@ -736,6 +743,7 @@ export function ProjectsView() {
                               tabIndex={(treeFocus ?? visibleNodes[0]?.key) === wkey ? 0 : -1}
                               className={wSelected ? 'tree-item selected' : 'tree-item'}
                               data-tree-id={`w:${ws.id}`}
+                              aria-describedby={costDescId('tree-workspace', ws.id)}
                               onFocus={() => setTreeFocus(wkey)}
                               onClick={() => selectWorkspace(ws)}
                             >
@@ -743,7 +751,7 @@ export function ProjectsView() {
                             </button>
                             {ws.directoryMissing ? <DirectoryWarning /> : null}
                             <WorkspaceStatus agg={summary?.workspaces[ws.id]} loading={summary === null} />
-                            <TreeSlots />
+                            <TreeSlots cost={valueFor(costs, 'workspaces', ws.id)} costError={costError} descId={costDescId('tree-workspace', ws.id)} />
                             <button type="button" className="node-menu" aria-label={`Actions for ${ws.name}`} onClick={() => setMenuFor(menuFor === wkey ? null : wkey)}>
                               ⋯
                             </button>
@@ -796,6 +804,7 @@ export function ProjectsView() {
         <div className="canvas-host" ref={hostRef}>
           {detailsProject ? (
             <ProjectDetailsView
+              key={detailsProject.id}
               project={detailsProject}
               initialSessionId={detailsSessionId}
               onBack={closeDetails}
@@ -836,8 +845,7 @@ export function ProjectsView() {
                     <span className="open-view__label">End session…</span>
                   </button>
                 ) : null}
-                {/* Cost slot (56 px, 015): reserved now, filled when usage collection exists. */}
-                <span className="open-view__cost" aria-hidden="true" />
+                <CostValue className="open-view__cost" agg={valueFor(costs, 'sessions', openNow.id)} error={costError} descId={costDescId('open-view', openNow.id)} />
               </div>
               {endedBannerText(openNow) !== null ? (
                 <p role="status" className="open-view__banner">
@@ -887,6 +895,8 @@ export function ProjectsView() {
               staleIds={staleIds}
               unreadIds={summary?.unread ?? NO_UNREAD}
               workspaceStatus={summary?.workspaces ?? NO_WORKSPACE_STATUS}
+              costs={costs}
+              costError={costError}
               onTileAction={onTileAction}
               onNewSession={(workspaceId) => {
                 const ws = workspaces.find((w) => w.id === workspaceId);

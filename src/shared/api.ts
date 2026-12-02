@@ -51,6 +51,12 @@ export const IPC = {
   usageOverrideSave: 'usage:override:save',
   usageOverrideRemove: 'usage:override:remove',
   usageUnpricedList: 'usage:unpriced:list',
+  usageShipped: 'usage:shipped',
+  usageShippedVersion: 'usage:shipped:version',
+  // Cost reads for the cost UX (015): project summary, project details breakdown, and the change push.
+  usageSummary: 'usage:summary',
+  usageBreakdown: 'usage:breakdown',
+  usageChanged: 'usage:changed',
   // The session open in the viewport and window focus, reported by the window (011 Visible rule).
   sessionsVisibility: 'sessions:visibility',
   clipboardWrite: 'clipboard:write',
@@ -119,14 +125,15 @@ export interface StatusApi {
 }
 
 // Price overrides and unpriced models (013 Q5, Q7; Settings > Prices).
+// A user price. A null price is not set: that token type uses the shipped price, or stays unpriced (013, 015 D13).
 export interface PriceOverrideDto {
   provider: string;
   model: string;
-  input: number;
-  cacheWrite5m: number;
-  cacheWrite1h: number;
-  cacheRead: number;
-  output: number;
+  input: number | null;
+  cacheWrite5m: number | null;
+  cacheWrite1h: number | null;
+  cacheRead: number | null;
+  output: number | null;
 }
 
 export interface UnpricedPairDto {
@@ -135,16 +142,72 @@ export interface UnpricedPairDto {
   records: number;
 }
 
+// The shipped (built-in) base-tier price of one model, read-only (015 D13). Null when the table has no such model.
+export interface ShippedPriceDto {
+  version: string;
+  price: { input: number | null; cacheWrite5m: number | null; cacheWrite1h: number | null; cacheRead: number | null; output: number | null } | null;
+}
+
 export interface PricesApi {
   overrides(): Promise<PriceOverrideDto[]>;
   unpriced(): Promise<UnpricedPairDto[]>;
   // Stores the price and reprices the unpriced records of that model; returns how many were repriced.
   save(price: PriceOverrideDto): Promise<{ repriced: number }>;
   remove(provider: string, model: string): Promise<void>;
+  shipped(provider: string, model: string): Promise<ShippedPriceDto>;
+  shippedVersion(): Promise<string>;
+}
+
+// Cost (015). The numbers come from the 013 aggregates; `costUsd` sums priced records only.
+export interface CostAggregateDto {
+  records: number;
+  tokens: {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite5m: number;
+    cacheWrite1h: number;
+    cacheWriteUnknown: number;
+  };
+  costUsd: number;
+  logRecords: number;
+  estimateRecords: number;
+  unpricedRecords: number;
+  unpricedTokens: number;
+  costReportedByHarness: boolean;
+  unpricedModels: UnpricedPairDto[];
+}
+
+export interface CostSummaryDto {
+  workspaces: Record<string, CostAggregateDto>;
+  project: CostAggregateDto;
+  sessions: Record<string, CostAggregateDto>;
+}
+
+export interface CostBreakdownRowDto {
+  kind: 'workspace' | 'session';
+  id: string;
+  name: string;
+  workspaceId: string;
+  archived: boolean;
+  aggregate: CostAggregateDto;
+}
+
+export interface CostBreakdownDto {
+  rows: CostBreakdownRowDto[];
+  total: CostAggregateDto;
+}
+
+export interface CostsApi {
+  summary(projectId: string): Promise<CostSummaryDto>;
+  breakdown(projectId: string, includeArchived: boolean): Promise<CostBreakdownDto>;
+  // Fired at most once a second while costs change (main throttles it).
+  onChanged(listener: () => void): () => void;
 }
 
 export interface SehApi {
   ping(): Promise<string>;
+  costs: CostsApi;
   uiState: KeyValueApi;
   settings: KeyValueApi;
   harness: HarnessApi;

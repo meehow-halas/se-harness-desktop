@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FrameGeometryDto, SessionDto, StatusAggregateDto, WorkspaceDto } from '../../shared/api';
+import { CostValue, costDescId } from '../cost/CostValue';
+import { valueFor, type CostMaps } from '../cost/useCostSummary';
 import { SessionTile, type SessionTileAction } from '../sessions/SessionTile';
 import { StatusBadge, UnreadDot } from '../status/StatusBadge';
 import {
@@ -60,6 +62,9 @@ export interface CanvasProps {
   unreadIds: readonly string[];
   // Aggregates per workspace id for the frame header status slot (011).
   workspaceStatus: Record<string, StatusAggregateDto>;
+  // Cost values (015): the frame header shows its workspace, each tile its session. null while loading.
+  costs: CostMaps | null;
+  costError: boolean;
   onTileAction(session: SessionDto, action: SessionTileAction): void;
   onNewSession(workspaceId: string): void;
 }
@@ -67,7 +72,7 @@ export interface CanvasProps {
 // Frames of one project: position and size on the 8 px grid, drawn with auto-grown height. Session tiles sit in the
 // frame body (006).
 export function Canvas(props: CanvasProps) {
-  const { workspaces, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, onRetrySessions, thumbnails, liveStatus, staleIds, unreadIds, workspaceStatus, onTileAction, onNewSession } = props;
+  const { workspaces, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, onRetrySessions, thumbnails, liveStatus, staleIds, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession } = props;
   const [menuFrame, setMenuFrame] = useState<string | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const frameRefs = useRef(new Map<string, HTMLDivElement>());
@@ -384,6 +389,7 @@ export function Canvas(props: CanvasProps) {
                 data-frame
                 role="group"
                 aria-label={STRINGS.frameLabel(w.name, 0)}
+                aria-describedby={costDescId('frame', w.id)}
                 tabIndex={0}
                 aria-current={isSelected ? 'true' : undefined}
                 className={`frame${isSelected ? ' frame-selected' : ''}${warning ? ' frame-warning' : ''}`}
@@ -412,7 +418,7 @@ export function Canvas(props: CanvasProps) {
                       );
                     })()}
                   </span>
-                  <span className="frame-cost-slot" aria-hidden="true" />
+                  <CostValue className="frame-cost-slot" agg={valueFor(costs, 'workspaces', w.id)} error={costError} descId={costDescId('frame', w.id)} />
                   <button type="button" className="frame-new" onClick={() => onNewSession(w.id)}>
                     <span aria-hidden="true">+</span>
                     <span className="visually-hidden">New session</span>
@@ -490,6 +496,8 @@ export function Canvas(props: CanvasProps) {
                           liveStatus={session.status === 'running' ? (liveStatus[session.id] ?? 'unknown') : 'exited'}
                           unread={unreadIds.includes(session.id)}
                           stale={staleIds[session.id] === true}
+                          cost={valueFor(costs, 'sessions', session.id)}
+                          costError={costError}
                           onAction={onTileAction}
                         />
                       ))}

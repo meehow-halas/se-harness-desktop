@@ -1,158 +1,153 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PriceOverrideDto, UnpricedPairDto } from '../../shared/api';
-import { Field } from '../projects/dialogs';
+import { PriceDialog, type PriceDialogStart } from './PriceDialog';
+import { priceDialogStart } from './priceDialogStart';
+import { saveToastText } from './priceForm';
 
-// Settings > Prices (013 Q5, Q7): the user's price overrides, and the models whose records have no price yet.
+// Settings > Prices (015 D12, D14; 013 Q5, Q7). Two lists: the models that have records without a price, and the
+// user's prices. Shipped prices are not listed here. A save reprices in one operation (013), then a toast says how many.
 
-export interface PriceForm {
-  provider: string;
-  model: string;
-  input: string;
-  cacheWrite5m: string;
-  cacheWrite1h: string;
-  cacheRead: string;
-  output: string;
+interface Loaded {
+  overrides: PriceOverrideDto[];
+  unpriced: UnpricedPairDto[];
 }
 
-export type PriceFormErrors = Partial<Record<keyof PriceForm, string>>;
+type LoadState = { state: 'loading' } | { state: 'ready'; data: Loaded } | { state: 'error'; reason: string };
 
-const PRICE_FIELDS = ['input', 'cacheWrite5m', 'cacheWrite1h', 'cacheRead', 'output'] as const;
-
-// Checks the form. A price must be a non-negative number; provider and model must be filled in.
-export function validatePriceForm(form: PriceForm): { ok: true; price: PriceOverrideDto } | { ok: false; errors: PriceFormErrors } {
-  const errors: PriceFormErrors = {};
-  if (form.provider.trim() === '') errors.provider = 'Enter the provider.';
-  if (form.model.trim() === '') errors.model = 'Enter the model.';
-  const values: Partial<Record<(typeof PRICE_FIELDS)[number], number>> = {};
-  for (const key of PRICE_FIELDS) {
-    const raw = form[key].trim();
-    const n = Number(raw);
-    if (raw === '' || !Number.isFinite(n) || n < 0) {
-      errors[key] = 'Enter a price of 0 or more, in USD per million tokens.';
-    } else {
-      values[key] = n;
-    }
-  }
-  if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return {
-    ok: true,
-    price: {
-      provider: form.provider.trim(),
-      model: form.model.trim(),
-      input: values.input as number,
-      cacheWrite5m: values.cacheWrite5m as number,
-      cacheWrite1h: values.cacheWrite1h as number,
-      cacheRead: values.cacheRead as number,
-      output: values.output as number,
-    },
-  };
+function errorReason(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
-const EMPTY: PriceForm = { provider: '', model: '', input: '', cacheWrite5m: '', cacheWrite1h: '', cacheRead: '', output: '' };
+// Remove confirmation (D14): Cancel has the focus, and the text says priced records keep their cost.
+function RemoveConfirm({ price, busy, onCancel, onRemove }: { price: PriceOverrideDto; busy: boolean; onCancel(): void; onRemove(): void }) {
+  return (
+    <div role="group" aria-label={`Remove price for ${price.model}`} className="remove-confirm">
+      <p>{`Remove your price for ${price.model}?`}</p>
+      <p>Records already priced keep their cost. New records without a shipped price will show &apos;No price&apos;.</p>
+      <button type="button" autoFocus onClick={onCancel} disabled={busy}>
+        Cancel
+      </button>{' '}
+      <button type="button" onClick={onRemove} disabled={busy} aria-busy={busy}>
+        {busy ? 'Removing…' : 'Remove price'}
+      </button>
+    </div>
+  );
+}
 
 export function PricesView() {
-  const [overrides, setOverrides] = useState<PriceOverrideDto[] | null>(null);
-  const [unpriced, setUnpriced] = useState<UnpricedPairDto[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState<PriceForm>(EMPTY);
-  const [errors, setErrors] = useState<PriceFormErrors>({});
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [load, setLoad] = useState<LoadState>({ state: 'loading' });
+  const [dialog, setDialog] = useState<PriceDialogStart | null>(null);
+  const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
+  const [removing, setRemoving] = useState<PriceOverrideDto | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  // A ref, so a second click before the next render cannot start a second remove.
+  const removeInFlight = useRef(false);
+  // Overlapping refreshes (after a save or a remove) can resolve out of order: only the newest may write.
+  const latest = useRef(0);
 
-  const refresh = useCallback(async () => {
-    try {
-      const [o, u] = await Promise.all([window.seh.prices.overrides(), window.seh.prices.unpriced()]);
-      setOverrides(o);
-      setUnpriced(u);
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(`Could not load prices. ${err instanceof Error ? err.message : String(err)}`);
-    }
+  const refresh = useCallback(() => {
+    const seq = ++latest.current;
+    setLoad((prev) => (prev.state === 'ready' ? prev : { state: 'loading' }));
+    Promise.all([window.seh.prices.overrides(), window.seh.prices.unpriced()]).then(
+      ([overrides, unpriced]) => {
+        if (seq === latest.current) setLoad({ state: 'ready', data: { overrides, unpriced } });
+      },
+      (err: unknown) => {
+        if (seq === latest.current) setLoad({ state: 'error', reason: errorReason(err) });
+      },
+    );
   }, []);
 
+  useEffect(() => refresh(), [refresh]);
+
+  // The shipped table version, for the note. Without it the note still says the shipped prices are read-only.
+  const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let live = true;
+    window.seh.prices.shippedVersion().then(
+      (v) => {
+        if (live) setVersion(v);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
 
-  function setField(key: keyof PriceForm, value: string) {
-    setForm((f) => ({ ...f, [key]: value }));
-  }
-
-  function useUnpriced(pair: UnpricedPairDto) {
-    setForm({ ...EMPTY, provider: pair.provider, model: pair.model });
-    setErrors({});
-    setSaveError(null);
-    setNotice(null);
-  }
-
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    if (saving) return;
-    const checked = validatePriceForm(form);
-    if (!checked.ok) {
-      setErrors(checked.errors);
-      return;
-    }
-    setErrors({});
-    setSaving(true);
-    setSaveError(null);
+  async function openDialog(provider: string, model: string) {
     try {
-      const { repriced } = await window.seh.prices.save(checked.price);
-      setNotice(`Price saved. ${repriced} record${repriced === 1 ? '' : 's'} repriced.`);
-      setForm(EMPTY);
-      await refresh();
+      setDialog(await priceDialogStart(provider, model));
     } catch (err) {
-      setSaveError(`Could not save the price. ${err instanceof Error ? err.message : String(err)}`);
+      setToast({ text: `Could not open the price. ${errorReason(err)}`, n: Date.now() });
+    }
+  }
+
+  async function remove(price: PriceOverrideDto) {
+    if (removeInFlight.current) return;
+    removeInFlight.current = true;
+    setRemoveBusy(true);
+    try {
+      await window.seh.prices.remove(price.provider, price.model);
+      setRemoving(null);
+      setRemoveError(null);
+      refresh();
+    } catch (err) {
+      setRemoveError(`Could not remove the price. ${errorReason(err)}`);
     } finally {
-      setSaving(false);
+      removeInFlight.current = false;
+      setRemoveBusy(false);
     }
   }
 
-  async function remove(o: PriceOverrideDto) {
-    try {
-      await window.seh.prices.remove(o.provider, o.model);
-      setConfirmRemove(null);
-      setNotice(`Price removed for ${o.model}. Records already priced keep their cost.`);
-      await refresh();
-    } catch (err) {
-      setSaveError(`Could not remove the price. ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
+  const data = load.state === 'ready' ? load.data : null;
+  const suggestions = data ? [...data.unpriced, ...data.overrides] : [];
 
   return (
-    <section aria-label="Prices" aria-busy={overrides === null && loadError === null}>
+    <section aria-label="Prices" aria-busy={load.state === 'loading'}>
       <h2>Prices</h2>
-      <p>Costs are API price equivalents in USD per million tokens. A record without a price shows no cost.</p>
-      {loadError !== null ? (
+      <p>{`Prices are API price equivalents per million tokens. Shipped prices are read-only${version === null ? '' : ` (version ${version})`}. Your prices override them.`}</p>
+
+      {load.state === 'error' ? (
         <div role="alert" className="banner">
-          <p>{loadError}</p>
+          <p>{`Could not load prices. ${load.reason}`}</p>
+          <button type="button" onClick={refresh}>
+            Retry
+          </button>
         </div>
       ) : null}
 
-      <h3>Models without a price</h3>
-      {unpriced === null ? null : unpriced.length === 0 ? (
-        <p>Every record has a price.</p>
-      ) : (
+      <h3>Needs a price</h3>
+      {load.state === 'loading' ? (
+        <ul aria-label="Loading models" className="archive-skeleton-list">
+          <li className="archive-skeleton" />
+        </ul>
+      ) : null}
+      {data !== null && data.unpriced.length === 0 ? <p>Every model in your history has a price.</p> : null}
+      {data !== null && data.unpriced.length > 0 ? (
         <ul>
-          {unpriced.map((p) => (
+          {data.unpriced.map((p) => (
             <li key={`${p.provider}/${p.model}`}>
-              {`${p.provider} · ${p.model}: ${p.records} record${p.records === 1 ? '' : 's'}`}{' '}
-              <button type="button" onClick={() => useUnpriced(p)} aria-label={`Set price for ${p.model}`}>
-                Set price
+              <span>{`${p.provider} · ${p.model}: ${p.records} ${p.records === 1 ? 'record' : 'records'}`}</span>{' '}
+              <button type="button" onClick={() => void openDialog(p.provider, p.model)}>
+                Set price…<span className="visually-hidden"> for {p.model}</span>
               </button>
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
 
       <h3>Your prices</h3>
-      {overrides === null ? null : overrides.length === 0 ? (
-        <p>No prices set yet.</p>
-      ) : (
+      {load.state === 'loading' ? (
+        <ul aria-label="Loading your prices" className="archive-skeleton-list">
+          <li className="archive-skeleton" />
+        </ul>
+      ) : null}
+      {data !== null && data.overrides.length === 0 ? <p>No custom prices yet.</p> : null}
+      {data !== null && data.overrides.length > 0 ? (
         <table>
-          <caption className="visually-hidden">Prices you set, USD per million tokens</caption>
+          <caption className="visually-hidden">Your prices, USD per million tokens</caption>
           <thead>
             <tr>
               <th scope="col">Provider</th>
@@ -168,74 +163,63 @@ export function PricesView() {
             </tr>
           </thead>
           <tbody>
-            {overrides.map((o) => {
+            {data.overrides.map((o) => {
               const key = `${o.provider}/${o.model}`;
               return (
                 <tr key={key}>
                   <td>{o.provider}</td>
                   <td>{o.model}</td>
-                  <td>{o.input}</td>
-                  <td>{o.cacheWrite5m}</td>
-                  <td>{o.cacheWrite1h}</td>
-                  <td>{o.cacheRead}</td>
-                  <td>{o.output}</td>
+                  <td>{o.input ?? '—'}</td>
+                  <td>{o.cacheWrite5m ?? '—'}</td>
+                  <td>{o.cacheWrite1h ?? '—'}</td>
+                  <td>{o.cacheRead ?? '—'}</td>
+                  <td>{o.output ?? '—'}</td>
                   <td>
-                    {confirmRemove === key ? (
-                      <>
-                        <span>{`Remove the price for ${o.model}? Records already priced keep their cost. `}</span>
-                        <button type="button" onClick={() => void remove(o)}>
-                          Remove price
-                        </button>{' '}
-                        <button type="button" onClick={() => setConfirmRemove(null)}>
-                          Keep price
-                        </button>
-                      </>
-                    ) : (
-                      <button type="button" onClick={() => setConfirmRemove(key)} aria-label={`Remove price for ${o.model}`}>
-                        Remove…
-                      </button>
-                    )}
+                    <button type="button" onClick={() => void openDialog(o.provider, o.model)}>
+                      Edit<span className="visually-hidden"> price for {o.model}</span>
+                    </button>{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRemoving(o);
+                        setRemoveError(null);
+                      }}
+                    >
+                      Remove…<span className="visually-hidden"> price for {o.model}</span>
+                    </button>
+                    {removing !== null && removing.provider === o.provider && removing.model === o.model ? (
+                      <RemoveConfirm price={o} busy={removeBusy} onCancel={() => setRemoving(null)} onRemove={() => void remove(o)} />
+                    ) : null}
                   </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-      )}
+      ) : null}
+      {removeError !== null ? (
+        <div role="alert" className="banner">
+          <p>{removeError}</p>
+        </div>
+      ) : null}
 
-      <h3>Set a price</h3>
-      <form onSubmit={(e) => void save(e)} noValidate>
-        <Field id="price-provider" label="Provider" error={errors.provider ?? null}>
-          <input id="price-provider" value={form.provider} onChange={(e) => setField('provider', e.target.value)} />
-        </Field>
-        <Field id="price-model" label="Model" error={errors.model ?? null}>
-          <input id="price-model" value={form.model} onChange={(e) => setField('model', e.target.value)} />
-        </Field>
-        <Field id="price-input" label="Input (USD per million tokens)" error={errors.input ?? null}>
-          <input id="price-input" inputMode="decimal" value={form.input} onChange={(e) => setField('input', e.target.value)} />
-        </Field>
-        <Field id="price-cw5m" label="Cache write 5 min (USD per million tokens)" error={errors.cacheWrite5m ?? null}>
-          <input id="price-cw5m" inputMode="decimal" value={form.cacheWrite5m} onChange={(e) => setField('cacheWrite5m', e.target.value)} />
-        </Field>
-        <Field id="price-cw1h" label="Cache write 1 hour (USD per million tokens)" error={errors.cacheWrite1h ?? null}>
-          <input id="price-cw1h" inputMode="decimal" value={form.cacheWrite1h} onChange={(e) => setField('cacheWrite1h', e.target.value)} />
-        </Field>
-        <Field id="price-cr" label="Cache read (USD per million tokens)" error={errors.cacheRead ?? null}>
-          <input id="price-cr" inputMode="decimal" value={form.cacheRead} onChange={(e) => setField('cacheRead', e.target.value)} />
-        </Field>
-        <Field id="price-output" label="Output (USD per million tokens)" error={errors.output ?? null}>
-          <input id="price-output" inputMode="decimal" value={form.output} onChange={(e) => setField('output', e.target.value)} />
-        </Field>
-        {saveError !== null ? (
-          <div role="alert" className="banner">
-            <p>{saveError}</p>
-          </div>
-        ) : null}
-        {notice !== null ? <p role="status">{notice}</p> : null}
-        <button type="submit" disabled={saving} aria-busy={saving}>
-          {saving ? 'Saving…' : 'Save price and reprice'}
-        </button>
-      </form>
+      {dialog !== null ? (
+        <PriceDialog
+          start={dialog}
+          suggestions={suggestions}
+          onClose={() => setDialog(null)}
+          onSaved={(repriced) => {
+            setDialog(null);
+            setToast({ text: saveToastText(repriced), n: Date.now() });
+            refresh();
+          }}
+        />
+      ) : null}
+      {toast !== null ? (
+        <p key={toast.n} role="status">
+          {toast.text}
+        </p>
+      ) : null}
     </section>
   );
 }

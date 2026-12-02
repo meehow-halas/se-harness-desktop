@@ -1,7 +1,7 @@
 ---
 id: 015-cost-presentation
 title: Cost presentation
-status: todo
+status: done
 type: feature
 depends: [004-projects-and-workspaces, 006-terminal-view-and-session-actions, 013-usage-collection-and-pricing, 014-session-archive]
 relates: [011-status-display-aggregation-and-unread]

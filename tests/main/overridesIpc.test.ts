@@ -44,4 +44,30 @@ describe('price override IPC (013)', () => {
     expect(() => fake.call(IPC.usageOverrideSave, { ...price, input: -1 })).toThrow('A price needs');
     expect(list).toEqual([]);
   });
+
+  it('shipped returns the base-tier shipped price and the table version; a model not in the table has a null price', () => {
+    const fake = fakeIpc();
+    const table = parsePriceTable(
+      JSON.stringify({
+        version: 'v-test',
+        rows: [
+          { provider: 'anthropic', context_tier: 'base', models: ['m'], input: 2, output: 10, cache_read: 0.5, cache_write_5m: 3, cache_write_1h: 6 },
+          { provider: 'anthropic', context_tier: 'over_100k', models: ['m'], input: 40, output: 99, cache_read: 9, cache_write_5m: 9, cache_write_1h: 9 },
+        ],
+      }),
+    );
+    registerOverridesIpc(fake.target, {
+      shipped: () => table,
+      getList: () => [],
+      setList: () => undefined,
+      store: { repriceUnpriced: () => 0 },
+    });
+    expect(fake.call(IPC.usageShipped, 'anthropic', 'm')).toEqual({
+      version: 'v-test',
+      price: { input: 2, cacheWrite5m: 3, cacheWrite1h: 6, cacheRead: 0.5, output: 10 },
+    });
+    expect(fake.call(IPC.usageShipped, 'anthropic', 'other')).toEqual({ version: 'v-test', price: null });
+    expect(fake.call(IPC.usageShippedVersion)).toBe('v-test');
+    expect(() => fake.call(IPC.usageShipped, 5, 'm')).toThrow('provider and model must be strings');
+  });
 });

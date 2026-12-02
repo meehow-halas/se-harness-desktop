@@ -41,6 +41,7 @@ import { publishToWindow } from './status/publish';
 import { StatusSummary } from './status/summary';
 import { registerSummaryIpc } from './status/summaryIpc';
 import { UsageStore } from './usage/usageStore';
+import { registerCostIpc, throttleTrailing } from './usage/costIpc';
 import { recordCursorStop, type RecorderSession } from './usage/recorder';
 import { loadNewestPriceTable } from './usage/priceFile';
 
@@ -294,6 +295,9 @@ async function bootstrap(): Promise<void> {
   const currentTable = (): PriceTable =>
     tableWithOverrides(priceTable, parseOverrides(overrideStore.get(OVERRIDES_KEY, [])));
   const usageStore = new UsageStore(db);
+  // Cost live updates (015 D6): one push per second at most, to the window; the renderer updates in place.
+  usageStore.onChange = throttleTrailing(() => mainWindow?.webContents.send(IPC.usageChanged), 1000);
+  registerCostIpc(ipcMain, { db, store: usageStore });
   const usageLookup = (sessionId: string): RecorderSession | null => {
     const s = sessions.get(sessionId);
     const ws = s ? projects.getWorkspace(s.workspaceId) : null;

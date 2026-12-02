@@ -50,6 +50,9 @@ export interface UsageAggregate {
 }
 
 export class UsageStore {
+  // Called after every write that can change a displayed cost (015 live updates). The caller throttles.
+  onChange: (() => void) | null = null;
+
   constructor(private readonly db: Db) {}
 
   insert(r: UsageRecord): void {
@@ -63,6 +66,7 @@ export class UsageStore {
            @cacheWrite1hTokens, @cacheWriteUnknownTokens, @contextTier, @mode, @source, @costUsdEquiv, @priceVersion)`,
       )
       .run(r);
+    this.onChange?.();
   }
 
   // Aggregates for the 015 cost UX (013 Q5): one scope (session, workspace or project). Tokens by type, the cost of priced
@@ -165,7 +169,9 @@ export class UsageStore {
       }
       return count;
     });
-    return run();
+    const count = run();
+    if (count > 0) this.onChange?.();
+    return count;
   }
 
   // Every (provider, model) with unpriced records, with the count (015 Settings > Prices list).

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { lastLines, parseAnsi, type AnsiSpan } from '../../shared/ansiRender';
-import type { SessionDto, SessionStatusDto } from '../../shared/api';
+import type { CostAggregateDto, SessionDto, SessionStatusDto } from '../../shared/api';
+import { CostValue, costDescId } from '../cost/CostValue';
 import { isDisplayStatus, statusDisplay } from '../status/display';
 import { StatusBadge, UnreadDot } from '../status/StatusBadge';
 import '../styles/sessions.css';
@@ -111,6 +112,9 @@ export interface SessionTileProps {
   unread?: boolean;
   // The idle status may be out of date (011 D4): named in the Badge tooltip and the accessible name.
   stale?: boolean;
+  // Cost of the session (015): its 56 px footer slot. undefined while loading.
+  cost?: CostAggregateDto;
+  costError?: boolean;
   onAction(session: SessionDto, action: SessionTileAction): void;
 }
 
@@ -126,7 +130,7 @@ const MENU_LABEL: Record<SessionTileAction, string> = {
 // "⋯" menu is off the tab order (the canvas keeps one stop per frame); it opens by right-click, the ContextMenu key or
 // Shift+F10 on the focused tile, and by the "⋯" button. Focus moves into the menu on open and returns to the tile on
 // Escape or after a choice. F2 on the focused tile renames.
-export function SessionTile({ session, preview, liveStatus, unread = false, stale = false, onAction }: SessionTileProps) {
+export function SessionTile({ session, preview, liveStatus, unread = false, stale = false, cost, costError = false, onAction }: SessionTileProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -210,6 +214,7 @@ export function SessionTile({ session, preview, liveStatus, unread = false, stal
         type="button"
         className="session-tile__open"
         aria-label={`${session.name}, ${accessibleStatus}${unread ? ', unread' : ''}`}
+        aria-describedby={costDescId('tile', session.id)}
         onClick={() => onAction(session, 'open')}
         onKeyDown={onTileKeyDown}
       >
@@ -222,7 +227,10 @@ export function SessionTile({ session, preview, liveStatus, unread = false, stal
           <Preview text={preview} />
         )}
       </button>
-      <footer className="session-tile__footer">{lifecycle}</footer>
+      <footer className="session-tile__footer">
+        <span className="session-tile__lifecycle">{lifecycle}</span>
+        <CostValue className="session-tile__cost" agg={cost} error={costError} descId={costDescId('tile', session.id)} />
+      </footer>
       {menuOpen ? (
         <div ref={menu} role="menu" aria-label="Session actions" className="session-tile__menu" onKeyDown={onMenuKeyDown}>
           {items.map((action) => (

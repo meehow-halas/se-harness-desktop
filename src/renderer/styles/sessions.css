@@ -529,3 +529,105 @@
     display: none;
   }
 }
+
+/* Cost slots (015 D2): text right-aligned, tabular numerals, never truncated. The 56 px width of the frame and tree
+   slots is in app.css, of the open-view and archive slots in their rules above; the tile slot sets its own below. */
+.frame-cost-slot,
+.tree-slot-cost,
+.open-view__cost,
+.session-tile__cost,
+.archive-cost {
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.session-tile__cost {
+  width: 56px;
+  flex: 0 0 auto;
+}
+
+/* Tile footer (015 D1b): lifecycle text truncates before the cost slot. */
+.session-tile__footer {
+  gap: 8px;
+}
+
+.session-tile__lifecycle {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Project details cost section (015 D7, D8): the table scrolls inside its named region below 720 px. */
+.project-details__cost-section {
+  padding: 8px 0;
+}
+
+.cost-summary__unpriced,
+.cost-legend {
+  font-size: 12px;
+}
+
+.cost-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.cost-table-wrap {
+  overflow-x: auto;
+}
+
+.cost-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+
+.cost-table th,
+.cost-table td {
+  padding: 4px 8px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-table th[scope='row'],
+.cost-table td:last-child {
+  text-align: left;
+}
+
+.cost-table thead button {
+  min-height: 24px;
+  min-width: 24px;
+}
+
+.cost-table .cost-indent {
+  padding-left: 24px;
+}
+
+.cost-row--workspace th[scope='row'],
+.cost-total-row th {
+  font-weight: 600;
+}
+
+.cost-badge {
+  margin-left: 4px;
+  font-size: 12px;
+}
+
+.cost-cell {
+  display: inline-block;
+  min-width: 56px;
+  text-align: right;
+}
+
+/* Set price… in the breakdown (015 D8): a native button, at least 24 px. */
+.cost-set-price {
+  min-height: 24px;
+  min-width: 24px;
+  margin-left: 6px;
+}
