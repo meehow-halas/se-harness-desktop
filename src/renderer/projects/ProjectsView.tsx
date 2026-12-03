@@ -969,19 +969,20 @@ export function ProjectsView() {
             />
           ) : null}
         </div>
+        {statusError ? (
+          // 011: the info banner does not take focus; the last statuses stay on the slots. Inside the viewport so the
+          // projects grid gives it no row of its own (it is positioned over the canvas, like the toast).
+          <div className="banner viewport-banner" role="status">
+            <p>Status updates have stopped. The statuses shown may be out of date.</p>
+            <button type="button" onClick={() => setStatusError(false)}>
+              Dismiss
+            </button>
+          </div>
+        ) : null}
       </section>
       <div className="visually-hidden" role="status" aria-live="polite">
         {announcement}
       </div>
-      {statusError ? (
-        // 011: the info banner does not take focus; the last statuses stay on the slots.
-        <div className="banner" role="status">
-          <p>Status updates have stopped. The statuses shown may be out of date.</p>
-          <button type="button" onClick={() => setStatusError(false)}>
-            Dismiss
-          </button>
-        </div>
-      ) : null}
       {toast ? (
         <div className="toast" role="status">
           <span>{toast.text}</span>
