@@ -60,22 +60,43 @@ export class StatusMonitor {
   started(sessionId: string, harnessName: string, provider: string | null = null, options: StartOptions = {}): void {
     this.cancel(sessionId);
     if (options.off) {
-      // Cursor status tracking declined for this folder (010 D5): no hooks, no timers, shown as `off`.
-      this.ports.store.attach(sessionId, provider);
-      this.ports.store.set(sessionId, 'off');
+      this.markOff(sessionId, provider);
       return;
     }
+    const entry = this.track(sessionId, harnessName, provider);
+    this.ports.store.set(sessionId, 'starting');
+    const trust = this.ports.trust[entry.harness];
+    if (trust) {
+      const epoch = entry.epoch;
+      entry.trustTimer = this.ports.setTimer(() => void this.checkTrustDialog(sessionId, entry, epoch), trust.afterMs);
+    }
+  }
+
+  // The app restarted and the session's process is still running (016): hooks are tracked again. The status stays
+  // `unknown` until the next hook event; no trust check (the session is past its start).
+  resumed(sessionId: string, harnessName: string, provider: string | null = null, options: StartOptions = {}): void {
+    this.cancel(sessionId);
+    if (options.off) {
+      this.markOff(sessionId, provider);
+      return;
+    }
+    this.track(sessionId, harnessName, provider);
+    this.ports.store.set(sessionId, 'unknown');
+  }
+
+  private markOff(sessionId: string, provider: string | null): void {
+    // Cursor status tracking declined for this folder (010 D5): no hooks, no timers, shown as `off`.
+    this.ports.store.attach(sessionId, provider);
+    this.ports.store.set(sessionId, 'off');
+  }
+
+  private track(sessionId: string, harnessName: string, provider: string | null): Tracked {
     const harness = hookHarnessName(harnessName);
     const window = harness === 'cursor' && this.ports.cursor ? new CursorCandidateWindow(this.ports.cursor) : null;
     const entry: Tracked = { harness, trustTimer: null, idleTimer: null, pollTimer: null, window, flagged: false, epoch: 0 };
     this.tracked.set(sessionId, entry);
     this.ports.store.attach(sessionId, provider);
-    this.ports.store.set(sessionId, 'starting');
-    const trust = this.ports.trust[harness];
-    if (trust) {
-      const epoch = entry.epoch;
-      entry.trustTimer = this.ports.setTimer(() => void this.checkTrustDialog(sessionId, entry, epoch), trust.afterMs);
-    }
+    return entry;
   }
 
   // A hook event for a session. Unknown or optional-absent events change nothing.

@@ -713,3 +713,44 @@ describe('status of a session whose row cannot be recorded (009)', () => {
     expect(started).toEqual([]);
   });
 });
+
+describe('survivors after an app restart (016)', () => {
+  it('resumeSurvivors tells the status port about a running session whose tmux session exists', async () => {
+    const resumed: Array<[string, string | null, string | null, string]> = [];
+    const { svc } = makeService(
+      {
+        status: {
+          environment: (id) => ({ SEHD_TOKEN: `t-${id}` }),
+          invalidate: () => undefined,
+          resumed: (id, builtIn, provider, cwd) => resumed.push([id, builtIn, provider, cwd]),
+        },
+      },
+      { builtIn: 'claude-code', provider: 'anthropic' },
+    );
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await waitFor(async () => (await tmuxServer.panes()).find((p) => p.sessionName === session.tmuxName)?.pid);
+    await svc.resumeSurvivors();
+    expect(resumed).toEqual([[session.id, 'claude-code', 'anthropic', WORKSPACE_DIR()]]);
+    await svc.end(session.id);
+  });
+
+  it('resumeSurvivors skips a session that is no longer running', async () => {
+    const resumed: string[] = [];
+    const { svc } = makeService({
+      status: {
+        environment: (id) => ({ SEHD_TOKEN: `t-${id}` }),
+        invalidate: () => undefined,
+        resumed: (id) => resumed.push(id),
+      },
+    });
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await waitFor(async () => (await tmuxServer.panes()).find((p) => p.sessionName === session.tmuxName)?.pid);
+    await svc.end(session.id);
+    await waitFor(async () => {
+      await svc.reconcile();
+      return svc.get(session.id)?.status === 'exited' ? true : null;
+    });
+    await svc.resumeSurvivors();
+    expect(resumed).toEqual([]);
+  });
+});

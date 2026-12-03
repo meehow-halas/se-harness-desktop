@@ -252,6 +252,13 @@ async function bootstrap(): Promise<void> {
           provider,
           { off: hookHarnessName(builtIn ?? '') === 'cursor' && (statusOff || cursorDeclined(appSettings, cwd)) },
         ),
+      resumed: (sessionId, builtIn, provider, cwd) =>
+        monitor.resumed(
+          sessionId,
+          builtIn ?? '',
+          provider,
+          { off: hookHarnessName(builtIn ?? '') === 'cursor' && cursorDeclined(appSettings, cwd) },
+        ),
     },
   });
   // Open view (006): one `tmux attach` PTY at a time; output and exit go to the window.
@@ -507,6 +514,7 @@ async function bootstrap(): Promise<void> {
   // After reconciliation (016 restart wake): an orchestrator with a live child still running gets one restart event.
   sessions
     .reconcile()
+    .then(() => sessions.resumeSurvivors())
     .then(() => {
       for (const orchestrator of commands.restartTargets()) {
         commands.queueRestart(orchestrator);

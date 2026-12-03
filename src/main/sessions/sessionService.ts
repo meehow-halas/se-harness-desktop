@@ -48,6 +48,8 @@ export interface SessionStatusPort {
   // The tmux session was created: the status is `starting` (009).
   // `statusOff`: the session cannot be tracked (016 Cursor child without hook entries): shown as Status off.
   started?(sessionId: string, builtIn: string | null, provider: string | null, cwd: string, statusOff: boolean): void;
+  // The app restarted and the session still runs (016): its hooks are tracked again, status `unknown` until the next event.
+  resumed?(sessionId: string, builtIn: string | null, provider: string | null, cwd: string): void;
 }
 
 export interface StartSessionInput {
@@ -244,6 +246,23 @@ export class SessionService {
       } else {
         this.endRow(session.id, { exitCode: null, exitReason: 'lost' });
       }
+    }
+  }
+
+  // After the first reconciliation of an app start: running sessions whose tmux session still exists are tracked again.
+  async resumeSurvivors(): Promise<void> {
+    const running = this.deps.store.listLive().filter((s) => s.status === 'running');
+    if (running.length === 0) return;
+    const names = await this.deps.tmux.sessionNames();
+    if (names === null) return;
+    for (const session of running) {
+      if (!names.has(session.tmuxName)) continue;
+      const workspace = this.deps.projects.getWorkspace(session.workspaceId);
+      const project = workspace ? this.deps.projects.getProject(workspace.projectId) : null;
+      const cwd = session.directory ?? workspace?.directory ?? project?.directory ?? null;
+      const profile = this.deps.profiles.get(session.harnessProfileId);
+      if (profile === null || cwd === null) continue;
+      this.deps.status?.resumed?.(session.id, profile.builtIn, profile.provider, cwd);
     }
   }
 
