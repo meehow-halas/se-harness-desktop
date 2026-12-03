@@ -4,7 +4,7 @@ import type { CostAggregateDto, OrchestrationViewDto, SessionDto, SessionStatusD
 import { CostValue, costDescId } from '../cost/CostValue';
 import { isDisplayStatus, statusDisplay } from '../status/display';
 import { accessibleNameParts, childrenText, orchestratorBadgeText, pendingText, SEND_NOW_LABEL } from './orchestrationView';
-import { StatusBadge, UnreadDot } from '../status/StatusBadge';
+import { StatusBadge, UnreadDot, badgeTooltip } from '../status/StatusBadge';
 import '../styles/sessions.css';
 
 // Tooltip suffix for an idle status that may be out of date (011 D4, same text as 009/010).
@@ -150,6 +150,9 @@ export function SessionTile({
   onAction,
 }: SessionTileProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  // The status tooltip (011): shown when the tile is focused, and named in the open button's description.
+  const tip = badgeTooltip(liveStatus ?? null, stale ? STALE_NOTE : undefined);
+  const tipId = `session-tile-tip-${session.id}`;
   const openButton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const lifecycle = lifecycleText(session);
@@ -241,7 +244,7 @@ export function SessionTile({
         type="button"
         className="session-tile__open"
         aria-label={[session.name, ...nameParts].join(', ')}
-        aria-describedby={costDescId('tile', session.id)}
+        aria-describedby={[costDescId('tile', session.id), tip !== null ? tipId : null].filter(Boolean).join(' ')}
         onClick={() => onAction(session, 'open')}
         onKeyDown={onTileKeyDown}
       >
@@ -254,6 +257,11 @@ export function SessionTile({
           <Preview text={preview} />
         )}
       </button>
+      {tip !== null ? (
+        <span id={tipId} className="session-tile__tip">
+          {tip}
+        </span>
+      ) : null}
       <footer className="session-tile__footer">
         <span className="session-tile__lifecycle">{lifecycle}</span>
         {children !== null ? <span className="session-tile__children">{`· ${children}`}</span> : null}

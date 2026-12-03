@@ -1,10 +1,17 @@
 import { isDisplayStatus, statusDisplay } from './display';
 
+// The tooltip text of a status (011): the status tooltip, plus the note (for example "May be out of date"). Null for no badge.
+export function badgeTooltip(status: string | null, note?: string): string | null {
+  if (!isDisplayStatus(status)) return null;
+  const display = statusDisplay(status);
+  return note ? `${display.tooltip} ${note}.` : display.tooltip;
+}
+
 // The status Badge (011): icon and text, never colour alone. `narrow` uses the short form (tile header).
 export function StatusBadge(props: { status: string | null; narrow?: boolean; note?: string }) {
-  if (!isDisplayStatus(props.status)) return null;
+  const tooltip = badgeTooltip(props.status, props.note);
+  if (tooltip === null || !isDisplayStatus(props.status)) return null;
   const display = statusDisplay(props.status);
-  const tooltip = props.note ? `${display.tooltip} ${props.note}.` : display.tooltip;
   return (
     <span className={`status-badge status-badge--${props.status}`} title={tooltip}>
       <span aria-hidden="true" data-icon={display.icon} className="status-badge__icon" />

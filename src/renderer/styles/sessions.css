@@ -664,3 +664,24 @@
   padding: 0 6px;
   font: inherit;
 }
+
+/* Status tooltip of a tile (011): shown while the tile's open button has keyboard focus; the same text is its description. */
+.session-tile__tip {
+  display: none;
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 36px;
+  z-index: 2;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.session-tile__open:focus-visible ~ .session-tile__tip {
+  display: block;
+}
