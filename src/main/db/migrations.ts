@@ -190,4 +190,17 @@ export const migrations: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 11,
+    name: 'status tokens',
+    // The per-session status tokens (008) survive app restart, so hooks of sessions that are still running keep working.
+    // Only the SHA-256 of a token is stored. Rows are removed when the session ends (invalidate).
+    up: `
+      CREATE TABLE status_tokens (
+        token_hash  TEXT PRIMARY KEY NOT NULL,
+        session_id  TEXT NOT NULL
+      );
+      CREATE INDEX status_tokens_by_session ON status_tokens(session_id);
+    `,
+  },
 ];

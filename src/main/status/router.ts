@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { MemoryTokenStore, type TokenStore, hashToken } from './tokenStore';
 
 // Status endpoint (008): every message is one JSON object on one line. A token decides the session; the payload never
 // does. Limits and status codes follow the spec: payload over 1 MB → 413, invalid JSON → 400, no or unknown token → 401.
@@ -32,29 +33,37 @@ interface Route {
 
 export interface RouterOptions {
   log?: (line: string) => void;
+  // Where tokens are kept (hashed). Default: memory only.
+  tokens?: TokenStore;
 }
 
 export class StatusRouter {
+  // Resolved routes by token hash: a cache over the token store (it keeps the harness session id of each route).
   private readonly routes = new Map<string, Route>();
+  private readonly tokens: TokenStore;
   private readonly listeners = new Map<string, Set<Listener>>();
   private requestHandler: RequestHandler | null = null;
   private readonly log: (line: string) => void;
 
   constructor(options: RouterOptions = {}) {
     this.log = options.log ?? (() => undefined);
+    this.tokens = options.tokens ?? new MemoryTokenStore();
   }
 
-  // A 256-bit token for one session, held only in memory and in that session's environment.
+  // A 256-bit token for one session, given to that session's environment. Only its hash is stored (008, 016 restart).
   issueToken(sessionId: string): string {
     const token = randomBytes(32).toString('hex');
-    this.routes.set(token, { sessionId, harnessSessionId: null });
+    const hash = hashToken(token);
+    this.tokens.save(hash, sessionId);
+    this.routes.set(hash, { sessionId, harnessSessionId: null });
     return token;
   }
 
   // The session has exited: every token of it stops working (spec: after exit, its token → 401).
   invalidateSession(sessionId: string): void {
-    for (const [token, route] of this.routes) {
-      if (route.sessionId === sessionId) this.routes.delete(token);
+    this.tokens.deleteSession(sessionId);
+    for (const [hash, route] of this.routes) {
+      if (route.sessionId === sessionId) this.routes.delete(hash);
     }
   }
 
@@ -89,12 +98,22 @@ export class StatusRouter {
       return { status: 400, error: 'invalid JSON' };
     }
     if (!isRecord(message)) return { status: 400, error: 'message must be a JSON object' };
-    const token = message.token;
-    const route = typeof token === 'string' ? this.routes.get(token) : undefined;
-    if (route === undefined) return { status: 401, error: 'unauthorized' };
+    const route = typeof message.token === 'string' ? this.resolve(message.token) : null;
+    if (route === null) return { status: 401, error: 'unauthorized' };
     if (message.kind === 'request') return this.request(route, message);
     if (message.kind === 'event') return this.event(route, message);
     return { status: 400, error: 'kind must be event or request' };
+  }
+
+  private resolve(token: string): Route | null {
+    const hash = hashToken(token);
+    const cached = this.routes.get(hash);
+    if (cached !== undefined) return cached;
+    const sessionId = this.tokens.sessionOf(hash);
+    if (sessionId === null) return null;
+    const route: Route = { sessionId, harnessSessionId: null };
+    this.routes.set(hash, route);
+    return route;
   }
 
   private event(route: Route, message: Record<string, unknown>): Reply {

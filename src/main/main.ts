@@ -26,6 +26,7 @@ import { SessionService } from './sessions/sessionService';
 import { IPC } from '../shared/api';
 import { SessionStore } from './sessions/sessionStore';
 import { StatusRouter } from './status/router';
+import { SqliteTokenStore } from './status/tokenStore';
 import { startStatusServer } from './status/server';
 import { claudeStatuslinePath, sehdBinDir, sehdHookPath } from './status/paths';
 import { ClaudeTurnTracker } from './usage/claudeTurns';
@@ -147,8 +148,8 @@ async function bootstrap(): Promise<void> {
   const events = new EventLog(path.join(app.getPath('userData'), 'tmux-events.log'));
   events.skipExisting();
   const tmux = new TmuxServer(TMUX_SOCKET);
-  // Status endpoint (008): one socket for every session's hooks; each session has its own token (in memory only).
-  const statusRouter = new StatusRouter({ log: (line) => console.warn(line) });
+  // Status endpoint (008): one socket for every session's hooks; each session has its own token (hashed in the database, 016 restart).
+  const statusRouter = new StatusRouter({ log: (line) => console.warn(line), tokens: new SqliteTokenStore(db) });
   const statusSocket = path.join(app.getPath('userData'), 'run', 'status.sock');
   const hookPath = sehdHookPath(app.isPackaged, app.getAppPath(), process.resourcesPath);
   await startStatusServer(statusRouter, statusSocket).catch((err: unknown) => console.warn('Status endpoint did not start:', err));
