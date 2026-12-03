@@ -72,18 +72,31 @@ export function planMaxChildrenSave(text: string, saved: number): MaxChildrenPla
   return value === saved ? { kind: 'same' } : { kind: 'save', value };
 }
 
-// Saves a value; on failure the previous value is what the field shows again, with the save error (D8).
-export async function runMaxChildrenSave(
-  value: number,
-  previous: number,
+// Saves run one after another (C5.5): an earlier save that fails after a later one succeeded must not revert the field
+// to a value that is no longer stored. `confirmed` is the last value the store accepted; a failed save reports it with
+// the save error (D8). `settle` gets the result of every save, in order.
+export interface MaxChildrenSaveResult {
+  value: number;
+  error: string | null;
+}
+export function createSerialSaver(
   save: (value: number) => Promise<unknown>,
-): Promise<{ value: number; error: string | null }> {
-  try {
-    await save(value);
-    return { value, error: null };
-  } catch {
-    return { value: previous, error: MAX_CHILDREN_SAVE_ERROR };
-  }
+  confirmed: number,
+): (value: number, settle: (result: MaxChildrenSaveResult) => void) => Promise<void> {
+  let chain: Promise<void> = Promise.resolve();
+  let stored = confirmed;
+  return (value, settle) => {
+    chain = chain.then(async () => {
+      try {
+        await save(value);
+        stored = value;
+        settle({ value, error: null });
+      } catch {
+        settle({ value: stored, error: MAX_CHILDREN_SAVE_ERROR });
+      }
+    });
+    return chain;
+  };
 }
 
 // The pending-count announcements for one list of sessions (D5). `before` is the count last seen per session id.

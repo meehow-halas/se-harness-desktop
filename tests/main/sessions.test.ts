@@ -109,7 +109,8 @@ beforeAll(() => {
 afterAll(async () => {
   await tmuxServer.run(['kill-server']);
   db.close();
-  fs.rmSync(dir, { recursive: true, force: true });
+  // tmux may still be removing its socket after kill-server: retry instead of failing with ENOTEMPTY.
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 beforeEach(async () => {

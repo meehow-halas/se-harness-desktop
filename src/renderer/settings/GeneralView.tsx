@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_CHILDREN_KEY, MAX_CHILDREN_MAX, MAX_CHILDREN_MIN, clampMaxChildren } from '../../shared/orchestration';
 import { SCREEN_READER_KEY } from '../terminal/screenReader';
-import { MAX_CHILDREN_ERROR, MAX_CHILDREN_SAVE_ERROR, planMaxChildrenSave, runMaxChildrenSave } from '../sessions/orchestrationView';
+import { MAX_CHILDREN_ERROR, createSerialSaver, planMaxChildrenSave, type MaxChildrenSaveResult } from '../sessions/orchestrationView';
 
 type Load =
   | { state: 'loading' }
@@ -14,6 +14,9 @@ export function GeneralView() {
   // The field's text while it is edited; the saved value stays in `load` until a valid value is saved.
   const [maxText, setMaxText] = useState('');
   const [maxError, setMaxError] = useState<string | null>(null);
+  // Saves go one after another; `latest` is the value the user last asked for (C5.5).
+  const saverRef = useRef<ReturnType<typeof createSerialSaver> | null>(null);
+  const latestRef = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -27,6 +30,7 @@ export function GeneralView() {
         // The same clamp as the app uses when it starts a child, so the field shows the value that applies.
         const maxChildren = clampMaxChildren(maxStored);
         setMaxText(String(maxChildren));
+        saverRef.current = createSerialSaver((value) => window.seh.settings.set(MAX_CHILDREN_KEY, value), maxChildren);
         setLoad({ state: 'ready', toggleOn: stored === true, osReports, maxChildren });
       })
       .catch((err: unknown) => {
@@ -48,6 +52,16 @@ export function GeneralView() {
     });
   }
 
+  // The result of a save decides the field only when it is the last value asked for; an earlier one is superseded (C5.5).
+  function settleMaxChildren(requested: number, result: MaxChildrenSaveResult) {
+    if (requested !== latestRef.current) return;
+    setLoad((current) => (current.state === 'ready' ? { ...current, maxChildren: result.value } : current));
+    if (result.error !== null) {
+      setMaxText(String(result.value));
+      setMaxError(result.error);
+    }
+  }
+
   // Saved on blur or Enter (D8). An invalid value keeps the last saved one and shows the error next to the field.
   function saveMaxChildren() {
     if (load.state !== 'ready') return;
@@ -61,15 +75,12 @@ export function GeneralView() {
       setMaxText(String(load.maxChildren));
       return;
     }
-    const previous = load.maxChildren;
-    setLoad({ ...load, maxChildren: plan.value });
-    setMaxText(String(plan.value));
-    void runMaxChildrenSave(plan.value, previous, (value) => window.seh.settings.set(MAX_CHILDREN_KEY, value)).then((result) => {
-      if (result.error === null) return;
-      setLoad((current) => (current.state === 'ready' ? { ...current, maxChildren: result.value } : current));
-      setMaxText(String(result.value));
-      setMaxError(result.error);
-    });
+    const value = plan.value;
+    latestRef.current = value;
+    setLoad({ ...load, maxChildren: value });
+    setMaxText(String(value));
+    const save = saverRef.current;
+    if (save !== null) void save(value, (result) => settleMaxChildren(value, result));
   }
 
   return (

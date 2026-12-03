@@ -9,7 +9,7 @@ import {
   parseMaxChildrenInput,
   pendingText,
   planMaxChildrenSave,
-  runMaxChildrenSave,
+  createSerialSaver,
   sendFailedText,
   wakeAnnouncement,
 } from '../../src/renderer/sessions/orchestrationView';
@@ -101,19 +101,47 @@ describe('max child sessions save (016 D8)', () => {
     expect(planMaxChildrenSave('', 10)).toEqual({ kind: 'invalid' });
   });
 
-  it('a failed save reverts to the last saved value and says the setting could not be saved', async () => {
-    const result = await runMaxChildrenSave(4, 10, () => Promise.reject(new Error('disk full')));
-    expect(result).toEqual({ value: 10, error: MAX_CHILDREN_SAVE_ERROR });
+  it('a failed save reports the last stored value and says the setting could not be saved', async () => {
+    const results: unknown[] = [];
+    const save = createSerialSaver(() => Promise.reject(new Error('disk full')), 10);
+    await save(4, (r) => results.push(r));
+    expect(results).toEqual([{ value: 10, error: MAX_CHILDREN_SAVE_ERROR }]);
   });
 
   it('a successful save keeps the new value and no error', async () => {
     const saved: number[] = [];
-    const result = await runMaxChildrenSave(4, 10, (value) => {
+    const results: unknown[] = [];
+    const save = createSerialSaver((value) => {
       saved.push(value);
       return Promise.resolve();
-    });
+    }, 10);
+    await save(4, (r) => results.push(r));
     expect(saved).toEqual([4]);
-    expect(result).toEqual({ value: 4, error: null });
+    expect(results).toEqual([{ value: 4, error: null }]);
+  });
+
+  it('saves run one after another, and an earlier failure does not revert to a value no longer stored (C5.5)', async () => {
+    const stored: number[] = [];
+    let release: () => void = () => undefined;
+    const save = createSerialSaver((value) => {
+      if (value === 5) return new Promise<void>((_, reject) => (release = () => reject(new Error('disk full'))));
+      stored.push(value);
+      return Promise.resolve();
+    }, 10);
+    const results: { value: number; error: string | null }[] = [];
+    const settle = (r: { value: number; error: string | null }) => results.push(r);
+    const first = save(5, settle);
+    const second = save(7, settle);
+    expect(stored).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+    await first;
+    await second;
+    expect(stored).toEqual([7]);
+    expect(results).toEqual([
+      { value: 10, error: MAX_CHILDREN_SAVE_ERROR },
+      { value: 7, error: null },
+    ]);
   });
 
   it.each([
