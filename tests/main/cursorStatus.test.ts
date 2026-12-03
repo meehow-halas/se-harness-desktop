@@ -23,6 +23,7 @@ const repo = join(__dirname, '../..');
 const configText = readFileSync(join(repo, 'resources/adapters/cursor.json'), 'utf8');
 const config = parseCursorAdapterConfig(configText);
 const approvalFixture = readFileSync(join(__dirname, 'fixtures/cursor/2026.11.22-e9042b2.approval.txt'), 'utf8');
+const approvalFixture2 = readFileSync(join(__dirname, 'fixtures/cursor/2026.12.02-5c6ebdc.approval.txt'), 'utf8');
 
 const entry = (event: string) => ({ command: cursorHookCommand(event as (typeof CURSOR_HOOK_EVENTS)[number]) });
 
@@ -183,6 +184,12 @@ describe('Cursor event mapping (010)', () => {
 });
 
 describe('Cursor candidate window and matcher (010)', () => {
+  it('the 2026.12.02 approval fixture matches inside an open window too', () => {
+    const win = new CursorCandidateWindow(config);
+    win.onEvent('beforeShellExecution', 1000);
+    expect(win.check(approvalFixture2, 1100)).toBe('needs_input');
+  });
+
   it('the approval fixture matches only inside an open window', () => {
     const win = new CursorCandidateWindow(config);
     expect(win.check(approvalFixture, 0)).toBeNull();
@@ -221,7 +228,7 @@ describe('Cursor candidate window and matcher (010)', () => {
 
 describe('Cursor tested versions (010)', () => {
   it('ships both starting versions as exact strings', () => {
-    expect(config.testedVersions).toEqual(['2026.11.22-e9042b2', '2026.12.01-2cce722']);
+    expect(config.testedVersions).toEqual(['2026.11.22-e9042b2', '2026.12.01-2cce722', '2026.12.02-5c6ebdc']);
   });
 
   it('matches only the exact string', () => {
