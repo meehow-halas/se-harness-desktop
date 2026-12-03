@@ -7,5 +7,5 @@
   "possibleWaitingAfterMs": 4000,
   "paneTailLines": 20,
   "paneReadIntervalMs": 500,
-  "inputEmptyPattern": null
+  "inputEmptyPattern": "^\\s*→\\s*(Plan, search, build anything|Add a follow-up)?$"
 }
