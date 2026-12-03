@@ -11,6 +11,8 @@ ui: true
 
 # Cursor status adapter
 
+> **WiP:** Cursor Agent is hidden from the harness choices (project, workspace and new-session dialogs, `src/renderer/harnessChoices.ts`). It is not an orchestrator (`ORCHESTRATOR_HARNESSES`). Open items: live `capture-pane` fixture (d), status slot rendering (b), D5 "Set up…" banner (c), price table (e). omp covers the Cursor licence.
+
 ## Abstract
 
 Cursor Agent has no per-session hook flag and no "waiting for approval" event, so it needs its own adapter. This feature writes an environment-gated `.cursor/hooks.json` into the project (with the user's consent and a diff preview), maps Cursor hook events to statuses, and detects `needs_input` by reading the terminal only while a tool call is pending.
