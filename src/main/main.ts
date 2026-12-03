@@ -55,7 +55,7 @@ import { hookHarnessName } from './status/adapters';
 import { AgentLinks } from './orchestration/agentLinks';
 import { MAX_CHILDREN_KEY, OrchestrationCommands, clampMaxChildren } from './orchestration/commands';
 import { TurnStore, claudeLastReply, ompLastReply } from './orchestration/turns';
-import { WakeEngine, inputLineEmpty, parseInputPattern, pasteInto, visiblePaneText } from './orchestration/wake';
+import { type InputClassifier, WakeEngine, inputLineEmpty, parseInputClassifier, pasteInto, visiblePaneText } from './orchestration/wake';
 import { offerCursorHooks } from './status/cursorHooksFile';
 import { parseClaudeAdapterConfig } from './status/adapterConfig';
 import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath } from './status/harnessArgs';
@@ -333,18 +333,18 @@ async function bootstrap(): Promise<void> {
   const commands = orchestration;
   // Wake delivery (016): paste into an idle orchestrator with an empty input line; the pattern comes from each adapter file.
   // A malformed adapter file leaves that harness without a pattern (no automatic paste), instead of stopping the app.
-  const loadWakePattern = (name: string): RegExp | null => {
+  const loadWakePattern = (name: string): InputClassifier => {
     try {
-      return parseInputPattern(fs.readFileSync(path.join(app.getAppPath(), 'resources', 'adapters', `${name}.json`), 'utf8'));
+      return parseInputClassifier(fs.readFileSync(path.join(app.getAppPath(), 'resources', 'adapters', `${name}.json`), 'utf8'));
     } catch (err) {
       console.warn(`Adapter ${name}.json: no wake input pattern:`, err);
-      return null;
+      return { pattern: null, keepDim: false };
     }
   };
-  const wakePatterns = new Map<string, RegExp | null>(
+  const wakePatterns = new Map<string, InputClassifier>(
     (['claude-code', 'omp', 'cursor'] as const).map((name) => [name, loadWakePattern(name)]),
   );
-  const patternFor = (sessionId: string): RegExp | null => {
+  const patternFor = (sessionId: string): InputClassifier | null => {
     const session = sessions.get(sessionId);
     const builtIn = session ? profiles.get(session.harnessProfileId)?.builtIn : null;
     return builtIn ? (wakePatterns.get(builtIn === 'cursor-agent' ? 'cursor' : builtIn) ?? null) : null;
@@ -359,7 +359,9 @@ async function bootstrap(): Promise<void> {
     inputLineEmpty: async (id) => {
       const session = sessions.get(id);
       if (!session) return false;
-      return inputLineEmpty(visiblePaneText(await tmux.capture(session.tmuxName, false, true)), patternFor(id));
+      const classifier = patternFor(id);
+      const pane = await tmux.capture(session.tmuxName, false, true);
+      return inputLineEmpty(visiblePaneText(pane, classifier?.keepDim ?? false), classifier?.pattern ?? null);
     },
     takePendingPrompt: (id) => links.takePendingPrompt(id),
     restorePendingPrompt: (id, prompt) => links.restorePendingPrompt(id, prompt),

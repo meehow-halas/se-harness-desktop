@@ -174,13 +174,15 @@ export function inputLineEmpty(pane: string, pattern: RegExp | null): boolean {
 // The pane text as the user reads it, from `capture-pane -e` output: dim runs (SGR 2, Claude Code's prompt suggestion
 // is drawn dim after the input prompt) are dropped, and all other escape sequences are removed. Typed text is not dim,
 // so it is kept. Without this, an idle input showing a suggestion counts as not empty and wake never delivers.
-export function visiblePaneText(pane: string): string {
+// `keepDim` (adapter `keepDimText`): the harness draws its whole input line dim, placeholder included (Cursor Agent), so
+// the dim text is kept; the adapter's pattern then matches the placeholder line itself.
+export function visiblePaneText(pane: string, keepDim = false): string {
   let out = '';
   let dim = false;
   let last = 0;
   for (const m of pane.matchAll(/\x1b\[([0-9;]*)([A-Za-z])/g)) {
     const at = m.index ?? 0;
-    if (!dim) out += pane.slice(last, at);
+    if (keepDim || !dim) out += pane.slice(last, at);
     last = at + m[0].length;
     if (m[2] !== 'm') continue;
     const codes = m[1] === '' ? [0] : m[1].split(';').map(Number);
@@ -189,7 +191,7 @@ export function visiblePaneText(pane: string): string {
       else if (code === 2) dim = true;
     }
   }
-  if (!dim) out += pane.slice(last);
+  if (keepDim || !dim) out += pane.slice(last);
   return out;
 }
 
@@ -200,6 +202,18 @@ export function parseInputPattern(json: string): RegExp | null {
   const source = (parsed as { inputEmptyPattern: unknown }).inputEmptyPattern;
   if (typeof source !== 'string' || source === '') return null;
   return new RegExp(source);
+}
+
+// How one harness's input line is read: its pattern, and whether dim text is kept (`keepDimText`, default false).
+export interface InputClassifier {
+  pattern: RegExp | null;
+  keepDim: boolean;
+}
+
+export function parseInputClassifier(json: string): InputClassifier {
+  const parsed: unknown = JSON.parse(json);
+  const keepDim = typeof parsed === 'object' && parsed !== null && (parsed as { keepDimText?: unknown }).keepDimText === true;
+  return { pattern: parseInputPattern(json), keepDim };
 }
 
 // Pastes text into a session's pane as one bracketed paste, then Enter. The text goes through tmux argv, never a shell.

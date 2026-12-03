@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WakeEvent } from '../../src/main/orchestration/commands';
 import { RESTART_STATUS } from '../../src/main/orchestration/commands';
@@ -8,6 +9,7 @@ import {
   WakeEngine,
   inputLineEmpty,
   pasteInto,
+  parseInputClassifier,
   parseInputPattern,
   visiblePaneText,
   wakeMessage,
@@ -351,4 +353,35 @@ describe('paste into a real pane (016)', () => {
     }
     expect(screen).toContain(text);
   }, 20_000);
+});
+
+describe('cursor input line with keepDimText (016 wake)', () => {
+  // The cursor adapter file as the app reads it (resources/adapters/cursor.json).
+  const cursorConfig = JSON.stringify(
+    JSON.parse(readFileSync('resources/adapters/cursor.json', 'utf8')),
+  );
+
+  it('the whole idle input line is dim (placeholder): the input counts as empty', () => {
+    // The bytes capture-pane -e gave for an idle Cursor Agent orchestrator (live check, 2026-12-03).
+    const pane = '  {"id":"x"}\n   \n \x1b[48;2;18;18;18m\x1b[2m→ Add a follow-up\x1b[0m\x1b[48;2;18;18;18m   \x1b[49m\n';
+    const classifier = parseInputClassifier(cursorConfig);
+    expect(classifier.keepDim).toBe(true);
+    expect(inputLineEmpty(visiblePaneText(pane, classifier.keepDim), classifier.pattern)).toBe(true);
+  });
+
+  it('the typed text in the same line is not empty', () => {
+    const pane = '\x1b[48;2;18;18;18m→ typed text\x1b[0m\n';
+    const classifier = parseInputClassifier(cursorConfig);
+    expect(inputLineEmpty(visiblePaneText(pane, classifier.keepDim), classifier.pattern)).toBe(false);
+  });
+
+  it('without keepDimText the dim placeholder is dropped and the input is not classified empty', () => {
+    const pane = '\x1b[2m→ Add a follow-up\x1b[0m\n';
+    const pattern = parseInputPattern(cursorConfig);
+    expect(inputLineEmpty(visiblePaneText(pane), pattern)).toBe(false);
+  });
+
+  it('keepDimText defaults to false when absent', () => {
+    expect(parseInputClassifier('{"inputEmptyPattern": "^> $"}')).toEqual({ pattern: /^> $/, keepDim: false });
+  });
 });
