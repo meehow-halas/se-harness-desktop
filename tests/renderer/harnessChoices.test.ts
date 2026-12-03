@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { selectableHarnesses } from '../../src/renderer/harnessChoices';
+import { defaultNewSessionHarness, selectableHarnesses } from '../../src/renderer/harnessChoices';
 import type { HarnessProfileDto } from '../../src/shared/api';
 
 // Cursor Agent (WiP) is not offered in the harness pickers; a profile already selected stays listed.
@@ -29,5 +29,15 @@ describe('selectableHarnesses', () => {
   it('keeps a custom profile that is not built-in', () => {
     const ids = selectableHarnesses(profiles, '').map((p) => p.id);
     expect(ids).toContain('custom-1');
+  });
+});
+
+describe('defaultNewSessionHarness', () => {
+  it('keeps the workspace harness when it is offered', () => {
+    expect(defaultNewSessionHarness(profiles, 'custom-1')).toBe('custom-1');
+  });
+
+  it('starts a Cursor Agent workspace on the first offered harness, never on Cursor Agent', () => {
+    expect(defaultNewSessionHarness(profiles, 'builtin-cursor-agent')).toBe('builtin-omp');
   });
 });

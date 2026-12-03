@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { HarnessProfileDto, ProjectDeleteResultDto, SessionDto, WorkspaceDto } from '../../shared/api';
-import { selectableHarnesses } from '../harnessChoices';
+import { defaultNewSessionHarness, selectableHarnesses } from '../harnessChoices';
 import { DirectoryField, Field, Modal } from '../projects/dialogs';
 
 // Blank names are refused (006 D21); surrounding spaces are trimmed on save.
@@ -332,7 +332,7 @@ export function NewSessionDialog({ workspace, workspaces, profiles, profileName,
   const [name, setName] = useState('');
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [harnessId, setHarnessId] = useState(workspace.harnessProfileId);
+  const [harnessId, setHarnessId] = useState(() => defaultNewSessionHarness(profiles, workspace.harnessProfileId));
   const profile = profiles.find((p) => p.id === harnessId) ?? null;
   // A harness not found on this machine blocks the start (006 D12); the message names it and Settings.
   const unavailable = profile !== null && profile.resolvedPath === null;
@@ -382,7 +382,7 @@ export function NewSessionDialog({ workspace, workspaces, profiles, profileName,
         </Field>
         <Field id="session-new-harness" label="Harness">
           <select id="session-new-harness" value={harnessId} onChange={(e) => setHarnessId(e.target.value)} disabled={starting}>
-            {selectableHarnesses(profiles, harnessId).map((p) => (
+            {selectableHarnesses(profiles, '').map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
