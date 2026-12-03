@@ -1,6 +1,7 @@
 // Harness hook events → session status (009). Pure functions: no I/O, no clock. The monitor applies them.
 
-export const SESSION_STATUSES = ['starting', 'working', 'needs_input', 'idle', 'error', 'exited', 'unknown'] as const;
+// `off`: Cursor status tracking declined for the session's folder (010 D5); no hook events, ranks as unknown (011 D12).
+export const SESSION_STATUSES = ['starting', 'working', 'needs_input', 'idle', 'error', 'exited', 'unknown', 'off'] as const;
 export type SessionStatus = (typeof SESSION_STATUSES)[number];
 
 // `null` means "no status change for this event" (the optional or unknown cases).

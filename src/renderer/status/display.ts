@@ -9,7 +9,8 @@ export type DisplayStatus =
   | 'idle'
   | 'error'
   | 'exited'
-  | 'unknown';
+  | 'unknown'
+  | 'off';
 
 export interface StatusDisplay {
   label: string;
@@ -43,6 +44,12 @@ const MAP: Record<DisplayStatus, StatusDisplay> = {
     short: 'Unknown',
     icon: 'question',
     tooltip: 'Waiting for the first status update',
+  },
+  off: {
+    label: 'Status off',
+    short: 'Off',
+    icon: 'question',
+    tooltip: 'Cursor status tracking is not set up for this folder.',
   },
 };
 

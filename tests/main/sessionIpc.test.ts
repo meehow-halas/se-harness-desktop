@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { IPC } from '../../src/shared/api';
 import { AttachManager, type AttachTarget, type PtyLike, type PtySpawnOptions } from '../../src/main/sessions/attach';
-import { registerSessionIpc, type SessionIpcTarget, type SessionLookup, type ThumbnailCapture } from '../../src/main/sessions/ipc';
+import {
+  registerSessionIpc,
+  type OrchestrationIpcPort,
+  type SessionIpcTarget,
+  type SessionLookup,
+  type ThumbnailCapture,
+} from '../../src/main/sessions/ipc';
 import type { Session } from '../../src/main/sessions/sessionStore';
 
 // Stubs: the PTY (the only process boundary) and the session lookup. Handlers are captured from the IPC target
@@ -88,7 +94,22 @@ function harness(sessions: Record<string, Session>, attachTargets: Record<string
       return Promise.resolve('captured');
     },
   };
-  registerSessionIpc(target, lookup, attach, thumbs);
+  const sentNow: string[] = [];
+  const orchestration: OrchestrationIpcPort = {
+    view: (id) => ({
+      orchestratorId: id === 'a' ? 'orch-1' : null,
+      orchestratorName: id === 'a' ? 'Lead' : null,
+      orchestratorEnded: false,
+      liveChildren: id === 'a' ? 2 : 0,
+      pendingEvents: id === 'a' ? 1 : 0,
+    }),
+    sendNow: (id) => {
+      if (id === 'refused') return Promise.reject(new Error('pane gone'));
+      sentNow.push(id);
+      return Promise.resolve();
+    },
+  };
+  registerSessionIpc(target, lookup, attach, thumbs, orchestration);
   const invoke = (channel: string, ...args: unknown[]): Promise<unknown> => {
     const handler = handlers.get(channel);
     if (!handler) throw new Error(`no handler for ${channel}`);
@@ -99,7 +120,7 @@ function harness(sessions: Record<string, Session>, attachTargets: Record<string
     if (!listener) throw new Error(`no listener for ${channel}`);
     listener({}, ...args);
   };
-  return { invoke, send, spawned, attach, calls };
+  return { invoke, send, spawned, attach, calls, sentNow };
 }
 
 const session = (id: string, overrides: Partial<Session> = {}): Session => ({
@@ -348,5 +369,25 @@ describe('session IPC: input and resize listeners', () => {
     const h = harness({ a: session('a') }, { a: Promise.resolve(TARGET('a')) });
     expect(() => h.send(IPC.sessionInput, 42, 'x')).not.toThrow();
     expect(() => h.send(IPC.sessionResize, 'a', -1, 10)).not.toThrow();
+  });
+});
+
+describe('session IPC: orchestration (016 D2, D6)', () => {
+  it('the session list carries each session its orchestration facts', async () => {
+    const h = harness({ a: session('a'), refused: session('refused') }, {});
+    const listed = (await h.invoke(IPC.sessionList, 'w1')) as { id: string; orchestration: { orchestratorName: string | null; pendingEvents: number } }[];
+    const a = listed.find((s) => s.id === 'a');
+    expect(a?.orchestration).toMatchObject({ orchestratorName: 'Lead', pendingEvents: 1 });
+  });
+
+  it('Send now passes the orchestrator id to the wake engine', async () => {
+    const h = harness({ a: session('a') }, {});
+    await h.invoke(IPC.sessionSendNow, 'a');
+    expect(h.sentNow).toEqual(['a']);
+  });
+
+  it('a refused Send now rejects with the reason, so the window can show it', async () => {
+    const h = harness({ refused: session('refused') }, {});
+    await expect(h.invoke(IPC.sessionSendNow, 'refused')).rejects.toThrow('pane gone');
   });
 });

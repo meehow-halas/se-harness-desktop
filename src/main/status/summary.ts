@@ -3,7 +3,7 @@
 
 import type { SessionStatus } from './adapters';
 import { aggregate, type Aggregate, type StatusItem } from './aggregate';
-import type { SessionStatusStore } from './store';
+import { POSSIBLE_WAITING_ANNOTATION, type SessionStatusStore } from './store';
 import { UnreadTracker, type UnreadStore } from './unread';
 
 export interface SummarySession {
@@ -78,12 +78,18 @@ export class StatusSummary {
     return this.ports.sessionsOf(workspaceId).map((s) => ({
       status: this.statusOf(s),
       unread: this.unread.isUnread(s.id),
+      possibleWaiting: this.possibleWaitingOf(s),
     }));
   }
 
   private statusOf(session: SummarySession): SessionStatus {
     if (!session.running) return 'exited';
     return this.ports.statuses.get(session.id)?.status ?? 'unknown';
+  }
+
+  // The weaker "Maybe needs input" variant from the Cursor candidate window (010): needs_input with its annotation.
+  private possibleWaitingOf(session: SummarySession): boolean {
+    return session.running && this.ports.statuses.get(session.id)?.annotation === POSSIBLE_WAITING_ANNOTATION;
   }
 
   private isVisible(sessionId: string): boolean {

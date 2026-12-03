@@ -1,4 +1,4 @@
-import { IPC, type SessionDto, type SessionStatusDto, type SessionStartDto } from '../../shared/api';
+import { IPC, type OrchestrationViewDto, type SessionDto, type SessionStatusDto, type SessionStartDto } from '../../shared/api';
 import type { IpcHandleTarget } from '../ipc';
 import type { AttachManager } from './attach';
 import type { SessionService } from './sessionService';
@@ -63,12 +63,19 @@ function requireSession(sessions: SessionLookup, id: string): Session {
   return session;
 }
 
+// The orchestration facts of a session and its Send now (016 D2, D6); the wake engine is behind sendNow.
+export interface OrchestrationIpcPort {
+  view(sessionId: string): OrchestrationViewDto;
+  sendNow(orchestratorId: string): Promise<void>;
+}
+
 // Output and exit events leave through the AttachManager's `emit` (set where it is constructed in main.ts).
 export function registerSessionIpc(
   ipc: SessionIpcTarget,
   sessions: SessionLookup,
   attach: AttachManager,
   thumbs: ThumbnailCapture,
+  orchestration: OrchestrationIpcPort,
 ): void {
   // Every open and close takes a new generation. An open whose tmux lookup finishes after a newer open or a close is
   // stale: it must not attach, or it would leave a PTY client that nobody owns.
@@ -79,7 +86,12 @@ export function registerSessionIpc(
 
   ipc.handle(IPC.sessionList, (_e, workspaceId) => {
     if (!isSessionId(workspaceId)) throw new Error('A workspace id is required');
-    return sessions.list(workspaceId).map(toSessionDto);
+    return sessions.list(workspaceId).map((s) => ({ ...toSessionDto(s), orchestration: orchestration.view(s.id) }));
+  });
+
+  ipc.handle(IPC.sessionSendNow, async (_e, id) => {
+    if (!isSessionId(id)) throw new Error('A session id is required');
+    await orchestration.sendNow(id);
   });
 
   ipc.handle(IPC.sessionStart, async (_e, input: unknown) => {

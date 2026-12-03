@@ -17,6 +17,8 @@ export interface ProjectArchiveDeps {
   // The built-in kind of a harness profile ('cursor-agent', 'claude-code', ...), or null.
   profileBuiltIn(profileId: string): string | null;
   now(): string;
+  // Drops a session's status-summary state once its row is removed with the project (011).
+  forgetSession?(sessionId: string): void;
 }
 
 // The folders whose .cursor/hooks.json may hold the app's entries: the directory of every Cursor workspace or Cursor
@@ -79,6 +81,8 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
     if (failed.length > 0) {
       throw new Error(`Could not stop ${failed.length} of ${running.length} sessions. ${failed[0]}. The project was not deleted.`);
     }
+    // The rows go with the project, so their unread marks go too (011). Running ones were soft-deleted above.
+    for (const w of deps.projects.listWorkspaces(id)) for (const s of deps.sessionsOf(w.id)) deps.forgetSession?.(s.id);
     return { ...hardDeleteProject(deps.db, id), cursorDirectories };
   });
 }

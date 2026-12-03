@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { lastLines, parseAnsi, type AnsiSpan } from '../../shared/ansiRender';
-import type { CostAggregateDto, SessionDto, SessionStatusDto } from '../../shared/api';
+import type { CostAggregateDto, OrchestrationViewDto, SessionDto, SessionStatusDto } from '../../shared/api';
 import { CostValue, costDescId } from '../cost/CostValue';
 import { isDisplayStatus, statusDisplay } from '../status/display';
+import { accessibleNameParts, childrenText, orchestratorBadgeText, pendingText, SEND_NOW_LABEL } from './orchestrationView';
 import { StatusBadge, UnreadDot } from '../status/StatusBadge';
 import '../styles/sessions.css';
 
@@ -26,12 +27,16 @@ export function lifecycleText(session: SessionDto): string {
   }
 }
 
-export type SessionTileAction = 'open' | 'search' | 'rename' | 'end' | 'delete';
+export type SessionTileAction = 'open' | 'search' | 'rename' | 'end' | 'delete' | 'sendNow';
 
 // Menu items (006 D4): Open, Search history, Rename; End session only for live sessions.
-export function menuActionsFor(status: SessionStatusDto): SessionTileAction[] {
+// Send now (016 D3) comes first, only while wake events are pending.
+export function menuActionsFor(status: SessionStatusDto, pendingEvents = 0): SessionTileAction[] {
+  const sendNow: SessionTileAction[] = pendingEvents > 0 ? ['sendNow'] : [];
   // Delete session (014) is last, after a separator in the menu; it is offered for every session.
-  return status === 'running' ? ['open', 'search', 'rename', 'end', 'delete'] : ['open', 'search', 'rename', 'delete'];
+  const actions: SessionTileAction[] =
+    status === 'running' ? ['open', 'search', 'rename', 'end', 'delete'] : ['open', 'search', 'rename', 'delete'];
+  return [...sendNow, ...actions];
 }
 
 // Arrow / Home / End movement between menu items. Returns the index to focus; wraps at both ends.
@@ -115,6 +120,8 @@ export interface SessionTileProps {
   // Cost of the session (015): its 56 px footer slot. undefined while loading.
   cost?: CostAggregateDto;
   costError?: boolean;
+  // Orchestration facts (016): the orchestrator badge, the child count and the pending events.
+  orchestration?: OrchestrationViewDto;
   onAction(session: SessionDto, action: SessionTileAction): void;
 }
 
@@ -124,13 +131,24 @@ const MENU_LABEL: Record<SessionTileAction, string> = {
   rename: 'Rename…',
   end: 'End session…',
   delete: 'Delete session…',
+  sendNow: SEND_NOW_LABEL,
 };
 
 // One session on the canvas (006 D1, D4). The primary button opens the session and carries the accessible name. The
 // "⋯" menu is off the tab order (the canvas keeps one stop per frame); it opens by right-click, the ContextMenu key or
 // Shift+F10 on the focused tile, and by the "⋯" button. Focus moves into the menu on open and returns to the tile on
 // Escape or after a choice. F2 on the focused tile renames.
-export function SessionTile({ session, preview, liveStatus, unread = false, stale = false, cost, costError = false, onAction }: SessionTileProps) {
+export function SessionTile({
+  session,
+  preview,
+  liveStatus,
+  unread = false,
+  stale = false,
+  cost,
+  costError = false,
+  orchestration,
+  onAction,
+}: SessionTileProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -138,7 +156,11 @@ export function SessionTile({ session, preview, liveStatus, unread = false, stal
   // The accessible name says the live status when there is one (011 D5), else the lifecycle as before.
   const liveDisplay = liveStatus && isDisplayStatus(liveStatus) ? statusDisplay(liveStatus) : null;
   const accessibleStatus = liveDisplay ? liveDisplay.label : lifecycle;
-  const items = menuActionsFor(session.status);
+  const items = menuActionsFor(session.status, orchestration?.pendingEvents ?? 0);
+  const badge = orchestratorBadgeText(orchestration);
+  const children = childrenText(orchestration?.liveChildren ?? 0);
+  const pending = pendingText(orchestration?.pendingEvents ?? 0);
+  const nameParts = [accessibleStatus, unread ? 'unread' : null, ...accessibleNameParts(orchestration)].filter((p): p is string => p !== null);
 
   // Focus goes to the first item when the menu opens, so Escape and the arrow keys work at once.
   useEffect(() => {
@@ -196,6 +218,11 @@ export function SessionTile({ session, preview, liveStatus, unread = false, stal
         <span className="session-tile__name" title={session.name}>
           {session.name}
         </span>
+        {badge !== null ? (
+          <span className="badge session-tile__orchestrator" title={badge}>
+            {badge}
+          </span>
+        ) : null}
         <StatusBadge status={liveStatus ?? null} narrow note={stale ? STALE_NOTE : undefined} />
         <button
           type="button"
@@ -213,7 +240,7 @@ export function SessionTile({ session, preview, liveStatus, unread = false, stal
         ref={openButton}
         type="button"
         className="session-tile__open"
-        aria-label={`${session.name}, ${accessibleStatus}${unread ? ', unread' : ''}`}
+        aria-label={[session.name, ...nameParts].join(', ')}
         aria-describedby={costDescId('tile', session.id)}
         onClick={() => onAction(session, 'open')}
         onKeyDown={onTileKeyDown}
@@ -229,6 +256,21 @@ export function SessionTile({ session, preview, liveStatus, unread = false, stal
       </button>
       <footer className="session-tile__footer">
         <span className="session-tile__lifecycle">{lifecycle}</span>
+        {children !== null ? <span className="session-tile__children">{`· ${children}`}</span> : null}
+        {pending !== null ? (
+          <span className="session-tile__pending">
+            <span aria-hidden="true">◷ </span>
+            {pending}
+            <button
+              type="button"
+              tabIndex={-1}
+              className="session-tile__send"
+              onClick={() => onAction(session, 'sendNow')}
+            >
+              {SEND_NOW_LABEL}
+            </button>
+          </span>
+        ) : null}
         <CostValue className="session-tile__cost" agg={cost} error={costError} descId={costDescId('tile', session.id)} />
       </footer>
       {menuOpen ? (

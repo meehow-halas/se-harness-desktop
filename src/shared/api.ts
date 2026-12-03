@@ -11,6 +11,8 @@ export const IPC = {
   cursorHooksOfferRemoval: 'cursor-hooks:offer-removal',
   cursorHooksApplyRemoval: 'cursor-hooks:apply-removal',
   cursorHooksDecline: 'cursor-hooks:decline',
+  cursorHooksDeclined: 'cursor-hooks:declined',
+  cursorHooksUndecline: 'cursor-hooks:undecline',
   harnessList: 'harness:list',
   harnessSave: 'harness:save',
   harnessRemove: 'harness:remove',
@@ -40,6 +42,7 @@ export const IPC = {
   projectArchiveList: 'projects:archive-list',
   sessionStoredOutput: 'sessions:stored-output',
   sessionRename: 'sessions:rename',
+  sessionSendNow: 'sessions:send-now',
   sessionVisible: 'sessions:visible',
   sessionThumbnails: 'sessions:thumbnails',
   sessionThumbnail: 'sessions:thumbnail',
@@ -94,6 +97,9 @@ export interface CursorHooksApi {
   offer(directory: string): Promise<CursorHooksOfferDto>;
   apply(directory: string): Promise<CursorHooksApplyDto>;
   decline(directory: string): Promise<void>;
+  // 010 D5: Status off for a folder the user declined; "Set up…" in the Edit dialogs clears the decline.
+  declined(directory: string): Promise<boolean>;
+  undecline(directory: string): Promise<void>;
   // Removal of the app's entries at project delete (014 step 5): the diff to show, then the removal.
   offerRemoval(directory: string): Promise<CursorRemovalOfferDto>;
   applyRemoval(directory: string): Promise<{ ok: true } | { ok: false; message: string }>;
@@ -246,6 +252,16 @@ export type SessionAttachEvent =
 // Session as the renderer sees it (006). No tmux names, no kill flags: those stay in main.
 export type SessionStatusDto = 'running' | 'exited' | 'killed' | 'lost';
 
+// Orchestration facts of a session (016 D1, D2): its orchestrator (name known even after it ended), its live children,
+// and the wake events waiting for it.
+export interface OrchestrationViewDto {
+  orchestratorId: string | null;
+  orchestratorName: string | null;
+  orchestratorEnded: boolean;
+  liveChildren: number;
+  pendingEvents: number;
+}
+
 export interface SessionDto {
   id: string;
   workspaceId: string;
@@ -255,6 +271,7 @@ export interface SessionDto {
   exitCode: number | null;
   createdAt: string;
   endedAt: string | null;
+  orchestration?: OrchestrationViewDto;
 }
 
 export interface SessionStartDto {
@@ -307,6 +324,8 @@ export interface SessionsApi {
   // Soft delete (014): stores the scrollback, ends the process, removes the tmux session. Not restorable.
   archive(sessionId: string): Promise<void>;
   rename(sessionId: string, name: string): Promise<SessionDto>;
+  // Pastes the orchestrator's queued wake events now (016 D6). Rejects with the reason when the pane refuses.
+  sendNow(sessionId: string): Promise<void>;
   open(sessionId: string, cols: number, rows: number): Promise<void>;
   input(sessionId: string, data: string): void;
   resize(sessionId: string, cols: number, rows: number): void;

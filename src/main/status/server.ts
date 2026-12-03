@@ -14,7 +14,8 @@ export async function startStatusServer(router: StatusRouter, socketPath: string
   fs.chmodSync(dir, 0o700);
   removeStaleSocket(socketPath);
 
-  const server = net.createServer((socket) => {
+  // allowHalfOpen: a client may half-close after its line; the socket stays writable until the reply is sent.
+  const server = net.createServer({ allowHalfOpen: true }, (socket) => {
     const framer = new LineFramer();
     let answered = false;
     const answer = (reply: Reply): void => {
@@ -23,17 +24,27 @@ export async function startStatusServer(router: StatusRouter, socketPath: string
       socket.setTimeout(0);
       socket.end(`${JSON.stringify(reply)}\n`);
     };
+    // A request may take longer than the idle limit (016 start creates a session): the reply waits for it, not the timer.
+    // One line is dispatched once: a later 'end' must not send a second (empty) line that answers first.
+    let dispatched = false;
+    const dispatch = (line: string): void => {
+      dispatched = true;
+      socket.setTimeout(0);
+      const reply = router.handle(line);
+      if (reply instanceof Promise) reply.then(answer, (err: unknown) => answer({ status: 500, error: String(err) }));
+      else answer(reply);
+    };
     socket.on('error', () => undefined);
     socket.setTimeout(IDLE_TIMEOUT_MS, () => answer({ status: 400, error: 'timed out' }));
     socket.on('data', (chunk: Buffer) => {
-      if (answered) return;
+      if (answered || dispatched) return;
       const result = framer.push(chunk);
       if (result === null) return;
       if (result.kind === 'too-large') answer({ status: 413, error: 'payload too large' });
-      else answer(router.handle(result.line));
+      else dispatch(result.line);
     });
     socket.on('end', () => {
-      if (!answered) answer(router.handle(framer.drain()));
+      if (!answered && !dispatched) dispatch(framer.drain());
     });
   });
 

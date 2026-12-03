@@ -1,7 +1,7 @@
 ---
 id: 010-cursor-status-adapter
 title: Cursor status adapter
-status: in progress
+status: done
 type: feature
 depends: [005-tmux-session-backend, 008-status-endpoint, 009-claude-code-and-omp-status-adapters]
 relates: [003-harness-profiles, 011-status-display-aggregation-and-unread, 013-usage-collection-and-pricing, 014-session-archive]

@@ -6,5 +6,6 @@
   "trustCheckAfterMs": 10000,
   "possibleWaitingAfterMs": 4000,
   "paneTailLines": 20,
-  "paneReadIntervalMs": 500
+  "paneReadIntervalMs": 500,
+  "inputEmptyPattern": null
 }

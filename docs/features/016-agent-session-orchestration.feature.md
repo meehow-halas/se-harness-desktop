@@ -1,7 +1,7 @@
 ---
 id: 016-agent-session-orchestration
 title: Agent-driven session orchestration
-status: todo
+status: done
 type: feature
 depends: [004-projects-and-workspaces, 005-tmux-session-backend, 006-terminal-view-and-session-actions, 008-status-endpoint, 009-claude-code-and-omp-status-adapters, 010-cursor-status-adapter, 011-status-display-aggregation-and-unread]
 relates: [002-packaging-and-signing, 003-harness-profiles, 007-background-run-and-app-exit, 012-notifications-badge-and-tray, 013-usage-collection-and-pricing, 014-session-archive, 015-cost-presentation]

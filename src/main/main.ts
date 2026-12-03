@@ -27,7 +27,7 @@ import { IPC } from '../shared/api';
 import { SessionStore } from './sessions/sessionStore';
 import { StatusRouter } from './status/router';
 import { startStatusServer } from './status/server';
-import { claudeStatuslinePath, sehdHookPath } from './status/paths';
+import { claudeStatuslinePath, sehdBinDir, sehdHookPath } from './status/paths';
 import { ClaudeTurnTracker } from './usage/claudeTurns';
 import { OmpTurnEstimator } from './usage/ompEstimate';
 import { registerOverridesIpc } from './usage/overridesIpc';
@@ -50,7 +50,13 @@ const UNREAD_KEY = 'status.unread';
 import { StatusMonitor } from './status/monitor';
 import { CURSOR_HOOK_EVENTS, CURSOR_HOOK_HARNESS } from './status/cursorHooks';
 import { parseCursorAdapterConfig } from './status/cursorWindow';
-import { registerCursorHooksIpc } from './status/cursorHooksIpc';
+import { cursorDeclined, registerCursorHooksIpc } from './status/cursorHooksIpc';
+import { hookHarnessName } from './status/adapters';
+import { AgentLinks } from './orchestration/agentLinks';
+import { MAX_CHILDREN_KEY, OrchestrationCommands, clampMaxChildren } from './orchestration/commands';
+import { TurnStore, claudeLastReply, ompLastReply } from './orchestration/turns';
+import { WakeEngine, inputLineEmpty, parseInputPattern, pasteInto, visiblePaneText } from './orchestration/wake';
+import { offerCursorHooks } from './status/cursorHooksFile';
 import { parseClaudeAdapterConfig } from './status/adapterConfig';
 import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath } from './status/harnessArgs';
 import { TmuxServer } from './sessions/tmuxServer';
@@ -130,7 +136,9 @@ async function bootstrap(): Promise<void> {
   );
   registerHarnessIpc(ipcMain, harness);
   registerProjectIpc(ipcMain, projects);
-  registerCursorHooksIpc(ipcMain, new KeyValueStore(db, 'settings'));
+  // One settings store for the app's key/value settings (Cursor declines, max child sessions).
+  const appSettings = new KeyValueStore(db, 'settings');
+  registerCursorHooksIpc(ipcMain, appSettings);
   registerDirectoryPicker(ipcMain, dialog);
   await harness.seedBuiltIns();
   void harness.refreshAll();
@@ -151,9 +159,18 @@ async function bootstrap(): Promise<void> {
   // The summary (011) is created after the sessions service; status changes reach it through this closure.
   let summary: StatusSummary | null = null;
   const sendStatus = publishToWindow((channel, payload) => mainWindow?.webContents.send(channel, payload));
+  // The orchestration commands (016) are created below; a status change before that has no wake queue to feed.
+  let orchestration: OrchestrationCommands | null = null;
+  let wake: WakeEngine | null = null;
   const statusStore = new SessionStatusStore((change) => {
     sendStatus(change);
     summary?.onStatusChanged(change.sessionId);
+    orchestration?.childStatusChanged(change.sessionId, change.status);
+    wake?.statusChanged(change.sessionId, change.status);
+    if (change.status === 'exited') {
+      orchestration?.orchestratorEnded(change.sessionId);
+      wake?.drop(change.sessionId);
+    }
   });
   // Cursor (010): the same trust check and candidate window, with the patterns from cursor.json.
   const cursorConfig = parseCursorAdapterConfig(
@@ -193,6 +210,10 @@ async function bootstrap(): Promise<void> {
     baseEnv: getSessionEnv,
     // Scrollback is stored when a session ends (014), from its dead pane. Best effort: a failure keeps no copy.
     onEnded: (sessionId) => {
+      // Every end (exit, End session, lost) reaches here; the status store only reports a harness exit (016).
+      // An orchestrator that ended in any way takes no more wake events and its queue is dropped.
+      orchestration?.orchestratorEnded(sessionId);
+      wake?.drop(sessionId);
       const ended = sessions.get(sessionId);
       if (!ended) return;
       void tmux
@@ -201,6 +222,7 @@ async function bootstrap(): Promise<void> {
         .catch((err: unknown) => console.warn(`Could not store the output of ${sessionId}:`, err));
     },
     status: {
+      binDir: sehdBinDir(app.isPackaged, app.getAppPath(), process.resourcesPath),
       environment: (sessionId) => ({
         SEHD_TOKEN: statusRouter.issueToken(sessionId),
         SEHD_SOCKET: statusSocket,
@@ -218,7 +240,13 @@ async function bootstrap(): Promise<void> {
             ? { helperPath: claudeStatuslinePath(app.isPackaged, app.getAppPath(), process.resourcesPath), userCommand: readUserStatuslineCommand(app.getPath('home')) }
             : undefined,
         ),
-      started: (sessionId, builtIn, provider) => monitor.started(sessionId, builtIn ?? '', provider),
+      started: (sessionId, builtIn, provider, cwd, statusOff) =>
+        monitor.started(
+          sessionId,
+          builtIn ?? '',
+          provider,
+          { off: hookHarnessName(builtIn ?? '') === 'cursor' && (statusOff || cursorDeclined(appSettings, cwd)) },
+        ),
     },
   });
   // Open view (006): one `tmux attach` PTY at a time; output and exit go to the window.
@@ -244,14 +272,27 @@ async function bootstrap(): Promise<void> {
     store: new ThumbnailStore(db),
     now: () => new Date().toISOString(),
   });
-  registerSessionIpc(ipcMain, sessions, attach, thumbs);
+  registerSessionIpc(ipcMain, sessions, attach, thumbs, {
+    // Both are read when called: the orchestration commands and the wake engine are created further down.
+    view: (id) =>
+      orchestration?.viewOf(id) ?? { orchestratorId: null, orchestratorName: null, orchestratorEnded: false, liveChildren: 0, pendingEvents: 0 },
+    sendNow: async (id) => {
+      if (!wake) throw new Error('Orchestration is not ready');
+      await wake.sendNow(id);
+    },
+  });
   // Soft delete (014): scrollback stored first, then the tmux session removed, then the session is marked deleted.
   const sessionStore = new SessionStore(db);
   const sessionOutput = new SessionOutputStore(db);
   // Workspace and project delete (014): the same steps per session; the project removal is one transaction.
+  const softDeleteSession = (id: string, at: string): boolean => {
+    const deleted = sessionStore.softDelete(id, at);
+    if (deleted) summary?.forget(id);
+    return deleted;
+  };
   const archiveFlow = {
     end: (id: string) => sessions.end(id),
-    softDelete: (id: string, at: string) => sessionStore.softDelete(id, at),
+    softDelete: softDeleteSession,
     output: sessionOutput,
     capture: (name: string) => tmux.capture(name, true).then((t) => t, () => null),
     removeTmux: (name: string) => tmux.killSession(name).then(() => undefined),
@@ -263,12 +304,77 @@ async function bootstrap(): Promise<void> {
     flow: archiveFlow,
     profileBuiltIn: (profileId) => profiles.get(profileId)?.builtIn ?? null,
     now: () => new Date().toISOString(),
+    forgetSession: (id) => summary?.forget(id),
   });
   registerStoredOutputIpc(ipcMain, sessionOutput);
+  // The `sehd` commands (016) over the status socket: the caller is the token's session.
+  const turns = new TurnStore(db);
+  const links = new AgentLinks(db);
+  orchestration = new OrchestrationCommands({
+    sessions,
+    profiles,
+    links,
+    turns,
+    statusOf: (sessionId) => statusStore.get(sessionId)?.status ?? null,
+    maxChildren: () => clampMaxChildren(appSettings.get(MAX_CHILDREN_KEY, null)),
+    directoryOf: (session) => {
+      const workspace = projects.getWorkspace(session.workspaceId);
+      if (!workspace) return null;
+      return session.directory ?? workspace.directory ?? projects.getProject(workspace.projectId)?.directory ?? null;
+    },
+    cursorHooksInstalled: (directory) => offerCursorHooks(directory).kind === 'unchanged',
+    // The pending count is shown by the tiles: every queue change refreshes the session list.
+    changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
+  });
+  const commands = orchestration;
+  // Wake delivery (016): paste into an idle orchestrator with an empty input line; the pattern comes from each adapter file.
+  // A malformed adapter file leaves that harness without a pattern (no automatic paste), instead of stopping the app.
+  const loadWakePattern = (name: string): RegExp | null => {
+    try {
+      return parseInputPattern(fs.readFileSync(path.join(app.getAppPath(), 'resources', 'adapters', `${name}.json`), 'utf8'));
+    } catch (err) {
+      console.warn(`Adapter ${name}.json: no wake input pattern:`, err);
+      return null;
+    }
+  };
+  const wakePatterns = new Map<string, RegExp | null>(
+    (['claude-code', 'omp', 'cursor'] as const).map((name) => [name, loadWakePattern(name)]),
+  );
+  const patternFor = (sessionId: string): RegExp | null => {
+    const session = sessions.get(sessionId);
+    const builtIn = session ? profiles.get(session.harnessProfileId)?.builtIn : null;
+    return builtIn ? (wakePatterns.get(builtIn === 'cursor-agent' ? 'cursor' : builtIn) ?? null) : null;
+  };
+  wake = new WakeEngine({
+    pending: (id) => commands.pending(id),
+    take: (id) => commands.take(id),
+    requeue: (id, events) => commands.requeue(id, events),
+    orchestratorOf: (id) => links.orchestratorOf(id),
+    statusOf: (id) => statusStore.get(id)?.status ?? null,
+    isRunning: (id) => sessions.get(id)?.status === 'running',
+    inputLineEmpty: async (id) => {
+      const session = sessions.get(id);
+      if (!session) return false;
+      return inputLineEmpty(visiblePaneText(await tmux.capture(session.tmuxName, false, true)), patternFor(id));
+    },
+    takePendingPrompt: (id) => links.takePendingPrompt(id),
+    restorePendingPrompt: (id, prompt) => links.restorePendingPrompt(id, prompt),
+    paste: async (id, text) => {
+      const session = sessions.get(id);
+      if (!session || session.status !== 'running') throw new Error('the session is not running');
+      await pasteInto(tmux, session.tmuxName, text);
+    },
+  });
+  statusRouter.onRequest((request) => commands.handle(request.sessionId, request.name, request.payload));
+  // Turn ends (016 last_turn_end, last_reply): Claude Code Stop, omp agent_end, Cursor stop.
+  const nowIso = (): string => new Date().toISOString();
+  statusRouter.subscribe('claude', 'Stop', (d) => turns.record(d.sessionId, nowIso(), claudeLastReply(d.payload)));
+  statusRouter.subscribe('omp', 'agent_end', (d) => turns.record(d.sessionId, nowIso(), ompLastReply(d.payload)));
+  statusRouter.subscribe(CURSOR_HOOK_HARNESS, 'stop', (d) => turns.record(d.sessionId, nowIso(), null));
   registerArchiveIpc(ipcMain, {
     get: (id) => sessions.get(id),
     end: (id) => sessions.end(id),
-    softDelete: (id, at) => sessionStore.softDelete(id, at),
+    softDelete: softDeleteSession,
     output: sessionOutput,
     capture: (name) => tmux.capture(name, true).then((t) => t, () => null),
     removeTmux: (name) => tmux.killSession(name).then(() => undefined),
@@ -391,10 +497,16 @@ async function bootstrap(): Promise<void> {
       .catch((err: unknown) => console.warn('Thumbnail refresh failed:', err));
   }, THUMBNAIL_MS);
   app.on('will-quit', () => attach.close());
-  const reconcile = (): void => {
-    sessions.reconcile().catch((err: unknown) => console.warn('Session reconciliation failed:', err));
-  };
-  reconcile();
+  // After reconciliation (016 restart wake): an orchestrator with a live child still running gets one restart event.
+  sessions
+    .reconcile()
+    .then(() => {
+      for (const orchestrator of commands.restartTargets()) {
+        commands.queueRestart(orchestrator);
+        wake?.poke(orchestrator);
+      }
+    })
+    .catch((err: unknown) => console.warn('Session reconciliation failed:', err));
   // A session that ended since `before` was taken keeps its dead pane (remain-on-exit): store its last screen (006).
   // Stores the screen of each running session that has ended (natural exit, End session, lost: no screen then).
   const storeEnded = async (before: { sessionId: string; tmuxName: string }[]): Promise<void> => {

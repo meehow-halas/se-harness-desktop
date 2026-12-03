@@ -22,7 +22,7 @@ import {
   type Frame,
   type Rect,
 } from '../../shared/canvasLayout';
-import { centreOn, scaleOf, zoomAround, type CanvasView } from './canvasView';
+import { centreOn, scaleOf, tileStale, zoomAround, type CanvasView } from './canvasView';
 import { STRINGS } from './strings';
 
 const ROW_STEP = 168;
@@ -59,6 +59,8 @@ export interface CanvasProps {
   liveStatus: Record<string, string>;
   // Sessions whose idle status is "may be out of date" (011 D4).
   staleIds: Record<string, boolean>;
+  // Status updates have stopped (011): every tile keeps its last status and shows "May be out of date".
+  statusStale?: boolean;
   unreadIds: readonly string[];
   // Aggregates per workspace id for the frame header status slot (011).
   workspaceStatus: Record<string, StatusAggregateDto>;
@@ -72,7 +74,7 @@ export interface CanvasProps {
 // Frames of one project: position and size on the 8 px grid, drawn with auto-grown height. Session tiles sit in the
 // frame body (006).
 export function Canvas(props: CanvasProps) {
-  const { workspaces, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, onRetrySessions, thumbnails, liveStatus, staleIds, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession } = props;
+  const { workspaces, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession } = props;
   const [menuFrame, setMenuFrame] = useState<string | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const frameRefs = useRef(new Map<string, HTMLDivElement>());
@@ -495,9 +497,10 @@ export function Canvas(props: CanvasProps) {
                           preview={thumbnails[session.id] ?? null}
                           liveStatus={session.status === 'running' ? (liveStatus[session.id] ?? 'unknown') : 'exited'}
                           unread={unreadIds.includes(session.id)}
-                          stale={staleIds[session.id] === true}
+                          stale={tileStale(staleIds, session.id, statusStale)}
                           cost={valueFor(costs, 'sessions', session.id)}
                           costError={costError}
+                          orchestration={session.orchestration}
                           onAction={onTileAction}
                         />
                       ))}

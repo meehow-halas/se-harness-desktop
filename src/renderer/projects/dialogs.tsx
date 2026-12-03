@@ -122,11 +122,64 @@ function HarnessSelect(props: { id: string; value: string; profiles: HarnessProf
   );
 }
 
+// 010 D5: Status off for this folder (the user declined Cursor status tracking). "Set up…" clears the decline
+// and reopens the consent dialog (D1). Shown only when the caller passes a directory and an action.
+function CursorStatusBanner(props: { directory: string; onSetUp(): Promise<void> }) {
+  const { directory, onSetUp } = props;
+  const [declined, setDeclined] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void window.seh.cursorHooks.declined(directory).then((value) => {
+      if (live) setDeclined(value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [directory]);
+
+  // The banner hides only after a successful Set up; on failure it stays and shows the reason.
+  async function setUp() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSetUp();
+      setDeclined(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!declined) return null;
+  return (
+    <>
+      <p className="banner" role="status">
+        Status tracking for Cursor is off in this folder.{' '}
+        <button type="button" disabled={busy} onClick={() => void setUp()}>
+          Set up…
+        </button>
+      </p>
+      {error ? (
+        <p className="banner" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 interface ProjectDialogProps {
   project: ProjectDto | null; // null = new
   profiles: HarnessProfileDto[];
   onSave(input: { name: string; harnessProfileId: string; directory: string | null }): Promise<void>;
   onClose(): void;
+  // Saved directory of a Cursor project (Edit only): enables the D5 banner.
+  cursorDirectory?: string | null;
+  onSetUpCursor?(directory: string): Promise<void>;
 }
 
 export function ProjectDialog(props: ProjectDialogProps) {
@@ -166,6 +219,9 @@ export function ProjectDialog(props: ProjectDialogProps) {
         <HarnessSelect id="project-harness" value={harness} profiles={props.profiles} onChange={setHarness} />
         {props.project ? <p className="field-hint">{STRINGS.harnessSoon}</p> : null}
         <DirectoryField id="project-directory" value={directory} onChange={setDirectory} />
+        {props.cursorDirectory && props.onSetUpCursor ? (
+          <CursorStatusBanner directory={props.cursorDirectory} onSetUp={() => props.onSetUpCursor!(props.cursorDirectory!)} />
+        ) : null}
         {error ? (
           <p className="banner" role="alert">
             {error}
@@ -190,6 +246,9 @@ interface WorkspaceDialogProps {
   profiles: HarnessProfileDto[];
   onSave(input: { name: string; harnessProfileId: string; directory: string | null }): Promise<void>;
   onClose(): void;
+  // Saved directory of a Cursor workspace (Edit only): enables the D5 banner.
+  cursorDirectory?: string | null;
+  onSetUpCursor?(directory: string): Promise<void>;
 }
 
 export function WorkspaceDialog(props: WorkspaceDialogProps) {
@@ -229,6 +288,9 @@ export function WorkspaceDialog(props: WorkspaceDialogProps) {
           onChange={setDirectory}
           hint={directory ? undefined : projectDirectoryHint}
         />
+        {props.cursorDirectory && props.onSetUpCursor ? (
+          <CursorStatusBanner directory={props.cursorDirectory} onSetUp={() => props.onSetUpCursor!(props.cursorDirectory!)} />
+        ) : null}
         {error ? (
           <p className="banner" role="alert">
             {error}

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { IpcMain } from 'electron';
 import { IPC, type CursorHooksOfferDto } from '../../shared/api';
 import type { KeyValueStore } from '../db/keyValueStore';
@@ -11,6 +12,19 @@ function declinedList(store: KeyValueStore): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 }
 
+// True when the user declined Cursor status tracking for this folder (010 D5): its sessions show Status off.
+// Both sides go through path.resolve, so a trailing slash or a relative form still matches.
+export function cursorDeclined(store: KeyValueStore, directory: string): boolean {
+  const wanted = path.resolve(directory);
+  return declinedList(store).some((d) => path.resolve(d) === wanted);
+}
+
+// 010 D5 "Set up…": drops the folder from the declined list (same path.resolve match as cursorDeclined).
+export function removeDeclined(store: KeyValueStore, directory: string): void {
+  const wanted = path.resolve(directory);
+  store.set(DECLINED_KEY, declinedList(store).filter((d) => path.resolve(d) !== wanted));
+}
+
 function asDirectory(value: unknown): string {
   if (typeof value !== 'string' || value.trim() === '') throw new Error('A project folder is required.');
   return value;
@@ -19,7 +33,7 @@ function asDirectory(value: unknown): string {
 export function registerCursorHooksIpc(ipc: IpcMain, settings: KeyValueStore): void {
   ipc.handle(IPC.cursorHooksOffer, (_e, directory: unknown): CursorHooksOfferDto => {
     const dir = asDirectory(directory);
-    if (declinedList(settings).includes(dir)) return { kind: 'declined' };
+    if (cursorDeclined(settings, dir)) return { kind: 'declined' };
     const offer = offerCursorHooks(dir);
     if (offer.kind === 'unchanged') return { kind: 'unchanged' };
     if (offer.kind === 'error') return { kind: 'error', path: offer.path, reason: offer.reason, line: offer.line };
@@ -49,8 +63,12 @@ export function registerCursorHooksIpc(ipc: IpcMain, settings: KeyValueStore): v
   ipc.handle(IPC.cursorHooksApplyRemoval, (_e, directory: unknown) => applyCursorRemoval(asDirectory(directory)));
   ipc.handle(IPC.cursorHooksDecline, (_e, directory: unknown) => {
     const dir = asDirectory(directory);
-    const list = declinedList(settings);
-    if (!list.includes(dir)) settings.set(DECLINED_KEY, [...list, dir]);
+    if (!cursorDeclined(settings, dir)) settings.set(DECLINED_KEY, [...declinedList(settings), dir]);
+    return null;
+  });
+  ipc.handle(IPC.cursorHooksDeclined, (_e, directory: unknown): boolean => cursorDeclined(settings, asDirectory(directory)));
+  ipc.handle(IPC.cursorHooksUndecline, (_e, directory: unknown) => {
+    removeDeclined(settings, asDirectory(directory));
     return null;
   });
 }

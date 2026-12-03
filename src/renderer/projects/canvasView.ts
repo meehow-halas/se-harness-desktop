@@ -32,6 +32,11 @@ export function visibleWorld(view: CanvasView, viewport: { width: number; height
   return { x: topLeft.x, y: topLeft.y, width: viewport.width / s, height: viewport.height / s };
 }
 
+// A tile shows "May be out of date" when its own idle annotation says so, or when status updates have stopped (011).
+export function tileStale(staleIds: Record<string, boolean>, sessionId: string, statusStale: boolean): boolean {
+  return statusStale || staleIds[sessionId] === true;
+}
+
 // Centre a world rectangle in the viewport at the current zoom.
 export function centreOn(
   view: CanvasView,

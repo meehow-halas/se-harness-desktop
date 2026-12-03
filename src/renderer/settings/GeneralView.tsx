@@ -1,20 +1,33 @@
 import { useEffect, useState } from 'react';
+import { MAX_CHILDREN_KEY, MAX_CHILDREN_MAX, MAX_CHILDREN_MIN, clampMaxChildren } from '../../shared/orchestration';
 import { SCREEN_READER_KEY } from '../terminal/screenReader';
+import { MAX_CHILDREN_ERROR, MAX_CHILDREN_SAVE_ERROR, planMaxChildrenSave, runMaxChildrenSave } from '../sessions/orchestrationView';
 
 type Load =
   | { state: 'loading' }
   | { state: 'error'; message: string }
-  | { state: 'ready'; toggleOn: boolean; osReports: boolean };
+  | { state: 'ready'; toggleOn: boolean; osReports: boolean; maxChildren: number };
 
 export function GeneralView() {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [saveError, setSaveError] = useState<string | null>(null);
+  // The field's text while it is edited; the saved value stays in `load` until a valid value is saved.
+  const [maxText, setMaxText] = useState('');
+  const [maxError, setMaxError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([window.seh.app.accessibilityEnabled(), window.seh.settings.get(SCREEN_READER_KEY, false)])
-      .then(([osReports, stored]) => {
-        if (!cancelled) setLoad({ state: 'ready', toggleOn: stored === true, osReports });
+    Promise.all([
+      window.seh.app.accessibilityEnabled(),
+      window.seh.settings.get(SCREEN_READER_KEY, false),
+      window.seh.settings.get(MAX_CHILDREN_KEY, null),
+    ])
+      .then(([osReports, stored, maxStored]) => {
+        if (cancelled) return;
+        // The same clamp as the app uses when it starts a child, so the field shows the value that applies.
+        const maxChildren = clampMaxChildren(maxStored);
+        setMaxText(String(maxChildren));
+        setLoad({ state: 'ready', toggleOn: stored === true, osReports, maxChildren });
       })
       .catch((err: unknown) => {
         if (!cancelled) setLoad({ state: 'error', message: err instanceof Error ? err.message : 'Settings could not be read.' });
@@ -32,6 +45,30 @@ export function GeneralView() {
     window.seh.settings.set(SCREEN_READER_KEY, next).catch((err: unknown) => {
       setLoad((current) => (current.state === 'ready' ? { ...current, toggleOn: previous } : current));
       setSaveError(err instanceof Error ? err.message : 'The setting could not be saved.');
+    });
+  }
+
+  // Saved on blur or Enter (D8). An invalid value keeps the last saved one and shows the error next to the field.
+  function saveMaxChildren() {
+    if (load.state !== 'ready') return;
+    const plan = planMaxChildrenSave(maxText, load.maxChildren);
+    if (plan.kind === 'invalid') {
+      setMaxError(MAX_CHILDREN_ERROR);
+      return;
+    }
+    setMaxError(null);
+    if (plan.kind === 'same') {
+      setMaxText(String(load.maxChildren));
+      return;
+    }
+    const previous = load.maxChildren;
+    setLoad({ ...load, maxChildren: plan.value });
+    setMaxText(String(plan.value));
+    void runMaxChildrenSave(plan.value, previous, (value) => window.seh.settings.set(MAX_CHILDREN_KEY, value)).then((result) => {
+      if (result.error === null) return;
+      setLoad((current) => (current.state === 'ready' ? { ...current, maxChildren: result.value } : current));
+      setMaxText(String(result.value));
+      setMaxError(result.error);
     });
   }
 
@@ -59,6 +96,40 @@ export function GeneralView() {
               {saveError}
             </div>
           ) : null}
+
+          <section aria-labelledby="orchestration-heading">
+            <h3 id="orchestration-heading">Agent orchestration</h3>
+            <div className="field">
+              <label htmlFor="max-children">Max child sessions per orchestrator</label>
+              <input
+                id="max-children"
+                type="number"
+                inputMode="numeric"
+                min={MAX_CHILDREN_MIN}
+                max={MAX_CHILDREN_MAX}
+                step={1}
+                value={maxText}
+                aria-invalid={maxError !== null}
+                aria-describedby={maxError !== null ? 'max-children-hint max-children-error' : 'max-children-hint'}
+                onChange={(e) => {
+                  setMaxText(e.target.value);
+                  setMaxError(null);
+                }}
+                onBlur={saveMaxChildren}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') saveMaxChildren();
+                }}
+              />
+              <p id="max-children-hint" className="help">
+                How many live child sessions one agent can run at once. {MAX_CHILDREN_MAX} is the maximum. Applies to new sessions only.
+              </p>
+              {maxError !== null ? (
+                <p id="max-children-error" className="error" role="alert">
+                  {maxError}
+                </p>
+              ) : null}
+            </div>
+          </section>
         </>
       ) : null}
     </section>

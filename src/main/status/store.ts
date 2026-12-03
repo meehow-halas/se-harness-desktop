@@ -1,5 +1,9 @@
 import type { SessionStatus } from './adapters';
 
+// The weaker needs_input from a candidate window that stayed open without a pattern match (010 D10). Kept here so the
+// summary (011) can read it without importing the monitor.
+export const POSSIBLE_WAITING_ANNOTATION = 'possible waiting';
+
 export interface StatusChange {
   sessionId: string;
   status: SessionStatus;

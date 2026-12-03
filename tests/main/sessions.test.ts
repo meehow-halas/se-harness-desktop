@@ -90,6 +90,7 @@ beforeAll(() => {
       ': > "$STUB_ARGV"',
       'for a in "$@"; do printf "%s\\0" "$a" >> "$STUB_ARGV"; done',
       'printf "%s\\n" "$SEHD_TEST" > "$STUB_ENV"',
+      'printf "%s" "$PATH" > "$STUB_ENV.path"',
       'if [ -n "$STUB_SLEEP" ]; then sleep 1000; fi',
       'exit "${STUB_EXIT:-0}"',
       '',
@@ -113,7 +114,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await tmuxServer.run(['kill-server']);
-  for (const f of ['argv', 'env']) fs.rmSync(path.join(dir, f), { force: true });
+  for (const f of ['argv', 'env', 'env.path']) fs.rmSync(path.join(dir, f), { force: true });
   db.exec('DELETE FROM sessions');
 });
 
@@ -209,6 +210,21 @@ describe('tmux session start', () => {
     await svc.start({ ...baseInput(), env: { ...baseInput().env, EXTRA_ONE: 'e' } });
     await waitFor(async () => fs.existsSync(path.join(dir, 'env')));
     expect(fs.readFileSync(path.join(dir, 'env'), 'utf8').trim()).toBe('marker-42');
+  });
+
+  // sehd (016): its directory comes first on the session PATH; the login-shell PATH follows unchanged.
+  it('puts the sehd directory first on PATH, ahead of the login-shell PATH', async () => {
+    const { svc } = makeService({ status: { binDir: '/opt/seh/bin', environment: () => ({}), invalidate: () => undefined } });
+    await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await waitFor(async () => fs.existsSync(`${path.join(dir, 'env')}.path`));
+    expect(fs.readFileSync(`${path.join(dir, 'env')}.path`, 'utf8')).toBe(`/opt/seh/bin:${process.env.PATH ?? ''}`);
+  });
+
+  it('leaves PATH as the login shell gives it when no sehd directory is configured', async () => {
+    const { svc } = makeService();
+    await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await waitFor(async () => fs.existsSync(`${path.join(dir, 'env')}.path`));
+    expect(fs.readFileSync(`${path.join(dir, 'env')}.path`, 'utf8')).toBe(process.env.PATH ?? '');
   });
 });
 

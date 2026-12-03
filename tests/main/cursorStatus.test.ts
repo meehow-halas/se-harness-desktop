@@ -16,12 +16,8 @@ import {
   parseCursorAdapterConfig,
   paneTail,
 } from '../../src/main/status/cursorWindow';
-import {
-  CURSOR_TRUST_ANNOTATION,
-  POSSIBLE_WAITING_ANNOTATION,
-  StatusMonitor,
-} from '../../src/main/status/monitor';
-import { SessionStatusStore, type StatusChange } from '../../src/main/status/store';
+import { CURSOR_TRUST_ANNOTATION, StatusMonitor } from '../../src/main/status/monitor';
+import { POSSIBLE_WAITING_ANNOTATION, SessionStatusStore, type StatusChange } from '../../src/main/status/store';
 
 const repo = join(__dirname, '../..');
 const configText = readFileSync(join(repo, 'resources/adapters/cursor.json'), 'utf8');

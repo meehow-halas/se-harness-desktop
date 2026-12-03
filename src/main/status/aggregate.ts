@@ -19,7 +19,7 @@ export function rankOf(item: StatusItem): number {
   if (item.status === 'idle' && item.unread) return 5;
   if (item.status === 'working' || item.status === 'starting') return 4;
   if (item.status === 'idle') return 3;
-  if (item.status === 'unknown') return 2;
+  if (item.status === 'unknown' || item.status === 'off') return 2;
   if (item.status === 'exited') return 1;
   // Every SessionStatus is handled above; a new status must be ranked here (no silent default).
   const unhandled: never = item.status;
@@ -55,7 +55,7 @@ export function aggregate(children: readonly StatusItem[]): Aggregate {
     } else if (c.status === 'error') counts.error += 1;
     else if (c.status === 'working' || c.status === 'starting') counts.working += 1;
     else if (c.status === 'idle' && !c.unread) counts.idle += 1;
-    else if (c.status === 'unknown') counts.unknown += 1;
+    else if (c.status === 'unknown' || c.status === 'off') counts.unknown += 1;
     else if (c.status === 'exited') counts.exited += 1;
   }
   const attention = counts.needsInput + counts.error + children.filter((c) => c.status === 'idle' && c.unread).length;

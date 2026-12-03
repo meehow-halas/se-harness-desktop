@@ -2,8 +2,8 @@
 // Fails the build when spawn-helper lacks u+x or a required helper is missing or not executable.
 import { checkExecutables, checkSpawnHelpers } from './lib/packaged-checks.mjs';
 
-// sehd-hook (008) and sehd (016) are added by their features; list them here as they land.
-const REQUIRED_HELPERS = [];
+// The status helpers (008 sehd-hook, 016 sehd) must be packed unpacked and executable.
+const REQUIRED_HELPERS = ['sehd-hook', 'sehd'];
 
 const unpacked = process.argv[2];
 if (!unpacked) {

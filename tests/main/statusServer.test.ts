@@ -195,4 +195,19 @@ describe('line framer: bounded buffering (008)', () => {
     expect(framer.drain()).toBe('{"token":"t"}');
     expect(framer.drain()).toBe('');
   });
+
+  // 016: a request whose handler is still pending when the client half-closes is answered once, with its own reply.
+  it('a pending request answers once with the handler result after the client half-closes', async () => {
+    const socketPath = tempSocket();
+    const router = new StatusRouter();
+    const token = router.issueToken('session-a');
+    router.onRequest(async (request) => {
+      await new Promise((r) => setTimeout(r, 150));
+      return { echoed: request.name };
+    });
+    await start(router, socketPath);
+    const line = JSON.stringify({ token, kind: 'request', event: 'session.start', payload: { prompt: 'x' } });
+    const reply = JSON.parse(await send(socketPath, `${line}\n`)) as { status: number; body?: unknown };
+    expect(reply).toEqual({ status: 200, body: { echoed: 'session.start' } });
+  });
 });

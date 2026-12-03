@@ -162,4 +162,32 @@ export const migrations: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 9,
+    name: 'agent links',
+    // The orchestrator relation (016): a child session started by an orchestrator session. One row per child; the
+    // relation survives app restart and is removed by hardDeleteProject (no cascade). `pending_prompt` holds a first prompt the
+    // harness profile had no template for (delivered by the wake paste, 016).
+    up: `
+      CREATE TABLE agent_links (
+        child_id        TEXT PRIMARY KEY NOT NULL REFERENCES sessions(id),
+        orchestrator_id TEXT NOT NULL REFERENCES sessions(id),
+        pending_prompt  TEXT
+      );
+      CREATE INDEX agent_links_by_orchestrator ON agent_links(orchestrator_id);
+    `,
+  },
+  {
+    version: 10,
+    name: 'session turns',
+    // The last turn end of a session (016 `last_turn_end`, `last_reply`): one row per session, written by the turn-end
+    // hook. `last_reply` is null for a harness whose turn-end payload has no reply text (Cursor Agent).
+    up: `
+      CREATE TABLE session_turns (
+        session_id  TEXT PRIMARY KEY NOT NULL REFERENCES sessions(id),
+        ended_at    TEXT NOT NULL,
+        last_reply  TEXT
+      );
+    `,
+  },
 ];

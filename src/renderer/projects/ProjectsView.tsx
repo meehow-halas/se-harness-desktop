@@ -17,6 +17,7 @@ import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
 import { endedBannerText, lifecycleText, type SessionTileAction } from '../sessions/SessionTile';
+import { pendingNotices, sendFailedText } from '../sessions/orchestrationView';
 import { LostView } from '../sessions/LostView';
 import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
 import { DeleteProjectDialog, DeleteSessionDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
@@ -248,7 +249,16 @@ export function ProjectsView() {
   }, [openNow?.id, openNow?.status]);
 
   function onTileAction(session: SessionDto, action: SessionTileAction) {
-    if (action === 'open') {
+    if (action === 'sendNow') {
+      // Send now (016 D6): on failure the toast says why and the pending indicator stays (it is still queued).
+      // Success is announced by the pending count going to zero (wakeAnnouncement), not here, so it is said once.
+      window.seh.sessions
+        .sendNow(session.id)
+        .catch((err: unknown) => {
+          const reason = err instanceof Error ? err.message : 'Try again.';
+          setToast({ text: sendFailedText(session.name, reason), retry: null });
+        });
+    } else if (action === 'open') {
       setOpenSession(session);
       setAnnouncement(`Terminal opened: ${session.name}`);
     } else if (action === 'search') {
@@ -342,6 +352,28 @@ export function ProjectsView() {
     });
     return () => off();
   }, [openId, sessionsByWorkspace, workspaces]);
+
+  // Pending wake events (016 D5): a change 0→n or n→0 is announced; announcements wait for the 2 s batching window.
+  const pendingBefore = useRef<Record<string, number>>({});
+  const pendingAnnouncements = useRef<string[]>([]);
+  const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const result = pendingNotices(pendingBefore.current, Object.values(sessionsByWorkspace).flat());
+    pendingBefore.current = result.before;
+    pendingAnnouncements.current.push(...result.messages);
+    if (pendingAnnouncements.current.length === 0 || pendingTimer.current !== null) return;
+    pendingTimer.current = setTimeout(() => {
+      pendingTimer.current = null;
+      const batch = pendingAnnouncements.current.splice(0, pendingAnnouncements.current.length);
+      setAnnouncement(batch.join('. '));
+    }, ANNOUNCE_BATCH_MS);
+  }, [sessionsByWorkspace]);
+  useEffect(
+    () => () => {
+      if (pendingTimer.current !== null) clearTimeout(pendingTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -547,6 +579,17 @@ export function ProjectsView() {
     if (!directory || profiles.find((p) => p.id === profileId)?.builtIn !== 'cursor-agent') return;
     const offer = await window.seh.cursorHooks.offer(directory);
     if (offer.kind === 'plan' || offer.kind === 'error') setCursorOffer({ projectName, directory, offer });
+  }
+
+  // 010 D5 "Set up…": clear the decline for the folder, then run the D1 consent flow for it.
+  async function setUpCursor(profileId: string, directory: string, projectName: string): Promise<void> {
+    await window.seh.cursorHooks.undecline(directory);
+    await offerCursorHooks(profileId, directory, projectName);
+  }
+
+  // The D5 banner is for Cursor harnesses only; the saved directory is what the Edit dialog shows.
+  function cursorDirectoryFor(profileId: string, directory: string | null): string | null {
+    return directory && profiles.find((p) => p.id === profileId)?.builtIn === 'cursor-agent' ? directory : null;
   }
 
   async function saveWorkspace(workspace: WorkspaceDto | null, project: ProjectDto, input: { name: string; harnessProfileId: string; directory: string | null }) {
@@ -893,6 +936,7 @@ export function ProjectsView() {
               thumbnails={thumbnails}
               liveStatus={liveStatus}
               staleIds={staleIds}
+              statusStale={statusError}
               unreadIds={summary?.unread ?? NO_UNREAD}
               workspaceStatus={summary?.workspaces ?? NO_WORKSPACE_STATUS}
               costs={costs}
@@ -930,8 +974,9 @@ export function ProjectsView() {
         {announcement}
       </div>
       {statusError ? (
-        <div className="banner" role="alert">
-          <p>Status updates are not reaching the window. Restart the app if this continues.</p>
+        // 011: the info banner does not take focus; the last statuses stay on the slots.
+        <div className="banner" role="status">
+          <p>Status updates have stopped. The statuses shown may be out of date.</p>
           <button type="button" onClick={() => setStatusError(false)}>
             Dismiss
           </button>
@@ -981,7 +1026,14 @@ export function ProjectsView() {
         <ProjectDialog project={null} profiles={profiles} onClose={() => setDialog(null)} onSave={(input) => saveProject(input, null)} />
       ) : null}
       {dialog?.kind === 'editProject' ? (
-        <ProjectDialog project={dialog.project} profiles={profiles} onClose={() => setDialog(null)} onSave={(input) => saveProject(input, dialog.project)} />
+        <ProjectDialog
+          project={dialog.project}
+          profiles={profiles}
+          onClose={() => setDialog(null)}
+          onSave={(input) => saveProject(input, dialog.project)}
+          cursorDirectory={cursorDirectoryFor(dialog.project.harnessProfileId, dialog.project.directory)}
+          onSetUpCursor={(directory) => setUpCursor(dialog.project.harnessProfileId, directory, dialog.project.name)}
+        />
       ) : null}
       {dialog?.kind === 'newWorkspace' ? (
         <WorkspaceDialog
@@ -998,6 +1050,8 @@ export function ProjectsView() {
           project={dialog.project}
           profiles={profiles}
           onClose={() => setDialog(null)}
+          cursorDirectory={cursorDirectoryFor(dialog.workspace.harnessProfileId, dialog.workspace.directory)}
+          onSetUpCursor={(directory) => setUpCursor(dialog.workspace.harnessProfileId, directory, dialog.project.name)}
           onSave={(input) => saveWorkspace(dialog.workspace, dialog.project, input)}
         />
       ) : null}

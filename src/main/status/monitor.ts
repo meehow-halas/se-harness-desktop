@@ -1,13 +1,11 @@
 import { harnessStatus, hookHarnessName } from './adapters';
 import { type CursorAdapterConfig, CursorCandidateWindow, type CursorPaneVerdict } from './cursorWindow';
-import type { SessionStatusStore } from './store';
+import { POSSIBLE_WAITING_ANNOTATION, type SessionStatusStore } from './store';
 
 // The 60 s idle rule (009 Q4/Q5, 010 Q9/Q10): a Claude Code or Cursor session in `working` with no hook event for this
 // long, and no change in its pane's window_activity, becomes `idle` with the annotation below. The next hook event clears it.
 export const IDLE_RULE_MS = 60_000;
 export const STALE_ANNOTATION = 'may be out of date';
-// The weaker needs_input from a candidate window that stayed open without a pattern match (010 D10).
-export const POSSIBLE_WAITING_ANNOTATION = 'possible waiting';
 // A Cursor session stopped at its workspace trust prompt (010 D7).
 export const CURSOR_TRUST_ANNOTATION = 'Cursor is asking to trust this folder';
 
@@ -46,6 +44,11 @@ interface Tracked {
   epoch: number;
 }
 
+// `off`: Cursor status tracking declined for the session's folder (010 D5).
+export interface StartOptions {
+  off?: boolean;
+}
+
 // Applies harness hook events and the timers to the session status store. Hooks are the source; the timers add the trust
 // check (starting), the idle guard (working) and, for Cursor, the pane poll while a candidate window is open.
 export class StatusMonitor {
@@ -54,8 +57,14 @@ export class StatusMonitor {
   constructor(private readonly ports: MonitorPorts) {}
 
   // The session has been spawned: `starting`, and a trust check once it has been starting for a while.
-  started(sessionId: string, harnessName: string, provider: string | null = null): void {
+  started(sessionId: string, harnessName: string, provider: string | null = null, options: StartOptions = {}): void {
     this.cancel(sessionId);
+    if (options.off) {
+      // Cursor status tracking declined for this folder (010 D5): no hooks, no timers, shown as `off`.
+      this.ports.store.attach(sessionId, provider);
+      this.ports.store.set(sessionId, 'off');
+      return;
+    }
     const harness = hookHarnessName(harnessName);
     const window = harness === 'cursor' && this.ports.cursor ? new CursorCandidateWindow(this.ports.cursor) : null;
     const entry: Tracked = { harness, trustTimer: null, idleTimer: null, pollTimer: null, window, flagged: false, epoch: 0 };

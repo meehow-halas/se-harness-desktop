@@ -60,7 +60,8 @@ export const BUILT_IN_DEFAULTS: Record<BuiltInKind, Omit<ProfileInput, 'id'>> = 
     icon: 'claude',
     defaultModel: null,
     modelTemplate: '--model {model}',
-    promptTemplate: '{prompt}',
+    // `--` ends the options: a prompt that starts with a dash is still the prompt (016 live check 2).
+    promptTemplate: '-- {prompt}',
     statusAdapter: 'hooks',
     usageAdapter: 'claude-code',
     provider: null,

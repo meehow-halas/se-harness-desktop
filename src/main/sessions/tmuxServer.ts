@@ -145,10 +145,14 @@ export class TmuxServer {
     return this.run(['kill-session', '-t', `=${name}`]);
   }
 
-  capture(name: string, history: boolean): Promise<string> {
+  // `colours` keeps the escape sequences (`-e`): the caller reads the attributes (wake checks for dim text).
+  capture(name: string, history: boolean, colours = false): Promise<string> {
     // "=name:" is the exact session's active pane (a bare "=name" is a session target, not a pane).
     const target = `=${name}:`;
-    const args = history ? ['capture-pane', '-p', '-J', '-S', '-', '-E', '-', '-t', target] : ['capture-pane', '-p', '-t', target];
+    const escapes = colours ? ['-e'] : [];
+    const args = history
+      ? ['capture-pane', '-p', ...escapes, '-J', '-S', '-', '-E', '-', '-t', target]
+      : ['capture-pane', '-p', ...escapes, '-t', target];
     return this.exec(args);
   }
 

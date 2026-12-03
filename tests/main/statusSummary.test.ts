@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionStatus } from '../../src/main/status/adapters';
-import type { SessionStatusStore } from '../../src/main/status/store';
+import { POSSIBLE_WAITING_ANNOTATION, type SessionStatusStore } from '../../src/main/status/store';
 import { StatusSummary, type SummaryPorts } from '../../src/main/status/summary';
 import type { UnreadStore } from '../../src/main/status/unread';
 
 // Two projects: P1 has workspaces W1 (s1 working, s2 needs input) and W2 (s3 exited); P2 has W3 with no sessions.
-function setup(statuses: Record<string, SessionStatus> = {}, initialUnread: string[] = []) {
+function setup(statuses: Record<string, SessionStatus> = {}, initialUnread: string[] = [], annotations: Record<string, string> = {}) {
   const current = new Map<string, SessionStatus>(Object.entries(statuses));
   let unread = new Set(initialUnread);
   const unreadStore: UnreadStore = {
@@ -18,7 +18,7 @@ function setup(statuses: Record<string, SessionStatus> = {}, initialUnread: stri
     statuses: {
       get: (id) => {
         const status = current.get(id);
-        return status === undefined ? null : { sessionId: id, status, at: 0, annotation: null };
+        return status === undefined ? null : { sessionId: id, status, at: 0, annotation: annotations[id] ?? null };
       },
     } as Pick<SessionStatusStore, 'get'>,
     unreadStore,
@@ -41,6 +41,23 @@ describe('status summary (011)', () => {
     expect(snap.workspaces.W2).toMatchObject({ top: 'exited', summary: '1 exited' });
     expect(snap.workspaces.W3).toMatchObject({ top: null, summary: '' });
     expect(snap.projects.P1).toMatchObject({ top: 'needs_input', summary: '1 needs input · 1 working · 1 exited' });
+  });
+
+  it('a needs_input session with the possible-waiting annotation tops as maybe needs input, and still counts as needs input', () => {
+    const { summary } = setup({ s1: 'needs_input', s2: 'working' }, [], { s1: POSSIBLE_WAITING_ANNOTATION });
+    const snap = summary.snapshot();
+    expect(snap.workspaces.W1).toMatchObject({ top: 'maybe_needs_input', summary: '1 needs input · 1 working', attention: 1 });
+    expect(snap.projects.P1.top).toBe('maybe_needs_input');
+  });
+
+  it('a possible-waiting annotation on a session that is not running counts as exited', () => {
+    const { summary } = setup({ s3: 'needs_input' }, [], { s3: POSSIBLE_WAITING_ANNOTATION });
+    expect(summary.snapshot().workspaces.W2).toMatchObject({ top: 'exited', summary: '1 exited' });
+  });
+
+  it('a definite needs_input beside a possible-waiting one tops as needs input', () => {
+    const { summary } = setup({ s1: 'needs_input', s2: 'needs_input' }, [], { s1: POSSIBLE_WAITING_ANNOTATION });
+    expect(summary.snapshot().workspaces.W1.top).toBe('needs_input');
   });
 
   it('a session with no status yet counts as unknown', () => {

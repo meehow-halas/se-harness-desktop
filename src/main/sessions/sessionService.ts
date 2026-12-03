@@ -37,6 +37,8 @@ export interface SessionServiceDeps {
 }
 
 export interface SessionStatusPort {
+  // Directory of the `sehd` CLI (016), put first on the session's PATH.
+  binDir?: string;
   // Issues the session's token and returns the session variables (SEHD_TOKEN, SEHD_SOCKET, SEHD_HOOK).
   environment(sessionId: string): Readonly<Record<string, string>>;
   // The session has ended: its token stops working.
@@ -44,7 +46,8 @@ export interface SessionStatusPort {
   // Extra harness arguments for a session of this built-in kind (009: --settings / --hook injection).
   harnessArgs?(builtIn: string | null): string[];
   // The tmux session was created: the status is `starting` (009).
-  started?(sessionId: string, builtIn: string | null, provider: string | null): void;
+  // `statusOff`: the session cannot be tracked (016 Cursor child without hook entries): shown as Status off.
+  started?(sessionId: string, builtIn: string | null, provider: string | null, cwd: string, statusOff: boolean): void;
 }
 
 export interface StartSessionInput {
@@ -58,6 +61,8 @@ export interface StartSessionInput {
   cols: number;
   rows: number;
   env?: Readonly<Record<string, string>>;
+  // Status off from the start (016 Cursor child without hook entries). Default false.
+  statusOff?: boolean;
 }
 
 // Server options listed in 005 (`show-options`). set-clipboard is a server option; the rest are global.
@@ -127,6 +132,9 @@ export class SessionService {
     for (const [key, value] of Object.entries(base)) {
       if (value !== undefined && PASSED_ENV_KEYS(key)) passed[key] = value;
     }
+    // sehd (016) comes first on PATH so agents find it; the login-shell PATH follows unchanged.
+    const binDir = this.deps.status?.binDir;
+    if (binDir !== undefined) passed.PATH = passed.PATH ? `${binDir}:${passed.PATH}` : binDir;
     const command = buildSessionCommand({
       command: profile.resolvedPath,
       args: [...profile.args, ...(this.deps.status?.harnessArgs?.(profile.builtIn) ?? [])],
@@ -169,7 +177,7 @@ export class SessionService {
     try {
       const session = this.deps.store.insert(row);
       // Only a recorded session is marked starting: a failed insert leaves no status behind (009).
-      this.deps.status?.started?.(id, profile.builtIn, profile.provider);
+      this.deps.status?.started?.(id, profile.builtIn, profile.provider, cwd, input.statusOff === true);
       return session;
     } catch (err) {
       this.deps.status?.invalidate(id);

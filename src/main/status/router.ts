@@ -80,7 +80,7 @@ export class StatusRouter {
   }
 
   // Handles one message (the line without its newline). Never throws.
-  handle(line: string): Reply {
+  handle(line: string): Reply | Promise<Reply> {
     if (Buffer.byteLength(line, 'utf8') > MAX_MESSAGE_BYTES) return { status: 413, error: 'payload too large' };
     let message: unknown;
     try {
@@ -123,15 +123,23 @@ export class StatusRouter {
     return { status: 200 };
   }
 
-  private request(route: Route, message: Record<string, unknown>): Reply {
+  // A handler may return a promise (016 `session start` creates a tmux session first); the reply waits for it.
+  private request(route: Route, message: Record<string, unknown>): Reply | Promise<Reply> {
     if (typeof message.event !== 'string') return { status: 400, error: 'event is required' };
     if (this.requestHandler === null) return { status: 404, error: 'no handler' };
+    let result: unknown;
     try {
-      const body = this.requestHandler({ sessionId: route.sessionId, name: message.event, payload: message.payload });
-      return { status: 200, body };
+      result = this.requestHandler({ sessionId: route.sessionId, name: message.event, payload: message.payload });
     } catch (err) {
       return { status: 500, error: (err as Error).message };
     }
+    if (result instanceof Promise) {
+      return result.then(
+        (body: unknown): Reply => ({ status: 200, body }),
+        (err: unknown): Reply => ({ status: 500, error: err instanceof Error ? err.message : String(err) }),
+      );
+    }
+    return { status: 200, body: result };
   }
 
   // The payload's session_id is read for logging only; it never selects the target session.
