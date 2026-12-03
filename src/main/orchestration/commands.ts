@@ -21,7 +21,7 @@ export const CHILD_ROWS = 40;
 // The status of the wake event for an app restart with live children (016 app exit and restart).
 export const RESTART_STATUS = 'restarted';
 // Child statuses that wake the orchestrator (016 Q2: needs_input is not a wake event).
-const WAKE_STATUSES: ReadonlySet<string> = new Set(['idle', 'error', 'exited']);
+const WAKE_STATUSES: ReadonlySet<string> = new Set(['idle', 'error']);
 // Longest `session wait` the app accepts (a day); longer waits are refused.
 const MAX_WAIT_SECONDS = 86_400;
 
@@ -76,6 +76,8 @@ export class OrchestrationCommands {
   // Wake events not yet taken by `session wait`, per orchestrator, and the waits blocked on them.
   private readonly queued = new Map<string, WakeEvent[]>();
   private readonly waiting = new Map<string, Waiter[]>();
+  // Children whose end was already queued (a harness exit can arrive from the status store and from the session end).
+  private readonly endQueued = new Set<string>();
 
   constructor(private readonly ports: OrchestrationPorts) {}
 
@@ -88,13 +90,26 @@ export class OrchestrationCommands {
     throw new RefusedError(`unknown command ${name}`);
   }
 
-  // A child's status changed (from the status store). Only idle, error and exited are wake events, for its orchestrator.
+  // A child's status changed (from the status store). Only idle and error are wake events here; an end is `childEnded`.
   childStatusChanged(childId: string, status: string): void {
     if (!WAKE_STATUSES.has(status)) return;
     const orchestrator = this.ports.links.orchestratorOf(childId);
     if (orchestrator === null || !this.orchestratorRunning(orchestrator)) return;
     const child = this.ports.sessions.get(childId);
     this.enqueue(orchestrator, [{ child: childId, name: child?.name ?? childId, status, exit_code: child?.exitCode ?? null }]);
+  }
+
+  // A child session ended, however it ended: a harness exit (status store `exited`), End session (`killed`) or a tmux
+  // session that is gone (`lost`). The status store does not report the last two, so the session end is the source.
+  // One event per child, for its orchestrator when that is running.
+  childEnded(childId: string): void {
+    if (this.endQueued.has(childId)) return;
+    const orchestrator = this.ports.links.orchestratorOf(childId);
+    if (orchestrator === null) return;
+    this.endQueued.add(childId);
+    if (!this.orchestratorRunning(orchestrator)) return;
+    const child = this.ports.sessions.get(childId);
+    this.enqueue(orchestrator, [{ child: childId, name: child?.name ?? childId, status: child?.exitReason ?? 'exited', exit_code: child?.exitCode ?? null }]);
   }
 
   // The app started again with live children under this orchestrator (016 restart wake): one event for the restart.

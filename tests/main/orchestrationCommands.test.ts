@@ -352,3 +352,59 @@ describe('clampMaxChildren (016 Q1)', () => {
     expect(clampMaxChildren(input)).toBe(expected);
   });
 });
+
+describe('child end (016): killed and lost children reach the orchestrator', () => {
+  async function linkedChild(): Promise<OrchestrationCommands> {
+    await commandsWith(10).handle('orch', 'session.start', { prompt: 'a' });
+    return commandsWith(10);
+  }
+
+  function endChild(id: string, exitReason: 'killed' | 'lost' | null, exitCode: number | null): void {
+    const child = sessions.get(id);
+    if (child === undefined) throw new Error(`fixture: ${id} is missing`);
+    sessions.set(id, { ...child, status: 'exited', exitReason, exitCode });
+  }
+
+  it('an End-session child (killed) queues one event naming the reason', async () => {
+    const cmd = await linkedChild();
+    endChild('child-1', 'killed', null);
+    cmd.childEnded('child-1');
+    expect(cmd.pending('orch')).toEqual([{ child: 'child-1', name: 'name-child-1', status: 'killed', exit_code: null }]);
+  });
+
+  it('a lost child queues an event with status lost', async () => {
+    const cmd = await linkedChild();
+    endChild('child-1', 'lost', null);
+    cmd.childEnded('child-1');
+    expect(cmd.pending('orch')).toEqual([{ child: 'child-1', name: 'name-child-1', status: 'lost', exit_code: null }]);
+  });
+
+  it('a harness exit reported twice (status store, then session end) queues one event', async () => {
+    const cmd = await linkedChild();
+    endChild('child-1', null, 3);
+    cmd.childEnded('child-1');
+    cmd.childEnded('child-1');
+    expect(cmd.pending('orch')).toEqual([{ child: 'child-1', name: 'name-child-1', status: 'exited', exit_code: 3 }]);
+  });
+
+  it('the status store exit alone does not queue a second event through childStatusChanged', async () => {
+    const cmd = await linkedChild();
+    endChild('child-1', 'killed', null);
+    cmd.childStatusChanged('child-1', 'exited');
+    expect(cmd.pending('orch')).toEqual([]);
+    cmd.childEnded('child-1');
+    expect(cmd.pending('orch')).toHaveLength(1);
+  });
+
+  it('an end of a session that is not a child, or under a stopped orchestrator, queues nothing', async () => {
+    const cmd = await linkedChild();
+    endChild('child-1', 'killed', null);
+    cmd.childEnded('orch');
+    expect(cmd.pending('orch')).toEqual([]);
+    const orch = sessions.get('orch');
+    if (orch === undefined) throw new Error('fixture: orch is missing');
+    sessions.set('orch', { ...orch, status: 'exited' });
+    cmd.childEnded('child-1');
+    expect(cmd.pending('orch')).toEqual([]);
+  });
+});

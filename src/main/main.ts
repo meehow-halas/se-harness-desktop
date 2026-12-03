@@ -165,6 +165,7 @@ async function bootstrap(): Promise<void> {
   const statusStore = new SessionStatusStore((change) => {
     sendStatus(change);
     summary?.onStatusChanged(change.sessionId);
+    if (change.status === 'exited') orchestration?.childEnded(change.sessionId);
     orchestration?.childStatusChanged(change.sessionId, change.status);
     wake?.statusChanged(change.sessionId, change.status);
     if (change.status === 'exited') {
@@ -212,6 +213,9 @@ async function bootstrap(): Promise<void> {
     onEnded: (sessionId) => {
       // Every end (exit, End session, lost) reaches here; the status store only reports a harness exit (016).
       // An orchestrator that ended in any way takes no more wake events and its queue is dropped.
+      orchestration?.childEnded(sessionId);
+      // The queued child event needs a wake check: the status store does not report this end.
+      wake?.statusChanged(sessionId, 'exited');
       orchestration?.orchestratorEnded(sessionId);
       wake?.drop(sessionId);
       const ended = sessions.get(sessionId);
