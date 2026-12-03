@@ -119,7 +119,7 @@ describe('tested Cursor versions file', () => {
   it('loads the list from resources/adapters/cursor.json and ignores a missing file', async () => {
     const { loadTestedCursorVersions } = await import('../../src/main/harness/probe');
     const file = path.resolve(__dirname, '../../resources/adapters/cursor.json');
-    expect(loadTestedCursorVersions(file)).toContain('2026.12.01-2cce722');
+    expect(loadTestedCursorVersions(file)).toContain('2026.12.02-5c6ebdc');
     expect(loadTestedCursorVersions(path.join(os.tmpdir(), 'seh-missing-cursor.json'))).toEqual([]);
   });
 });

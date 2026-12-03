@@ -1,6 +1,6 @@
 {
   "_comment": "Cursor status adapter (010). testedVersions: exact strings as cursor-agent prints them (cursor-agent --version); a version not on this list warns on the profile and never blocks (003, 010). approvalPatterns: regular expressions tested against the last 20 lines of the pane (capture-pane -p) only while a candidate window is open. trustDialogPatterns and trustCheckAfterMs: Workspace Trust Required after starting for 10 s → needs_input. possibleWaitingAfterMs: candidate window open this long without a match → possible waiting.",
-  "testedVersions": ["2026.11.22-e9042b2", "2026.12.01-2cce722", "2026.12.02-5c6ebdc"],
+  "testedVersions": ["2026.11.22-e9042b2", "2026.12.02-5c6ebdc"],
   "approvalPatterns": ["Run this command\\?", "Waiting for approval\\.\\.\\.", "\\(esc or n\\)"],
   "trustDialogPatterns": ["Workspace Trust Required"],
   "trustCheckAfterMs": 10000,

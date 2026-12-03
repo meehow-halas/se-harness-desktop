@@ -228,7 +228,7 @@ describe('Cursor candidate window and matcher (010)', () => {
 
 describe('Cursor tested versions (010)', () => {
   it('ships both starting versions as exact strings', () => {
-    expect(config.testedVersions).toEqual(['2026.11.22-e9042b2', '2026.12.01-2cce722', '2026.12.02-5c6ebdc']);
+    expect(config.testedVersions).toEqual(['2026.11.22-e9042b2', '2026.12.02-5c6ebdc']);
   });
 
   it('matches only the exact string', () => {
