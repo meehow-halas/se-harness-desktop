@@ -1,5 +1,6 @@
 import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { HarnessProfileDto, ProjectDto, WorkspaceDto } from '../../shared/api';
+import { selectableHarnesses } from '../harnessChoices';
 import { STRINGS } from './strings';
 
 // Modal shell: focus moves in, Tab stays inside, Esc cancels, focus returns to the opener on close.
@@ -110,7 +111,7 @@ function HarnessSelect(props: { id: string; value: string; profiles: HarnessProf
         onChange={(e) => props.onChange(e.target.value)}
       >
         <option value="">Choose a harness</option>
-        {props.profiles.map((p) => (
+        {selectableHarnesses(props.profiles, props.value).map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}
             {p.status.level === 'unavailable' ? ' (unavailable)' : ''}

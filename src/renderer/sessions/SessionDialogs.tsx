@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { HarnessProfileDto, ProjectDeleteResultDto, SessionDto, WorkspaceDto } from '../../shared/api';
+import { selectableHarnesses } from '../harnessChoices';
 import { DirectoryField, Field, Modal } from '../projects/dialogs';
 
 // Blank names are refused (006 D21); surrounding spaces are trimmed on save.
@@ -381,7 +382,7 @@ export function NewSessionDialog({ workspace, workspaces, profiles, profileName,
         </Field>
         <Field id="session-new-harness" label="Harness">
           <select id="session-new-harness" value={harnessId} onChange={(e) => setHarnessId(e.target.value)} disabled={starting}>
-            {profiles.map((p) => (
+            {selectableHarnesses(profiles, harnessId).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
