@@ -11,8 +11,8 @@ import { MAX_CHILDREN_DEFAULT, MAX_CHILDREN_KEY, clampMaxChildren as sharedClamp
 // token; a payload never names the caller. A refusal is a RefusedError: the reason goes back to the agent.
 export class RefusedError extends Error {}
 
-// Harnesses that may orchestrate (016 "Harnesses"). Claude Code only until the omp and Cursor live checks pass.
-export const ORCHESTRATOR_HARNESSES: ReadonlySet<string> = new Set(['claude-code']);
+// Harnesses that may orchestrate (016 "Harnesses"). Cursor Agent stays off until its wake live check passes.
+export const ORCHESTRATOR_HARNESSES: ReadonlySet<string> = new Set(['claude-code', 'omp']);
 
 // Terminal size of a child started by an agent: no tile yet, so a fixed default.
 export const CHILD_COLS = 120;

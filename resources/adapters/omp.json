@@ -1,4 +1,4 @@
 {
   "_comment": "omp status adapter (009). Hook events are mapped in src/main/status/adapters.ts; the hook module is resources/status/omp-hook.ts, loaded per session with --hook.",
-  "inputEmptyPattern": null
+  "inputEmptyPattern": "^❯\\s*(⇧⇥ to change thinking effort)?$"
 }

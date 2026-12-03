@@ -161,8 +161,8 @@ describe('sehd session start (016)', () => {
   });
 
   it('refuses a start from an orchestrator whose harness is not enabled, naming the harness', async () => {
-    addRow(record('omp-orch', 'w1', 'omp', 'running', null));
-    await expect(commandsWith(10).handle('omp-orch', 'session.start', { prompt: 'x' })).rejects.toThrow('Profile omp');
+    addRow(record('cursor-orch', 'w1', 'cursor', 'running', null));
+    await expect(commandsWith(10).handle('cursor-orch', 'session.start', { prompt: 'x' })).rejects.toThrow('Profile cursor');
     expect(started).toHaveLength(0);
   });
 
