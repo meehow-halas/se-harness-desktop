@@ -1,7 +1,7 @@
 ---
 id: 012-notifications-badge-and-tray
 title: Notifications, badge and tray
-status: todo
+status: done
 type: feature
 depends: [006-terminal-view-and-session-actions, 007-background-run-and-app-exit, 011-status-display-aggregation-and-unread]
 relates: [002-packaging-and-signing, 016-agent-session-orchestration]
@@ -10,6 +10,8 @@ ui: true
 ---
 
 # Notifications, badge and tray
+
+> **WiP (Linux):** Linux support is deferred (user decision 2026-12-04): its requirements and criteria in this task, including the Ubuntu 24.04 release criterion, are not tracked as open work until the topic is taken up again. Requirements and code are unchanged.
 
 ## Abstract
 

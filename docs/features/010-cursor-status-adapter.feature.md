@@ -1,7 +1,7 @@
 ---
 id: 010-cursor-status-adapter
 title: Cursor status adapter
-status: todo
+status: done
 type: feature
 depends: [005-tmux-session-backend, 008-status-endpoint, 009-claude-code-and-omp-status-adapters]
 relates: [003-harness-profiles, 011-status-display-aggregation-and-unread, 013-usage-collection-and-pricing, 014-session-archive]
@@ -10,6 +10,8 @@ ui: true
 ---
 
 # Cursor status adapter
+
+> **WiP:** Cursor Agent is hidden from the harness choices (project, workspace and new-session dialogs, `src/renderer/harnessChoices.ts`). It is not an orchestrator (`ORCHESTRATOR_HARNESSES`). Cursor support is not required now: no open items are tracked for it, in this or other tasks, until it is taken up again (user decision 2026-12-04). omp covers the Cursor licence.
 
 ## Abstract
 
@@ -27,7 +29,7 @@ Cursor Agent has no per-session hook flag and no "waiting for approval" event, s
 - Turn end not reported (Q9, same rule as 009 Q4): a session in `working` moves to `idle` only when for 60 s it receives no hook event (no `stop`, no `sessionEnd`) and its tmux output does not change (`window_activity` of its pane unchanged) (Q10); it then moves to `idle` with the annotation "may be out of date" (shown by 011); the next hook event clears it. Inside an open candidate window the 4 s "possible waiting" rule applies instead.
 - Provider for usage (Q11): the `model` from the `stop` payload is mapped to a provider by the model-to-provider mapping in the 013 price table; a model not in the mapping gets provider `unknown`.
 - Trust dialog: `starting` longer than 10 s → screen read for `Workspace Trust Required` → `needs_input`.
-- Version: `cursor_version` from `sessionStart` (and the `--version` output checked by 003) is compared with the list of versions whose dialog patterns are tested; a version that is not on the list shows a warning on the profile, not blocking; the time fallback keeps working. The tested list is a configuration list in `resources/adapters/cursor.json`; each entry is an exact version string as Cursor prints it (for example `2026.11.22-e9042b2`) and matches only that exact string, with no ranges, prefixes or "newer than" rule; its starting values are `2026.11.22-e9042b2`, the version used in the PoC (brainstorming/feasibility.md, brainstorming/poc/cursor-poc/hooks.log), and `2026.12.01-2cce722` (user decision 2026-12-01; its `capture-pane` fixture is recorded with the snapshot script during this task, like every tested version).
+- Version: `cursor_version` from `sessionStart` (and the `--version` output checked by 003) is compared with the list of versions whose dialog patterns are tested; a version that is not on the list shows a warning on the profile, not blocking; the time fallback keeps working. The tested list is a configuration list in `resources/adapters/cursor.json`; each entry is an exact version string as Cursor prints it (for example `2026.11.22-e9042b2`) and matches only that exact string, with no ranges, prefixes or "newer than" rule; its starting values are `2026.11.22-e9042b2`, the version used in the PoC (brainstorming/feasibility.md, brainstorming/poc/cursor-poc/hooks.log), (user decision 2026-12-01: `2026.12.01-2cce722` was added with a fixture to be recorded with the snapshot script; removed on 2026-12-03 because no fixture was recorded; `2026.12.02-5c6ebdc` was added in its place with a live fixture on 2026-12-03).
 - Regression: plain `capture-pane` fixtures per tested Cursor version in the repo, a unit test of the matcher, and a manual snapshot script that runs Cursor in tmux, forces a non-allowlisted command and saves a fixture.
 
 ## Acceptance criteria
@@ -35,7 +37,7 @@ Cursor Agent has no per-session hook flag and no "waiting for approval" event, s
 - Creating a project with Cursor shows the diff preview; accepting writes or merges the file; existing unrelated entries remain byte-identical.
 - Running `cursor-agent` by hand in that directory without the app env produces no events at the endpoint.
 - In a live Cursor session: prompt → `working`, reply → `idle`, approval dialog → `needs_input`, answer → `working`, `/exit` → `exited`.
-- The tested list ships with `2026.11.22-e9042b2` and `2026.12.01-2cce722`, each with a stored `capture-pane` fixture on which the matcher tests pass; `2026.12.01-2cce722` gives no profile warning.
+- The tested list ships with `2026.11.22-e9042b2` and `2026.12.02-5c6ebdc`, each with a stored `capture-pane` fixture on which the matcher tests pass; `2026.12.02-5c6ebdc` gives no profile warning.
 - Matcher tests pass on the stored fixtures; text matching a pattern printed outside a candidate window does not change status.
 - A window open > 4 s without a pattern yields "possible waiting".
 - A `working` session with no hook event and no tmux output change for 60 s and no open candidate window shows `idle` with "may be out of date"; while output keeps changing it stays `working`; the next event clears the annotation (Q9, Q10).

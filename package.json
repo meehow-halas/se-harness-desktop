@@ -1,0 +1,87 @@
+{
+  "name": "se-harness-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron desktop app for running several AI agent sessions in parallel",
+  "main": "dist/main/main.js",
+  "type": "commonjs",
+  "scripts": {
+    "postinstall": "node node_modules/electron/install.js",
+    "build": "tsc -p tsconfig.main.json && node scripts/build-preload.mjs && vite build",
+    "dev:renderer": "vite",
+    "start": "npm run build && electron .",
+    "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
+    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
+    "test": "vitest run",
+    "dist:mac": "npm run build && electron-builder --mac --arm64 --dir",
+    "dist:mac:dmg": "npm run build && electron-builder --mac --arm64",
+    "dist:linux": "npm run build && electron-builder --linux --x64",
+    "check:electron-dist": "node scripts/check-electron-dist.mjs",
+    "check:packaged": "node scripts/check-packaged.mjs",
+    "smoke:packaged": "node scripts/smoke-packaged.mjs"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-search": "0.16.0",
+    "@xterm/addon-web-links": "0.12.0",
+    "@xterm/addon-webgl": "0.19.0",
+    "@xterm/xterm": "6.0.0",
+    "better-sqlite3": "13.2.0",
+    "node-pty": "^1.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "shell-env": "^4.0.3"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "build": {
+    "appId": "local.seh.harness",
+    "productName": "SE Harness",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "resources/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/node_modules/node-pty/**",
+      "**/sehd-hook",
+      "**/omp-hook.ts",
+      "**/sehd",
+      "**/claude-statusline.sh"
+    ],
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "category": "public.app-category.developer-tools"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Development",
+      "executableName": "se-harness",
+      "maintainer": "SE Harness <noreply@localhost>",
+      "vendor": "SE Harness"
+    },
+    "publish": null
+  }
+}

@@ -1,0 +1,45 @@
+
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │                                                                                                                                      │
+  │  ⚠ Workspace Trust Required                                                                                                          │
+  │                                                                                                                                      │
+  │  Cursor Agent can execute code and access files in this directory.                                                                   │
+  │                                                                                                                                      │
+  │  Do you trust the contents of this directory?                                                                                        │
+  │                                                                                                                                      │
+  │    /private/tmp/claude-503/-Users-michal-halas-stxnext-pl-projects-se-harness-desktop/880046fc-d48a-484d-a6e2-c46604cd9da5/scratchp  │
+  │    ad/cursor-snap                                                                                                                    │
+  │                                                                                                                                      │
+  │                                                                                                                                      │
+  │    [a] Trust this workspace                                                                                                          │
+  │    [q] Quit                                                                                                                          │
+  │                                                                                                                                      │
+  │  ⏳ Trusting workspace...                                                                                                            │
+  │                                                                                                                                      │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+  Cursor Agent
+  v2026.12.02-5c6ebdc
+  Tip: Use /run-everything to skip all approvals.
+
+
+  Run this exact shell command and nothing else: touch probe.txt
+
+
+  $ touch probe.txt Waiting for approval...
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ $  touch probe.txt in .
+
+ Run this command?
+ Not in allowlist: touch
+  → Run (once) (y)
+    Add Shell(touch) to allowlist? (tab)
+    Run Everything (shift+tab)
+    Skip & tell the agent what to do instead (esc or n)
+
+
+
+
+

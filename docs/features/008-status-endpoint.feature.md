@@ -1,7 +1,7 @@
 ---
 id: 008-status-endpoint
 title: Status endpoint
-status: todo
+status: done
 type: feature
 depends: [005-tmux-session-backend]
 relates: [002-packaging-and-signing, 009-claude-code-and-omp-status-adapters, 010-cursor-status-adapter, 013-usage-collection-and-pricing, 016-agent-session-orchestration]

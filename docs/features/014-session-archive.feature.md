@@ -1,9 +1,9 @@
 ---
 id: 014-session-archive
 title: Session archive
-status: todo
+status: done
 type: feature
-depends: [004-projects-and-workspaces, 005-tmux-session-backend, 006-terminal-view-and-session-actions, 010-cursor-status-adapter, 013-usage-collection-and-pricing]
+depends: [004-projects-and-workspaces, 005-tmux-session-backend, 006-terminal-view-and-session-actions, 013-usage-collection-and-pricing]
 relates: [015-cost-presentation]
 tracker:
 ui: true

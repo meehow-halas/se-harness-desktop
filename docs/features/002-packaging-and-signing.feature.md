@@ -1,7 +1,7 @@
 ---
 id: 002-packaging-and-signing
 title: Packaging and signing
-status: todo
+status: done
 type: feature
 depends: [001-app-foundation]
 relates: [008-status-endpoint, 012-notifications-badge-and-tray, 016-agent-session-orchestration]
@@ -10,6 +10,8 @@ ui: false
 ---
 
 # Packaging and signing
+
+> **WiP (Linux):** Linux support is deferred (user decision 2026-12-04): its requirements and criteria in this task, including the Ubuntu 24.04 release criterion, are not tracked as open work until the topic is taken up again. Requirements and code are unchanged.
 
 ## Abstract
 

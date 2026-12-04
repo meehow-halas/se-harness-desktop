@@ -1,7 +1,7 @@
 ---
 id: 015-cost-presentation
 title: Cost presentation
-status: todo
+status: done
 type: feature
 depends: [004-projects-and-workspaces, 006-terminal-view-and-session-actions, 013-usage-collection-and-pricing, 014-session-archive]
 relates: [011-status-display-aggregation-and-unread]
@@ -42,7 +42,7 @@ Users need to see what their agent work costs where they work: next to each sess
 - UX: Records and no price: "No price", never "$0" or "$0.00"; tokens in tooltip and accessible description; hint points to Settings > Prices.
 - UX: No usage records: "—" with text alternative "No usage recorded yet".
 - UX: Every cost tooltip and the details column header contain "API price equivalent"; details shows the legend for "~", "*" and "≥" as visible text.
-- UX: A Claude Code harness-reported cost is labelled "Reported by Claude Code" in the tooltip and "Log (reported by harness)" in the Source column.
+- UX: A harness-reported cost (Claude Code, omp) is labelled "Reported by harness" in the tooltip and "Log (reported by harness)" in the Source column.
 - UX: The accessible description of node, frame, tile or bar contains the cost sentence with marks and token counts; the same is available by keyboard in project details.
 - UX: Live cost updates change in place, no layout shift or animation, no live-region announcement.
 - UX: Project details has a "Cost" section with total, total tokens, legend and checkbox "Include archived", off on every open.

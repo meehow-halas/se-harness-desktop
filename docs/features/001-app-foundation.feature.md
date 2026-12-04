@@ -1,7 +1,7 @@
 ---
 id: 001-app-foundation
 title: App foundation
-status: todo
+status: done
 type: feature
 depends: []
 relates: [002-packaging-and-signing, 004-projects-and-workspaces, 006-terminal-view-and-session-actions, 007-background-run-and-app-exit, 012-notifications-badge-and-tray, 016-agent-session-orchestration]

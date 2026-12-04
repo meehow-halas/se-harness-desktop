@@ -1,0 +1,6 @@
+{
+  "_comment": "Claude Code status adapter (009). trustDialogPatterns: regular expressions (plain text also matches) tested against the pane text (capture-pane -p) while a session is starting for more than 10 s → needs_input. Checked live against Claude Code 2.1.326 (dialog text: Quick safety check: Is this a project you created or one you trust?).",
+  "trustDialogPatterns": ["Is this a project you created or one you trust"],
+  "trustCheckAfterMs": 10000,
+  "inputEmptyPattern": "^❯\\s*(Try \".*\")?$"
+}

@@ -34,3 +34,9 @@ brainstorming/poc/electron-poc/package-lock.json
 brainstorming/poc/electron-poc/results-rebuilt.json
 .seh/
 harness.credentials.local.json
+
+# Build output
+dist/
+
+# Packaged app output (electron-builder)
+release/

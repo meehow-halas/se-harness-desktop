@@ -1,0 +1,228 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: var(--color-bg);
+  color: var(--color-fg);
+}
+
+.app {
+  padding: 24px;
+  /* Full window height, so the page never scrolls: the header keeps its place and the main area takes the rest. */
+  box-sizing: border-box;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app button,
+.app select,
+.app input,
+.app textarea {
+  color: var(--color-fg);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  padding: 6px 12px;
+  min-height: 24px;
+  font: inherit;
+}
+
+.app button {
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.app button:disabled {
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+.app button:focus-visible,
+.app input:focus-visible,
+.app select:focus-visible,
+.app textarea:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 24px;
+}
+
+.toolbar {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.harness-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.harness-table th,
+.harness-table td {
+  text-align: left;
+  padding: 8px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.is-unavailable {
+  color: var(--color-muted);
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  font-size: 0.875rem;
+}
+
+.reason,
+.help {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.field-error {
+  color: var(--color-fg);
+  font-weight: 600;
+}
+
+.banner {
+  border: 2px solid var(--color-accent);
+  border-radius: 6px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.mono {
+  font-family: ui-monospace, monospace;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+dialog label {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Projects and workspaces (004). Colours from tokens only. */
+.app-header { display: flex; align-items: baseline; gap: 16px; padding: 8px 16px; border-bottom: 1px solid var(--color-border); }
+.app-header h1 { font-size: 16px; margin: 0; }
+.app-header a { min-height: 24px; display: inline-flex; align-items: center; color: var(--color-accent); }
+.projects-main { flex: 1 1 auto; min-height: 0; }
+.app-header { flex: none; }
+.projects-layout { display: grid; height: 100%; min-height: 0; }
+.tree-pane { border-right: 0; overflow: auto; padding: 8px; min-width: 0; }
+.tree-pane h2 { font-size: 14px; margin: 0; }
+.tree-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.tree-header button, .empty-card button, .banner button, .dialog-actions button, .zoom-toolbar button, .directory-row button, .node-menu-list button {
+  min-height: 32px; min-width: 32px; padding: 0 10px; color: var(--color-fg); background: transparent;
+  border: 1px solid var(--color-border); border-radius: 6px; cursor: pointer;
+}
+[role='tree'], [role='group'] { list-style: none; margin: 0; padding: 0; }
+[role='tree'] > li, [role='group'] > li { list-style: none; }
+/* A narrow tree pane moves the slots to a second line instead of squeezing the name away. */
+.tree-node { position: relative; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
+.tree-item {
+  flex: 1 1 80px; display: flex; align-items: center; gap: 4px; min-height: 24px; text-align: left; background: transparent;
+  border: 0; color: var(--color-fg); padding: 4px 6px; border-radius: 4px; cursor: pointer; min-width: 0;
+}
+.tree-item.selected { font-weight: 700; outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.workspace-node { padding-left: 16px; }
+.tree-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; min-width: 0; max-width: 100%; vertical-align: bottom; }
+.tree-count { flex: 0 0 auto; font-size: 12px; font-weight: 400; color: var(--color-muted); }
+.node-menu { min-width: 24px; min-height: 24px; background: transparent; border: 0; color: var(--color-muted); cursor: pointer; }
+.node-menu-list { position: absolute; right: 0; top: 100%; z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 6px; }
+.pane-splitter { cursor: col-resize; background: var(--color-border); width: 6px; }
+.viewport-pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.canvas-host { position: absolute; inset: 0; }
+.canvas-root { position: absolute; inset: 0; }
+.canvas-viewport { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; outline-offset: -2px; }
+.canvas-viewport:focus-visible { outline: 2px solid var(--color-accent); }
+.canvas-world { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.frame {
+  position: absolute; box-sizing: border-box; border: 1px solid var(--color-border); border-radius: 8px;
+  background: var(--color-bg); display: flex; flex-direction: column; overflow: visible;
+}
+.frame:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.frame-selected { border-color: var(--color-accent); }
+.frame-warning { border: 2px dashed var(--color-accent); }
+.frame-warning-text { position: absolute; left: 8px; top: -22px; font-size: 12px; color: var(--color-fg); }
+.frame-header { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 8px; cursor: grab; border-bottom: 1px solid var(--color-border); }
+.frame-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
+.frame-harness { font-size: 12px; color: var(--color-muted); border: 1px solid var(--color-border); border-radius: 4px; padding: 0 6px; }
+.frame-status-slot { width: 64px; flex: 0 0 auto; }
+.frame-cost-slot { width: 56px; flex: 0 0 auto; }
+.frame-new, .frame-menu { min-width: 32px; min-height: 32px; background: transparent; border: 1px solid var(--color-border); border-radius: 6px; color: var(--color-fg); cursor: pointer; }
+.frame-new:disabled { color: var(--color-muted); cursor: default; }
+.frame-body { flex: 1; padding: 8px; min-height: 0; }
+.tile-placeholder { border: 1px dashed var(--color-border); border-radius: 6px; color: var(--color-muted); height: 152px; width: 240px; display: flex; align-items: center; justify-content: center; }
+.resize-handle { position: absolute; background: transparent; }
+.resize-e { top: 0; right: -4px; width: 8px; height: 100%; cursor: ew-resize; }
+.resize-w { top: 0; left: -4px; width: 8px; height: 100%; cursor: ew-resize; }
+.resize-s { left: 0; bottom: -4px; height: 8px; width: 100%; cursor: ns-resize; }
+.resize-n { top: -4px; left: 0; height: 8px; width: 100%; cursor: ns-resize; }
+.resize-se { right: -4px; bottom: -4px; width: 16px; height: 16px; cursor: nwse-resize; }
+.resize-sw { left: -4px; bottom: -4px; width: 16px; height: 16px; cursor: nesw-resize; }
+.resize-ne { right: -4px; top: -4px; width: 16px; height: 16px; cursor: nesw-resize; }
+.resize-nw { left: -4px; top: -4px; width: 16px; height: 16px; cursor: nwse-resize; }
+.frame-menu-list { position: absolute; right: 8px; top: 44px; z-index: 6; display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 6px; }
+.frame-menu-list button { min-height: 32px; text-align: left; background: transparent; border: 0; color: var(--color-fg); cursor: pointer; padding: 0 8px; }
+.tree-slot { display: inline-block; flex: 0 0 auto; }
+.tree-slot-status { width: 64px; }
+.tree-slot-cost { width: 56px; }
+.dir-warning { color: var(--color-fg); font-weight: 700; min-width: 24px; text-align: center; }
+.viewport-banner { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 30; margin: 0; background: var(--color-bg); }
+.toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 30; display: flex; gap: 12px; align-items: center; background: var(--color-bg); color: var(--color-fg); border: 1px solid var(--color-border); border-radius: 8px; padding: 8px 12px; }
+.toast button { min-height: 32px; min-width: 32px; padding: 0 10px; color: var(--color-fg); background: transparent; border: 1px solid var(--color-border); border-radius: 6px; cursor: pointer; }
+.zoom-toolbar { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; background: var(--color-bg); padding: 4px; border: 1px solid var(--color-border); border-radius: 8px; }
+.empty-card { border: 1px solid var(--color-border); border-radius: 8px; padding: 16px; background: var(--color-bg); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.centred-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; }
+.skeleton { opacity: 0.6; }
+.skeleton-row { height: 24px; margin: 6px 0; background: var(--color-border); border-radius: 4px; }
+.skeleton-frame { position: absolute; left: 24px; top: 24px; width: 784px; height: 224px; background: var(--color-border); border-radius: 8px; }
+.modal-backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20; }
+.modal-backdrop::before { content: ''; position: absolute; inset: 0; background: var(--color-fg); opacity: 0.4; }
+.modal { position: relative; background: var(--color-bg); color: var(--color-fg); border: 1px solid var(--color-border); border-radius: 10px; padding: 16px; min-width: 360px; max-width: 520px; }
+.modal h2 { font-size: 16px; margin: 0 0 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.field input, .field select { min-height: 32px; padding: 4px 8px; background: var(--color-bg); color: var(--color-fg); border: 1px solid var(--color-border); border-radius: 6px; }
+.field-hint { margin: 0; font-size: 12px; color: var(--color-muted); }
+.directory-row { display: flex; gap: 6px; }
+.directory-row input { flex: 1; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.banner { border: 1px solid var(--color-border); border-radius: 6px; padding: 8px; margin: 8px 0; }
+
+/* Dialog buttons (007): the destructive action by token, the primary one by weight, and a visible ring on the
+   button a dialog focuses by itself (programmatic focus does not always match :focus-visible). */
+.dialog-actions button.destructive { color: var(--color-danger); border-color: var(--color-danger); }
+.dialog-actions button.primary { border-color: var(--color-accent); font-weight: 700; }
+.modal button[data-initial-focus]:focus { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* Settings > Notifications (012): rows and buttons are at least 24 px targets. */
+.notification-settings fieldset { border: 1px solid var(--color-border); border-radius: 6px; padding: 8px 12px; }
+.notification-settings label { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; }
+.notification-settings button { min-height: 32px; }
+.notification-settings .help { margin-top: 0; }
+.notification-settings .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

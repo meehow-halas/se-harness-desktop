@@ -1,7 +1,7 @@
 ---
 id: 005-tmux-session-backend
 title: tmux session backend
-status: todo
+status: done
 type: feature
 depends: [003-harness-profiles, 004-projects-and-workspaces]
 relates: [006-terminal-view-and-session-actions, 007-background-run-and-app-exit, 008-status-endpoint]
@@ -23,7 +23,7 @@ Each session is one harness process running in tmux on the app's own tmux server
 - A new session is created with `new-session -x <cols> -y <rows>` set from the viewport size given by the caller (006).
 - All sessions run on a dedicated tmux server (`tmux -L <app socket name>`), never on the user's default server, with `remain-on-exit on`, `mouse on`, `history-limit 50000`, `status off`, `set-clipboard external` (default; must not be `on`), `window-size latest` (set by the app), and hooks `pane-died` and `session-closed` reporting to the app.
 - The first command that starts the tmux server runs with `stdio: 'ignore'`.
-- Session environment is passed by an `env VAR=… <cmd>` prefix in the session command (not `new-session -e`); it includes the imported PATH/locale from 001 and the extra variables the caller gives at spawn. The status variables `SEHD_TOKEN`, `SEHD_SOCKET` and `SEHD_HOOK` are one such set: 008 owns their names and per-session values and gives them at spawn; 005 only passes them into the session environment and does not depend on 008 for them.
+- Session environment is passed by an `env VAR=… <cmd>` prefix in the session command (not `new-session -e`); it includes the imported PATH/locale from 001 and the extra variables the caller gives at spawn. The status variables `SEHD_TOKEN`, `SEHD_SOCKET` and `SEHD_HOOK` are one such set: 008 owns their names and per-session values and gives them at spawn; 005 only passes them into the session environment and does not depend on 008 for them. Because they include the token, they are the exception to the `env` prefix: they travel in the tmux client's environment, `update-environment` copies them into the new session, they are removed from the server's global environment, and attach uses `-E`.
 - Session start is refused when the tmux guard from 003 says tmux is missing or < 3.4.
 - End session: kills the harness process only (a signal to the pane process, `#{pane_pid}`); the tmux session and its pane are kept (`remain-on-exit on`), so the dead pane, its scroll and history search stay available (006). End session never runs `kill-session`, and not `kill-pane` (it removes the pane even with `remain-on-exit`). The session ends as `exited` with reason `killed` through `pane-died` (the app records that it sent the signal). The tmux session is removed only when the session is deleted (014), after its scrollback is stored.
 - `exited` detection, three layers: `pane-died` → `exited` with exit code (reason `killed` after End session); `session-closed` → `exited` with reason `lost`, no code (the tmux session and its pane are gone, whether the server still runs or not); reconciliation (`list-sessions`) at app start, after system resume, every 30 s, and when the PTY client of the open view (006) ends (`has-session` for that session) → missing session → `exited` with reason `lost`.

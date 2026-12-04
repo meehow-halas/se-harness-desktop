@@ -69,10 +69,10 @@
     },
     "reportChange": true,
     "git": {
-      "worktree": true,
-      "commit": true,
-      "push": true,
-      "pr": true
+      "worktree": false,
+      "commit": false,
+      "push": false,
+      "pr": false
     }
   }
 }

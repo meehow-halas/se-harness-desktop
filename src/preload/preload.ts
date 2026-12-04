@@ -1,0 +1,172 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type { QuitChoice, QuitRequest } from '../shared/lifecycle';
+import {
+  IPC,
+  type FrameGeometryDto,
+  type HarnessProfileInput,
+  type JsonValue,
+  type ProjectInputDto,
+  type SehApi,
+  type SessionAttachEvent,
+  type SessionStartDto,
+  type SessionHookStatusDto,
+  type SessionThumbnailEvent,
+  type WorkspaceInputDto,
+} from '../shared/api';
+
+// Named functions only. The renderer never gets ipcRenderer itself.
+const api: SehApi = {
+  ping: () => ipcRenderer.invoke(IPC.ping),
+  uiState: {
+    get: (key: string, fallback?: JsonValue) => ipcRenderer.invoke(IPC.uiStateGet, key, fallback),
+    set: (key: string, value: JsonValue) => ipcRenderer.invoke(IPC.uiStateSet, key, value),
+  },
+  settings: {
+    get: (key: string, fallback?: JsonValue) => ipcRenderer.invoke(IPC.settingsGet, key, fallback),
+    set: (key: string, value: JsonValue) => ipcRenderer.invoke(IPC.settingsSet, key, value),
+  },
+  harness: {
+    list: () => ipcRenderer.invoke(IPC.harnessList),
+    save: (input: HarnessProfileInput) => ipcRenderer.invoke(IPC.harnessSave, input),
+    remove: (id: string, replacementId?: string) => ipcRenderer.invoke(IPC.harnessRemove, id, replacementId),
+    restoreBuiltIns: () => ipcRenderer.invoke(IPC.harnessRestore),
+    tmux: () => ipcRenderer.invoke(IPC.harnessTmux),
+  },
+  dialog: {
+    pickDirectory: () => ipcRenderer.invoke(IPC.dialogPickDirectory),
+  },
+  clipboard: {
+    writeText: (text: string) => ipcRenderer.invoke(IPC.clipboardWrite, text),
+    readText: () => ipcRenderer.invoke(IPC.clipboardRead),
+  },
+  shell: {
+    openExternal: (url: string) => ipcRenderer.invoke(IPC.shellOpenExternal, url),
+  },
+  app: {
+    accessibilityEnabled: () => ipcRenderer.invoke(IPC.appAccessibilityEnabled),
+    keepAwakeState: () => ipcRenderer.invoke(IPC.appKeepAwakeState),
+    quitChoice: (choice: QuitChoice) => ipcRenderer.invoke(IPC.appQuitChoice, choice),
+    pendingQuit: () => ipcRenderer.invoke(IPC.appPendingQuit),
+    onCloseHint: (listener: () => void) => {
+      const wrapped = (): void => listener();
+      ipcRenderer.on(IPC.appCloseHint, wrapped);
+      return () => ipcRenderer.removeListener(IPC.appCloseHint, wrapped);
+    },
+    closeWindow: () => ipcRenderer.invoke(IPC.appCloseWindow),
+    startupReport: () => ipcRenderer.invoke(IPC.appStartupReport),
+    dismissStartupReport: () => ipcRenderer.invoke(IPC.appStartupReportDismiss),
+    retryStartupReport: () => ipcRenderer.invoke(IPC.appStartupReportRetry),
+    onStartupReportChanged: (listener: () => void) => {
+      const wrapped = (): void => listener();
+      ipcRenderer.on(IPC.appStartupReportChanged, wrapped);
+      return () => ipcRenderer.removeListener(IPC.appStartupReportChanged, wrapped);
+    },
+    takeOpenRequest: () => ipcRenderer.invoke(IPC.appTakeOpenRequest),
+    onOpenRequest: (listener: () => void) => {
+      const wrapped = (): void => listener();
+      ipcRenderer.on(IPC.appOpenRequest, wrapped);
+      return () => ipcRenderer.removeListener(IPC.appOpenRequest, wrapped);
+    },
+    onQuitRequest: (listener: (request: QuitRequest) => void) => {
+      const wrapped = (_e: unknown, request: QuitRequest): void => listener(request);
+      ipcRenderer.on(IPC.appQuitRequest, wrapped);
+      return () => ipcRenderer.removeListener(IPC.appQuitRequest, wrapped);
+    },
+  },
+  notifications: {
+    state: () => ipcRenderer.invoke(IPC.notificationsState),
+    onStateChanged: (listener: () => void) => {
+      const wrapped = (): void => listener();
+      ipcRenderer.on(IPC.notificationsStateChanged, wrapped);
+      return () => ipcRenderer.removeListener(IPC.notificationsStateChanged, wrapped);
+    },
+    test: () => ipcRenderer.invoke(IPC.notificationsTest),
+    openSystemSettings: () => ipcRenderer.invoke(IPC.notificationsOpenSystemSettings),
+  },
+  costs: {
+    summary: (projectId: string) => ipcRenderer.invoke(IPC.usageSummary, projectId),
+    breakdown: (projectId: string, includeArchived: boolean) =>
+      ipcRenderer.invoke(IPC.usageBreakdown, projectId, includeArchived),
+    onChanged: (listener: () => void) => {
+      const wrapped = (): void => listener();
+      ipcRenderer.on(IPC.usageChanged, wrapped);
+      return () => ipcRenderer.removeListener(IPC.usageChanged, wrapped);
+    },
+  },
+  prices: {
+    overrides: () => ipcRenderer.invoke(IPC.usageOverrideList),
+    unpriced: () => ipcRenderer.invoke(IPC.usageUnpricedList),
+    save: (price: unknown) => ipcRenderer.invoke(IPC.usageOverrideSave, price),
+    remove: (provider: string, model: string) => ipcRenderer.invoke(IPC.usageOverrideRemove, provider, model),
+    shipped: (provider: string, model: string) => ipcRenderer.invoke(IPC.usageShipped, provider, model),
+    shippedVersion: () => ipcRenderer.invoke(IPC.usageShippedVersion),
+  },
+  status: {
+    summary: () => ipcRenderer.invoke(IPC.statusSummary),
+    setVisibility: (sessionId: string | null, windowFocused: boolean) =>
+      ipcRenderer.invoke(IPC.sessionsVisibility, { sessionId, windowFocused }),
+  },
+  sessions: {
+    list: (workspaceId: string) => ipcRenderer.invoke(IPC.sessionList, workspaceId),
+    search: (sessionId: string, query: string) => ipcRenderer.invoke(IPC.sessionSearch, sessionId, query),
+    jump: (sessionId: string, line: number) => ipcRenderer.invoke(IPC.sessionJump, sessionId, line),
+    setVisible: (sessionIds: string[]) => ipcRenderer.send(IPC.sessionVisible, sessionIds),
+    thumbnails: (sessionIds: string[]) => ipcRenderer.invoke(IPC.sessionThumbnails, sessionIds),
+    onThumbnail: (listener: (event: SessionThumbnailEvent) => void) => {
+      const wrapped = (_event: IpcRendererEvent, payload: SessionThumbnailEvent): void => listener(payload);
+      ipcRenderer.on(IPC.sessionThumbnail, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sessionThumbnail, wrapped);
+    },
+    onChanged: (listener: () => void) => {
+      const wrapped = (): void => listener();
+      ipcRenderer.on(IPC.sessionsChanged, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sessionsChanged, wrapped);
+    },
+    start: (input: SessionStartDto) => ipcRenderer.invoke(IPC.sessionStart, input),
+    end: (sessionId: string) => ipcRenderer.invoke(IPC.sessionEnd, sessionId),
+    archive: (sessionId: string) => ipcRenderer.invoke(IPC.sessionArchive, sessionId),
+    rename: (sessionId: string, name: string) => ipcRenderer.invoke(IPC.sessionRename, sessionId, name),
+    sendNow: (sessionId: string) => ipcRenderer.invoke(IPC.sessionSendNow, sessionId),
+    open: (sessionId: string, cols: number, rows: number) => ipcRenderer.invoke(IPC.sessionOpen, sessionId, cols, rows),
+    input: (sessionId: string, data: string) => ipcRenderer.send(IPC.sessionInput, sessionId, data),
+    resize: (sessionId: string, cols: number, rows: number) => ipcRenderer.send(IPC.sessionResize, sessionId, cols, rows),
+    close: (sessionId: string) => ipcRenderer.invoke(IPC.sessionClose, sessionId),
+    onEvent: (listener: (event: SessionAttachEvent) => void) => {
+      const wrapped = (_event: IpcRendererEvent, payload: SessionAttachEvent): void => listener(payload);
+      ipcRenderer.on(IPC.sessionEvent, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sessionEvent, wrapped);
+    },
+    hookStatuses: () => ipcRenderer.invoke(IPC.sessionStatusList),
+    onHookStatus: (listener: (change: SessionHookStatusDto) => void) => {
+      const wrapped = (_event: IpcRendererEvent, payload: SessionHookStatusDto): void => listener(payload);
+      ipcRenderer.on(IPC.sessionStatus, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sessionStatus, wrapped);
+    },
+  },
+  cursorHooks: {
+    offer: (directory: string) => ipcRenderer.invoke(IPC.cursorHooksOffer, directory),
+    apply: (directory: string) => ipcRenderer.invoke(IPC.cursorHooksApply, directory),
+    decline: (directory: string) => ipcRenderer.invoke(IPC.cursorHooksDecline, directory),
+    declined: (directory: string) => ipcRenderer.invoke(IPC.cursorHooksDeclined, directory),
+    undecline: (directory: string) => ipcRenderer.invoke(IPC.cursorHooksUndecline, directory),
+    offerRemoval: (directory: string) => ipcRenderer.invoke(IPC.cursorHooksOfferRemoval, directory),
+    applyRemoval: (directory: string) => ipcRenderer.invoke(IPC.cursorHooksApplyRemoval, directory),
+  },
+  projects: {
+    list: () => ipcRenderer.invoke(IPC.projectList),
+    create: (input: ProjectInputDto) => ipcRenderer.invoke(IPC.projectCreate, input),
+    update: (id: string, input: ProjectInputDto) => ipcRenderer.invoke(IPC.projectUpdate, id, input),
+    listWorkspaces: (projectId: string) => ipcRenderer.invoke(IPC.workspaceList, projectId),
+    archiveWorkspace: (workspaceId: string) => ipcRenderer.invoke(IPC.workspaceArchive, workspaceId),
+    deleteCounts: (projectId: string) => ipcRenderer.invoke(IPC.projectDeleteCounts, projectId),
+    deleteProject: (projectId: string, typedName: string) => ipcRenderer.invoke(IPC.projectDeleteHard, projectId, typedName),
+    archiveList: (projectId: string) => ipcRenderer.invoke(IPC.projectArchiveList, projectId),
+    storedOutput: (sessionId: string) => ipcRenderer.invoke(IPC.sessionStoredOutput, sessionId),
+    createWorkspace: (projectId: string, input: WorkspaceInputDto, place: { x: number; y: number }) =>
+      ipcRenderer.invoke(IPC.workspaceCreate, projectId, input, place),
+    updateWorkspace: (id: string, input: WorkspaceInputDto) => ipcRenderer.invoke(IPC.workspaceUpdate, id, input),
+    setGeometry: (id: string, geometry: FrameGeometryDto) => ipcRenderer.invoke(IPC.workspaceSetGeometry, id, geometry),
+  },
+};
+
+contextBridge.exposeInMainWorld('seh', api);

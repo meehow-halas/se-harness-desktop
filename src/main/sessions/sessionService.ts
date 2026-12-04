@@ -1,0 +1,367 @@
+import { randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
+import type { HarnessProfile } from '../harness/profiles';
+import type { TmuxGuard } from '../harness/service';
+import type { Project, Workspace } from '../projects/projectStore';
+import { buildSessionCommand, effectiveValues } from './command';
+import type { EventLog } from './eventLog';
+import { hookCommands } from './eventLog';
+import { type ExitReason, type NewSession, type Session, type SessionStore } from './sessionStore';
+import type { TmuxServer } from './tmuxServer';
+import type { ReconcileResult } from '../lifecycle/startupReport';
+
+// True when the path exists and is a directory (006 D12: a session directory must exist when the session starts).
+function isExistingDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+export interface SessionServiceDeps {
+  store: SessionStore;
+  tmux: TmuxServer;
+  events: EventLog;
+  profiles: { get(id: string): HarnessProfile | null };
+  projects: { getWorkspace(id: string): Workspace | null; getProject(id: string): Project | null };
+  guard: () => Promise<TmuxGuard>;
+  // The session ended (exit, end, lost): the app stores its scrollback (014). Optional.
+  onEnded?(sessionId: string): void;
+  // Login-shell environment (001): PATH, LANG and LC_* are passed to every session.
+  baseEnv: () => NodeJS.ProcessEnv;
+  now?: () => string;
+  newId?: () => string;
+  signal?: (pid: number, signal: NodeJS.Signals) => void;
+  // The status endpoint (008): a session's variables and its tokens. Optional: without it sessions start as before.
+  status?: SessionStatusPort;
+}
+
+export interface SessionStatusPort {
+  // Directory of the `sehd` CLI (016), put first on the session's PATH.
+  binDir?: string;
+  // Issues the session's token and returns the session variables (SEHD_TOKEN, SEHD_SOCKET, SEHD_HOOK).
+  environment(sessionId: string): Readonly<Record<string, string>>;
+  // The session has ended: its token stops working.
+  invalidate(sessionId: string): void;
+  // Extra harness arguments for a session of this built-in kind (009: --settings / --hook injection).
+  harnessArgs?(builtIn: string | null): string[];
+  // The tmux session was created: the status is `starting` (009).
+  // `statusOff`: the session cannot be tracked (016 Cursor child without hook entries): shown as Status off.
+  started?(sessionId: string, builtIn: string | null, provider: string | null, cwd: string, statusOff: boolean): void;
+  // The app restarted and the session still runs (016): its hooks are tracked again, status `unknown` until the next event.
+  resumed?(sessionId: string, builtIn: string | null, provider: string | null, cwd: string): void;
+}
+
+export interface StartSessionInput {
+  workspaceId: string;
+  harnessProfileId?: string;
+  // The session's working directory (006 D12). Empty: the workspace's directory, else the project's.
+  directory?: string | null;
+  name?: string;
+  model?: string | null;
+  initialPrompt?: string | null;
+  cols: number;
+  rows: number;
+  env?: Readonly<Record<string, string>>;
+  // Status off from the start (016 Cursor child without hook entries). Default false.
+  statusOff?: boolean;
+}
+
+// Server options listed in 005 (`show-options`). set-clipboard is a server option; the rest are global.
+export const SERVER_OPTIONS: readonly { scope: 'global' | 'server'; key: string; value: string }[] = [
+  { scope: 'global', key: 'remain-on-exit', value: 'on' },
+  { scope: 'global', key: 'mouse', value: 'on' },
+  { scope: 'global', key: 'history-limit', value: '50000' },
+  { scope: 'global', key: 'status', value: 'off' },
+  { scope: 'server', key: 'set-clipboard', value: 'external' },
+  { scope: 'global', key: 'window-size', value: 'latest' },
+];
+
+const PASSED_ENV_KEYS = (key: string): boolean => key === 'PATH' || key === 'LANG' || key.startsWith('LC_');
+
+export class SessionService {
+  private readonly now: () => string;
+  private readonly newId: () => string;
+  private readonly signal: (pid: number, signal: NodeJS.Signals) => void;
+  // Starts run one at a time, so each default name counts the rows the previous start inserted.
+  private startQueue: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly deps: SessionServiceDeps) {
+    this.now = deps.now ?? (() => new Date().toISOString());
+    this.newId = deps.newId ?? (() => randomUUID());
+    this.signal = deps.signal ?? ((pid, sig) => process.kill(pid, sig));
+  }
+
+  get(id: string): Session | null {
+    return this.deps.store.get(id);
+  }
+
+  list(workspaceId: string): Session[] {
+    return this.deps.store.listForWorkspace(workspaceId);
+  }
+
+  start(input: StartSessionInput): Promise<Session> {
+    const run = this.startQueue.then(() => this.startOne(input));
+    this.startQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async startOne(input: StartSessionInput): Promise<Session> {
+    const guard = await this.deps.guard();
+    if (!guard.allowed) throw new Error(`${guard.reason} ${guard.command}`);
+
+    const workspace = this.deps.projects.getWorkspace(input.workspaceId);
+    if (!workspace) throw new Error(`Workspace ${input.workspaceId} does not exist`);
+    const project = this.deps.projects.getProject(workspace.projectId);
+    const override = input.directory ?? null;
+    if (override !== null && !isExistingDirectory(override)) throw new Error(`The directory does not exist: ${override}`);
+    const cwd = override ?? workspace.directory ?? project?.directory ?? null;
+    if (cwd === null) throw new Error('The workspace has no directory to start the session in');
+
+    const profile = this.deps.profiles.get(input.harnessProfileId ?? workspace.harnessProfileId);
+    if (!profile) throw new Error('The harness profile does not exist');
+    if (profile.resolvedPath === null) throw new Error(`${profile.name} is not found on this machine`);
+
+    const values = effectiveValues({
+      templates: { model: profile.modelTemplate, prompt: profile.promptTemplate },
+      model: input.model ?? null,
+      prompt: input.initialPrompt ?? null,
+    });
+    const name = input.name?.trim() ? input.name.trim() : `${profile.name} ${this.deps.store.countForWorkspace(workspace.id) + 1}`;
+
+    const base = this.deps.baseEnv();
+    const passed: Record<string, string> = {};
+    for (const [key, value] of Object.entries(base)) {
+      if (value !== undefined && PASSED_ENV_KEYS(key)) passed[key] = value;
+    }
+    // sehd (016) comes first on PATH so agents find it; the login-shell PATH follows unchanged.
+    const binDir = this.deps.status?.binDir;
+    if (binDir !== undefined) passed.PATH = passed.PATH ? `${binDir}:${passed.PATH}` : binDir;
+    const command = buildSessionCommand({
+      command: profile.resolvedPath,
+      args: [...profile.args, ...(this.deps.status?.harnessArgs?.(profile.builtIn) ?? [])],
+      env: { ...passed, ...profile.env, ...(input.env ?? {}) },
+      templates: { model: profile.modelTemplate, prompt: profile.promptTemplate },
+      model: values.model,
+      prompt: values.prompt,
+    });
+
+    const id = this.newId();
+    const tmuxName = `seh-${id}`;
+    const statusEnv = this.deps.status?.environment(id) ?? {};
+    try {
+      await this.deps.tmux.createSession({
+        name: tmuxName,
+        cols: input.cols,
+        rows: input.rows,
+        cwd,
+        command,
+        serverOptions: SERVER_OPTIONS,
+        hooks: hookCommands(this.deps.events.file),
+        env: statusEnv,
+      });
+    } catch (err) {
+      this.deps.status?.invalidate(id);
+      throw err;
+    }
+
+    const row: NewSession = {
+      id,
+      workspaceId: workspace.id,
+      harnessProfileId: profile.id,
+      name,
+      model: values.model,
+      initialPrompt: values.prompt,
+      tmuxName,
+      createdAt: this.now(),
+      directory: override,
+    };
+    try {
+      const session = this.deps.store.insert(row);
+      // Only a recorded session is marked starting: a failed insert leaves no status behind (009).
+      this.deps.status?.started?.(id, profile.builtIn, profile.provider, cwd, input.statusOff === true);
+      return session;
+    } catch (err) {
+      this.deps.status?.invalidate(id);
+      // Never leave an unrecorded tmux session of this app behind; say so if it could not be removed.
+      const killed = await this.deps.tmux.killSession(tmuxName);
+      if (killed.code !== 0) {
+        throw new Error(`${(err as Error).message}; tmux session ${tmuxName} was not removed: ${killed.stderr.trim() || `exit ${killed.code}`}`);
+      }
+      throw err;
+    }
+  }
+
+  // End session: signals the harness process only. The tmux session and its dead pane stay (remain-on-exit).
+  // The exit is recorded when the pane dies (pane-died event or reconciliation), as reason killed.
+  async end(id: string): Promise<Session> {
+    const session = this.running(id);
+    const panes = await this.deps.tmux.panes();
+    // tmux did not answer: the session is not ended, and the caller must know that.
+    if (panes === null) throw new Error(`tmux did not answer; session ${id} was not ended`);
+    const pane = panes.find((p) => p.sessionName === session.tmuxName);
+    if (!pane || pane.dead || pane.pid === null) {
+      await this.reconcile();
+      return this.require(id);
+    }
+    // The session may have ended while the pane list was read: then its pid may be gone or reused, so do nothing.
+    if (this.require(id).status !== 'running') return this.require(id);
+    this.deps.store.setKillRequested(id);
+    try {
+      this.signal(pane.pid, 'SIGTERM');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ESRCH') throw err;
+    }
+    return this.require(id);
+  }
+
+  rename(id: string, name: string): Session {
+    const trimmed = name.trim();
+    if (trimmed === '') throw new Error('A session name cannot be empty');
+    this.require(id);
+    this.deps.store.rename(id, trimmed);
+    return this.require(id);
+  }
+
+  // Every live session's status, as one string: compared before and after an exit check to tell the window (006).
+  statesFingerprint(): string {
+    return JSON.stringify(this.deps.store.listLive().map((s) => [s.id, s.status, s.exitReason]));
+  }
+
+  // Running sessions as panes, taken before an exit check so their screen can be stored after it (006).
+  runningPanes(): { sessionId: string; tmuxName: string }[] {
+    return this.deps.store
+      .listLive()
+      .filter((s) => s.status === 'running' && s.exitReason === null)
+      .map((s) => ({ sessionId: s.id, tmuxName: s.tmuxName }));
+  }
+
+  // Reads the hook event file and applies its events to running sessions.
+  drainEvents(): void {
+    for (const event of this.deps.events.drain()) {
+      const session = this.deps.store.listLive().find((s) => s.tmuxName === event.sessionName);
+      if (!session || session.status !== 'running') continue;
+      if (event.kind === 'pane-died') {
+        this.endRow(session.id, { exitCode: event.exitStatus, exitReason: session.killRequested ? 'killed' : null });
+      } else {
+        this.endRow(session.id, { exitCode: null, exitReason: 'lost' });
+      }
+    }
+  }
+
+  // After the first reconciliation of an app start: running sessions whose tmux session still exists are tracked again.
+  // `only`: the sessions that were running at app start, when the check ran later (007 Retry).
+  async resumeSurvivors(only?: readonly string[]): Promise<void> {
+    const running = this.deps.store.listLive().filter((s) => s.status === 'running' && (only === undefined || only.includes(s.id)));
+    if (running.length === 0) return;
+    const names = await this.deps.tmux.sessionNames();
+    if (names === null) return;
+    for (const session of running) {
+      if (!names.has(session.tmuxName)) continue;
+      const workspace = this.deps.projects.getWorkspace(session.workspaceId);
+      const project = workspace ? this.deps.projects.getProject(workspace.projectId) : null;
+      const cwd = session.directory ?? workspace?.directory ?? project?.directory ?? null;
+      const profile = this.deps.profiles.get(session.harnessProfileId);
+      if (profile === null || cwd === null) continue;
+      this.deps.status?.resumed?.(session.id, profile.builtIn, profile.provider, cwd);
+    }
+  }
+
+  // Reconciliation: events first, then the server's own state. Missing server or missing tmux session → lost.
+  async reconcile(): Promise<ReconcileResult> {
+    this.drainEvents();
+    // Snapshot before any await: a session started during the tmux queries is not in it, so it is never judged lost.
+    const snapshot = this.deps.store.listLive();
+    const state = await this.deps.tmux.serverState();
+    // Unknown (tmux could not be run): change nothing; losing sessions is not reversible.
+    if (state === 'unknown') {
+      const reason = this.deps.tmux.lastFailure;
+      return { ok: false, reason: reason === undefined ? 'tmux did not answer.' : reason };
+    }
+    const serverUp = state === 'running';
+    const names = serverUp ? await this.deps.tmux.sessionNames() : new Set<string>();
+    const panes = serverUp ? await this.deps.tmux.panes() : [];
+    // A failed query is unknown, not "no sessions": change nothing.
+    if (names === null || panes === null) return { ok: false, reason: 'tmux did not answer.' };
+    for (const seen of snapshot) {
+      // Re-read: events or another operation may have ended the session during the awaits above.
+      const session = this.deps.store.get(seen.id);
+      if (!session || session.deletedAt !== null || session.status !== seen.status) continue;
+      const present = names.has(session.tmuxName);
+      if (!present) {
+        this.markGone(session);
+        continue;
+      }
+      const pane = panes.find((p) => p.sessionName === session.tmuxName);
+      if (session.status === 'running' && pane?.dead) {
+        this.endRow(session.id, { exitCode: pane.deadStatus, exitReason: session.killRequested ? 'killed' : null });
+      }
+    }
+    return { ok: true };
+  }
+
+  // The open view's PTY client ended: has-session for that session only.
+  async onViewClosed(id: string): Promise<Session | null> {
+    const before = this.deps.store.get(id);
+    if (!before || before.deletedAt !== null) return before;
+    const present = await this.deps.tmux.hasSession(before.tmuxName);
+    // Unknown (tmux did not answer): change nothing.
+    if (present === null) return this.deps.store.get(id);
+    // Re-read: events may have ended the session during the await; markGone works from the current row.
+    const current = this.deps.store.get(id);
+    if (current && current.deletedAt === null && !present) this.markGone(current);
+    return this.deps.store.get(id);
+  }
+
+  async attachCommand(id: string): Promise<{ file: string; args: string[] }> {
+    const session = this.require(id);
+    return { file: 'tmux', args: this.deps.tmux.attachArgs(session.tmuxName) };
+  }
+
+  async capture(id: string, mode: 'screen' | 'history'): Promise<string> {
+    return this.deps.tmux.capture(this.require(id).tmuxName, mode === 'history');
+  }
+
+  // History search jump (006 D17): copy-mode on the pane at that history line. An ended session's dead pane can be
+  // searched and jumped in; a lost one has no pane.
+  async jumpTo(id: string, line: number): Promise<void> {
+    const session = this.require(id);
+    if (session.exitReason === 'lost') throw new Error('This session ended and has no live terminal.');
+    try {
+      await this.deps.tmux.copyModeAt(session.tmuxName, line);
+    } catch (err) {
+      // The pane may be gone: reconcile so the list shows it, then say what happened in plain words.
+      await this.reconcile();
+      throw new Error(`The session's terminal could not be reached. ${(err as Error).message}`);
+    }
+  }
+
+  // Every end of a session goes through here, so its token is invalidated with it (008).
+  private endRow(id: string, outcome: { exitCode: number | null; exitReason: ExitReason | null }): void {
+    this.deps.store.end(id, outcome, this.now());
+    this.deps.status?.invalidate(id);
+    // The session has ended: its scrollback is stored from the dead pane (014). Errors do not change the end.
+    this.deps.onEnded?.(id);
+  }
+
+  private markGone(session: Session): void {
+    if (session.status === 'running') {
+      this.endRow(session.id, { exitCode: null, exitReason: 'lost' });
+    } else if (session.exitReason !== 'lost') {
+      this.deps.store.markLost(session.id, this.now());
+    }
+  }
+
+  private require(id: string): Session {
+    const session = this.deps.store.get(id);
+    if (!session) throw new Error(`Session ${id} does not exist`);
+    return session;
+  }
+
+  private running(id: string): Session {
+    const session = this.require(id);
+    if (session.status !== 'running') throw new Error(`Session ${id} has already ended`);
+    return session;
+  }
+}

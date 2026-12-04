@@ -1,9 +1,9 @@
 ---
 id: 011-status-display-aggregation-and-unread
 title: Status display, aggregation and unread
-status: todo
+status: done
 type: feature
-depends: [004-projects-and-workspaces, 006-terminal-view-and-session-actions, 009-claude-code-and-omp-status-adapters, 010-cursor-status-adapter]
+depends: [004-projects-and-workspaces, 006-terminal-view-and-session-actions, 009-claude-code-and-omp-status-adapters]
 relates: [012-notifications-badge-and-tray]
 tracker:
 ui: true

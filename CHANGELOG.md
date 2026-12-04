@@ -1,0 +1,32 @@
+# Changelog
+
+## [Unreleased]
+
+### Fixed
+
+- 011-status-display-aggregation-and-unread (2026-12-04): Project tree: workspace names stay readable and no text overlaps the cost; nodes show the session count, unread dot and attention number, with counters in the tooltip
+- 009-claude-code-and-omp-status-adapters (2026-12-04): An omp subagent no longer sets the session idle or exited while the session still works
+- 008-status-endpoint (2026-12-04): The session token no longer appears in process arguments (`ps`)
+- 013-usage-collection-and-pricing (2026-12-04): omp usage comes from the tokens and cost omp reports, so sessions that are not on screen are counted too
+- 006-terminal-view-and-session-actions (2026-12-04): The "Cmd+click to open" hint over a terminal link is visible again
+- 015-cost-presentation (2026-12-04): Button to Settings > Prices under the cost summary when records have no price
+
+### Changed
+
+- 007-background-run-and-app-exit (2026-12-04): The window reopens with its last size, position, maximised and full screen state
+- 012-notifications-badge-and-tray (2026-12-04): Notifications, Dock badge and tray on macOS: per-status desktop notifications, attention count, tray menu with jumps to sessions, Settings > Notifications
+- 007-background-run-and-app-exit (2026-12-04): Background run and app exit on macOS: app stays in the Dock without a window, Quit dialog to leave or end sessions, restore banners, keep-awake setting
+- 016-agent-session-orchestration (2026-12-03): Agent session orchestration: `sehd` commands for child sessions, orchestrator wake on child turn ends, child limit setting
+- 011-status-display-aggregation-and-unread (2026-12-03): Status display: session status on tiles and open view, aggregation per workspace and project, unread marks, announcements
+- 010-cursor-status-adapter (2026-12-03): Cursor status adapter (WiP, Cursor hidden from harness choices): consented project hooks file, hook status mapping, needs-input detection from the pane
+- 015-cost-presentation (2026-12-02): Cost presentation: cost slots in tree, frame, tiles and project details, breakdowns, Settings > Prices dialog with shipped price line
+- 014-session-archive (2026-12-02): Session archive: soft-deleted sessions, workspaces and projects listed in project details with stored output viewer, hard project delete with Cursor hook cleanup
+- 013-usage-collection-and-pricing (2026-12-01): Usage collection and pricing: usage records from Cursor stop, Claude Code statusline and omp estimate; versioned price table with overrides, 015 aggregates, reprice and remove-override actions, Settings > Prices
+- 006-terminal-view-and-session-actions (2026-12-01): Terminal view and session actions: tiles with thumbnails, open terminal view, new/rename/end session, history search, copy/paste, links, screen reader toggle
+- 009-claude-code-and-omp-status-adapters (2026-12-01): Claude Code and omp status adapters: hook-based status mapping, 10 s trust check, 60 s idle rule, settings/hook injection, status published to the renderer
+- 008-status-endpoint (2026-12-01): Status endpoint: unix socket server with per-session tokens, event bus, request/response framing and the sehd-hook helper
+- 005-tmux-session-backend (2026-12-01): tmux session backend: sessions table (migration v4), dedicated tmux server, start/end/rename, pane-died/session-closed/reconciliation exit detection, attach command and capture-pane
+- 004-projects-and-workspaces (2026-12-01): Projects and workspaces: project tree, canvas of workspace frames, default harness inheritance
+- 003-harness-profiles (2026-12-01): Harness profiles: built-in and user profiles, path and version detection, minimum-version checks, Settings > Harnesses
+- 002-packaging-and-signing (2026-12-01): Packaging: macOS ad-hoc signed and Linux builds (Linux WiP), packed-app PTY smoke and CI checks
+- 001-app-foundation (2026-12-01): App foundation: Electron main and React renderer, typed IPC bridge, SQLite with migrations, login-shell environment, single instance
