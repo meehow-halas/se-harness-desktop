@@ -1,5 +1,7 @@
 // Shared between main, preload and renderer. Channel names and the bridge shape live here only.
 
+import type { KeepAwakeState, QuitChoice, QuitRequest, QuitResult } from './lifecycle';
+
 export const IPC = {
   ping: 'app:ping',
   uiStateGet: 'ui-state:get',
@@ -67,6 +69,9 @@ export const IPC = {
   sessionSearch: 'sessions:search',
   sessionJump: 'sessions:jump',
   appAccessibilityEnabled: 'app:accessibility-enabled',
+  appKeepAwakeState: 'app:keep-awake-state',
+  appQuitRequest: 'app:quit-request',
+  appQuitChoice: 'app:quit-choice',
   shellOpenExternal: 'shell:open-external',
 } as const;
 
@@ -236,6 +241,11 @@ export interface ShellApi {
 // Whether the OS reports assistive technology (006 D11). The terminal's screen reader mode follows it.
 export interface AppApi {
   accessibilityEnabled(): Promise<boolean>;
+  // The keep-awake assertion state (007), for the status line under the Settings checkbox.
+  keepAwakeState(): Promise<KeepAwakeState>;
+  // The Quit dialog (007): the main process asks when sessions are live; the choice comes back here.
+  quitChoice(choice: QuitChoice): Promise<QuitResult>;
+  onQuitRequest(listener: (request: QuitRequest) => void): () => void;
 }
 
 // The system clipboard, for the terminal only (006 D9, D16): OSC 52 and Cmd/Ctrl+C copy, Cmd/Ctrl+V paste.

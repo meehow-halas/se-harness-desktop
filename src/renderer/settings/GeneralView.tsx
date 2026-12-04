@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_CHILDREN_KEY, MAX_CHILDREN_MAX, MAX_CHILDREN_MIN, clampMaxChildren } from '../../shared/orchestration';
 import { SCREEN_READER_KEY } from '../terminal/screenReader';
+import { KEEP_AWAKE_KEY, type KeepAwakeState } from '../../shared/lifecycle';
 import { MAX_CHILDREN_ERROR, createSerialSaver, planMaxChildrenSave, type MaxChildrenSaveResult } from '../sessions/orchestrationView';
 
 type Load =
   | { state: 'loading' }
   | { state: 'error'; message: string }
-  | { state: 'ready'; toggleOn: boolean; osReports: boolean; maxChildren: number };
+  | { state: 'ready'; toggleOn: boolean; osReports: boolean; maxChildren: number; keepAwakeOn: boolean; keepAwakeState: KeepAwakeState };
+
+// The line under the keep-awake checkbox (007). Nothing when the setting is off.
+export function keepAwakeStatusText(on: boolean, state: KeepAwakeState): string {
+  if (!on) return '';
+  if (state === 'active') return 'Currently keeping the system awake.';
+  if (state === 'failed') return 'Could not keep the system awake.';
+  return 'Not active: no session is working.';
+}
 
 export function GeneralView() {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
@@ -24,14 +33,16 @@ export function GeneralView() {
       window.seh.app.accessibilityEnabled(),
       window.seh.settings.get(SCREEN_READER_KEY, false),
       window.seh.settings.get(MAX_CHILDREN_KEY, null),
+      window.seh.settings.get(KEEP_AWAKE_KEY, false),
+      window.seh.app.keepAwakeState(),
     ])
-      .then(([osReports, stored, maxStored]) => {
+      .then(([osReports, stored, maxStored, keepStored, keepState]) => {
         if (cancelled) return;
         // The same clamp as the app uses when it starts a child, so the field shows the value that applies.
         const maxChildren = clampMaxChildren(maxStored);
         setMaxText(String(maxChildren));
         saverRef.current = createSerialSaver((value) => window.seh.settings.set(MAX_CHILDREN_KEY, value), maxChildren);
-        setLoad({ state: 'ready', toggleOn: stored === true, osReports, maxChildren });
+        setLoad({ state: 'ready', toggleOn: stored === true, osReports, maxChildren, keepAwakeOn: keepStored === true, keepAwakeState: keepState });
       })
       .catch((err: unknown) => {
         if (!cancelled) setLoad({ state: 'error', message: err instanceof Error ? err.message : 'Settings could not be read.' });
@@ -40,6 +51,35 @@ export function GeneralView() {
       cancelled = true;
     };
   }, []);
+
+  // Saved at once on change (007). On failure the box reverts and says so.
+  function onKeepAwake(next: boolean) {
+    if (load.state !== 'ready') return;
+    const previous = load.keepAwakeOn;
+    setLoad({ ...load, keepAwakeOn: next });
+    setSaveError(null);
+    window.seh.settings
+      .set(KEEP_AWAKE_KEY, next)
+      .then(() => window.seh.app.keepAwakeState())
+      .then((state) => setLoad((current) => (current.state === 'ready' ? { ...current, keepAwakeState: state } : current)))
+      .catch(() => {
+        setLoad((current) => (current.state === 'ready' ? { ...current, keepAwakeOn: previous } : current));
+        setSaveError('Could not save this setting. Try again.');
+      });
+  }
+
+  // While the setting is on, the status line follows the assertion (007).
+  const keepAwakeOn = load.state === 'ready' ? load.keepAwakeOn : false;
+  useEffect(() => {
+    if (!keepAwakeOn) return;
+    const timer = setInterval(() => {
+      window.seh.app
+        .keepAwakeState()
+        .then((state) => setLoad((current) => (current.state === 'ready' ? { ...current, keepAwakeState: state } : current)))
+        .catch(() => undefined);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [keepAwakeOn]);
 
   function onToggle(next: boolean) {
     if (load.state !== 'ready') return;
@@ -97,6 +137,13 @@ export function GeneralView() {
           <label>
             <input type="checkbox" checked={load.toggleOn} onChange={(e) => onToggle(e.target.checked)} /> Screen reader mode for terminals
           </label>
+          <div>
+            <label>
+              <input type="checkbox" checked={load.keepAwakeOn} onChange={(e) => onKeepAwake(e.target.checked)} /> Keep the system awake while agents are working
+            </label>
+            <p className="help">Prevents the system from sleeping when idle while any session is working. Does not prevent sleep when you close the lid.</p>
+            <p role="status">{keepAwakeStatusText(load.keepAwakeOn, load.keepAwakeState)}</p>
+          </div>
           <p className="help">
             {load.osReports
               ? 'Your system reports assistive technology, so screen reader mode is on whatever this setting says.'

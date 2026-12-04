@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type { QuitChoice, QuitRequest } from '../shared/lifecycle';
 import {
   IPC,
   type FrameGeometryDto,
@@ -43,6 +44,13 @@ const api: SehApi = {
   },
   app: {
     accessibilityEnabled: () => ipcRenderer.invoke(IPC.appAccessibilityEnabled),
+    keepAwakeState: () => ipcRenderer.invoke(IPC.appKeepAwakeState),
+    quitChoice: (choice: QuitChoice) => ipcRenderer.invoke(IPC.appQuitChoice, choice),
+    onQuitRequest: (listener: (request: QuitRequest) => void) => {
+      const wrapped = (_e: unknown, request: QuitRequest): void => listener(request);
+      ipcRenderer.on(IPC.appQuitRequest, wrapped);
+      return () => ipcRenderer.removeListener(IPC.appQuitRequest, wrapped);
+    },
   },
   costs: {
     summary: (projectId: string) => ipcRenderer.invoke(IPC.usageSummary, projectId),

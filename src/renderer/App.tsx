@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GeneralView } from './settings/GeneralView';
+import { QuitDialog } from './app/QuitDialog';
 import { HarnessesView } from './settings/HarnessesView';
 import { PricesView } from './settings/PricesView';
 import { ProjectsView } from './projects/ProjectsView';
@@ -43,6 +44,7 @@ export function App() {
         <main className="projects-main">
           <ProjectsView />
         </main>
+        <QuitDialog />
       </div>
     );
   }
@@ -77,6 +79,7 @@ export function App() {
           {section === 'general' ? <GeneralView /> : section === 'harnesses' ? <HarnessesView /> : <PricesView />}
         </main>
       </div>
+      <QuitDialog />
     </div>
   );
 }

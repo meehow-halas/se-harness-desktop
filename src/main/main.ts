@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, powerSaveBlocker, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openDatabase, type Db } from './db/database';
@@ -7,6 +7,9 @@ import { runMigrations } from './db/migrate';
 import * as pty from 'node-pty';
 import { getSessionEnv, importLoginShellEnv } from './env';
 import { registerIpc } from './ipc';
+import { KeepAwake } from './lifecycle/keepAwake';
+import { endAllSessions, quitPlan } from './lifecycle/quit';
+import { KEEP_AWAKE_KEY, type QuitRequest, type QuitResult } from '../shared/lifecycle';
 import { registerHarnessIpc } from './harness/ipc';
 import { ProfileStore } from './harness/profiles';
 import { createProbe, loadTestedCursorVersions } from './harness/probe';
@@ -121,9 +124,13 @@ async function bootstrap(): Promise<void> {
   }
 
   const uiState = new KeyValueStore(db, 'ui_state');
+  const ipcSettings = new KeyValueStore(db, 'settings');
   registerIpc(ipcMain, {
     uiState,
-    settings: new KeyValueStore(db, 'settings'),
+    settings: ipcSettings,
+    onSettingSet: (key) => {
+      if (key === KEEP_AWAKE_KEY) refreshKeepAwake();
+    },
   });
   app.on('will-quit', () => db?.close());
 
@@ -157,6 +164,8 @@ async function bootstrap(): Promise<void> {
   const claudeConfig = parseClaudeAdapterConfig(
     fs.readFileSync(path.join(app.getAppPath(), 'resources', 'adapters', 'claude-code.json'), 'utf8'),
   );
+  // Set once the sessions service and the settings store exist (007 keep-awake); status changes may come earlier.
+  let refreshKeepAwake: () => void = () => undefined;
   // The summary (011) is created after the sessions service; status changes reach it through this closure.
   let summary: StatusSummary | null = null;
   const sendStatus = publishToWindow((channel, payload) => mainWindow?.webContents.send(channel, payload));
@@ -165,6 +174,7 @@ async function bootstrap(): Promise<void> {
   let wake: WakeEngine | null = null;
   const statusStore = new SessionStatusStore((change) => {
     sendStatus(change);
+    refreshKeepAwake();
     summary?.onStatusChanged(change.sessionId);
     if (change.status === 'exited') orchestration?.childEnded(change.sessionId);
     orchestration?.childStatusChanged(change.sessionId, change.status);
@@ -261,6 +271,18 @@ async function bootstrap(): Promise<void> {
         ),
     },
   });
+  // Keep the system awake while a session works (007): the assertion follows the setting and the status store.
+  const keepAwake = new KeepAwake({
+    start: (type) => powerSaveBlocker.start(type),
+    stop: (id) => powerSaveBlocker.stop(id),
+    isStarted: (id) => powerSaveBlocker.isStarted(id),
+  });
+  refreshKeepAwake = () => {
+    const enabled = ipcSettings.get(KEEP_AWAKE_KEY, false) === true;
+    const anyWorking = sessions.runningPanes().some((p) => statusStore.get(p.sessionId)?.status === 'working');
+    keepAwake.update(enabled, anyWorking);
+  };
+  refreshKeepAwake();
   // Open view (006): one `tmux attach` PTY at a time; output and exit go to the window.
   // omp usage estimate (013): counts the text of each omp turn. Created below; attach calls it through the variable.
   let ompEstimator: OmpTurnEstimator | null = null;
@@ -489,6 +511,7 @@ async function bootstrap(): Promise<void> {
   });
   registerClipboardIpc(ipcMain, clipboard);
   ipcMain.handle(IPC.appAccessibilityEnabled, () => app.accessibilitySupportEnabled);
+  ipcMain.handle(IPC.appKeepAwakeState, () => keepAwake.state());
   ipcMain.handle(IPC.shellOpenExternal, async (_e, url: unknown) => {
     // Terminal output can contain any link: only web links leave the app (006 D9).
     if (typeof url !== 'string') throw new Error('A link is required');
@@ -559,17 +582,40 @@ async function bootstrap(): Promise<void> {
   };
   setInterval(reconcileAndStore, RECONCILE_MS);
   powerMonitor.on('resume', reconcileAndStore);
-  // On quit every running session's screen is stored once, then the app quits (006: on app exit).
+  // On quit every running session's screen is stored once, then the app quits (006: on app exit). With live sessions the
+  // Quit dialog asks first (007); its choice comes back through app:quit-choice. Without a window nothing can be asked,
+  // so the quit leaves the sessions running (tmux keeps them).
   let screensStored = false;
+  let quitConfirmed = false;
   app.on('before-quit', (event) => {
     if (screensStored) return;
     event.preventDefault();
+    const live = sessions.runningPanes().length;
+    if (quitPlan(live, quitConfirmed, mainWindow !== null) === 'ask') {
+      mainWindow?.webContents.send(IPC.appQuitRequest, { live } satisfies QuitRequest);
+      return;
+    }
     Promise.all(sessions.runningPanes().map((pane) => thumbs.captureNow(pane).catch(() => null)))
       .catch(() => undefined)
       .finally(() => {
         screensStored = true;
         app.quit();
       });
+  });
+  // "leave": quit now, sessions keep running. "endAll": end every live session as End session does (005, 006); the app
+  // quits only when all of them ended, otherwise it stays open and reports how many did not.
+  ipcMain.handle(IPC.appQuitChoice, async (_e, choice: unknown): Promise<QuitResult> => {
+    if (choice !== 'leave' && choice !== 'endAll') throw new Error('An unknown quit choice');
+    if (choice === 'endAll') {
+      const result = await endAllSessions(
+        sessions.runningPanes().map((p) => p.sessionId),
+        (id) => sessions.end(id),
+      );
+      if (!result.ok) return result;
+    }
+    quitConfirmed = true;
+    app.quit();
+    return { ok: true };
   });
 
   mainWindow = createWindow();
