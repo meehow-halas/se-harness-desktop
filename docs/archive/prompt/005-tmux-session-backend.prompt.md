@@ -2,7 +2,7 @@
 
 ## Goal
 
-Session entity and a tmux backend on a dedicated socket that starts, ends and tracks harness processes, with three-layer `exited` detection. Spec: `docs/features/005-tmux-session-backend.feature.md`.
+Session entity and a tmux backend on a dedicated socket that starts, ends and tracks harness processes, with three-layer `exited` detection. Spec: `docs/archive/features/005-tmux-session-backend.feature.md`.
 
 ## Order
 

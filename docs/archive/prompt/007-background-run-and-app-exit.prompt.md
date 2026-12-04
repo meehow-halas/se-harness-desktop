@@ -2,7 +2,7 @@
 
 ## Goal
 
-App survives window close, asks on Quit (leave or end all), reattaches after restart, and has an opt-in sleep blocker. Spec: `docs/features/007-background-run-and-app-exit.feature.md`.
+App survives window close, asks on Quit (leave or end all), reattaches after restart, and has an opt-in sleep blocker. Spec: `docs/archive/features/007-background-run-and-app-exit.feature.md`.
 
 ## Order
 

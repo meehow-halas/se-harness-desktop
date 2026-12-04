@@ -2,7 +2,7 @@
 
 ## Goal
 
-Per-session hook injection for Claude Code and omp, and the event → status mapping, persisted and published. Spec: `docs/features/009-claude-code-and-omp-status-adapters.feature.md`.
+Per-session hook injection for Claude Code and omp, and the event → status mapping, persisted and published. Spec: `docs/archive/features/009-claude-code-and-omp-status-adapters.feature.md`.
 
 ## Order
 

@@ -2,7 +2,7 @@
 
 ## Goal
 
-A runnable Electron 45 + React app with a typed preload bridge, a migrated SQLite database in `userData`, and the login-shell environment imported at startup. Spec: `docs/features/001-app-foundation.feature.md`.
+A runnable Electron 45 + React app with a typed preload bridge, a migrated SQLite database in `userData`, and the login-shell environment imported at startup. Spec: `docs/archive/features/001-app-foundation.feature.md`.
 
 ## Order
 

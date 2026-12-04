@@ -2,7 +2,7 @@
 
 ## Goal
 
-Status per session on its tile, aggregated status and counters for workspaces and projects, and persistent unread marking. Spec: `docs/features/011-status-display-aggregation-and-unread.feature.md`.
+Status per session on its tile, aggregated status and counters for workspaces and projects, and persistent unread marking. Spec: `docs/archive/features/011-status-display-aggregation-and-unread.feature.md`.
 
 ## Order
 

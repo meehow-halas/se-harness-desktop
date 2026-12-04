@@ -2,7 +2,7 @@
 
 ## Goal
 
-Projects and workspaces with mandatory, inherited harness; the left-column tree and, on the right, a pannable, zoomable canvas of the selected project with workspace frames that hold a tile grid. Spec: `docs/features/004-projects-and-workspaces.feature.md`.
+Projects and workspaces with mandatory, inherited harness; the left-column tree and, on the right, a pannable, zoomable canvas of the selected project with workspace frames that hold a tile grid. Spec: `docs/archive/features/004-projects-and-workspaces.feature.md`.
 
 ## Order
 

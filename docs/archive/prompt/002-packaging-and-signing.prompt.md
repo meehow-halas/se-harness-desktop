@@ -2,7 +2,7 @@
 
 ## Goal
 
-Reproducible macOS (ad-hoc signed) and Linux builds plus CI checks for `spawn-helper +x`, a packed-app PTY smoke test and the Electron binary download. Spec: `docs/features/002-packaging-and-signing.feature.md`.
+Reproducible macOS (ad-hoc signed) and Linux builds plus CI checks for `spawn-helper +x`, a packed-app PTY smoke test and the Electron binary download. Spec: `docs/archive/features/002-packaging-and-signing.feature.md`.
 
 ## Order
 

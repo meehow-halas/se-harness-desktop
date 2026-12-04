@@ -2,7 +2,7 @@
 
 ## Goal
 
-Harness profiles in the database with built-in omp, Claude Code and Cursor Agent profiles, path resolution, tmux and harness minimum-version checks, and a profile management screen. Spec: `docs/features/003-harness-profiles.feature.md`.
+Harness profiles in the database with built-in omp, Claude Code and Cursor Agent profiles, path resolution, tmux and harness minimum-version checks, and a profile management screen. Spec: `docs/archive/features/003-harness-profiles.feature.md`.
 
 ## Order
 

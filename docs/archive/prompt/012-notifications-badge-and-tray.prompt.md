@@ -2,7 +2,7 @@
 
 ## Goal
 
-Per-status desktop notifications, attention badge and tray with quick jumps, fed by the 011 aggregation. Spec: `docs/features/012-notifications-badge-and-tray.feature.md`.
+Per-status desktop notifications, attention badge and tray with quick jumps, fed by the 011 aggregation. Spec: `docs/archive/features/012-notifications-badge-and-tray.feature.md`.
 
 ## Order
 

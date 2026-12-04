@@ -2,7 +2,7 @@
 
 ## Goal
 
-Cursor Agent statuses through an env-gated project `hooks.json` (merged with consent), hook mapping, candidate-window terminal matching with a time fallback, version check and regression fixtures. Spec: `docs/features/010-cursor-status-adapter.feature.md`.
+Cursor Agent statuses through an env-gated project `hooks.json` (merged with consent), hook mapping, candidate-window terminal matching with a time fallback, version check and regression fixtures. Spec: `docs/archive/features/010-cursor-status-adapter.feature.md`.
 
 ## Order
 

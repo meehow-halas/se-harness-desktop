@@ -2,7 +2,7 @@
 
 ## Goal
 
-Unix-socket status endpoint, `sehd-hook` helper and per-session token map with the acceptance tests from requirements.md §9. Spec: `docs/features/008-status-endpoint.feature.md`.
+Unix-socket status endpoint, `sehd-hook` helper and per-session token map with the acceptance tests from requirements.md §9. Spec: `docs/archive/features/008-status-endpoint.feature.md`.
 
 ## Order
 

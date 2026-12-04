@@ -2,7 +2,7 @@
 
 ## Goal
 
-Soft delete of sessions and workspaces into an archive, archive hidden in the tree, and confirmed hard delete of a project with Cursor hook cleanup. Spec: `docs/features/014-session-archive.feature.md`.
+Soft delete of sessions and workspaces into an archive, archive hidden in the tree, and confirmed hard delete of a project with Cursor hook cleanup. Spec: `docs/archive/features/014-session-archive.feature.md`.
 
 ## Order
 

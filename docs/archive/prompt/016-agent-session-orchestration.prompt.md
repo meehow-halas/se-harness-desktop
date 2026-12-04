@@ -2,7 +2,7 @@
 
 ## Goal
 
-Agents can start, list, read and be woken by child sessions through the `sehd` CLI, with app-enforced limits and the canvas badges. Spec: `docs/features/016-agent-session-orchestration.feature.md`.
+Agents can start, list, read and be woken by child sessions through the `sehd` CLI, with app-enforced limits and the canvas badges. Spec: `docs/archive/features/016-agent-session-orchestration.feature.md`.
 
 ## Order
 

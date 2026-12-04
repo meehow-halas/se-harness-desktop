@@ -2,7 +2,7 @@
 
 ## Goal
 
-Usage records per model turn from Cursor `stop`, Claude Code statusline snapshots and terminal estimates, priced from a versioned price table with NULL for unknown prices. Spec: `docs/features/013-usage-collection-and-pricing.feature.md`.
+Usage records per model turn from Cursor `stop`, Claude Code statusline snapshots and terminal estimates, priced from a versioned price table with NULL for unknown prices. Spec: `docs/archive/features/013-usage-collection-and-pricing.feature.md`.
 
 ## Order
 

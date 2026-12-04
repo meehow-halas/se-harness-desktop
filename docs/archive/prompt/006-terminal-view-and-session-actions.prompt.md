@@ -2,7 +2,7 @@
 
 ## Goal
 
-Session tiles with tmux snapshot thumbnails on the 004 canvas, and one live xterm.js terminal at a time over the whole viewport, attached to its tmux session through node-pty, with copy/paste via OSC 52, tmux-held scrollback, full-history search and the session actions. Spec: `docs/features/006-terminal-view-and-session-actions.feature.md`.
+Session tiles with tmux snapshot thumbnails on the 004 canvas, and one live xterm.js terminal at a time over the whole viewport, attached to its tmux session through node-pty, with copy/paste via OSC 52, tmux-held scrollback, full-history search and the session actions. Spec: `docs/archive/features/006-terminal-view-and-session-actions.feature.md`.
 
 ## Order
 

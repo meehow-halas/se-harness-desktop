@@ -2,7 +2,7 @@
 
 ## Goal
 
-Tokens and cost in the tree, project details with per-workspace and per-session breakdown and an "include archived" filter, estimate marking, and manual price entry. Spec: `docs/features/015-cost-presentation.feature.md`.
+Tokens and cost in the tree, project details with per-workspace and per-session breakdown and an "include archived" filter, estimate marking, and manual price entry. Spec: `docs/archive/features/015-cost-presentation.feature.md`.
 
 ## Order
 
