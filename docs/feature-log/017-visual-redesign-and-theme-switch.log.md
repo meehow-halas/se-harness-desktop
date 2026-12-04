@@ -1,0 +1,30 @@
+# Feature log
+
+| date | agent | action | note |
+|------|-------|--------|------|
+| 2026-12-04 | architect | spec | First spec and prompt. Request: new minimal modern look, light/dark/system theme (system default), minimal controls and steps, UX first, screen readers not important. Split from 018-keyboard-shortcuts. |
+| 2026-12-04 | architect | user decision | Q1: scope — new look, theme switch, fewer visible controls (rare actions in one per-object menu); no feature removed, destructive confirmations kept. Accepted through Q2 approval. |
+| 2026-12-04 | architect | user decision | Q2: split into two tasks (017 look/theme/controls, 018 keyboard shortcuts), relates both ways, no blocking depends. User approval: "Tak, akceptuję". |
+| 2026-12-04 | architect | user decision | User requirement: "Ważna jest jeszcze obsługa klawiaturą." — every action stays keyboard-reachable here; shortcuts in 018. |
+| 2026-12-04 | architect | decision | Screen readers: no new work, existing accessible names and ARIA kept (no regression). Terminal palette follows the theme. Theme backlog idea docs/backlog/light-dark-system-theme.md is covered by this task. |
+| 2026-12-04 | architect | decision | Architecture: CSS custom properties, no UI library (no new dependency); one theme setting drives nativeTheme.themeSource and renderer data-theme; tray/dock icons unchanged; sizes from done UX criteria (004, 006, 011, 015) may change, behaviour and texts do not. |
+| 2026-12-04 | architect | user decision | Q4: harness theme. User correction: "systemowy to nie oznacza że trzeba harnessom przekazywać polecenie \"ustaw systemowy\". można im przekazywać jasny/ciemny na podstawie ustawienia systemowego". Decision: the app resolves System to light / dark; Claude Code gets "theme" in its per-session --settings JSON at every start and resume; OMP and other harnesses get it through tmux terminal colours (window-style, also without an attached view) and the app sends CSI ?997;1n / ?997;2n to open terminals on change; no harness config file changed, no hint in Settings. Accepted limits: running Claude Code keeps the old theme until restart or resume; the flag overrides the user's own Claude theme in app sessions; live switching on real OMP and tmux 3.4 untested. User approval: "Tak, akceptuję". |
+| 2026-12-04 | architect | user decision | Designer Q3 (same approval, "Tak, akceptuję"): frame "+" starts a session with the default harness without a dialog; the dialog stays as "New session..." in the workspace menu. Recorded as a deliberate exception to "behaviour from 006 does not change". |
+| 2026-12-04 | architect | spec | Addendum written and read back. Spec: Requirements +5 (harness theme x4, frame "+"); Acceptance criteria +5; Architectural decisions: exception sentence added to the done-tasks line, +3 decisions (theme in the one 009 --settings JSON, tmux window-style + 997 notification since xterm.js 6.0 lacks 2031/996, untested tmux 3.4 / live OMP); relates +005, +009. Prompt: steps 5-6 added, reuse harnessArgs.ts / sessionService.ts / tmuxServer.ts, "what not to change" narrowed so session launch and tmux change only for the harness theme and the "+" flow. Facts on Claude Code 2.1.335, tmux 3.8, xterm.js 6.0.0, OMP 19.4.0 verified by the coordinator, not by the architect. |
+| 2026-12-04 | designer | user decision | Q5: approval of the Designer UX section and UX criteria, including "+" without a dialog (Q3) — approved. User approval: "Tak, akceptuję" |
+| 2026-12-04 | designer | decision | D1: quiet neutral surfaces, one indigo accent, colour only for status and danger — removes the high-contrast look, keeps AA. |
+| 2026-12-04 | designer | decision | D2: system font, 13 px base, in-repo SVG icons, terminal 13 px mono — modern and no new dependency. |
+| 2026-12-04 | designer | decision | D3: app header removed; Settings pinned at the sidebar bottom; Project details only in the project menu — more room, fewer controls. |
+| 2026-12-04 | designer | decision | D4: one menu behaviour per object; tree and tile "..." revealed on hover/focus/selection — minimal but keyboard-reachable. |
+| 2026-12-04 | designer | decision | D5: "+" starts with the default harness at once, dialog under "New session..." — fewest steps (approved in Q3). |
+| 2026-12-04 | designer | decision | D6: Needs input button across projects — meets the 2-action target from anywhere, 1 action with one session. |
+| 2026-12-04 | designer | decision | D7: zoom collapsed into one menu control — rare action, wheel and keys remain; Zoom in goes from 1 to 2 clicks. |
+| 2026-12-04 | designer | decision | D8: open view shows back and "..." only; adds Rename and Delete there — same menu everywhere; Search and End go from 1 to 2 clicks (search chord remains). |
+| 2026-12-04 | designer | decision | D9: frame "Rename" merged into "Edit..." — both open the same dialog. |
+| 2026-12-04 | designer | decision | D10: Theme as a three-radio segmented control, first in General — 2 actions from the canvas, all options visible. |
+| 2026-12-04 | designer | decision | D11: terminal ANSI colours kept per theme, only background, foreground, cursor and selection change — harness output stays familiar. |
+| 2026-12-04 | designer | decision | D12: terminal hints become overlays — no terminal resize. |
+| 2026-12-04 | designer | decision | D13: Harnesses table becomes rows with menus; Prices overrides get row menus — consistent with the one-menu rule. |
+| 2026-12-04 | designer | decision | D14: one "New project" button in the first-run state — one primary action per view. |
+| 2026-12-04 | designer | spec | UX/UI decisions section and 16 UX: criteria written and read back; prompt got reuse pointers. Status unchanged. |
+| 2026-12-04 | architect | spec | 006 exception extended to the empty frame's "New session" button (consistent with the approved UX section, User approval: "Tak, akceptuję"): Requirements, Acceptance criteria and Architectural decisions in the spec, steps 6 and "what not to change" in the prompt; read back. |
