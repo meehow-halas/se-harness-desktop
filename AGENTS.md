@@ -118,6 +118,11 @@ Write tests that would fail if the promised behaviour broke, not tests that rest
 - Name the invariant, then break it in your head. If a plausible bug (hardcoded default, extra side effect, wrong target) would still pass, the test is incomplete.
 - Exercise the real command. Stub only an external boundary. A scan of the implementation is not a behaviour test.
 
+## Versioning
+
+- Only a PR from `dev` to `main` bumps the version (`package.json`, `package-lock.json`). Tasks, commits and PRs into `dev` never do; their entries stay under `## [Unreleased]` in `CHANGELOG.md`.
+- How much to bump (major / minor / patch) is decided while creating that PR: ask the user, do not pick it yourself or in advance.
+
 ## Stops
 
 Not questions and not Consultant `must-fix`. One line:
