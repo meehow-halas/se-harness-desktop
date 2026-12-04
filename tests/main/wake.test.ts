@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WakeEvent } from '../../src/main/orchestration/commands';
 import { RESTART_STATUS } from '../../src/main/orchestration/commands';
@@ -211,15 +212,26 @@ describe('wake delivery (016)', () => {
 });
 
 describe('Send now (016 D6)', () => {
-  it('pastes at once, without the idle and empty-input checks', async () => {
+  it('pastes at once, without the idle check, when the input line is empty', async () => {
     const f = fake();
     const engine = new WakeEngine(f.ports);
     f.statuses.set('orch', 'working');
-    f.state.empty = false;
+    f.state.empty = true;
     f.queue.set('orch', [event('child-a', 'idle')]);
     await engine.sendNow('orch');
     expect(f.pastes.map((p) => p.id)).toEqual(['orch']);
     expect(f.queue.get('orch')).toBeUndefined();
+  });
+
+  it('is refused while the input line holds text: nothing is pasted and the events stay queued', async () => {
+    const f = fake();
+    const engine = new WakeEngine(f.ports);
+    f.statuses.set('orch', 'idle');
+    f.state.empty = false;
+    f.queue.set('orch', [event('child-a', 'idle')]);
+    await expect(engine.sendNow('orch')).rejects.toThrow('the input line has text');
+    expect(f.pastes).toEqual([]);
+    expect(f.queue.get('orch')).toHaveLength(1);
   });
 
   it('a failed send keeps the events queued and reports the reason', async () => {
@@ -288,6 +300,16 @@ describe('wake message and input line (016)', () => {
     expect(inputLineEmpty(visiblePaneText(pane), pattern)).toBe(true);
   });
 
+  it('the omp input line stays empty when its thinking-effort hint is cut by a narrow pane (016 live check)', () => {
+    // Seen live: the pane was narrow, so the hint was cut to "⇧⇥" and the full-hint pattern counted the input as typed.
+    const pattern = parseInputPattern(readFileSync(join(__dirname, '../../resources/adapters/omp.json'), 'utf8'));
+    expect(inputLineEmpty('❯ ⇧⇥ \n', pattern)).toBe(true);
+    expect(inputLineEmpty('❯ ⇧⇥ to change thinking effort\n', pattern)).toBe(true);
+    expect(inputLineEmpty('❯\n', pattern)).toBe(true);
+    expect(inputLineEmpty('❯ szkic\n', pattern)).toBe(false);
+    expect(inputLineEmpty('❯ szkic ⇧⇥\n', pattern)).toBe(false);
+  });
+
   it('typed text in the input line is not dim, so the input is not empty', () => {
     const pattern = /^❯\s*(Try ".*")?$/;
     expect(inputLineEmpty(visiblePaneText('\x1b[39m❯ \x1b[39mtyped\x1b[0m\n'), pattern)).toBe(false);
@@ -299,6 +321,17 @@ describe('wake message and input line (016)', () => {
     // Seen live (016 wake, omp): the pane had SGR 2 at its start with no reset, so the input line below was dropped.
     expect(visiblePaneText('\x1b[2mhint\n❯ \n')).toBe('\n❯ \n');
     expect(inputLineEmpty(visiblePaneText('\x1b[2mhint\n❯\n'), /^❯$/)).toBe(true);
+  });
+
+  it('a truecolour sequence is not read as dim: typed text in a 38;2;r;g;b colour stays visible (016 live check)', () => {
+    // Seen live: the omp input line was drawn with 38;2;229;229;231 and its "2" turned dim on, so the draft vanished
+    // and the wake events were pasted into it.
+    const pattern = parseInputPattern(readFileSync(join(__dirname, '../../resources/adapters/omp.json'), 'utf8'));
+    expect(visiblePaneText('\x1b[38;2;229;229;231mszkic\x1b[39m\n')).toBe('szkic\n');
+    expect(inputLineEmpty(visiblePaneText('\x1b[39m❯ \x1b[38;2;229;229;231mszkic dziewięć\x1b[39m\n'), pattern)).toBe(false);
+    expect(visiblePaneText('\x1b[48;2;1;2;3mx\x1b[49my\n')).toBe('xy\n');
+    expect(visiblePaneText('\x1b[38;5;2mx\x1b[39my\n')).toBe('xy\n');
+    expect(visiblePaneText('\x1b[38;2;1;2;3m\x1b[2mdim\x1b[22mtext\n')).toBe('text\n');
   });
 
   it('dim ends with a reset (0) or an intensity reset (22); other attributes do not end it', () => {

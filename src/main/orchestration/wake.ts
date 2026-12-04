@@ -51,13 +51,16 @@ export class WakeEngine {
     void this.check(orchestratorId);
   }
 
-  // Send now (016 D6): pastes the queued events at once, without the idle and empty-input checks. Throws when the
-  // pane refuses; the events stay queued then.
+  // Send now (016 D6): pastes the queued events at once, without the idle check. Refused while the input line holds text
+  // (the user's unsent draft would be sent with the events). Throws when the pane refuses; the events stay queued then.
   async sendNow(orchestratorId: string): Promise<void> {
     if (this.ended.has(orchestratorId) || !this.ports.isRunning(orchestratorId)) throw new Error('the orchestrator is not running');
     if (this.sending.has(orchestratorId)) throw new Error('a send is already in progress');
     this.sending.add(orchestratorId);
     try {
+      if (!(await this.ports.inputLineEmpty(orchestratorId))) {
+        throw new Error('the input line has text: send or clear it, then Send now');
+      }
       const events = this.ports.take(orchestratorId);
       if (events.length === 0) return;
       try {
@@ -195,7 +198,14 @@ function visibleLine(line: string, keepDim: boolean): string {
     last = at + m[0].length;
     if (m[2] !== 'm') continue;
     const codes = m[1] === '' ? [0] : m[1].split(';').map(Number);
-    for (const code of codes) {
+    for (let i = 0; i < codes.length; i++) {
+      const code = codes[i];
+      // Extended colours (38/48/58) carry their own parameters: 5;n, or 2;r;g;b. Those values are not attributes;
+      // reading the "2" of 38;2;r;g;b as dim hid the typed text of truecolor input lines.
+      if (code === 38 || code === 48 || code === 58) {
+        i += codes[i + 1] === 5 ? 2 : codes[i + 1] === 2 ? 4 : 0;
+        continue;
+      }
       if (code === 0 || code === 22) dim = false;
       else if (code === 2) dim = true;
     }
