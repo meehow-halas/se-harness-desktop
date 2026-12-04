@@ -37,6 +37,23 @@ function ariaSortOf(sort: SortState, key: SortKey): 'ascending' | 'descending' |
   return sort.dir === 'asc' ? 'ascending' : 'descending';
 }
 
+// Under the summary when some records have no price (015 D10), with the way to set one.
+export function UnpricedNote({ records }: { records: number }) {
+  return (
+    <p className="cost-summary__unpriced">
+      <span>{`${records} ${records === 1 ? 'record has' : 'records have'} no price.`}</span>{' '}
+      <button
+        type="button"
+        onClick={() => {
+          window.location.hash = '#settings/prices';
+        }}
+      >
+        Settings &gt; Prices
+      </button>
+    </p>
+  );
+}
+
 export function CostSection({ projectId }: { projectId: string }) {
   const [includeArchived, setIncludeArchived] = useState(false);
   const [view, setView] = useState<View>({ data: null, error: null, archivedRows: null, busy: false });
@@ -140,7 +157,7 @@ export function CostSection({ projectId }: { projectId: string }) {
         </p>
       ) : null}
       {total !== undefined && total.unpricedRecords > 0 ? (
-        <p className="cost-summary__unpriced">{`${total.unpricedRecords} ${total.unpricedRecords === 1 ? 'record has' : 'records have'} no price. Set a price in Settings > Prices.`}</p>
+        <UnpricedNote records={total.unpricedRecords} />
       ) : null}
       <p className="cost-legend">{COST_LEGEND}</p>
       <label className="cost-filter">
