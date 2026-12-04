@@ -137,6 +137,11 @@ export function GeneralView() {
           <label>
             <input type="checkbox" checked={load.toggleOn} onChange={(e) => onToggle(e.target.checked)} /> Screen reader mode for terminals
           </label>
+          <p className="help">
+            {load.osReports
+              ? 'Your system reports assistive technology, so screen reader mode is on whatever this setting says.'
+              : 'Turn this on if you use a screen reader and your system does not report it.'}
+          </p>
           <div>
             <label>
               <input type="checkbox" checked={load.keepAwakeOn} onChange={(e) => onKeepAwake(e.target.checked)} /> Keep the system awake while agents are working
@@ -144,11 +149,6 @@ export function GeneralView() {
             <p className="help">Prevents the system from sleeping when idle while any session is working. Does not prevent sleep when you close the lid.</p>
             <p role="status">{keepAwakeStatusText(load.keepAwakeOn, load.keepAwakeState)}</p>
           </div>
-          <p className="help">
-            {load.osReports
-              ? 'Your system reports assistive technology, so screen reader mode is on whatever this setting says.'
-              : 'Turn this on if you use a screen reader and your system does not report it.'}
-          </p>
           {saveError !== null ? (
             <div className="banner" role="alert">
               {saveError}

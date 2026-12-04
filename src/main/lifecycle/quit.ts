@@ -1,9 +1,22 @@
 import type { QuitResult } from '../../shared/lifecycle';
 
-// What the app does when it is asked to quit (007). "ask": the Quit dialog must answer first. "quit": quit now.
-// Without a window nothing can be asked, so the quit leaves the sessions running (tmux keeps them).
-export function quitPlan(live: number, confirmed: boolean, hasWindow: boolean): 'ask' | 'quit' {
-  return live > 0 && !confirmed && hasWindow ? 'ask' : 'quit';
+export interface QuitSituation {
+  live: number;
+  // The user has chosen in the Quit dialog.
+  confirmed: boolean;
+  hasWindow: boolean;
+  // The app stays running without a window (macOS), so one can be opened to ask.
+  canReopen: boolean;
+  // Logout or shutdown: no dialog, behaves as Leave.
+  systemQuit: boolean;
+}
+
+// What the app does when it is asked to quit (007). "ask": the Quit dialog in the window must answer first.
+// "reopen-and-ask": a window is opened for it. "quit": quit now; live sessions stay in tmux.
+export function quitPlan(s: QuitSituation): 'ask' | 'reopen-and-ask' | 'quit' {
+  if (s.live === 0 || s.confirmed || s.systemQuit) return 'quit';
+  if (s.hasWindow) return 'ask';
+  return s.canReopen ? 'reopen-and-ask' : 'quit';
 }
 
 // "End all sessions": each live session is ended as End session does. The result says how many did not end, and the

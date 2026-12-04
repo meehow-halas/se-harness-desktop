@@ -211,3 +211,9 @@ dialog label {
 .directory-row input { flex: 1; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .banner { border: 1px solid var(--color-border); border-radius: 6px; padding: 8px; margin: 8px 0; }
+
+/* Dialog buttons (007): the destructive action by token, the primary one by weight, and a visible ring on the
+   button a dialog focuses by itself (programmatic focus does not always match :focus-visible). */
+.dialog-actions button.destructive { color: var(--color-danger); border-color: var(--color-danger); }
+.dialog-actions button.primary { border-color: var(--color-accent); font-weight: 700; }
+.modal button[data-initial-focus]:focus { outline: 2px solid var(--color-accent); outline-offset: 2px; }

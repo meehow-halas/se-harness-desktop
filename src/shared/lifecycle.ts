@@ -17,3 +17,11 @@ export type QuitResult = { ok: true } | { ok: false; failed: number; total: numb
 // What the keep-awake assertion is doing now: off (setting off), idle (on, nothing working), active (held), failed
 // (the system refused the assertion).
 export type KeepAwakeState = 'off' | 'idle' | 'active' | 'failed';
+
+// What the window shows about background sessions after an app start (007).
+export interface StartupReportDto {
+  // null: nothing was running when the app closed, not checked yet, or the banner was dismissed.
+  restored: { restored: number; ended: number } | null;
+  // Why background sessions could not be checked; null when they could.
+  unreachable: string | null;
+}

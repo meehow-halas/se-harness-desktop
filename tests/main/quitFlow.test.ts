@@ -1,21 +1,60 @@
 import { describe, expect, it, vi } from 'vitest';
+import { holdsClose } from '../../src/main/lifecycle/closeHint';
 import { endAllSessions, quitPlan } from '../../src/main/lifecycle/quit';
+import { SYSTEM_QUIT_WINDOW_MS, watchSystemQuit } from '../../src/main/lifecycle/systemQuit';
+
+const base = { live: 2, confirmed: false, hasWindow: true, canReopen: true, systemQuit: false };
 
 describe('quit with live sessions (007)', () => {
   it('asks when sessions are live, the window is open and the user has not chosen yet', () => {
-    expect(quitPlan(2, false, true)).toBe('ask');
+    expect(quitPlan(base)).toBe('ask');
   });
 
   it('quits at once with no live session', () => {
-    expect(quitPlan(0, false, true)).toBe('quit');
+    expect(quitPlan({ ...base, live: 0, hasWindow: false })).toBe('quit');
   });
 
   it('quits once the user has chosen', () => {
-    expect(quitPlan(2, true, true)).toBe('quit');
+    expect(quitPlan({ ...base, confirmed: true })).toBe('quit');
   });
 
-  it('quits without a window, since nothing can be asked (sessions stay in tmux)', () => {
-    expect(quitPlan(2, false, false)).toBe('quit');
+  it('opens a window to ask when the app runs without one', () => {
+    expect(quitPlan({ ...base, hasWindow: false })).toBe('reopen-and-ask');
+  });
+
+  it('quits without a window where the app cannot stay open without one', () => {
+    expect(quitPlan({ ...base, hasWindow: false, canReopen: false })).toBe('quit');
+  });
+
+  it('does not ask on logout or shutdown', () => {
+    expect(quitPlan({ ...base, systemQuit: true })).toBe('quit');
+  });
+});
+
+describe('system quit (007)', () => {
+  it('quits on the announcement, counts as a system quit, and expires if the logout was cancelled', () => {
+    let announce: () => void = () => undefined;
+    let clock = 1000;
+    const quit = vi.fn();
+    const isSystemQuit = watchSystemQuit({ on: (_e, listener) => (announce = listener) }, quit, () => clock);
+    expect(isSystemQuit()).toBe(false);
+    announce();
+    expect(quit).toHaveBeenCalledTimes(1);
+    expect(isSystemQuit()).toBe(true);
+    clock += SYSTEM_QUIT_WINDOW_MS;
+    expect(isSystemQuit()).toBe(false);
+  });
+});
+
+describe('first window close (007)', () => {
+  const close = { staysRunning: true, quitting: false, shown: false, canAsk: true };
+
+  it('is held back once, to show the dialog', () => {
+    expect(holdsClose(close)).toBe(true);
+  });
+
+  it.each([{ shown: true }, { quitting: true }, { staysRunning: false }, { canAsk: false }])('goes through with %o', (change) => {
+    expect(holdsClose({ ...close, ...change })).toBe(false);
   });
 });
 

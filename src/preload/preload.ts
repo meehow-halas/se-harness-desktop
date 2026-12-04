@@ -46,6 +46,21 @@ const api: SehApi = {
     accessibilityEnabled: () => ipcRenderer.invoke(IPC.appAccessibilityEnabled),
     keepAwakeState: () => ipcRenderer.invoke(IPC.appKeepAwakeState),
     quitChoice: (choice: QuitChoice) => ipcRenderer.invoke(IPC.appQuitChoice, choice),
+    pendingQuit: () => ipcRenderer.invoke(IPC.appPendingQuit),
+    onCloseHint: (listener: () => void) => {
+      const wrapped = (): void => listener();
+      ipcRenderer.on(IPC.appCloseHint, wrapped);
+      return () => ipcRenderer.removeListener(IPC.appCloseHint, wrapped);
+    },
+    closeWindow: () => ipcRenderer.invoke(IPC.appCloseWindow),
+    startupReport: () => ipcRenderer.invoke(IPC.appStartupReport),
+    dismissStartupReport: () => ipcRenderer.invoke(IPC.appStartupReportDismiss),
+    retryStartupReport: () => ipcRenderer.invoke(IPC.appStartupReportRetry),
+    onStartupReportChanged: (listener: () => void) => {
+      const wrapped = (): void => listener();
+      ipcRenderer.on(IPC.appStartupReportChanged, wrapped);
+      return () => ipcRenderer.removeListener(IPC.appStartupReportChanged, wrapped);
+    },
     onQuitRequest: (listener: (request: QuitRequest) => void) => {
       const wrapped = (_e: unknown, request: QuitRequest): void => listener(request);
       ipcRenderer.on(IPC.appQuitRequest, wrapped);
@@ -105,6 +120,7 @@ const api: SehApi = {
       ipcRenderer.on(IPC.sessionEvent, wrapped);
       return () => ipcRenderer.removeListener(IPC.sessionEvent, wrapped);
     },
+    hookStatuses: () => ipcRenderer.invoke(IPC.sessionStatusList),
     onHookStatus: (listener: (change: SessionHookStatusDto) => void) => {
       const wrapped = (_event: IpcRendererEvent, payload: SessionHookStatusDto): void => listener(payload);
       ipcRenderer.on(IPC.sessionStatus, wrapped);

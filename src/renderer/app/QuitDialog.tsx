@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Modal } from '../projects/dialogs';
 import { APP_NAME } from '../status/CursorHooksConsentDialog';
 import type { QuitChoice, QuitRequest, QuitResult } from '../../shared/lifecycle';
@@ -12,15 +12,23 @@ export function QuitDialog() {
   const [busy, setBusy] = useState<QuitChoice | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
 
-  useEffect(
-    () =>
-      window.seh.app.onQuitRequest((next) => {
-        setRequest(next);
-        setBusy(null);
-        setFailure(null);
-      }),
-    [],
-  );
+  const textId = useId();
+
+  useEffect(() => {
+    const show = (next: QuitRequest) => {
+      setRequest(next);
+      setBusy(null);
+      setFailure(null);
+    };
+    // A quit asked for while no window was open: this window was opened to ask.
+    window.seh.app.pendingQuit().then(
+      (waiting) => {
+        if (waiting !== null) show(waiting);
+      },
+      () => undefined,
+    );
+    return window.seh.app.onQuitRequest(show);
+  }, []);
 
   if (request === null) return null;
   const n = request.live;
@@ -50,10 +58,12 @@ export function QuitDialog() {
     busy === 'leave' ? 'Leaving sessions in background…' : busy === 'endAll' ? `Ending ${n} ${noun}…` : null;
 
   return (
-    <Modal title={`Quit ${APP_NAME}?`} onClose={cancel} busy={busy !== null}>
-      <p>{`${n} ${noun} running.`}</p>
-      <p>Leave sessions in background: sessions keep running; open the app again to continue.</p>
-      <p>{`End all sessions: stops all ${n} ${noun}. Their output stays readable (read-only).`}</p>
+    <Modal title={`Quit ${APP_NAME}?`} onClose={cancel} busy={busy !== null} describedBy={textId}>
+      <div id={textId}>
+        <p>{`${n} ${noun} running.`}</p>
+        <p>Leave sessions in background: sessions keep running; open the app again to continue.</p>
+        <p>{`End all sessions: stops all ${n} ${noun}. Their output stays readable (read-only).`}</p>
+      </div>
       {failure !== null ? (
         <div role="alert" className="banner">
           <p>{`Could not end ${failure.failed} of ${failure.total} sessions. ${failure.reason}`}</p>
@@ -72,6 +82,7 @@ export function QuitDialog() {
         </button>
         <button
           type="button"
+          className="primary"
           data-initial-focus
           onClick={() => choose('leave')}
           disabled={busy !== null}

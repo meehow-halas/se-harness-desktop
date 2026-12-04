@@ -5,8 +5,8 @@ import { STRINGS } from './strings';
 
 // Modal shell: focus moves in, Tab stays inside, Esc cancels, focus returns to the opener on close.
 // `busy`: a request is in flight; Escape does not close the dialog then (the result must land in it).
-export function Modal(props: { title: string; onClose(): void; busy?: boolean; children: ReactNode }) {
-  const { title, onClose, busy = false, children } = props;
+export function Modal(props: { title: string; onClose(): void; busy?: boolean; describedBy?: string; children: ReactNode }) {
+  const { title, onClose, busy = false, describedBy, children } = props;
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
@@ -40,7 +40,7 @@ export function Modal(props: { title: string; onClose(): void; busy?: boolean; c
 
   return (
     <div className="modal-backdrop">
-      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="modal" onKeyDown={onKeyDown}>
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy} className="modal" onKeyDown={onKeyDown}>
         <h2 id={titleId}>{title}</h2>
         {children}
       </div>

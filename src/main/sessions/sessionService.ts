@@ -8,6 +8,7 @@ import type { EventLog } from './eventLog';
 import { hookCommands } from './eventLog';
 import { type ExitReason, type NewSession, type Session, type SessionStore } from './sessionStore';
 import type { TmuxServer } from './tmuxServer';
+import type { ReconcileResult } from '../lifecycle/startupReport';
 
 // True when the path exists and is a directory (006 D12: a session directory must exist when the session starts).
 function isExistingDirectory(path: string): boolean {
@@ -250,8 +251,9 @@ export class SessionService {
   }
 
   // After the first reconciliation of an app start: running sessions whose tmux session still exists are tracked again.
-  async resumeSurvivors(): Promise<void> {
-    const running = this.deps.store.listLive().filter((s) => s.status === 'running');
+  // `only`: the sessions that were running at app start, when the check ran later (007 Retry).
+  async resumeSurvivors(only?: readonly string[]): Promise<void> {
+    const running = this.deps.store.listLive().filter((s) => s.status === 'running' && (only === undefined || only.includes(s.id)));
     if (running.length === 0) return;
     const names = await this.deps.tmux.sessionNames();
     if (names === null) return;
@@ -267,18 +269,21 @@ export class SessionService {
   }
 
   // Reconciliation: events first, then the server's own state. Missing server or missing tmux session → lost.
-  async reconcile(): Promise<void> {
+  async reconcile(): Promise<ReconcileResult> {
     this.drainEvents();
     // Snapshot before any await: a session started during the tmux queries is not in it, so it is never judged lost.
     const snapshot = this.deps.store.listLive();
     const state = await this.deps.tmux.serverState();
     // Unknown (tmux could not be run): change nothing; losing sessions is not reversible.
-    if (state === 'unknown') return;
+    if (state === 'unknown') {
+      const reason = this.deps.tmux.lastFailure;
+      return { ok: false, reason: reason === undefined ? 'tmux did not answer.' : reason };
+    }
     const serverUp = state === 'running';
     const names = serverUp ? await this.deps.tmux.sessionNames() : new Set<string>();
     const panes = serverUp ? await this.deps.tmux.panes() : [];
     // A failed query is unknown, not "no sessions": change nothing.
-    if (names === null || panes === null) return;
+    if (names === null || panes === null) return { ok: false, reason: 'tmux did not answer.' };
     for (const seen of snapshot) {
       // Re-read: events or another operation may have ended the session during the awaits above.
       const session = this.deps.store.get(seen.id);
@@ -293,6 +298,7 @@ export class SessionService {
         this.endRow(session.id, { exitCode: pane.deadStatus, exitReason: session.killRequested ? 'killed' : null });
       }
     }
+    return { ok: true };
   }
 
   // The open view's PTY client ended: has-session for that session only.

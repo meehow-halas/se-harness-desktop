@@ -37,6 +37,11 @@ export class SessionStatusStore {
     return this.current.get(sessionId) ?? null;
   }
 
+  // Every status held now, for a window that mounts after the changes were published (007, 011).
+  all(): StatusChange[] {
+    return [...this.current.values()];
+  }
+
   // Sets the status. The same status and annotation again is not a change: nothing is stored or published.
   set(sessionId: string, status: SessionStatus, annotation: string | null = null): StatusChange | null {
     const before = this.current.get(sessionId);

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { GeneralView } from './settings/GeneralView';
 import { QuitDialog } from './app/QuitDialog';
+import { CloseHintDialog } from './app/CloseHintDialog';
+import { LifecycleBanners } from './app/LifecycleBanners';
 import { HarnessesView } from './settings/HarnessesView';
 import { PricesView } from './settings/PricesView';
 import { ProjectsView } from './projects/ProjectsView';
@@ -41,10 +43,12 @@ export function App() {
           <h1>SE Harness</h1>
           <a href="#settings">Settings</a>
         </header>
+        <LifecycleBanners />
         <main className="projects-main">
           <ProjectsView />
         </main>
         <QuitDialog />
+        <CloseHintDialog />
       </div>
     );
   }
@@ -80,6 +84,7 @@ export function App() {
         </main>
       </div>
       <QuitDialog />
+      <CloseHintDialog />
     </div>
   );
 }

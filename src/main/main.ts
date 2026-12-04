@@ -9,6 +9,9 @@ import { getSessionEnv, importLoginShellEnv } from './env';
 import { registerIpc } from './ipc';
 import { KeepAwake } from './lifecycle/keepAwake';
 import { endAllSessions, quitPlan } from './lifecycle/quit';
+import { CLOSE_HINT_SHOWN_KEY, holdsClose } from './lifecycle/closeHint';
+import { StartupReport } from './lifecycle/startupReport';
+import { watchSystemQuit } from './lifecycle/systemQuit';
 import { KEEP_AWAKE_KEY, type QuitRequest, type QuitResult } from '../shared/lifecycle';
 import { registerHarnessIpc } from './harness/ipc';
 import { ProfileStore } from './harness/profiles';
@@ -75,6 +78,8 @@ const THUMBNAIL_MS = 2_000;
 
 let mainWindow: BrowserWindow | null = null;
 let db: Db | null = null;
+// Set by bootstrap: wires the lifecycle behaviour (007) to every window, also one opened by a second launch.
+let onWindowCreated: (win: BrowserWindow) => void = () => undefined;
 
 // process.env-style maps may hold undefined values; the PTY wants strings only.
 function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
@@ -99,6 +104,7 @@ function createWindow(): BrowserWindow {
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
   });
+  onWindowCreated(win);
   void win.loadFile(path.join(__dirname, '../renderer/index.html'));
   return win;
 }
@@ -512,6 +518,7 @@ async function bootstrap(): Promise<void> {
   registerClipboardIpc(ipcMain, clipboard);
   ipcMain.handle(IPC.appAccessibilityEnabled, () => app.accessibilitySupportEnabled);
   ipcMain.handle(IPC.appKeepAwakeState, () => keepAwake.state());
+  ipcMain.handle(IPC.sessionStatusList, () => statusStore.all());
   ipcMain.handle(IPC.shellOpenExternal, async (_e, url: unknown) => {
     // Terminal output can contain any link: only web links leave the app (006 D9).
     if (typeof url !== 'string') throw new Error('A link is required');
@@ -534,17 +541,6 @@ async function bootstrap(): Promise<void> {
       .catch((err: unknown) => console.warn('Thumbnail refresh failed:', err));
   }, THUMBNAIL_MS);
   app.on('will-quit', () => attach.close());
-  // After reconciliation (016 restart wake): an orchestrator with a live child still running gets one restart event.
-  sessions
-    .reconcile()
-    .then(() => sessions.resumeSurvivors())
-    .then(() => {
-      for (const orchestrator of commands.restartTargets()) {
-        commands.queueRestart(orchestrator);
-        wake?.poke(orchestrator);
-      }
-    })
-    .catch((err: unknown) => console.warn('Session reconciliation failed:', err));
   // A session that ended since `before` was taken keeps its dead pane (remain-on-exit): store its last screen (006).
   // Stores the screen of each running session that has ended (natural exit, End session, lost: no screen then).
   const storeEnded = async (before: { sessionId: string; tmuxName: string }[]): Promise<void> => {
@@ -569,17 +565,41 @@ async function bootstrap(): Promise<void> {
       });
   };
   setInterval(drainAndNotify, EVENT_DRAIN_MS);
-  const reconcileAndStore = (): void => {
+  // Background sessions since the app closed (007). A session the user was ending when the app quit is not counted.
+  const report = new StartupReport({
+    atStart: sessions
+      .runningPanes()
+      .map((p) => p.sessionId)
+      .filter((id) => !sessions.get(id)?.killRequested),
+    isRunning: (id) => sessions.get(id)?.status === 'running',
+    // After the first successful reconciliation (016 restart wake): survivors are tracked again, and an orchestrator
+    // with a live child still running gets one restart event.
+    restored: async (ids) => {
+      await sessions.resumeSurvivors(ids);
+      for (const orchestrator of commands.restartTargets()) {
+        commands.queueRestart(orchestrator);
+        wake?.poke(orchestrator);
+      }
+    },
+    changed: () => mainWindow?.webContents.send(IPC.appStartupReportChanged),
+  });
+  const reconcileAndStore = async (): Promise<void> => {
     const states = sessions.statesFingerprint();
     const before = sessions.runningPanes();
-    sessions
-      .reconcile()
-      .then(() => storeEnded(before))
-      .catch((err: unknown) => console.warn('Session reconciliation failed:', err))
-      .finally(() => {
-        if (sessions.statesFingerprint() !== states) mainWindow?.webContents.send(IPC.sessionsChanged);
-      });
+    try {
+      const result = await sessions.reconcile();
+      await storeEnded(before);
+      await report.apply(result);
+    } catch (err) {
+      console.warn('Session reconciliation failed:', err);
+    } finally {
+      if (sessions.statesFingerprint() !== states) mainWindow?.webContents.send(IPC.sessionsChanged);
+    }
   };
+  ipcMain.handle(IPC.appStartupReport, () => report.get());
+  ipcMain.handle(IPC.appStartupReportDismiss, () => report.dismiss());
+  ipcMain.handle(IPC.appStartupReportRetry, () => reconcileAndStore());
+  void reconcileAndStore();
   setInterval(reconcileAndStore, RECONCILE_MS);
   powerMonitor.on('resume', reconcileAndStore);
   // On quit every running session's screen is stored once, then the app quits (006: on app exit). With live sessions the
@@ -587,12 +607,54 @@ async function bootstrap(): Promise<void> {
   // so the quit leaves the sessions running (tmux keeps them).
   let screensStored = false;
   let quitConfirmed = false;
+  // On macOS the app stays in the Dock without a window; Linux keeps Electron's default for now.
+  const staysRunning = process.platform === 'darwin';
+  const isSystemQuit = watchSystemQuit(powerMonitor, () => app.quit());
+  let pendingQuit: QuitRequest | null = null;
+  if (staysRunning) app.on('window-all-closed', () => undefined);
+  onWindowCreated = (win) => {
+    win.on('close', (event) => {
+      const contents = win.webContents;
+      const hold = holdsClose({
+        staysRunning,
+        quitting: screensStored || isSystemQuit(),
+        shown: uiState.get(CLOSE_HINT_SHOWN_KEY, false) === true,
+        canAsk: !contents.isLoading() && !contents.isCrashed(),
+      });
+      if (!hold) return;
+      event.preventDefault();
+      // Shown once: a second close goes through even if this dialog is never answered.
+      uiState.set(CLOSE_HINT_SHOWN_KEY, true);
+      contents.send(IPC.appCloseHint);
+    });
+    // Nothing is on screen any more: the view is detached (the harness keeps running) and nothing counts as seen.
+    win.on('closed', () => {
+      attach.close();
+      thumbs.setVisible([]);
+      summary?.setVisibility(null, false);
+    });
+  };
+  ipcMain.handle(IPC.appCloseWindow, () => mainWindow?.close());
+  ipcMain.handle(IPC.appPendingQuit, () => {
+    const request = pendingQuit;
+    pendingQuit = null;
+    return request;
+  });
   app.on('before-quit', (event) => {
     if (screensStored) return;
-    event.preventDefault();
+    // Logout or shutdown: quit at once as Leave. Holding the quit back to store screens could cancel the logout.
+    if (isSystemQuit()) return;
     const live = sessions.runningPanes().length;
-    if (quitPlan(live, quitConfirmed, mainWindow !== null) === 'ask') {
-      mainWindow?.webContents.send(IPC.appQuitRequest, { live } satisfies QuitRequest);
+    const plan = quitPlan({ live, confirmed: quitConfirmed, hasWindow: mainWindow !== null, canReopen: staysRunning, systemQuit: false });
+    event.preventDefault();
+    if (plan === 'ask') {
+      mainWindow = showMainWindow(mainWindow, createWindow);
+      mainWindow.webContents.send(IPC.appQuitRequest, { live } satisfies QuitRequest);
+      return;
+    }
+    if (plan === 'reopen-and-ask') {
+      pendingQuit = { live };
+      mainWindow = createWindow();
       return;
     }
     Promise.all(sessions.runningPanes().map((pane) => thumbs.captureNow(pane).catch(() => null)))

@@ -1,6 +1,6 @@
 // Shared between main, preload and renderer. Channel names and the bridge shape live here only.
 
-import type { KeepAwakeState, QuitChoice, QuitRequest, QuitResult } from './lifecycle';
+import type { KeepAwakeState, QuitChoice, QuitRequest, QuitResult, StartupReportDto } from './lifecycle';
 
 export const IPC = {
   ping: 'app:ping',
@@ -34,6 +34,7 @@ export const IPC = {
   sessionClose: 'sessions:close',
   sessionEvent: 'sessions:event',
   sessionStatus: 'sessions:status',
+  sessionStatusList: 'sessions:status-list',
   sessionList: 'sessions:list',
   sessionStart: 'sessions:start',
   sessionEnd: 'sessions:end',
@@ -72,6 +73,13 @@ export const IPC = {
   appKeepAwakeState: 'app:keep-awake-state',
   appQuitRequest: 'app:quit-request',
   appQuitChoice: 'app:quit-choice',
+  appPendingQuit: 'app:pending-quit',
+  appCloseHint: 'app:close-hint',
+  appCloseWindow: 'app:close-window',
+  appStartupReport: 'app:startup-report',
+  appStartupReportDismiss: 'app:startup-report-dismiss',
+  appStartupReportRetry: 'app:startup-report-retry',
+  appStartupReportChanged: 'app:startup-report-changed',
   shellOpenExternal: 'shell:open-external',
 } as const;
 
@@ -246,6 +254,16 @@ export interface AppApi {
   // The Quit dialog (007): the main process asks when sessions are live; the choice comes back here.
   quitChoice(choice: QuitChoice): Promise<QuitResult>;
   onQuitRequest(listener: (request: QuitRequest) => void): () => void;
+  // A quit asked for while there was no window; read once by the window opened for it.
+  pendingQuit(): Promise<QuitRequest | null>;
+  // The first window close is held back until the one-time dialog is answered (007).
+  onCloseHint(listener: () => void): () => void;
+  closeWindow(): Promise<void>;
+  // Background sessions after an app start (007).
+  startupReport(): Promise<StartupReportDto>;
+  dismissStartupReport(): Promise<void>;
+  retryStartupReport(): Promise<void>;
+  onStartupReportChanged(listener: () => void): () => void;
 }
 
 // The system clipboard, for the terminal only (006 D9, D16): OSC 52 and Cmd/Ctrl+C copy, Cmd/Ctrl+V paste.
@@ -344,6 +362,8 @@ export interface SessionsApi {
   onEvent(listener: (event: SessionAttachEvent) => void): () => void;
   // A session's status changed (009). Returns the unsubscribe function.
   onHookStatus(listener: (change: SessionHookStatusDto) => void): () => void;
+  // The statuses held now: a window that mounts later missed their changes.
+  hookStatuses(): Promise<SessionHookStatusDto[]>;
 }
 
 // Hook-driven session status as the window receives it (009). `status` is one of the status strings in src/main/status/adapters.ts.

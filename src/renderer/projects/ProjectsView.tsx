@@ -11,6 +11,7 @@ import type {
   WorkspaceDto,
 } from '../../shared/api';
 import { StatusBadge, UnreadDot } from '../status/StatusBadge';
+import { staleById, statusById } from '../status/snapshot';
 import { ANNOUNCE_BATCH_MS, announcementFor, type StatusNotice } from '../status/announce';
 import { columnsFor, findFreePosition, frameWidthForColumns, minFrameHeight, frameHeightForRows, NEW_FRAME_COLUMNS, snap } from '../../shared/canvasLayout';
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
@@ -311,6 +312,15 @@ export function ProjectsView() {
       );
     };
     refresh();
+    // Statuses set while this view was not mounted (Settings, a reopened window). A change pushed meanwhile is newer.
+    window.seh.sessions.hookStatuses().then(
+      (held) => {
+        if (!active) return;
+        setLiveStatus((prev) => ({ ...statusById(held), ...prev }));
+        setStaleIds((prev) => ({ ...staleById(held), ...prev }));
+      },
+      () => undefined,
+    );
     const off = window.seh.sessions.onHookStatus((change) => {
       setLiveStatus((prev) => ({ ...prev, [change.sessionId]: change.status }));
       setStaleIds((prev) => (prev[change.sessionId] === (change.annotation !== null) ? prev : { ...prev, [change.sessionId]: change.annotation !== null }));

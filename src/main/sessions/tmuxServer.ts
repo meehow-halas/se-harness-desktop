@@ -4,6 +4,8 @@ export interface TmuxResult {
   code: number;
   stdout: string;
   stderr: string;
+  // tmux is not installed.
+  notFound?: boolean;
 }
 
 export interface PaneInfo {
@@ -27,6 +29,9 @@ export interface NewSessionInput {
 
 // Wraps the tmux CLI on the app's dedicated server (`tmux -L <socket>`). Arguments go as argv, never through a shell.
 export class TmuxServer {
+  // Why the last server check failed; null when tmux is not installed (003 reports that). Unset before any failure.
+  lastFailure: string | null | undefined;
+
   constructor(readonly socket: string) {}
 
   private argv(args: readonly string[]): string[] {
@@ -38,7 +43,7 @@ export class TmuxServer {
       execFile('tmux', this.argv(args), { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
         // A failure to run tmux at all (no binary, no exit code) is -1: unknown, not "server missing".
         const code = err === null ? 0 : typeof err.code === 'number' ? err.code : -1;
-        resolve({ code, stdout: String(stdout), stderr: String(stderr) });
+        resolve({ code, stdout: String(stdout), stderr: String(stderr), notFound: (err?.code as unknown) === 'ENOENT' });
       });
     });
   }
@@ -55,6 +60,7 @@ export class TmuxServer {
     if (r.code === 0) return 'running';
     // Only "no socket" means absent; a permission or other connection error is unknown.
     if (/no server running|error connecting to .*No such file or directory/.test(r.stderr)) return 'absent';
+    this.lastFailure = r.notFound ? null : r.stderr.trim() || 'tmux did not answer.';
     return 'unknown';
   }
 
