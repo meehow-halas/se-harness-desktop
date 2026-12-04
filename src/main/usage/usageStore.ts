@@ -1,4 +1,5 @@
 import type { Db } from '../db/database';
+import { REPORTED_BY_HARNESS } from './claudeStatusline';
 import { priceRecord, type PriceTable } from './pricing';
 
 // One usage record as stored (013). cost is null when no price matched: an unpriced record never counts as 0.
@@ -93,7 +94,7 @@ export class UsageStore {
                 SUM(CASE WHEN cost_usd_equiv IS NULL THEN 1 ELSE 0 END) AS unpricedRecords,
                 COALESCE(SUM(CASE WHEN cost_usd_equiv IS NULL THEN input_tokens + output_tokens + cache_read_tokens
                                     + cache_write_5m_tokens + cache_write_1h_tokens + cache_write_unknown_tokens ELSE 0 END), 0) AS unpricedTokens,
-                SUM(CASE WHEN harness = 'claude-code' THEN 1 ELSE 0 END) AS claudeRecords
+                SUM(CASE WHEN harness = 'claude-code' OR price_version = '${REPORTED_BY_HARNESS}' THEN 1 ELSE 0 END) AS reportedRecords
            FROM usage_records WHERE ${where}`,
       )
       .get(...params) as {
@@ -109,7 +110,7 @@ export class UsageStore {
       estimateRecords: number | null;
       unpricedRecords: number | null;
       unpricedTokens: number;
-      claudeRecords: number | null;
+      reportedRecords: number | null;
     };
     const pairs = this.db
       .prepare(
@@ -132,7 +133,7 @@ export class UsageStore {
       estimateRecords: t.estimateRecords ?? 0,
       unpricedRecords: t.unpricedRecords ?? 0,
       unpricedTokens: t.unpricedTokens,
-      costReportedByHarness: (t.claudeRecords ?? 0) > 0,
+      costReportedByHarness: (t.reportedRecords ?? 0) > 0,
       unpricedModels: pairs,
     };
   }

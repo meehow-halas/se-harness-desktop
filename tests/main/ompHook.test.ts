@@ -33,7 +33,8 @@ describe('omp status hook module (009)', () => {
   it('registers exactly the events the omp adapter maps (same list as the app side)', () => {
     const pi = registeredPi();
     sehStatusHook(pi);
-    expect([...pi.handlers.keys()].sort()).toEqual([...OMP_HOOK_EVENTS].sort());
+    // message_end is only collected for the usage (013), it is not sent on its own.
+    expect([...pi.handlers.keys()].sort()).toEqual([...OMP_HOOK_EVENTS, 'message_end'].sort());
   });
 
   it('sends each event to sehd-hook as `omp <event>`, with willContinue for agent_end', () => {
@@ -42,7 +43,7 @@ describe('omp status hook module (009)', () => {
     pi.handlers.get('agent_end')?.({ willContinue: true });
     pi.handlers.get('agent_start')?.({});
     expect(recorded.spawned).toEqual([
-      { file: '/opt/sehd-hook', args: ['omp', 'agent_end'], stdin: ['{"willContinue":true}'] },
+      { file: '/opt/sehd-hook', args: ['omp', 'agent_end'], stdin: ['{"willContinue":true,"usage":[]}'] },
       { file: '/opt/sehd-hook', args: ['omp', 'agent_start'], stdin: ['{}'] },
     ]);
   });
@@ -51,7 +52,37 @@ describe('omp status hook module (009)', () => {
     const pi = registeredPi();
     sehStatusHook(pi);
     pi.handlers.get('agent_end')?.({});
-    expect(recorded.spawned[0]?.stdin).toEqual(['{"willContinue":null}']);
+    expect(recorded.spawned[0]?.stdin).toEqual(['{"willContinue":null,"usage":[]}']);
+  });
+
+  it('sends the usage of this turn’s responses with agent_end, without any message text', () => {
+    const pi = registeredPi();
+    sehStatusHook(pi);
+    const response = (output: number) => ({
+      message: {
+        role: 'assistant',
+        model: 'm',
+        provider: 'p',
+        content: 'SECRET REPLY',
+        usage: { input: 4, output, cacheRead: 7, cacheWrite: 9, cttl: { ephemeral1h: 9 }, cost: { total: 0.5 } },
+      },
+    });
+    const sent = () => JSON.parse(recorded.spawned.at(-1)?.stdin[0] ?? '') as { usage: unknown[] };
+    pi.handlers.get('agent_start')?.({});
+    pi.handlers.get('message_end')?.({ message: { role: 'user', content: 'SECRET PROMPT' } });
+    pi.handlers.get('message_end')?.(response(11));
+    pi.handlers.get('message_end')?.(response(12));
+    // Only agent_start was sent so far.
+    expect(recorded.spawned).toHaveLength(1);
+    pi.handlers.get('agent_end')?.({});
+    const one = { model: 'm', provider: 'p', input: 4, cacheRead: 7, cacheWrite: 9, cacheWrite1h: 9, costUsd: 0.5 };
+    expect(sent().usage).toEqual([{ ...one, output: 11 }, { ...one, output: 12 }]);
+    expect(recorded.spawned.at(-1)?.stdin[0]).not.toContain('SECRET');
+    // The next turn starts empty.
+    pi.handlers.get('agent_start')?.({});
+    pi.handlers.get('message_end')?.(response(13));
+    pi.handlers.get('agent_end')?.({});
+    expect(sent().usage).toEqual([{ ...one, output: 13 }]);
   });
 
   it('does nothing without SEHD_HOOK (a session the app did not start)', () => {

@@ -505,7 +505,7 @@ async function bootstrap(): Promise<void> {
   statusRouter.subscribe('claude', 'UserPromptSubmit', (d) => claudeTurns.onPromptSubmit(d.sessionId));
   statusRouter.subscribe('claude', 'Stop', (d) => claudeTurns.onStop(d.sessionId));
   statusRouter.subscribe('claude', 'statusline', (d) => claudeTurns.onStatusline(d.sessionId, d.payload));
-  // omp usage (013): agent_start … agent_end is one turn; the estimate is written at agent_end.
+  // omp usage (013): agent_end carries the numbers omp reported; the terminal estimate is the fallback.
   ompEstimator = new OmpTurnEstimator({
     lookup: (sessionId) => {
       const s = sessions.get(sessionId);
@@ -531,7 +531,7 @@ async function bootstrap(): Promise<void> {
   });
   const omp = ompEstimator;
   statusRouter.subscribe('omp', 'agent_start', (d) => omp.onAgentStart(d.sessionId));
-  statusRouter.subscribe('omp', 'agent_end', (d) => void omp.onAgentEnd(d.sessionId));
+  statusRouter.subscribe('omp', 'agent_end', (d) => void omp.onAgentEnd(d.sessionId, d.payload));
   // Price overrides (013 Q5, Q7): kept in settings, so they survive a restart and a reload of the shipped table.
   const settingsStore = new KeyValueStore(db, 'settings');
   registerOverridesIpc(ipcMain, {

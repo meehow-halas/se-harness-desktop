@@ -46,7 +46,7 @@ describe('omp estimate (013)', () => {
     estimator.onAgentStart('s1');
     estimator.onInput('s1', 'hello world!!!!'); // 15 chars → 3
     estimator.onOutput('s1', '\u001b[32m' + 'x'.repeat(40) + '\u001b[0m'); // 40 printed chars → 10
-    const record = estimator.onAgentEnd('s1');
+    const [record] = estimator.onAgentEnd('s1');
     expect(stored).toEqual([record]);
     expect(record).toMatchObject({
       harness: 'omp',
@@ -67,13 +67,13 @@ describe('omp estimate (013)', () => {
     estimator.onAgentStart('s1');
     estimator.onAgentEnd('s1');
     estimator.onOutput('s1', 'y'.repeat(100));
-    expect(estimator.onAgentEnd('s1')).toBeNull();
+    expect(estimator.onAgentEnd('s1')).toEqual([]);
   });
 
   it('a turn with no text at all writes nothing', () => {
     const { estimator, stored } = setup();
     estimator.onAgentStart('s1');
-    expect(estimator.onAgentEnd('s1')).toBeNull();
+    expect(estimator.onAgentEnd('s1')).toEqual([]);
     expect(stored).toEqual([]);
   });
 
@@ -87,6 +87,56 @@ describe('omp estimate (013)', () => {
     });
     estimator.onAgentStart('s1');
     estimator.onOutput('s1', 'abcdefgh');
-    expect(estimator.onAgentEnd('s1')).toMatchObject({ provider: 'unknown' });
+    expect(estimator.onAgentEnd('s1')).toMatchObject([{ provider: 'unknown' }]);
+  });
+});
+
+describe('omp reported usage (013)', () => {
+  const priced = parsePriceTable(
+    JSON.stringify({
+      version: '2026-11-30',
+      rows: [{ provider: 'anthropic', models: ['claude-x'], context_tier: 'base', input: 1, cache_write_5m: 2, cache_write_1h: 4, cache_read: 1, output: 10 }],
+    }),
+  );
+  const response = { model: 'claude-x', provider: 'anthropic', input: 4, output: 50, cacheRead: 8440, cacheWrite: 5576, cacheWrite1h: 5576, costUsd: 0.001225 };
+
+  function run(payload: unknown) {
+    const stored: UsageRecord[] = [];
+    const estimator = new OmpTurnEstimator({
+      lookup: () => info,
+      table: () => priced,
+      store: { insert: (r) => void stored.push(r) },
+      now: () => new Date('2026-12-01T10:00:00.000Z'),
+    });
+    // No agent_start and no terminal text: a session that is not on screen.
+    estimator.onAgentEnd('s1', payload);
+    return stored;
+  }
+
+  it('one log record per response with omp’s tokens, model, provider and cost', () => {
+    const stored = run({ usage: [response, { ...response, output: 3, costUsd: 0.5 }] });
+    expect(stored).toHaveLength(2);
+    expect(stored[0]).toMatchObject({
+      harness: 'omp', provider: 'anthropic', model: 'claude-x', modelSource: 'log', source: 'log',
+      inputTokens: 4, outputTokens: 50, cacheReadTokens: 8440, cacheWrite1hTokens: 5576, cacheWrite5mTokens: 0,
+      cacheWriteUnknownTokens: 0, costUsdEquiv: 0.001225, priceVersion: 'reported by harness',
+    });
+    expect(stored[1]).toMatchObject({ outputTokens: 3, costUsdEquiv: 0.5 });
+  });
+
+  it('without a cost from omp it prices from the table; unsplit cache writes make it an estimate', () => {
+    const [r] = run({ usage: [{ ...response, input: 1000, output: 100, cacheRead: 0, cacheWrite: 500, cacheWrite1h: undefined, costUsd: 0 }] });
+    expect(r).toMatchObject({ cacheWriteUnknownTokens: 500, source: 'estimate', priceVersion: '2026-11-30' });
+    expect(r?.costUsdEquiv).toBeCloseTo((1000 * 1 + 100 * 10 + 500 * 2) / 1_000_000, 12);
+  });
+
+  it('a model nobody prices stays unpriced, never 0', () => {
+    const [r] = run({ usage: [{ ...response, model: 'other', costUsd: 0 }] });
+    expect(r).toMatchObject({ costUsdEquiv: null, priceVersion: null, source: 'log' });
+  });
+
+  it('writes nothing for an empty list or a response without tokens', () => {
+    expect(run({ usage: [] })).toEqual([]);
+    expect(run({ usage: [{ model: 'claude-x', provider: 'anthropic', input: 0, output: 0 }] })).toEqual([]);
   });
 });

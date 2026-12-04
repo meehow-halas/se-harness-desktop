@@ -119,7 +119,7 @@ export function formatCost(a: CostAggregateDto | null | undefined, opts: { error
     a.unpricedRecords > 0
       ? `${a.unpricedRecords} ${a.unpricedRecords === 1 ? 'record has' : 'records have'} no price`
       : null,
-    a.costReportedByHarness ? 'Reported by Claude Code' : null,
+    a.costReportedByHarness ? 'Reported by harness' : null,
   ].filter((x): x is string => x !== null);
   const description = [`${sentence}; ${fullTokenSentence(a)}`, ...extras].join('. ');
   return { state: 'value', text: `${marks.prefix}${amount}${marks.suffix}`, description };

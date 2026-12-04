@@ -79,7 +79,7 @@ describe('cost text and marks (015 D3, D4)', () => {
 
   it('a harness-reported cost is named in the tooltip', () => {
     const c = formatCost(agg({ costUsd: 2, costReportedByHarness: true }));
-    expect(c.description).toContain('Reported by Claude Code');
+    expect(c.description).toContain('Reported by harness');
   });
 
   it('records with no price show "No price", never a zero cost', () => {

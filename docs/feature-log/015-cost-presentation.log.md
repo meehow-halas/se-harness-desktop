@@ -55,3 +55,4 @@
 | 2026-12-02 | reviewer | review | Final review: accepted by the user ("Tak, akceptuję"). No open spec misses; status done. Git disabled: no commit, push or PR. |
 | 2026-12-04 | implementer | fix | D10: the line under the cost summary got the missing button to Settings > Prices (`UnpricedNote` in CostSection.tsx). Test tests/renderer/unpricedNote.test.ts. |
 | 2026-12-04 | implementer | check | Live check (macOS, packaged app): the "records have no price" line shows the Settings > Prices button and it opens Prices. |
+| 2026-12-04 | implementer | user decision | Tooltip label "Reported by Claude Code" became "Reported by harness", because omp reports cost too (013). |
