@@ -33,7 +33,8 @@ import { IPC } from '../shared/api';
 import { SessionStore } from './sessions/sessionStore';
 import { StatusRouter } from './status/router';
 import { SqliteTokenStore } from './status/tokenStore';
-import { startStatusServer } from './status/server';
+import { startStatusServer, stopStatusServer } from './status/server';
+import { Shutdown } from './lifecycle/shutdown';
 import { claudeStatuslinePath, sehdBinDir, sehdHookPath } from './status/paths';
 import { ClaudeTurnTracker } from './usage/claudeTurns';
 import { OmpTurnEstimator } from './usage/ompEstimate';
@@ -138,7 +139,14 @@ async function bootstrap(): Promise<void> {
       if (key === KEEP_AWAKE_KEY) refreshKeepAwake();
     },
   });
-  app.on('will-quit', () => db?.close());
+  const shutdown = new Shutdown();
+  shutdown.add(() => db?.close());
+  app.on('will-quit', () => shutdown.run());
+  // A repeating job that stops before the database closes.
+  const every = (job: () => unknown, ms: number): void => {
+    const timer = setInterval(job, ms);
+    shutdown.add(() => clearInterval(timer));
+  };
 
   // Harness profiles (003): built-ins on first start, paths and versions probed on start.
   const projects = new ProjectStore(db);
@@ -165,7 +173,10 @@ async function bootstrap(): Promise<void> {
   const statusRouter = new StatusRouter({ log: (line) => console.warn(line), tokens: new SqliteTokenStore(db) });
   const statusSocket = path.join(app.getPath('userData'), 'run', 'status.sock');
   const hookPath = sehdHookPath(app.isPackaged, app.getAppPath(), process.resourcesPath);
-  await startStatusServer(statusRouter, statusSocket).catch((err: unknown) => console.warn('Status endpoint did not start:', err));
+  await startStatusServer(statusRouter, statusSocket).then(
+    (server) => shutdown.add(() => stopStatusServer(server)),
+    (err: unknown) => console.warn('Status endpoint did not start:', err),
+  );
   // Session status (009): hook events → status per session, published to the window on sessions:status.
   const claudeConfig = parseClaudeAdapterConfig(
     fs.readFileSync(path.join(app.getAppPath(), 'resources', 'adapters', 'claude-code.json'), 'utf8'),
@@ -531,7 +542,7 @@ async function bootstrap(): Promise<void> {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('Only web links can be opened.');
     await shell.openExternal(parsed.href);
   });
-  setInterval(() => {
+  every(() => {
     if (!mainWindow?.isVisible()) return;
     thumbs
       .tick()
@@ -540,7 +551,7 @@ async function bootstrap(): Promise<void> {
       })
       .catch((err: unknown) => console.warn('Thumbnail refresh failed:', err));
   }, THUMBNAIL_MS);
-  app.on('will-quit', () => attach.close());
+  shutdown.add(() => attach.close());
   // A session that ended since `before` was taken keeps its dead pane (remain-on-exit): store its last screen (006).
   // Stores the screen of each running session that has ended (natural exit, End session, lost: no screen then).
   const storeEnded = async (before: { sessionId: string; tmuxName: string }[]): Promise<void> => {
@@ -561,10 +572,10 @@ async function bootstrap(): Promise<void> {
     storeEnded(before)
       .catch((err: unknown) => console.warn('Storing ended screens failed:', err))
       .finally(() => {
-        if (sessions.statesFingerprint() !== states) mainWindow?.webContents.send(IPC.sessionsChanged);
+        if (db?.open && sessions.statesFingerprint() !== states) mainWindow?.webContents.send(IPC.sessionsChanged);
       });
   };
-  setInterval(drainAndNotify, EVENT_DRAIN_MS);
+  every(drainAndNotify, EVENT_DRAIN_MS);
   // Background sessions since the app closed (007). A session the user was ending when the app quit is not counted.
   const report = new StartupReport({
     atStart: sessions
@@ -593,14 +604,14 @@ async function bootstrap(): Promise<void> {
     } catch (err) {
       console.warn('Session reconciliation failed:', err);
     } finally {
-      if (sessions.statesFingerprint() !== states) mainWindow?.webContents.send(IPC.sessionsChanged);
+      if (db?.open && sessions.statesFingerprint() !== states) mainWindow?.webContents.send(IPC.sessionsChanged);
     }
   };
   ipcMain.handle(IPC.appStartupReport, () => report.get());
   ipcMain.handle(IPC.appStartupReportDismiss, () => report.dismiss());
   ipcMain.handle(IPC.appStartupReportRetry, () => reconcileAndStore());
   void reconcileAndStore();
-  setInterval(reconcileAndStore, RECONCILE_MS);
+  every(reconcileAndStore, RECONCILE_MS);
   powerMonitor.on('resume', reconcileAndStore);
   // On quit every running session's screen is stored once, then the app quits (006: on app exit). With live sessions the
   // Quit dialog asks first (007); its choice comes back through app:quit-choice. Without a window nothing can be asked,

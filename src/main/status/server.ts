@@ -14,9 +14,12 @@ export async function startStatusServer(router: StatusRouter, socketPath: string
   fs.chmodSync(dir, 0o700);
   removeStaleSocket(socketPath);
 
+  const open = new Set<net.Socket>();
   // allowHalfOpen: a client may half-close after its line; the socket stays writable until the reply is sent.
   const server = net.createServer({ allowHalfOpen: true }, (socket) => {
     const framer = new LineFramer();
+    open.add(socket);
+    socket.on('close', () => open.delete(socket));
     let answered = false;
     const answer = (reply: Reply): void => {
       if (answered) return;
@@ -56,7 +59,16 @@ export async function startStatusServer(router: StatusRouter, socketPath: string
     });
   });
   fs.chmodSync(socketPath, 0o600);
+  connections.set(server, open);
   return server;
+}
+
+const connections = new WeakMap<net.Server, Set<net.Socket>>();
+
+// Stops listening and drops every open connection: nothing reaches the router afterwards (app quit).
+export function stopStatusServer(server: net.Server): void {
+  server.close();
+  for (const socket of connections.get(server) ?? []) socket.destroy();
 }
 
 export type FramerResult = { kind: 'line'; line: string } | { kind: 'too-large' };
