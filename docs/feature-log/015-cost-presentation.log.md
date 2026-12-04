@@ -56,3 +56,4 @@
 | 2026-12-04 | implementer | fix | D10: the line under the cost summary got the missing button to Settings > Prices (`UnpricedNote` in CostSection.tsx). Test tests/renderer/unpricedNote.test.ts. |
 | 2026-12-04 | implementer | check | Live check (macOS, packaged app): the "records have no price" line shows the Settings > Prices button and it opens Prices. |
 | 2026-12-04 | implementer | user decision | Tooltip label "Reported by Claude Code" became "Reported by harness", because omp reports cost too (013). |
+| 2026-12-04 | implementer | check | Live check (macOS, packaged app): project Cost section matched the database: total about 0.06 USD with the at-least mark, 20 records without a price, omp sessions with "Log (reported by harness)" and the "Reported by harness" tooltip, older omp session "No price" / Estimate. User: "Tak, zgadza się" |
