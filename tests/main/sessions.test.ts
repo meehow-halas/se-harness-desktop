@@ -80,6 +80,13 @@ async function waitFor<T>(check: () => Promise<T | null | undefined | false>, ti
   }
 }
 
+// kill-server returns before the server is gone (tmux 3.4 on Linux): a command sent in between reaches the dying
+// server and fails with "server exited unexpectedly".
+async function killServer(): Promise<void> {
+  await tmuxServer.run(['kill-server']);
+  await waitFor(async () => (await tmuxServer.serverState()) === 'absent');
+}
+
 beforeAll(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'seh-sessions-'));
   stub = path.join(dir, 'stub');
@@ -107,14 +114,14 @@ beforeAll(() => {
 });
 
 afterAll(async () => {
-  await tmuxServer.run(['kill-server']);
+  await killServer();
   db.close();
   // tmux may still be removing its socket after kill-server: retry instead of failing with ENOTEMPTY.
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 beforeEach(async () => {
-  await tmuxServer.run(['kill-server']);
+  await killServer();
   for (const f of ['argv', 'env', 'env.path']) fs.rmSync(path.join(dir, f), { force: true });
   db.exec('DELETE FROM sessions');
 });
@@ -289,7 +296,7 @@ describe('exit detection', () => {
     const { svc } = makeService();
     const a = await svc.start(baseInput({ STUB_SLEEP: '1' }));
     const b = await svc.start(baseInput({ STUB_SLEEP: '1' }));
-    await tmuxServer.run(['kill-server']);
+    await killServer();
     await svc.reconcile();
     for (const id of [a.id, b.id]) {
       const s = svc.get(id);
