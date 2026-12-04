@@ -47,7 +47,7 @@ function ptyEnv(): Record<string, string> {
   return env;
 }
 
-const attachTarget = (name: string) => ({ file: 'tmux', args: ['-L', socket, '-u', 'attach-session', '-t', `=${name}`] });
+const attachTarget = (name: string) => ({ file: 'tmux', args: tmux.attachArgs(name) });
 
 // Records every PTY the manager spawns and whether it has exited.
 function trackedManager() {

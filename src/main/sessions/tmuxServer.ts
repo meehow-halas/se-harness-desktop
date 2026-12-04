@@ -23,7 +23,8 @@ export interface NewSessionInput {
   command: string;
   serverOptions: readonly { scope: 'global' | 'server'; key: string; value: string }[];
   hooks: readonly { event: 'pane-died' | 'session-closed'; command: string }[];
-  // Session environment (008): passed with `new-session -e`, so values never appear in the command string.
+  // Session environment (008): holds the session token, so it never goes into command arguments (`ps` shows those). The
+  // values travel in the tmux client's environment and `update-environment` copies them into the new session.
   env?: Readonly<Record<string, string>>;
 }
 
@@ -122,6 +123,10 @@ export class TmuxServer {
     for (const hook of input.hooks) {
       chain.push(';', 'set-hook', '-g', hook.event, hook.command);
     }
+    const env = input.env ?? {};
+    const keys = Object.keys(env);
+    // Fixed indexes: repeated session starts overwrite the entries instead of growing the list.
+    keys.forEach((key, i) => chain.push(';', 'set-option', '-g', `update-environment[${100 + i}]`, key));
     chain.push(
       ';',
       'new-session',
@@ -134,11 +139,12 @@ export class TmuxServer {
       String(input.rows),
       '-c',
       input.cwd,
-      ...Object.entries(input.env ?? {}).flatMap(([key, value]) => ['-e', `${key}=${value}`]),
       input.command,
     );
+    // A server started by this chain copied the client's environment into its global one: remove the values there.
+    for (const key of keys) chain.push(';', 'set-environment', '-g', '-u', key);
     return new Promise((resolve, reject) => {
-      const child = spawn('tmux', this.argv(chain), { stdio: 'ignore' });
+      const child = spawn('tmux', this.argv(chain), { stdio: 'ignore', env: { ...process.env, ...env } });
       child.on('error', reject);
       child.on('close', (code) => {
         if (code === 0) resolve();
@@ -175,6 +181,7 @@ export class TmuxServer {
   }
 
   attachArgs(name: string): string[] {
-    return this.argv(['-u', 'attach-session', '-t', `=${name}`]);
+    // -E: attaching must not apply `update-environment`, which would drop the session variables the client lacks.
+    return this.argv(['-u', 'attach-session', '-E', '-t', `=${name}`]);
   }
 }
