@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chordFor, copyChordText, copyHintText, selectionModifierText, type KeyLike } from '../../src/renderer/terminal/chords';
 import { decodeOsc52 } from '../../src/renderer/terminal/osc52';
+import { focusOnAttach } from '../../src/renderer/terminal/TerminalView';
 
 const key = (k: string, mods: Partial<Omit<KeyLike, 'key'>> = {}): KeyLike => ({
   key: k,
@@ -77,5 +78,24 @@ describe('selection hint per platform', () => {
     expect(copyHintText(false)).toContain('Hold Shift to select');
     expect(copyHintText(false)).toContain('copy with Ctrl+Shift+C.');
     expect(copyHintText(false)).not.toContain('Option');
+  });
+});
+
+// D7: opening moves focus into the terminal, unless something holds it on purpose.
+describe('focusOnAttach', () => {
+  // Stands in for the focused element: matches when the selector names one of its ancestors.
+  const inside = (ancestor: string) => ({ closest: (selector: string) => (selector.split(', ').includes(ancestor) ? ({} as Element) : null) });
+
+  it('takes focus when nothing is focused or the focus is on the opener', () => {
+    expect(focusOnAttach(false, null)).toBe(true);
+    expect(focusOnAttach(false, inside('.sidebar'))).toBe(true);
+  });
+
+  it('does not take focus in a read-only view', () => {
+    expect(focusOnAttach(true, null)).toBe(false);
+  });
+
+  it.each(['.history-panel', '[role="dialog"]'])('leaves focus inside %s', (ancestor) => {
+    expect(focusOnAttach(false, inside(ancestor))).toBe(false);
   });
 });

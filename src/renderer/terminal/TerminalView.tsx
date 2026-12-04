@@ -12,6 +12,12 @@ export function canSendInput(exited: boolean, readOnly: boolean): boolean {
   return !exited && !readOnly;
 }
 
+// The terminal takes focus once attached (006 D7), so typing works at once. Not in a read-only view, and not away from
+// the history panel or a dialog, which hold focus on purpose.
+export function focusOnAttach(readOnly: boolean, focused: Pick<Element, 'closest'> | null): boolean {
+  return !readOnly && !focused?.closest('.history-panel, [role="dialog"]');
+}
+
 // The first-copy hint is dismissed once, for good (006 D16). Stored in the 001 ui_state table.
 export const COPY_HINT_KEY = 'terminal.copyHintDismissed';
 // The one-time escape chord hint (006 D10), shown on the first open until dismissed.
@@ -223,7 +229,9 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     api
       .open(sessionId, term.cols, term.rows)
       .then(() => {
-        if (active) setConnecting(false);
+        if (!active) return;
+        setConnecting(false);
+        if (focusOnAttach(readOnlyRef.current, document.activeElement)) term.focus();
       })
       .catch((err: unknown) => {
         if (!active) return;

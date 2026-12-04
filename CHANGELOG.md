@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- 006-terminal-view-and-session-actions (2026-12-04): An opened running session's terminal takes focus, so typing works at once
 - 011-status-display-aggregation-and-unread (2026-12-04): Project tree: workspace names stay readable and no text overlaps the cost; nodes show the session count, unread dot and attention number, with counters in the tooltip
 - 009-claude-code-and-omp-status-adapters (2026-12-04): An omp subagent no longer sets the session idle or exited while the session still works
 - 008-status-endpoint (2026-12-04): The session token no longer appears in process arguments (`ps`)
