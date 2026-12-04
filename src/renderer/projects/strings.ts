@@ -18,6 +18,7 @@ export const STRINGS = {
   noWorkspaces: 'No workspaces in this project',
   newWorkspace: 'New workspace',
   loadError: 'Projects could not be loaded.',
+  sessionGone: 'That session is no longer available.',
   retry: 'Retry',
   loading: 'Loading projects…',
   noHarness: 'Add a harness profile in Settings > Harnesses before creating a project.',

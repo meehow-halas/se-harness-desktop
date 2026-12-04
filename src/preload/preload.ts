@@ -61,11 +61,27 @@ const api: SehApi = {
       ipcRenderer.on(IPC.appStartupReportChanged, wrapped);
       return () => ipcRenderer.removeListener(IPC.appStartupReportChanged, wrapped);
     },
+    takeOpenRequest: () => ipcRenderer.invoke(IPC.appTakeOpenRequest),
+    onOpenRequest: (listener: () => void) => {
+      const wrapped = (): void => listener();
+      ipcRenderer.on(IPC.appOpenRequest, wrapped);
+      return () => ipcRenderer.removeListener(IPC.appOpenRequest, wrapped);
+    },
     onQuitRequest: (listener: (request: QuitRequest) => void) => {
       const wrapped = (_e: unknown, request: QuitRequest): void => listener(request);
       ipcRenderer.on(IPC.appQuitRequest, wrapped);
       return () => ipcRenderer.removeListener(IPC.appQuitRequest, wrapped);
     },
+  },
+  notifications: {
+    state: () => ipcRenderer.invoke(IPC.notificationsState),
+    onStateChanged: (listener: () => void) => {
+      const wrapped = (): void => listener();
+      ipcRenderer.on(IPC.notificationsStateChanged, wrapped);
+      return () => ipcRenderer.removeListener(IPC.notificationsStateChanged, wrapped);
+    },
+    test: () => ipcRenderer.invoke(IPC.notificationsTest),
+    openSystemSettings: () => ipcRenderer.invoke(IPC.notificationsOpenSystemSettings),
   },
   costs: {
     summary: (projectId: string) => ipcRenderer.invoke(IPC.usageSummary, projectId),

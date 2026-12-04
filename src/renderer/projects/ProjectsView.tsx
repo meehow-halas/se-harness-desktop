@@ -10,6 +10,7 @@ import type {
   StatusSummaryDto,
   WorkspaceDto,
 } from '../../shared/api';
+import type { OpenRequestDto } from '../../shared/notifications';
 import { StatusBadge, UnreadDot } from '../status/StatusBadge';
 import { staleById, statusById } from '../status/snapshot';
 import { ANNOUNCE_BATCH_MS, announcementFor, type StatusNotice } from '../status/announce';
@@ -450,6 +451,50 @@ export function ProjectsView() {
     (id: string): string => profiles.find((p) => p.id === id)?.name ?? 'Unknown harness',
     [profiles],
   );
+
+  // A clicked notification or tray item (012): taken once the saved selection is restored, then shown.
+  const [openRequest, setOpenRequest] = useState<OpenRequestDto | null>(null);
+  useEffect(() => {
+    if (loadState !== 'ready') return;
+    const take = () => {
+      window.seh.app.takeOpenRequest().then(
+        (request) => {
+          if (request) setOpenRequest(request);
+        },
+        () => undefined,
+      );
+    };
+    const off = window.seh.app.onOpenRequest(take);
+    take();
+    return off;
+  }, [loadState]);
+  useEffect(() => {
+    if (!openRequest) return;
+    setOpenRequest(null);
+    void showRequested(openRequest);
+  }, [openRequest]);
+
+  async function showRequested(request: OpenRequestDto): Promise<void> {
+    setDetailsProjectId(null);
+    setDetailsSessionId(null);
+    setHistoryOpen(false);
+    const session =
+      request.kind === 'session'
+        ? await window.seh.sessions.list(request.workspaceId).then(
+            (list) => list.find((s) => s.id === request.sessionId) ?? null,
+            () => null,
+          )
+        : null;
+    if (request.kind !== 'session' || !session) {
+      setOpenSession(null);
+      if (request.kind !== 'canvas') setToast({ text: STRINGS.sessionGone, retry: null });
+      return;
+    }
+    setSelection({ kind: 'workspace', id: request.workspaceId, projectId: request.projectId });
+    setExpanded((list) => (list.includes(request.projectId) ? list : [...list, request.projectId]));
+    setOpenSession(session);
+    setAnnouncement(`Terminal opened: ${session.name}`);
+  }
 
   // Restore persisted state, then load projects and profiles. Loading and error states are rendered below.
   const load = useCallback(async () => {

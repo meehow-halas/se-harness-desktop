@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, powerSaveBlocker, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, Tray, powerMonitor, powerSaveBlocker, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openDatabase, type Db } from './db/database';
@@ -70,6 +70,12 @@ import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath
 import { TmuxServer } from './sessions/tmuxServer';
 import { runPtySmoke, SMOKE_MARKER } from './packagingSmoke';
 import { ensureSingleInstance } from './singleInstance';
+import { NOTIFY_KEYS, type OpenRequestDto } from '../shared/notifications';
+import { NotificationDelivery } from './notify/delivery';
+import { Notifier } from './notify/notifier';
+import { openRequestFor } from './notify/openRequest';
+import { glyphBitmap, GLYPH_SCALE } from './notify/trayIcons';
+import { onModelChange, trayMenu, trayModel, type TrayModel } from './notify/trayModel';
 import { showMainWindow } from './singleInstance';
 
 const TMUX_SOCKET = 'seh';
@@ -189,10 +195,15 @@ async function bootstrap(): Promise<void> {
   // The orchestration commands (016) are created below; a status change before that has no wake queue to feed.
   let orchestration: OrchestrationCommands | null = null;
   let wake: WakeEngine | null = null;
+  // Badge, tray and notifications (012) are created below; they follow the summary.
+  let refreshAttention: () => void = () => undefined;
+  let notifier: Notifier | null = null;
   const statusStore = new SessionStatusStore((change) => {
     sendStatus(change);
     refreshKeepAwake();
     summary?.onStatusChanged(change.sessionId);
+    notifier?.onChange(change);
+    refreshAttention();
     if (change.status === 'exited') orchestration?.childEnded(change.sessionId);
     orchestration?.childStatusChanged(change.sessionId, change.status);
     wake?.statusChanged(change.sessionId, change.status);
@@ -440,7 +451,10 @@ async function bootstrap(): Promise<void> {
         const saved = uiState.get(UNREAD_KEY, []);
         return new Set(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []);
       },
-      save: (ids) => uiState.set(UNREAD_KEY, [...ids]),
+      save: (ids) => {
+        uiState.set(UNREAD_KEY, [...ids]);
+        refreshAttention();
+      },
     },
     projectIds: () => projects.listProjects().map((p) => p.id),
     workspaceIds: (projectId) => projects.listWorkspaces(projectId).map((w) => w.id),
@@ -690,6 +704,114 @@ async function bootstrap(): Promise<void> {
     app.quit();
     return { ok: true };
   });
+
+  // Notifications, badge and tray (012).
+  // A clicked notification or tray item waits here until the window takes it, also one opened for it.
+  let pendingOpen: { sessionId: string | null } | null = null;
+  const showWindow = (): void => {
+    mainWindow = showMainWindow(mainWindow, createWindow);
+    app.focus({ steal: true });
+  };
+  const openInWindow = (sessionId: string | null): void => {
+    pendingOpen = { sessionId };
+    showWindow();
+    mainWindow?.webContents.send(IPC.appOpenRequest);
+  };
+  ipcMain.handle(IPC.appTakeOpenRequest, (): OpenRequestDto | null => {
+    const waiting = pendingOpen;
+    pendingOpen = null;
+    if (waiting === null) return null;
+    return openRequestFor(waiting.sessionId, {
+      session: (id) => sessions.get(id),
+      workspace: (id) => projects.getWorkspace(id),
+      sessionsOf: (workspaceId) => sessions.list(workspaceId),
+    });
+  });
+  const timers = {
+    setTimer: (fn: () => void, ms: number) => setTimeout(fn, ms),
+    clearTimer: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  };
+  const delivery = new NotificationDelivery({
+    ...timers,
+    supported: () => Notification.isSupported(),
+    create: ({ title, body }) => new Notification({ title, body }),
+    changed: () => mainWindow?.webContents.send(IPC.notificationsStateChanged),
+    log: (line) => console.warn(line),
+  });
+  const placeOf = (sessionId: string): { name: string; project: string; workspace: string } | null => {
+    const s = sessions.get(sessionId);
+    const ws = s ? projects.getWorkspace(s.workspaceId) : null;
+    const pr = ws ? projects.getProject(ws.projectId) : null;
+    return s && ws && pr ? { name: s.name, project: pr.name, workspace: ws.name } : null;
+  };
+  notifier = new Notifier({
+    ...timers,
+    enabled: (status) => appSettings.get(NOTIFY_KEYS[status], true) !== false,
+    isVisible: (id) => summary?.isVisible(id) ?? false,
+    isChild: (id) => links.orchestratorOf(id) !== null,
+    describe: placeOf,
+    deliver: (notice) => delivery.send(notice, () => openInWindow(notice.sessionId)),
+  });
+  shutdown.add(() => {
+    notifier?.dispose();
+    delivery.dispose();
+  });
+  ipcMain.handle(IPC.notificationsState, () => delivery.state());
+  ipcMain.handle(IPC.notificationsTest, () => delivery.test(showWindow));
+  ipcMain.handle(IPC.notificationsOpenSystemSettings, () =>
+    shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension'),
+  );
+  // Dock badge and tray on macOS. Linux (launcher badge, title fallback, tray) is not done yet.
+  if (process.platform === 'darwin') {
+    const icon = (variant: TrayModel['variant']) => {
+      const { buffer, size } = glyphBitmap(variant);
+      const image = nativeImage.createFromBitmap(buffer, { width: size, height: size, scaleFactor: GLYPH_SCALE });
+      image.setTemplateImage(true);
+      return image;
+    };
+    const tray = new Tray(icon('default'));
+    const update = onModelChange(
+      () => {
+        const { overall, entries } = summary!.attention();
+        return trayModel(overall, entries, placeOf);
+      },
+      (model) => {
+        const badge = model.count > 0 ? String(model.count) : '';
+        app.dock?.setBadge(badge);
+        tray.setImage(icon(model.variant));
+        tray.setTitle(badge);
+        tray.setToolTip(model.tooltip);
+        tray.setContextMenu(
+          Menu.buildFromTemplate(
+            trayMenu(model, {
+              openSession: openInWindow,
+              showWindow,
+              // The Quit flow of 007 asks in the window, so the app comes forward first.
+              quit: () => {
+                app.focus({ steal: true });
+                app.quit();
+              },
+            }),
+          ),
+        );
+      },
+    );
+    refreshAttention = () => {
+      if (!db?.open) return;
+      try {
+        update();
+      } catch (err) {
+        console.warn('Badge and tray refresh failed:', err);
+      }
+    };
+    refreshAttention();
+    // Ended, renamed and deleted sessions are not all status changes.
+    every(() => refreshAttention(), EVENT_DRAIN_MS);
+    shutdown.add(() => {
+      refreshAttention = () => undefined;
+      tray.destroy();
+    });
+  }
 
   mainWindow = createWindow();
   app.on('activate', () => {

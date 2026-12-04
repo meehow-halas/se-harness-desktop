@@ -1,5 +1,6 @@
 // Shared between main, preload and renderer. Channel names and the bridge shape live here only.
 
+import type { NotificationStateDto, OpenRequestDto, TestNotificationResultDto } from './notifications';
 import type { KeepAwakeState, QuitChoice, QuitRequest, QuitResult, StartupReportDto } from './lifecycle';
 
 export const IPC = {
@@ -80,6 +81,13 @@ export const IPC = {
   appStartupReportDismiss: 'app:startup-report-dismiss',
   appStartupReportRetry: 'app:startup-report-retry',
   appStartupReportChanged: 'app:startup-report-changed',
+  // A clicked notification or tray item (012): main says something waits, the window takes it.
+  appOpenRequest: 'app:open-request',
+  appTakeOpenRequest: 'app:take-open-request',
+  notificationsState: 'notifications:state',
+  notificationsStateChanged: 'notifications:state-changed',
+  notificationsTest: 'notifications:test',
+  notificationsOpenSystemSettings: 'notifications:open-system-settings',
   shellOpenExternal: 'shell:open-external',
 } as const;
 
@@ -238,6 +246,7 @@ export interface SehApi {
   prices: PricesApi;
   clipboard: ClipboardApi;
   app: AppApi;
+  notifications: NotificationsApi;
   shell: ShellApi;
 }
 
@@ -264,6 +273,17 @@ export interface AppApi {
   dismissStartupReport(): Promise<void>;
   retryStartupReport(): Promise<void>;
   onStartupReportChanged(listener: () => void): () => void;
+  // A clicked notification or tray item (012). Taking it clears it.
+  onOpenRequest(listener: () => void): () => void;
+  takeOpenRequest(): Promise<OpenRequestDto | null>;
+}
+
+// Settings > Notifications (012).
+export interface NotificationsApi {
+  state(): Promise<NotificationStateDto>;
+  onStateChanged(listener: () => void): () => void;
+  test(): Promise<TestNotificationResultDto>;
+  openSystemSettings(): Promise<void>;
 }
 
 // The system clipboard, for the terminal only (006 D9, D16): OSC 52 and Cmd/Ctrl+C copy, Cmd/Ctrl+V paste.

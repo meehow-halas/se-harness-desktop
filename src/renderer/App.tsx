@@ -6,11 +6,12 @@ import { LifecycleBanners } from './app/LifecycleBanners';
 import { HarnessesView } from './settings/HarnessesView';
 import { PricesView } from './settings/PricesView';
 import { ProjectsView } from './projects/ProjectsView';
+import { NotificationSettings } from './settings/NotificationSettings';
 
 // Two screens: the projects workspace (default) and Settings (#settings). Settings sections: General (first, also at
-// #settings) and Harnesses (#settings/harnesses).
+// #settings), Notifications (#settings/notifications), Harnesses (#settings/harnesses) and Prices (#settings/prices).
 type Screen = 'projects' | 'settings';
-type Section = 'general' | 'harnesses' | 'prices';
+type Section = 'general' | 'notifications' | 'harnesses' | 'prices';
 
 function currentScreen(): Screen {
   const hash = window.location.hash;
@@ -18,6 +19,7 @@ function currentScreen(): Screen {
 }
 
 function currentSection(): Section {
+  if (window.location.hash === '#settings/notifications') return 'notifications';
   if (window.location.hash === '#settings/harnesses') return 'harnesses';
   if (window.location.hash === '#settings/prices') return 'prices';
   return 'general';
@@ -35,6 +37,15 @@ export function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  // A clicked notification or tray item (012) leaves Settings; the projects view then takes the request.
+  useEffect(
+    () =>
+      window.seh.app.onOpenRequest(() => {
+        if (currentScreen() === 'settings') window.location.hash = '#projects';
+      }),
+    [],
+  );
 
   if (screen === 'projects') {
     return (
@@ -68,6 +79,11 @@ export function App() {
               </a>
             </li>
             <li>
+              <a href="#settings/notifications" aria-current={section === 'notifications' ? 'page' : undefined}>
+                Notifications
+              </a>
+            </li>
+            <li>
               <a href="#settings/harnesses" aria-current={section === 'harnesses' ? 'page' : undefined}>
                 Harnesses
               </a>
@@ -80,7 +96,15 @@ export function App() {
           </ul>
         </nav>
         <main>
-          {section === 'general' ? <GeneralView /> : section === 'harnesses' ? <HarnessesView /> : <PricesView />}
+          {section === 'general' ? (
+            <GeneralView />
+          ) : section === 'notifications' ? (
+            <NotificationSettings />
+          ) : section === 'harnesses' ? (
+            <HarnessesView />
+          ) : (
+            <PricesView />
+          )}
         </main>
       </div>
       <QuitDialog />

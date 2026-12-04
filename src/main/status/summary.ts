@@ -26,6 +26,18 @@ export interface SummaryDto {
   unread: string[];
 }
 
+export type AttentionState = 'needs_input' | 'maybe_needs_input' | 'error' | 'idle_unread';
+
+export interface AttentionEntry {
+  sessionId: string;
+  state: AttentionState;
+  // When the status was set.
+  at: number;
+}
+
+// Needs input (also "maybe"), then error, then unread idle (012 tray order).
+const ATTENTION_ORDER: Record<AttentionState, number> = { needs_input: 0, maybe_needs_input: 0, error: 1, idle_unread: 2 };
+
 export class StatusSummary {
   private readonly unread: UnreadTracker;
   // The session open in the viewport and whether the app window has focus (011: Visible = both).
@@ -74,12 +86,44 @@ export class StatusSummary {
     return { workspaces, projects, unread };
   }
 
+  // All sessions of the app as one aggregate and the ones needing attention (012 badge and tray): the numbers of the
+  // tree. Within a group the most recent change comes first.
+  attention(): { overall: Aggregate; entries: AttentionEntry[] } {
+    const items: StatusItem[] = [];
+    const entries: AttentionEntry[] = [];
+    for (const projectId of this.ports.projectIds()) {
+      for (const workspaceId of this.ports.workspaceIds(projectId)) {
+        for (const session of this.ports.sessionsOf(workspaceId)) {
+          const item = this.itemOf(session);
+          items.push(item);
+          const state: AttentionState | null =
+            item.status === 'needs_input'
+              ? item.possibleWaiting
+                ? 'maybe_needs_input'
+                : 'needs_input'
+              : item.status === 'error'
+                ? 'error'
+                : item.status === 'idle' && item.unread
+                  ? 'idle_unread'
+                  : null;
+          if (state) entries.push({ sessionId: session.id, state, at: this.ports.statuses.get(session.id)?.at ?? 0 });
+        }
+      }
+    }
+    entries.sort((a, b) => ATTENTION_ORDER[a.state] - ATTENTION_ORDER[b.state] || b.at - a.at);
+    return { overall: aggregate(items), entries };
+  }
+
   private itemsOf(workspaceId: string): StatusItem[] {
-    return this.ports.sessionsOf(workspaceId).map((s) => ({
-      status: this.statusOf(s),
-      unread: this.unread.isUnread(s.id),
-      possibleWaiting: this.possibleWaitingOf(s),
-    }));
+    return this.ports.sessionsOf(workspaceId).map((s) => this.itemOf(s));
+  }
+
+  private itemOf(session: SummarySession): StatusItem {
+    return {
+      status: this.statusOf(session),
+      unread: this.unread.isUnread(session.id),
+      possibleWaiting: this.possibleWaitingOf(session),
+    };
   }
 
   private statusOf(session: SummarySession): SessionStatus {
@@ -92,7 +136,8 @@ export class StatusSummary {
     return session.running && this.ports.statuses.get(session.id)?.annotation === POSSIBLE_WAITING_ANNOTATION;
   }
 
-  private isVisible(sessionId: string): boolean {
+  // Open in the viewport and the window focused (011).
+  isVisible(sessionId: string): boolean {
     return this.windowFocused && this.visibleSessionId === sessionId;
   }
 }
