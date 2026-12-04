@@ -11,6 +11,8 @@ ui: false
 
 # Packaging and signing
 
+> **WiP (Linux):** Linux support is deferred (user decision 2026-12-04): its requirements and criteria in this task, including the Ubuntu 24.04 release criterion, are not tracked as open work until the topic is taken up again. Requirements and code are unchanged.
+
 ## Abstract
 
 Produce installable builds for macOS and Linux that run PTY sessions and can show notifications. Distribution is internal, so macOS builds are always signed ad-hoc. CI guards the two packaging traps found in the PoC: the `spawn-helper` execute bit and a working PTY inside the packed app. For the team installing the app on their own machines.

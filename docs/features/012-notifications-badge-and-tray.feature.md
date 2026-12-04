@@ -11,6 +11,8 @@ ui: true
 
 # Notifications, badge and tray
 
+> **WiP (Linux):** Linux support is deferred (user decision 2026-12-04): its requirements and criteria in this task, including the Ubuntu 24.04 release criterion, are not tracked as open work until the topic is taken up again. Requirements and code are unchanged.
+
 ## Abstract
 
 Agents work while the user is elsewhere, so the app must call the user back when a session needs them. This feature adds desktop notifications on status changes, a dock/launcher badge with the number of sessions needing attention, and a tray icon with the overall state and quick jumps to sessions.

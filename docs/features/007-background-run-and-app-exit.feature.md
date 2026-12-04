@@ -11,6 +11,8 @@ ui: true
 
 # Background run and app exit
 
+> **WiP (Linux):** Linux support is deferred (user decision 2026-12-04): its requirements and criteria in this task are not tracked as open work until the topic is taken up again. Requirements and code are unchanged.
+
 ## Abstract
 
 The core promise of the app is that agents keep working while the user is not looking. This feature makes the app keep running when its last window closes, lets the user choose on quit whether sessions stay in the background or end, reattaches to surviving sessions after the app restarts, and offers an opt-in to keep the system awake while agents work.
