@@ -295,6 +295,12 @@ describe('wake message and input line (016)', () => {
     expect(visiblePaneText('\x1b[2mdim\x1b[22m typed\n')).toBe(' typed\n');
   });
 
+  it('a dim run left open on one line does not hide the lines after it (the omp input line was lost this way)', () => {
+    // Seen live (016 wake, omp): the pane had SGR 2 at its start with no reset, so the input line below was dropped.
+    expect(visiblePaneText('\x1b[2mhint\n❯ \n')).toBe('\n❯ \n');
+    expect(inputLineEmpty(visiblePaneText('\x1b[2mhint\n❯\n'), /^❯$/)).toBe(true);
+  });
+
   it('dim ends with a reset (0) or an intensity reset (22); other attributes do not end it', () => {
     expect(visiblePaneText('\x1b[2ma\x1b[0mb')).toBe('b');
     expect(visiblePaneText('\x1b[2ma\x1b[22mb')).toBe('b');

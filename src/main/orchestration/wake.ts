@@ -176,13 +176,22 @@ export function inputLineEmpty(pane: string, pattern: RegExp | null): boolean {
 // so it is kept. Without this, an idle input showing a suggestion counts as not empty and wake never delivers.
 // `keepDim` (adapter `keepDimText`): the harness draws its whole input line dim, placeholder included (Cursor Agent), so
 // the dim text is kept; the adapter's pattern then matches the placeholder line itself.
+// Dim state starts off on every line: a dim run left open by the harness (no reset before the line ends) must not hide the
+// lines after it. The input line is the one the wake check reads.
 export function visiblePaneText(pane: string, keepDim = false): string {
+  return pane
+    .split('\n')
+    .map((line) => visibleLine(line, keepDim))
+    .join('\n');
+}
+
+function visibleLine(line: string, keepDim: boolean): string {
   let out = '';
   let dim = false;
   let last = 0;
-  for (const m of pane.matchAll(/\x1b\[([0-9;]*)([A-Za-z])/g)) {
+  for (const m of line.matchAll(/\x1b\[([0-9;]*)([A-Za-z])/g)) {
     const at = m.index ?? 0;
-    if (keepDim || !dim) out += pane.slice(last, at);
+    if (keepDim || !dim) out += line.slice(last, at);
     last = at + m[0].length;
     if (m[2] !== 'm') continue;
     const codes = m[1] === '' ? [0] : m[1].split(';').map(Number);
@@ -191,7 +200,7 @@ export function visiblePaneText(pane: string, keepDim = false): string {
       else if (code === 2) dim = true;
     }
   }
-  if (keepDim || !dim) out += pane.slice(last);
+  if (keepDim || !dim) out += line.slice(last);
   return out;
 }
 
