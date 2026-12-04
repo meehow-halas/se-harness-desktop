@@ -173,6 +173,8 @@
   color: var(--color-fg);
   font-size: 12px;
   pointer-events: none;
+  /* Above xterm's own layers (up to 11 in xterm.css), which come later in the page. */
+  z-index: 20;
 }
 
 .terminal-view__xterm {

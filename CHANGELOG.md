@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- 006-terminal-view-and-session-actions (2026-12-04): The "Cmd+click to open" hint over a terminal link is visible again
 - 015-cost-presentation (2026-12-04): Button to Settings > Prices under the cost summary when records have no price
 
 ### Changed
