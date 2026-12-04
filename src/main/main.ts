@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, Tray, powerMonitor, powerSaveBlocker, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, Tray, powerMonitor, powerSaveBlocker, screen, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openDatabase, type Db } from './db/database';
@@ -12,6 +12,7 @@ import { endAllSessions, quitPlan } from './lifecycle/quit';
 import { CLOSE_HINT_SHOWN_KEY, holdsClose } from './lifecycle/closeHint';
 import { StartupReport } from './lifecycle/startupReport';
 import { watchSystemQuit } from './lifecycle/systemQuit';
+import { keepWindowState, readWindowState, windowBounds } from './lifecycle/windowState';
 import { KEEP_AWAKE_KEY, type QuitRequest, type QuitResult } from '../shared/lifecycle';
 import { registerHarnessIpc } from './harness/ipc';
 import { ProfileStore } from './harness/profiles';
@@ -98,9 +99,13 @@ function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
 }
 
 function createWindow(): BrowserWindow {
+  const store = db ? new KeyValueStore(db, 'ui_state') : null;
+  const saved = store ? readWindowState(store) : null;
+  // The primary screen first: it limits the size when the saved position is gone.
+  const primary = screen.getPrimaryDisplay();
+  const workAreas = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map((d) => d.workArea);
   const win = new BrowserWindow({
-    width: 1000,
-    height: 640,
+    ...windowBounds(saved, workAreas),
     webPreferences: {
       preload: path.join(__dirname, '../preload/preload.js'),
       contextIsolation: true,
@@ -111,6 +116,7 @@ function createWindow(): BrowserWindow {
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
   });
+  if (store) keepWindowState(win, saved, store, () => db?.open === true);
   onWindowCreated(win);
   void win.loadFile(path.join(__dirname, '../renderer/index.html'));
   return win;

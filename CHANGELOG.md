@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- 011-status-display-aggregation-and-unread (2026-12-04): Project tree: workspace names stay readable and no text overlaps the cost; nodes show the session count, unread dot and attention number, with counters in the tooltip
 - 009-claude-code-and-omp-status-adapters (2026-12-04): An omp subagent no longer sets the session idle or exited while the session still works
 - 008-status-endpoint (2026-12-04): The session token no longer appears in process arguments (`ps`)
 - 013-usage-collection-and-pricing (2026-12-04): omp usage comes from the tokens and cost omp reports, so sessions that are not on screen are counted too
@@ -12,6 +13,7 @@
 
 ### Changed
 
+- 007-background-run-and-app-exit (2026-12-04): The window reopens with its last size, position, maximised and full screen state
 - 012-notifications-badge-and-tray (2026-12-04): Notifications, Dock badge and tray on macOS: per-status desktop notifications, attention count, tray menu with jumps to sessions, Settings > Notifications
 - 007-background-run-and-app-exit (2026-12-04): Background run and app exit on macOS: app stays in the Dock without a window, Quit dialog to leave or end sessions, restore banners, keep-awake setting
 - 016-agent-session-orchestration (2026-12-03): Agent session orchestration: `sehd` commands for child sessions, orchestrator wake on child turn ends, child limit setting

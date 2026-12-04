@@ -1,0 +1,62 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { TreeStatus, nodeStatusSentence } from '../../src/renderer/status/TreeStatus';
+import type { StatusAggregateDto } from '../../src/shared/api';
+
+const aggregate = (over: Partial<StatusAggregateDto['counts']>, top: string | null, attention: number, summary: string): StatusAggregateDto => ({
+  top,
+  attention,
+  summary,
+  counts: { needsInput: 0, error: 0, unread: 0, working: 0, idle: 0, unknown: 0, exited: 0, ...over },
+});
+
+// The text a user sees: markup without the visually hidden sentence and without tags and attributes.
+const visibleText = (markup: string): string =>
+  markup.replace(/<span class="visually-hidden"[^>]*>[^<]*<\/span>/g, '').replace(/<[^>]*>/g, '');
+
+const render = (agg: StatusAggregateDto | undefined, loading = false): string =>
+  renderToStaticMarkup(createElement(TreeStatus, { node: 'Workspace Alpha', sessionCount: 86, agg, loading, descId: 'd1' }));
+
+describe('tree node status slot (011 aggregation)', () => {
+  it('keeps the counters out of the visible slot', () => {
+    const text = visibleText(render(aggregate({ unread: 34, exited: 52 }, 'exited', 0, '34 unread · 52 exited')));
+    expect(text).not.toContain('unread');
+    expect(text).not.toContain('52');
+    expect(text).not.toContain('Exited');
+    expect(text).not.toContain('0');
+  });
+
+  it('shows the attention number in the pill, beside the unread dot', () => {
+    const markup = render(aggregate({ needsInput: 7, unread: 3 }, 'needs_input', 7, '7 needs input · 3 unread'));
+    expect(visibleText(markup)).toBe('!7');
+    expect(markup.indexOf('unread-dot')).toBeLessThan(markup.indexOf('status-badge'));
+  });
+
+  it('tells statuses apart by the glyph, not only the colour', () => {
+    const idle = visibleText(render(aggregate({ idle: 1 }, 'idle', 0, '1 idle')));
+    const exited = visibleText(render(aggregate({ exited: 1 }, 'exited', 0, '1 exited')));
+    expect(idle).not.toBe(exited);
+  });
+
+  it('puts the whole sentence in the description and the tooltip', () => {
+    const agg = aggregate({ needsInput: 1, error: 1, working: 2, unread: 1 }, 'needs_input', 2, '');
+    const sentence = 'Workspace Alpha, 4 sessions, Needs input, 2 need attention; 1 needs input, 1 error, 2 working; 1 unread';
+    expect(nodeStatusSentence('Workspace Alpha', 4, agg)).toBe(sentence);
+    const markup = renderToStaticMarkup(createElement(TreeStatus, { node: 'Workspace Alpha', sessionCount: 4, agg, loading: false, descId: 'd1' }));
+    expect(markup).toContain(`title="${sentence}"`);
+    expect(markup).toContain(`id="d1">${sentence}</span>`);
+  });
+
+  it('a project node has no session count', () => {
+    expect(nodeStatusSentence('Project P', null, aggregate({ idle: 1 }, 'idle', 0, '1 idle'))).toBe('Project P, Idle; 1 idle');
+  });
+
+  it('reserves an empty slot while loading and for a node without sessions', () => {
+    for (const markup of [render(undefined, true), render(aggregate({}, null, 0, ''))]) {
+      expect(markup).toContain('tree-slot-status');
+      expect(visibleText(markup)).toBe('');
+      expect(markup).toContain('id="d1"></span>');
+    }
+  });
+});

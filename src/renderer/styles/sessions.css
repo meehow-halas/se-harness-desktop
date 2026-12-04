@@ -396,9 +396,18 @@
 .tree-status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
+  justify-content: flex-end;
   font-size: 12px;
+}
+
+.tree-status__visual {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tree-status__attention {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Frame header status slot (011): up to 176 px; the counters truncate, the cost slot stays where it is. */
@@ -417,12 +426,6 @@
   white-space: nowrap;
   color: var(--color-muted);
   font-size: 12px;
-}
-
-.tree-status__counts,
-.tree-status__attention {
-  color: var(--color-muted);
-  white-space: nowrap;
 }
 
 /* Project details (014): covers the canvas; the Archive list scrolls. */

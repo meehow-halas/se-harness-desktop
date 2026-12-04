@@ -11,7 +11,7 @@ import type {
   WorkspaceDto,
 } from '../../shared/api';
 import type { OpenRequestDto } from '../../shared/notifications';
-import { StatusBadge, UnreadDot } from '../status/StatusBadge';
+import { StatusBadge } from '../status/StatusBadge';
 import { staleById, statusById } from '../status/snapshot';
 import { ANNOUNCE_BATCH_MS, announcementFor, type StatusNotice } from '../status/announce';
 import { columnsFor, findFreePosition, frameWidthForColumns, minFrameHeight, frameHeightForRows, NEW_FRAME_COLUMNS, snap } from '../../shared/canvasLayout';
@@ -27,6 +27,7 @@ import { CursorRemovalDialog, type CursorRemovalItem } from './CursorRemovalDial
 import { ProjectDetailsView } from './ProjectDetailsView';
 import { Canvas } from './Canvas';
 import { CostValue, costDescId } from '../cost/CostValue';
+import { TreeStatus, treeStatusDescId } from '../status/TreeStatus';
 import { useCostSummaries, valueFor } from '../cost/useCostSummary';
 import { CursorHooksConsentDialog } from '../status/CursorHooksConsentDialog';
 import { centreOn, DEFAULT_VIEW, visibleWorld, type CanvasView } from './canvasView';
@@ -74,28 +75,21 @@ function isCanvasView(value: unknown): value is CanvasView {
 const NO_UNREAD: readonly string[] = [];
 const NO_WORKSPACE_STATUS: Record<string, StatusAggregateDto> = {};
 
-// Workspace status in the tree (011): top status Badge, unread dot, attention number and the counters.
-function WorkspaceStatus(props: { agg: StatusAggregateDto | undefined; loading: boolean }) {
-  const agg = props.agg;
-  // Loading (011 States): the slot is reserved and empty, marked busy.
-  if (props.loading) return <span className="tree-status" aria-busy="true" />;
-  if (!agg || agg.summary === '') return null;
-  return (
-    <span className="tree-status">
-      <StatusBadge status={agg.top} narrow />
-      <UnreadDot count={agg.counts.unread} />
-      {agg.attention > 0 ? <span className="tree-status__attention">{`${agg.attention} need attention`}</span> : null}
-      <span className="tree-status__counts">{agg.summary}</span>
-    </span>
-  );
-}
-
-// The status slot (011) is reserved and empty here; the cost slot (015) shows the node's cost in its 56 px slot.
-function TreeSlots({ cost, costError, descId }: { cost: CostAggregateDto | undefined; costError: boolean; descId: string }) {
+// The status slot (011) and the cost slot (015) of a tree node.
+function TreeSlots(props: {
+  node: string;
+  sessionCount: number | null;
+  agg: StatusAggregateDto | undefined;
+  loading: boolean;
+  statusDescId: string;
+  cost: CostAggregateDto | undefined;
+  costError: boolean;
+  descId: string;
+}) {
   return (
     <>
-      <span className="tree-slot tree-slot-status" aria-hidden="true" />
-      <CostValue className="tree-slot tree-slot-cost" agg={cost} error={costError} descId={descId} />
+      <TreeStatus node={props.node} sessionCount={props.sessionCount} agg={props.agg} loading={props.loading} descId={props.statusDescId} />
+      <CostValue className="tree-slot tree-slot-cost" agg={props.cost} error={props.costError} descId={props.descId} />
     </>
   );
 }
@@ -802,7 +796,7 @@ export function ProjectsView() {
                       tabIndex={(treeFocus ?? visibleNodes[0]?.key) === key ? 0 : -1}
                       className={isSelected ? 'tree-item selected' : 'tree-item'}
                       data-tree-id={`p:${project.id}`}
-                      aria-describedby={costDescId('tree-project', project.id)}
+                      aria-describedby={`${treeStatusDescId('project', project.id)} ${costDescId('tree-project', project.id)}`}
                       onFocus={() => setTreeFocus(key)}
                       onClick={() => {
                         setSelection({ kind: 'project', id: project.id });
@@ -812,7 +806,16 @@ export function ProjectsView() {
                       <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> <span className="tree-name" title={project.directory ?? project.name}>{project.name}</span>
                     </button>
                     {project.directoryMissing ? <DirectoryWarning /> : null}
-                    <TreeSlots cost={valueFor(costs, 'projects', project.id)} costError={costError} descId={costDescId('tree-project', project.id)} />
+                    <TreeSlots
+                      node={`Project ${project.name}`}
+                      sessionCount={null}
+                      agg={summary?.projects[project.id]}
+                      loading={summary === null}
+                      statusDescId={treeStatusDescId('project', project.id)}
+                      cost={valueFor(costs, 'projects', project.id)}
+                      costError={costError}
+                      descId={costDescId('tree-project', project.id)}
+                    />
                     <button type="button" className="node-menu" aria-label={`Actions for ${project.name}`} onClick={() => setMenuFor(menuFor === key ? null : key)}>
                       ⋯
                     </button>
@@ -841,15 +844,24 @@ export function ProjectsView() {
                               tabIndex={(treeFocus ?? visibleNodes[0]?.key) === wkey ? 0 : -1}
                               className={wSelected ? 'tree-item selected' : 'tree-item'}
                               data-tree-id={`w:${ws.id}`}
-                              aria-describedby={costDescId('tree-workspace', ws.id)}
+                              aria-describedby={`${treeStatusDescId('workspace', ws.id)} ${costDescId('tree-workspace', ws.id)}`}
                               onFocus={() => setTreeFocus(wkey)}
                               onClick={() => selectWorkspace(ws)}
                             >
                               <span className="tree-name" title={ws.directory ?? `${ws.name} (${profileName(ws.harnessProfileId)})`}>{ws.name}</span>
+                              {sessionsByWorkspace[ws.id]?.length ? <span className="tree-count">{sessionsByWorkspace[ws.id].length}</span> : null}
                             </button>
                             {ws.directoryMissing ? <DirectoryWarning /> : null}
-                            <WorkspaceStatus agg={summary?.workspaces[ws.id]} loading={summary === null} />
-                            <TreeSlots cost={valueFor(costs, 'workspaces', ws.id)} costError={costError} descId={costDescId('tree-workspace', ws.id)} />
+                            <TreeSlots
+                              node={`Workspace ${ws.name}`}
+                              sessionCount={sessionsByWorkspace[ws.id]?.length ?? null}
+                              agg={summary?.workspaces[ws.id]}
+                              loading={summary === null}
+                              statusDescId={treeStatusDescId('workspace', ws.id)}
+                              cost={valueFor(costs, 'workspaces', ws.id)}
+                              costError={costError}
+                              descId={costDescId('tree-workspace', ws.id)}
+                            />
                             <button type="button" className="node-menu" aria-label={`Actions for ${ws.name}`} onClick={() => setMenuFor(menuFor === wkey ? null : wkey)}>
                               ⋯
                             </button>
