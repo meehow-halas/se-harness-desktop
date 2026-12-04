@@ -1,7 +1,7 @@
 ---
 id: 007-background-run-and-app-exit
 title: Background run and app exit
-status: todo
+status: done
 type: feature
 depends: [006-terminal-view-and-session-actions, 008-status-endpoint, 009-claude-code-and-omp-status-adapters]
 relates: [012-notifications-badge-and-tray]

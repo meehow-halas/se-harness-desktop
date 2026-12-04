@@ -1,7 +1,7 @@
 ---
 id: 012-notifications-badge-and-tray
 title: Notifications, badge and tray
-status: todo
+status: done
 type: feature
 depends: [006-terminal-view-and-session-actions, 007-background-run-and-app-exit, 011-status-display-aggregation-and-unread]
 relates: [002-packaging-and-signing, 016-agent-session-orchestration]
