@@ -11,7 +11,7 @@ ui: true
 
 # Cursor status adapter
 
-> **WiP:** Cursor Agent is hidden from the harness choices (project, workspace and new-session dialogs, `src/renderer/harnessChoices.ts`). It is not an orchestrator (`ORCHESTRATOR_HARNESSES`). Open items: live `capture-pane` fixture (d), status slot rendering (b), D5 "Set up…" banner (c), price table (e). omp covers the Cursor licence.
+> **WiP:** Cursor Agent is hidden from the harness choices (project, workspace and new-session dialogs, `src/renderer/harnessChoices.ts`). It is not an orchestrator (`ORCHESTRATOR_HARNESSES`). Cursor support is not required now: no open items are tracked for it, in this or other tasks, until it is taken up again (user decision 2026-12-04). omp covers the Cursor licence.
 
 ## Abstract
 
