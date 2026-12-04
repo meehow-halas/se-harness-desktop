@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- 009-claude-code-and-omp-status-adapters (2026-12-04): An omp subagent no longer sets the session idle or exited while the session still works
 - 008-status-endpoint (2026-12-04): The session token no longer appears in process arguments (`ps`)
 - 013-usage-collection-and-pricing (2026-12-04): omp usage comes from the tokens and cost omp reports, so sessions that are not on screen are counted too
 - 006-terminal-view-and-session-actions (2026-12-04): The "Cmd+click to open" hint over a terminal link is visible again

@@ -135,6 +135,16 @@ describe('omp reported usage (013)', () => {
     expect(r).toMatchObject({ costUsdEquiv: null, priceVersion: null, source: 'log' });
   });
 
+  it('records a subagent’s usage without closing the session’s open turn', () => {
+    const { estimator, stored } = setup();
+    estimator.onAgentStart('s1');
+    estimator.onInput('s1', 'abcdefgh');
+    estimator.onSubagentUsage('s1', { usage: [response] });
+    expect(stored).toMatchObject([{ source: 'log', outputTokens: 50 }]);
+    // The turn is still open: without usage from the hook it is estimated as before.
+    expect(estimator.onAgentEnd('s1')).toMatchObject([{ source: 'estimate', inputTokens: 2 }]);
+  });
+
   it('writes nothing for an empty list or a response without tokens', () => {
     expect(run({ usage: [] })).toEqual([]);
     expect(run({ usage: [{ model: 'claude-x', provider: 'anthropic', input: 0, output: 0 }] })).toEqual([]);

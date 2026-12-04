@@ -38,6 +38,8 @@ To show what each agent is doing, the app maps harness hook events to session st
 
 ## Acceptance criteria
 
+- An omp subagent's `agent_start`, `agent_end` and `session_shutdown` do not change the session status; its approval requests do.
+
 - With recorded event payloads fed through the endpoint, each mapping above produces the stated status (tests vary the event, not the expected value).
 - omp `agent_end` with `willContinue: true` keeps `working`; with `null` or `false` → `idle`.
 - A live Claude Code session reports `working` after a prompt, `idle` after the reply, `needs_input` on a permission prompt, `exited` after `/exit`.

@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import sehStatusHook from '../../resources/status/omp-hook';
 import { OMP_HOOK_EVENTS } from '../../src/main/status/harnessArgs';
@@ -18,8 +21,9 @@ vi.mock('node:child_process', () => ({
   },
 }));
 
-function registeredPi(): { on: (event: string, handler: (e: unknown) => void) => void; handlers: Map<string, (e: unknown) => void> } {
-  const handlers = new Map<string, (e: unknown) => void>();
+type Handler = (e: unknown, ctx?: unknown) => void;
+function registeredPi(): { on: (event: string, handler: Handler) => void; handlers: Map<string, Handler> } {
+  const handlers = new Map<string, Handler>();
   return { on: (event, handler) => handlers.set(event, handler), handlers };
 }
 
@@ -83,6 +87,32 @@ describe('omp status hook module (009)', () => {
     pi.handlers.get('message_end')?.(response(13));
     pi.handlers.get('agent_end')?.({});
     expect(sent().usage).toEqual([{ ...one, output: 13 }]);
+  });
+
+  it('a subagent sends no status events, only its usage and approval requests', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'seh-omp-sub-'));
+    writeFileSync(join(dir, 'parent.jsonl'), '');
+    mkdirSync(join(dir, 'parent'));
+    const ctx = (file: string) => ({ sessionManager: { getSessionFile: () => file } });
+    const child = ctx(join(dir, 'parent', 'Child.jsonl'));
+    const pi = registeredPi();
+    sehStatusHook(pi);
+    pi.handlers.get('agent_start')?.({}, child);
+    pi.handlers.get('message_end')?.({ message: { role: 'assistant', model: 'm', usage: { output: 5 } } }, child);
+    pi.handlers.get('tool_approval_requested')?.({}, child);
+    pi.handlers.get('agent_end')?.({}, child);
+    pi.handlers.get('session_shutdown')?.({}, child);
+    // A subagent turn without usage sends nothing.
+    pi.handlers.get('agent_end')?.({}, child);
+    expect(recorded.spawned.map((s) => s.args[1])).toEqual(['tool_approval_requested', 'subagent_usage']);
+    expect(JSON.parse(recorded.spawned[1]?.stdin[0] ?? '')).toEqual({ usage: [{ model: 'm', output: 5 }] });
+
+    recorded.spawned.length = 0;
+    const parent = ctx(join(dir, 'parent.jsonl'));
+    pi.handlers.get('agent_start')?.({}, parent);
+    pi.handlers.get('session_shutdown')?.({}, parent);
+    expect(recorded.spawned.map((s) => s.args[1])).toEqual(['agent_start', 'session_shutdown']);
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it('does nothing without SEHD_HOOK (a session the app did not start)', () => {

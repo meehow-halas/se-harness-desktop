@@ -2,6 +2,8 @@
 // Each mapped event is sent to the sehd-hook helper as `sehd-hook omp <event>`, with the event's data as JSON on stdin.
 // The helper always exits 0 and never blocks omp; a missing SEHD_HOOK (not started by the app) makes this a no-op.
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 const OMP_EVENTS = ['agent_start', 'agent_end', 'tool_approval_requested', 'session_shutdown'] as const;
 
@@ -37,7 +39,15 @@ function usageOf(message: unknown): Record<string, unknown> | null {
   };
 }
 
-export default function sehStatusHook(pi: { on: (event: string, handler: (e: unknown) => void) => void }): void {
+// An omp subagent runs in the same process with its own copy of this module, and its events carry the parent's session
+// token. Its session file lies in a directory named after the parent's session file.
+function isSubagent(ctx: unknown): boolean {
+  const manager = fieldsOf(ctx).sessionManager as { getSessionFile?: () => unknown } | undefined;
+  const file = manager?.getSessionFile?.();
+  return typeof file === 'string' && existsSync(`${dirname(file)}.jsonl`);
+}
+
+export default function sehStatusHook(pi: { on: (event: string, handler: (e: unknown, ctx?: unknown) => void) => void }): void {
   // Collected per response and sent with agent_end: each hook call is its own process, so a separate usage event could
   // arrive after agent_end. agent_end's own `messages` holds the earlier turns too, so it is not summed.
   let usage: Record<string, unknown>[] = [];
@@ -46,8 +56,15 @@ export default function sehStatusHook(pi: { on: (event: string, handler: (e: unk
     if (one) usage.push(one);
   });
   for (const event of OMP_EVENTS) {
-    pi.on(event, (e: unknown) => {
+    pi.on(event, (e: unknown, ctx?: unknown) => {
       if (event === 'agent_start') usage = [];
+      // A subagent starting, ending or shutting down says nothing about the session: only its usage (013) and its
+      // approval requests (the session does wait for the user) are sent.
+      if (event !== 'tool_approval_requested' && isSubagent(ctx)) {
+        if (event === 'agent_end' && usage.length > 0) send('subagent_usage', { usage });
+        if (event === 'agent_end') usage = [];
+        return;
+      }
       // Only agent_end carries data (willContinue for the status mapping, usage for 013); the rest send an empty object.
       const data = event === 'agent_end' ? { willContinue: fieldsOf(e).willContinue ?? null, usage } : {};
       send(event, data);

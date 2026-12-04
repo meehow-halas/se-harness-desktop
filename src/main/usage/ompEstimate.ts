@@ -93,6 +93,12 @@ export class OmpTurnEstimator {
     return estimate === null ? [] : [estimate];
   }
 
+  // Usage of a subagent (its own event, so the session's turn and status stay as they are).
+  onSubagentUsage(sessionId: string, payload: unknown): UsageRecord[] {
+    const reported = fieldsOf(payload).usage;
+    return Array.isArray(reported) ? this.recordReported(sessionId, reported) : [];
+  }
+
   private recordReported(sessionId: string, reported: unknown[]): UsageRecord[] {
     const info = this.ports.lookup(sessionId);
     if (!info) return [];

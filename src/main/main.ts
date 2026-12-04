@@ -532,6 +532,7 @@ async function bootstrap(): Promise<void> {
   const omp = ompEstimator;
   statusRouter.subscribe('omp', 'agent_start', (d) => omp.onAgentStart(d.sessionId));
   statusRouter.subscribe('omp', 'agent_end', (d) => void omp.onAgentEnd(d.sessionId, d.payload));
+  statusRouter.subscribe('omp', 'subagent_usage', (d) => void omp.onSubagentUsage(d.sessionId, d.payload));
   // Price overrides (013 Q5, Q7): kept in settings, so they survive a restart and a reload of the shipped table.
   const settingsStore = new KeyValueStore(db, 'settings');
   registerOverridesIpc(ipcMain, {
