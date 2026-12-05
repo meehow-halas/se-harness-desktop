@@ -92,3 +92,37 @@ describe('canvas focus request in the mounting render', () => {
     expect(next.panY).toBeCloseTo(-272 * 0.8, 6);
   });
 });
+
+// 022: a palette result for a workspace of another project sets the request before that project's frames are loaded.
+describe('canvas focus request for a frame that loads later', () => {
+  const other: WorkspaceDto = { ...workspace, id: 'ws-2', name: 'Beta', x: 2400, y: 1600, width: 400, height: 224 };
+
+  it('waits for the frame, then centres and focuses it once and reports the request handled', async () => {
+    const onViewChange = vi.fn<(view: CanvasView) => void>();
+    const onFocusHandled = vi.fn<(nonce: number) => void>();
+    const request = { id: 'ws-2', nonce: 31 };
+    await render(createElement(Canvas, props({ onViewChange, onFocusHandled, focusRequest: request })));
+    // ws-2 is not loaded yet: nothing moves and the request stays pending.
+    expect(onViewChange).not.toHaveBeenCalled();
+    expect(onFocusHandled).not.toHaveBeenCalled();
+
+    await act(async () => {
+      root?.render(createElement(Canvas, props({ onViewChange, onFocusHandled, focusRequest: request, workspaces: [workspace, other], sessions: { 'ws-1': [], 'ws-2': [] } })));
+    });
+    expect(onViewChange).toHaveBeenCalledTimes(1);
+    const next = onViewChange.mock.calls[0][0];
+    // Centre of ws-2 is (2600, 1712) at scale 0.8.
+    expect(next.panX).toBeCloseTo(-2600 * 0.8, 6);
+    expect(next.panY).toBeCloseTo(-1712 * 0.8, 6);
+    expect(onFocusHandled).toHaveBeenCalledWith(31);
+    expect(document.activeElement?.getAttribute('data-workspace-id')).toBe('ws-2');
+
+    // A later change of the frames (a geometry save) does not replay the same request.
+    const moved = { ...other, x: 2408 };
+    await act(async () => {
+      root?.render(createElement(Canvas, props({ onViewChange, onFocusHandled, focusRequest: request, workspaces: [workspace, moved], sessions: { 'ws-1': [], 'ws-2': [] } })));
+    });
+    expect(onViewChange).toHaveBeenCalledTimes(1);
+    expect(onFocusHandled).toHaveBeenCalledTimes(1);
+  });
+});

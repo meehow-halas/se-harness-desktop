@@ -23,7 +23,8 @@ import { chordFor, isMacPlatform } from '../terminal/chords';
 import { FIT_ALL_EVENT, matchShortcut, parseMenuCommand, platformOf, primaryChord, type ShortcutAction } from '../../shared/shortcuts';
 import { cycleSessionTarget, currentWorkspaceId, frameOrder, nextNeedsInput, type PaletteItem, type SessionRef } from './shortcutTargets';
 import { CommandPalette } from './CommandPalette';
-import { loadTree, type TreeData } from './appTree';
+import { SidebarSearchButton } from './SidebarSearchButton';
+import { loadArchived, loadTree, paletteSessionItems, paletteTarget, type ArchivedTreeSession, type TreeData } from './appTree';
 import { takeOverlayRequest } from './overlayRequest';
 import { ShortcutListDialog } from './ShortcutListDialog';
 import { endedBannerText, lifecycleText, type SessionTileAction } from '../sessions/SessionTile';
@@ -57,7 +58,7 @@ import { expandedAfterClick, treeError, treeWorkspaces } from './treeModel';
 import { SkeletonRows } from '../ui/Skeleton';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
-import { liveCollapsedIds, useClearFocusRequestOnOpen } from './viewState';
+import { liveCollapsedIds, useClearFocusRequestOnOpen, type FocusRequest } from './viewState';
 
 // Persisted UI state keys (001 ui_state): selection, expansion, tree width, per-project canvas view.
 const KEY_SELECTED = 'projects.selected';
@@ -119,6 +120,13 @@ function isCanvasView(value: unknown): value is CanvasView {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
   return typeof v.panX === 'number' && typeof v.panY === 'number' && typeof v.zoom === 'number';
+}
+
+// Focus request ids (022): the canvas applies each nonce once, so two requests must never share one.
+let focusNonce = 0;
+function nextFocusNonce(): number {
+  focusNonce += 1;
+  return focusNonce;
 }
 
 // Empty status and cost slots keep the node size fixed (004 D: slots reserved for 011 and 015).
@@ -206,7 +214,7 @@ export function ProjectsView() {
     const timer = window.setTimeout(() => setToast(null), 4000);
     return () => window.clearTimeout(timer);
   }, [toast, toastPause.paused]);
-  const [focusRequest, setFocusRequest] = useState<{ id: string; nonce: number } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   // Project whose workspace list is loaded; a restored workspace selection waits for it.
   const [workspacesFor, setWorkspacesFor] = useState<string | null>(null);
   const treeWidthRef = useRef(treeWidth);
@@ -459,7 +467,11 @@ export function ProjectsView() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteReload, setPaletteReload] = useState(0);
-  const [paletteTree, setPaletteTree] = useState<{ status: 'loading' | 'ready' | 'error'; data: TreeData | null }>({ status: 'loading', data: null });
+  const [paletteTree, setPaletteTree] = useState<{ status: 'loading' | 'ready' | 'error'; data: TreeData | null; archived: ArchivedTreeSession[] }>({
+    status: 'loading',
+    data: null,
+    archived: [],
+  });
   const [hintVisible, setHintVisible] = useState(false);
   const platform = platformOf(isMacPlatform());
   // The current project's workspaces and their sessions in canvas order (018 "current" rules).
@@ -488,15 +500,20 @@ export function ProjectsView() {
       waitingIds: () => window.seh.sessions.hookStatuses().then((held) => new Set(held.filter((h) => h.status === 'needs_input').map((h) => h.sessionId))),
     });
   }
-  // The palette reads the whole tree when it opens; Retry reads it again. Loaded results stay usable on failure.
+  // The palette reads the whole tree and the archived sessions (022) when it opens; Retry reads both again. One failure
+  // shows the one message with Retry; whatever did load stays usable.
   useEffect(() => {
     if (!paletteOpen) return;
     let active = true;
-    setPaletteTree({ status: 'loading', data: null });
-    readTree().then(
-      (data) => active && setPaletteTree({ status: 'ready', data }),
-      () => active && setPaletteTree({ status: 'error', data: null }),
-    );
+    setPaletteTree({ status: 'loading', data: null, archived: [] });
+    void Promise.allSettled([readTree(), loadArchived(projects, { archiveList: (id) => window.seh.projects.archiveList(id) })]).then(([tree, archived]) => {
+      if (!active) return;
+      setPaletteTree({
+        status: tree.status === 'fulfilled' && archived.status === 'fulfilled' ? 'ready' : 'error',
+        data: tree.status === 'fulfilled' ? tree.value : null,
+        archived: archived.status === 'fulfilled' ? archived.value : [],
+      });
+    });
     return () => {
       active = false;
     };
@@ -635,15 +652,14 @@ export function ProjectsView() {
     const ctx = appContext();
     const tree = paletteTree.data;
     const current = ctx.projectWorkspaces.find((w) => w.id === ctx.currentId);
-    const sessionItems: PaletteItem[] = (tree?.sessions ?? []).map((s) => ({
-      id: `session:${s.session.id}`,
-      group: 'Sessions',
-      name: s.session.name,
-      context: `${s.project.name} / ${s.workspace.name}`,
-    }));
-    const needsItems: PaletteItem[] = (tree?.sessions ?? [])
-      .filter((s) => s.needsInput)
-      .map((s) => ({ id: `needs:${s.session.id}`, group: 'Needs input', name: s.session.name, context: `${s.project.name} / ${s.workspace.name}` }));
+    // Session rows carry the live 011 status and the unread mark (022): shown as a badge and matched by the query.
+    const sessionItems = paletteSessionItems({
+      tree,
+      archived: paletteTree.archived,
+      liveStatus,
+      staleIds,
+      unreadIds: summary?.unread ?? NO_UNREAD,
+    });
     const workspaceItems: PaletteItem[] = (tree?.workspaces ?? []).map((w) => ({
       id: `workspace:${w.id}`,
       group: 'Workspaces',
@@ -677,7 +693,7 @@ export function ProjectsView() {
       action('shortcutList', 'Keyboard shortcuts'),
       action('quit', 'Quit SE Harness'),
     ];
-    return [...needsItems, ...sessionItems, ...workspaceItems, ...projectItems, ...actions];
+    return [...sessionItems, ...workspaceItems, ...projectItems, ...actions];
   }
 
   function runPaletteItem(item: PaletteItem): void {
@@ -685,16 +701,28 @@ export function ProjectsView() {
     const sep = item.id.indexOf(':');
     const kind = item.id.slice(0, sep);
     const id = item.id.slice(sep + 1);
-    if (kind === 'session' || kind === 'needs') {
-      const target = paletteTree.data?.sessions.find((s) => s.session.id === id);
-      if (target) showSession(target.session, target.project.id);
-    } else if (kind === 'workspace') {
-      const ws = paletteTree.data?.workspaces.find((w) => w.id === id);
-      if (ws) {
-        setDetailsProjectId(null);
-        setOpenSession(null);
-        setSelection({ kind: 'workspace', id: ws.id, projectId: ws.projectId });
-      }
+    const target = paletteTarget(item.id, paletteTree.data, paletteTree.archived);
+    if (target?.kind === 'session') {
+      // 022: the frame is centred behind the session view, so Back to canvas lands on a visible tile.
+      expandProject(target.projectId);
+      showSession(target.session, target.projectId);
+      setFocusRequest({ ...target.centre, nonce: nextFocusNonce() });
+    } else if (target?.kind === 'workspace') {
+      // 022: the same path as selecting the workspace in the tree (004): centre and focus its frame, also once the
+      // frames of another project have loaded.
+      setDetailsProjectId(null);
+      setArchivedOpen(false);
+      setHistoryOpen(false);
+      setOpenSession(null);
+      expandProject(target.workspace.projectId);
+      selectWorkspace(target.workspace);
+    } else if (target?.kind === 'archived') {
+      // 022: the 006 D15 entry path: project details on the Archive tab, the session selected, its output in the dialog.
+      setOpenSession(null);
+      setHistoryOpen(false);
+      openDetails(target.projectId, target.sessionId);
+    } else if (kind === 'session' || kind === 'needs' || kind === 'workspace' || kind === 'archived') {
+      // The row's data is gone (a reload in flight): nothing to open.
     } else if (kind === 'project') {
       setSelection({ kind: 'project', id });
     } else if (id === 'new-dialog') {
@@ -999,6 +1027,12 @@ export function ProjectsView() {
       cancelled = true;
     };
   }, [selectedProject, workspacesReload]);
+  // A focus request whose frame is not among the loaded workspaces of the selected project will never apply: drop it,
+  // so it cannot fire on a later, unrelated canvas mount (022).
+  useEffect(() => {
+    if (focusRequest === null || selectedProject === null || workspacesFor !== selectedProject.id) return;
+    if (!workspaces.some((w) => w.id === focusRequest.id)) setFocusRequest(null);
+  }, [focusRequest, selectedProject, workspacesFor, workspaces]);
 
   // Selection is persisted; a missing saved item falls back to the first project silently.
   useEffect(() => {
@@ -1060,9 +1094,14 @@ export function ProjectsView() {
     setExpanded((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
   }
 
+  // The tree shows the project's workspaces, so the selected node is visible (022 palette results).
+  function expandProject(projectId: string) {
+    setExpanded((list) => (list.includes(projectId) ? list : [...list, projectId]));
+  }
+
   function selectWorkspace(ws: WorkspaceDto) {
     setSelection({ kind: 'workspace', id: ws.id, projectId: ws.projectId });
-    setFocusRequest({ id: ws.id, nonce: Date.now() });
+    setFocusRequest({ id: ws.id, nonce: nextFocusNonce() });
   }
 
   // New workspace: first free spot in the visible area, then the canvas pans to it (004 D-placement).
@@ -1083,7 +1122,7 @@ export function ProjectsView() {
     setSelection({ kind: 'workspace', id: created.id, projectId: created.projectId });
     const rect = { x: created.x, y: created.y, width: created.width, height: created.height };
     setView(centreOn(currentView, rect, size));
-    setFocusRequest({ id: created.id, nonce: Date.now() });
+    setFocusRequest({ id: created.id, nonce: nextFocusNonce() });
     setAnnouncement(`${created.name} created`);
     setToast({ text: 'Workspace saved', retry: null });
     setDialog(null);
@@ -1425,9 +1464,19 @@ export function ProjectsView() {
       <aside className="tree-pane" aria-label="Projects">
         <div className="tree-header">
           <h2>Projects</h2>
-          <button type="button" className="icon-button compact" aria-label={STRINGS.newProject} title={STRINGS.newProject} onClick={() => setDialog({ kind: 'newProject' })}>
-            <Icon name="plus" />
-          </button>
+          <div className="tree-header__actions">
+            <SidebarSearchButton
+              chord={primaryChord('palette', platform)}
+              onOpen={() => {
+                dismissHint();
+                setShortcutsOpen(false);
+                setPaletteOpen(true);
+              }}
+            />
+            <button type="button" className="icon-button compact" aria-label={STRINGS.newProject} title={STRINGS.newProject} onClick={() => setDialog({ kind: 'newProject' })}>
+              <Icon name="plus" />
+            </button>
+          </div>
         </div>
         <NeedsInputButton
           chord={primaryChord('nextNeedsInput', platform)}
@@ -1701,6 +1750,7 @@ export function ProjectsView() {
                 if (ws) setSelection({ kind: 'workspace', id, projectId: ws.projectId });
               }}
               focusRequest={focusRequest}
+              onFocusHandled={(nonce) => setFocusRequest((r) => (r !== null && r.nonce === nonce ? null : r))}
             />
           ) : null}
         </div>
@@ -1819,7 +1869,7 @@ export function ProjectsView() {
             if (target) setSelection({ kind: 'workspace', id: target.id, projectId: target.projectId });
             else if (selectedProject) setSelection({ kind: 'project', id: selectedProject.id });
             // The dialog hands focus back to its opener when it closes; the frame focus is set after that, one frame later.
-            if (origin === 'frame' && target) requestAnimationFrame(() => setFocusRequest({ id: target.id, nonce: Date.now() }));
+            if (origin === 'frame' && target) requestAnimationFrame(() => setFocusRequest({ id: target.id, nonce: nextFocusNonce() }));
             else if (target) setDomFocus({ selector: `[data-tree-id="w:${target.id}"]`, nonce: Date.now() });
             else if (selectedProject) setDomFocus({ selector: `[data-tree-id="p:${selectedProject.id}"]`, nonce: Date.now() });
             setAnnouncement(`"${ws.name}" moved to the archive`);
@@ -1946,7 +1996,7 @@ export function ProjectsView() {
             const rest = frame.filter((x) => x.id !== deleted.id);
             const target = rest[index] ?? rest[index - 1] ?? null;
             if (target) setDomFocus({ selector: `[data-session-id="${target.id}"] .session-tile__open`, nonce: Date.now() });
-            else setFocusRequest({ id: deleted.workspaceId, nonce: Date.now() });
+            else setFocusRequest({ id: deleted.workspaceId, nonce: nextFocusNonce() });
           }}
         />
       ) : null}

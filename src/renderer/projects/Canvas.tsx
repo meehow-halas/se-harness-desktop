@@ -33,6 +33,7 @@ import { withChord } from '../ui/shortcutHint';
 import { Icon } from '../ui/Icon';
 import { LoadError } from './loadStates';
 import { trackPointerFocus } from '../ui/pointerFocus';
+import type { FocusRequest } from './viewState';
 import { Menu, useMenu } from '../ui/Menu';
 import { isMenuKey } from '../ui/menuKeys';
 import { isMacPlatform } from '../terminal/chords';
@@ -64,7 +65,9 @@ export interface CanvasProps {
   profileName(id: string): string;
   selectedId: string | null;
   onSelect(id: string): void;
-  focusRequest: { id: string; nonce: number } | null;
+  focusRequest: FocusRequest | null;
+  // Called once a focus request was applied (frame centred and focused), so the owner can drop it (022).
+  onFocusHandled?(nonce: number): void;
   // Sessions per workspace id, and the last thumbnail per session id (006 tiles).
   sessions: Record<string, SessionDto[]>;
   sessionsLoad: 'loading' | 'ready' | 'error';
@@ -97,7 +100,7 @@ export interface CanvasProps {
 // Frames of one project: position and size on the 8 px grid, drawn with auto-grown height. Session tiles sit in the
 // frame body (006).
 export function Canvas(props: CanvasProps) {
-  const { workspaces, currentWorkspaceId, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, sessionsError = '', onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession, startingIds, collapsed, onCollapsedChange } = props;
+  const { workspaces, currentWorkspaceId, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, onFocusHandled, sessions, sessionsLoad, sessionsError = '', onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession, startingIds, collapsed, onCollapsedChange } = props;
   // The one frame menu (017): which workspace it is for.
   const frameMenu = useMenu();
   const [menuFrame, setMenuFrame] = useState<string | null>(null);
@@ -241,16 +244,22 @@ export function Canvas(props: CanvasProps) {
     commitView(centreOn({ ...latestView.current, zoom }, bounds, size));
   }
 
-  // Focusing a frame (selection or keyboard) scrolls it into view.
+  // Focusing a frame (selection or keyboard) scrolls it into view. A request for a frame that is not loaded yet (another
+  // project still loading, 022) waits until the frame arrives; each request is applied once.
+  const handledNonce = useRef<number | null>(null);
+  const focusHandledRef = useRef(onFocusHandled);
+  focusHandledRef.current = onFocusHandled;
   useLayoutEffect(() => {
-    if (!focusRequest) return;
+    if (!focusRequest || handledNonce.current === focusRequest.nonce) return;
     const w = byId.get(focusRequest.id);
     if (!w) return;
+    handledNonce.current = focusRequest.nonce;
     const size = viewportSize();
     const next = centreOn(latestView.current, rectOf(w), size);
     commitView(next);
     frameRefs.current.get(w.id)?.focus({ preventScroll: true });
-  }, [focusRequest?.nonce]);
+    focusHandledRef.current?.(focusRequest.nonce);
+  }, [focusRequest?.nonce, byId]);
 
   function onBackgroundDown(e: React.PointerEvent<HTMLDivElement>) {
     if (e.button !== 0) return;
