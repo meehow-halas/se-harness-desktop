@@ -50,7 +50,8 @@ describe('tree node status slot (011 aggregation)', () => {
     const sentence = 'Workspace Alpha, 4 sessions, Needs input, 2 need attention; 1 needs input, 1 error, 2 working; 1 unread';
     expect(nodeStatusSentence('Workspace Alpha', 4, agg)).toBe(sentence);
     const markup = renderToStaticMarkup(createElement(TreeStatus, { node: 'Workspace Alpha', sessionCount: 4, agg, loading: false, descId: 'd1' }));
-    expect(markup).toContain(`title="${sentence}"`);
+    // The tooltip shows each part of the sentence on its own line (020 D5); the description keeps the sentence.
+    expect(markup).toContain(`title="${sentence.split('; ').join('\n')}"`);
     expect(markup).toContain(`id="d1">${sentence}</span>`);
   });
 

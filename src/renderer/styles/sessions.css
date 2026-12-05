@@ -430,7 +430,6 @@ button.session-tile__open:focus-visible {
 /* Cost slots (015 D2): text right-aligned, tabular numerals, never truncated. The 56 px width of the frame and tree
    slots is in app.css, of the open-view and archive slots in their rules above; the tile slot sets its own below. */
 .frame-cost-slot,
-.tree-slot-cost,
 .open-view__cost,
 .session-tile__cost,
 .archive-cost {
@@ -964,4 +963,11 @@ button.archive-restore {
 .project-overview__facts dd {
   margin: var(--space-1) 0 0;
   font-size: 18px;
+}
+
+.project-overview__cost-note {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+  font: var(--text-caption);
+  max-width: 60ch;
 }

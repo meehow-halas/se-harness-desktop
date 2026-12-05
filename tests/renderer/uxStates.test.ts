@@ -67,6 +67,7 @@ describe('view states (017)', () => {
         onViewChange: noop, onGeometry: noop, onFrameAction: noop, onLayoutError: noop, onAnnounce: noop, profileName: () => 'omp',
         selectedId: null, onSelect: noop, focusRequest: null, onRetrySessions: noop, thumbnails: {}, liveStatus: {}, staleIds: {},
         unreadIds: [], workspaceStatus: {}, costs: null, costError: false, onTileAction: noop, onNewSession: noop, startingIds: [],
+        collapsed: [], onCollapsedChange: noop,
       } as unknown as Parameters<typeof Canvas>[0]),
     );
     expect(markup).toContain('Could not load sessions. database is locked');

@@ -9,6 +9,7 @@ import {
   clampZoom,
   columnsFor,
   dropPosition,
+  effectiveHeight,
   resizeFrom,
   type ResizeEdges,
   fitZoom,
@@ -28,6 +29,7 @@ import { centreOn, scaleOf, tileStale, zoomAround, type CanvasView, wheelZoom } 
 import { STRINGS } from './strings';
 import { workspaceMenuItems, type WorkspaceAction } from './objectMenus';
 import { ZoomControl } from './ZoomControl';
+import { withChord } from '../ui/shortcutHint';
 import { Icon } from '../ui/Icon';
 import { LoadError } from './loadStates';
 import { trackPointerFocus } from '../ui/pointerFocus';
@@ -87,12 +89,15 @@ export interface CanvasProps {
   onNewSession(workspaceId: string): void;
   // Workspaces whose quick start is in flight: their buttons are disabled with a spinner.
   startingIds: readonly string[];
+  // Workspaces drawn collapsed to their header (020). Changes come back whole, to be stored per project.
+  collapsed: readonly string[];
+  onCollapsedChange(ids: string[]): void;
 }
 
 // Frames of one project: position and size on the 8 px grid, drawn with auto-grown height. Session tiles sit in the
 // frame body (006).
 export function Canvas(props: CanvasProps) {
-  const { workspaces, currentWorkspaceId, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, sessionsError = '', onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession, startingIds } = props;
+  const { workspaces, currentWorkspaceId, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, sessionsError = '', onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession, startingIds, collapsed, onCollapsedChange } = props;
   // The one frame menu (017): which workspace it is for.
   const frameMenu = useMenu();
   const [menuFrame, setMenuFrame] = useState<string | null>(null);
@@ -126,15 +131,15 @@ export function Canvas(props: CanvasProps) {
   );
 
   const frames: Frame[] = useMemo(
-    () => workspaces.map((w) => workspaceFrame(w, sessions[w.id]?.length ?? 0)),
-    [workspaces, sessions],
+    () => workspaces.map((w) => workspaceFrame(w, sessions[w.id]?.length ?? 0, collapsed.includes(w.id))),
+    [workspaces, sessions, collapsed],
   );
   const byId = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
   // Tab and screen-reader order: row by row, left to right (004 D26).
   const ordered = useMemo(() => [...workspaces].sort((a, b) => a.y - b.y || a.x - b.x), [workspaces]);
 
   const tileCount = (id: string): number => sessions[id]?.length ?? 0;
-  const rectOf = (w: WorkspaceDto): Rect => workspaceFrame(w, tileCount(w.id));
+  const rectOf = (w: WorkspaceDto): Rect => workspaceFrame(w, tileCount(w.id), collapsed.includes(w.id));
   const minHeightOf = (id: string, width: number): number => minFrameHeight(tileCount(id), columnsFor(width));
 
   const nameOf = (id: string): string => byId.get(id)?.name ?? '';
@@ -351,6 +356,8 @@ export function Canvas(props: CanvasProps) {
     e.preventDefault();
     const current = rectOf(w);
     if (e.altKey && e.ctrlKey) {
+      // A collapsed frame has no tile area to resize (020).
+      if (collapsed.includes(w.id)) return;
       // One tile column is 256 px, one tile row is 168 px (see canvasLayout).
       const width = frameWidthForColumns(Math.max(1, columnsFor(w.width) + arrow[0]));
       const min = minHeightOf(w.id, width);
@@ -377,7 +384,27 @@ export function Canvas(props: CanvasProps) {
       onAnnounce(STRINGS.refusedMove(w.name, nameOf(clash?.id ?? '')));
       return;
     }
-    void save(w, { x: valid.x, y: valid.y, width: w.width, height: current.height }, `${w.name} moved to X ${valid.x}, Y ${valid.y}`);
+    // A collapsed frame keeps its stored height (020): saving the header-only height would lose it.
+    const height = collapsed.includes(w.id) ? w.height : current.height;
+    void save(w, { x: valid.x, y: valid.y, width: w.width, height }, `${w.name} moved to X ${valid.x}, Y ${valid.y}`);
+  }
+
+  // Collapse (020 D1): a collapsed frame keeps its stored height. Expanding gives it the height its tiles need and
+  // pushes the frames below down with the existing push-down rule; each moved or resized frame is saved.
+  function toggleCollapsed(w: WorkspaceDto) {
+    if (!collapsed.includes(w.id)) {
+      onCollapsedChange([...collapsed, w.id]);
+      return;
+    }
+    const height = effectiveHeight(w.height, tileCount(w.id), columnsFor(w.width));
+    const laid = pushDown(frames.map((f) => (f.id === w.id ? { ...f, height } : f)));
+    onCollapsedChange(collapsed.filter((id) => id !== w.id));
+    for (const f of laid) {
+      const o = byId.get(f.id);
+      if (!o) continue;
+      if (f.id === w.id && height !== o.height) void save(o, { x: o.x, y: o.y, width: o.width, height }, STRINGS.expanded(o.name));
+      else if (f.id !== w.id && f.y !== o.y) void save(o, { x: o.x, y: f.y, width: o.width, height: o.height }, `${o.name} moved to X ${o.x}, Y ${f.y}`);
+    }
   }
 
   async function save(w: WorkspaceDto, geometry: FrameGeometryDto, announcement: string) {
@@ -424,6 +451,7 @@ export function Canvas(props: CanvasProps) {
             const warning = p ? p.collidesWith : null;
             const frameSessions = sessions[w.id] ?? [];
             const isSelected = selectedId === w.id;
+            const isCollapsed = collapsed.includes(w.id);
             return (
               <div
                 key={w.id}
@@ -449,6 +477,16 @@ export function Canvas(props: CanvasProps) {
                 }}
               >
                 <div className="frame-header" onPointerDown={(e) => startFrameGesture(e, w.id, 'move')}>
+                  <button
+                    type="button"
+                    className="icon-button compact frame-collapse"
+                    aria-expanded={!isCollapsed}
+                    aria-label={STRINGS.frameTiles}
+                    title={isCollapsed ? STRINGS.expandFrame : STRINGS.collapseFrame}
+                    onClick={() => toggleCollapsed(w)}
+                  >
+                    <Icon name={isCollapsed ? 'chevron-right' : 'chevron-down'} />
+                  </button>
                   <span className="frame-name" title={w.name}>
                     {w.name}
                   </span>
@@ -472,7 +510,7 @@ export function Canvas(props: CanvasProps) {
                   <button
                     type="button"
                     className="icon-button compact frame-new"
-                    title={w.id === currentWorkspaceId ? `New session (${primaryChord('newSession', platformOf(isMacPlatform())) ?? ''})` : 'New session'}
+                    title={w.id === currentWorkspaceId ? withChord('New session', primaryChord('newSession', platformOf(isMacPlatform()))) : 'New session'}
                     disabled={startingIds.includes(w.id)}
                     aria-busy={startingIds.includes(w.id)}
                     onClick={() => onNewSession(w.id)}
@@ -496,6 +534,7 @@ export function Canvas(props: CanvasProps) {
                     <Icon name="more" />
                   </button>
                 </div>
+                {isCollapsed ? null : (
                 <div className="frame-body">
                   {sessionsLoad === 'loading' ? (
                     <div className="tile-placeholder tile-placeholder--loading" role="status">
@@ -536,15 +575,18 @@ export function Canvas(props: CanvasProps) {
                     </div>
                   )}
                 </div>
+                )}
                 {warning ? <div className="frame-warning-text">{STRINGS.overlaps(nameOf(warning))}</div> : null}
-                {EDGE_ALL.map((edge) => (
-                  <div
-                    key={edge}
-                    className={`resize-handle resize-${edge}`}
-                    aria-hidden="true"
-                    onPointerDown={(e) => startFrameGesture(e, w.id, edge)}
-                  />
-                ))}
+                {isCollapsed
+                  ? null
+                  : EDGE_ALL.map((edge) => (
+                      <div
+                        key={edge}
+                        className={`resize-handle resize-${edge}`}
+                        aria-hidden="true"
+                        onPointerDown={(e) => startFrameGesture(e, w.id, edge)}
+                      />
+                    ))}
               </div>
             );
           })}
@@ -562,9 +604,19 @@ export function Canvas(props: CanvasProps) {
       <Menu
         menu={frameMenu}
         label="Workspace actions"
-        items={workspaceMenuItems((action) => {
-          if (menuFrame !== null) onFrameAction(menuFrame, action);
-        })}
+        items={[
+          {
+            key: 'collapse',
+            label: menuFrame !== null && collapsed.includes(menuFrame) ? STRINGS.expandFrame : STRINGS.collapseFrame,
+            onSelect: () => {
+              const w = menuFrame !== null ? byId.get(menuFrame) : undefined;
+              if (w) toggleCollapsed(w);
+            },
+          },
+          ...workspaceMenuItems((action) => {
+            if (menuFrame !== null) onFrameAction(menuFrame, action);
+          }),
+        ]}
       />
     </div>
   );

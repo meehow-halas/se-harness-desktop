@@ -4,6 +4,7 @@
 
 ### Changed
 
+- 020-canvas-and-sidebar-ux-fixes (2026-12-05): Zwijane ramki workspace, stały widok canvas po Settings, chordy w tooltipach, koszt w tooltipie statusu zamiast w sidebarze, toasty w prawym górnym rogu
 - 019-archive-and-restore-projects-and-workspaces (2026-12-05): Archive and restore projects and workspaces: Archived tab with restore, archive dialogs, stored output viewer dialog, cost section updates.
 
 ## [0.2.0] - 2026-12-05

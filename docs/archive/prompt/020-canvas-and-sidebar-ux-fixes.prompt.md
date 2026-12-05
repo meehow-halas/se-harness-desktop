@@ -30,3 +30,17 @@ None.
 - Cost data and aggregation (`src/main/usage/**`, `src/renderer/cost/useCostSummary.ts`)
 - Banners inside dialogs, forms, settings pages and the terminal view
 - DB schema
+
+## Done beyond the plan
+
+Added during implementation and review (user-approved). Spec and log record the same decisions.
+
+- Canvas: stale focus request cleared when a session opens (`ProjectsView`), so the canvas is not re-centred on return.
+- Collapse: the collapsed set is per project in UI state (`canvas.collapsed.<projectId>`); collapsed ids of deleted workspaces are pruned on load; keyboard move of a collapsed frame keeps its stored height; the placement and resize checks use the collapsed size for collapsed frames.
+- Collapse control: constant accessible name "Workspace tiles" with `aria-expanded` (spec D1).
+- Toasts: one region (`ToastScope`, `ui/ToastRegion.tsx`) with portals; auto-dismiss pauses on hover and focus, tracked apart; the pause resets only when no toast is shown.
+- Chords: `withChord` (`ui/shortcutHint.ts`) on Settings, Back to canvas and the current workspace's "+"; zoom and Search show the chord as menu detail.
+- Sidebar: no cost text in rows; the status tooltip shows the status sentence one part per line, then a short cost summary (`formatCost.summary`); the accessible description keeps the full sentence.
+- Project details, Overview: the full cost sentence is shown under "Project cost" (aria-hidden, the screen reader reads it once from the cost value).
+- Sidebar workspace rows: the session count is a chip before the status icon; every tree row reserves the slot so icons align.
+

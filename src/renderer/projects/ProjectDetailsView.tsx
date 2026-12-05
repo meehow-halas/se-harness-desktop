@@ -6,6 +6,7 @@ import { projectMenuItems, type ProjectAction } from './objectMenus';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { CostValue } from '../cost/CostValue';
+import { formatCost } from '../cost/costFormat';
 import { useCostSummaries, valueFor } from '../cost/useCostSummary';
 import { Banner } from '../ui/Banner';
 import { reasonOf } from './reasonOf';
@@ -92,6 +93,7 @@ export function ProjectDetailsView({
   const expandedKey = `archive.expanded.${project.id}`;
   // Cost of each archived session for the archive rows (015 D11), whatever the "Include archived" filter says.
   const { costs, error: costError } = useCostSummaries([project.id]);
+  const projectCost = formatCost(valueFor(costs, 'projects', project.id), { error: costError });
   // Focus moves to the heading when the view opens (014).
   useEffect(() => heading.current?.focus(), []);
 
@@ -243,6 +245,13 @@ export function ProjectDetailsView({
               <dt>Project cost</dt>
               <dd>
                 <CostValue className="project-overview__cost" agg={valueFor(costs, 'projects', project.id)} error={costError} />
+                {/* The full cost sentence (marks, tokens, records without a price) for sighted readers. Screen readers get it
+                    once, from the cost value's description above. */}
+                {projectCost.description !== '' ? (
+                  <p className="project-overview__cost-note" aria-hidden="true">
+                    {projectCost.description}
+                  </p>
+                ) : null}
               </dd>
             </div>
           </dl>

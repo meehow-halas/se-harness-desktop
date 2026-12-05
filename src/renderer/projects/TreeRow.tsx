@@ -63,8 +63,12 @@ export function TreeRow(props: TreeRowProps) {
         <span className="tree-name" title={props.title}>
           {name}
         </span>
-        {props.count ? <span className="tree-count">{props.count}</span> : null}
       </button>
+      {/* The session count is a chip before the status icon. Every row reserves the slot, so the icons of workspace and
+          project rows line up; the row description already names the count. */}
+      <span className="tree-count-chip" aria-hidden="true">
+        {props.count ? props.count : null}
+      </span>
       {props.children}
       <button
         type="button"

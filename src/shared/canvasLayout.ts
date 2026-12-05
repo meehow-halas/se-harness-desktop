@@ -64,9 +64,15 @@ export function claimedHeight(height: number, contentHeight: number, currentHeig
 }
 
 // A frame as drawn: its stored height grown to hold its tiles.
-export function workspaceFrame(frame: Frame, tileCount: number): Frame {
+// A collapsed frame shows its header only (020): header height plus the frame padding, no tiles.
+export function collapsedFrameHeight(): number {
+  return HEADER_H + 2 * FRAME_PAD;
+}
+
+// The drawn frame. A collapsed one is header-only; its stored height is kept for when it expands again.
+export function workspaceFrame(frame: Frame, tileCount: number, collapsed = false): Frame {
   const { id, x, y, width, height } = frame;
-  return { id, x, y, width, height: effectiveHeight(height, tileCount, columnsFor(width)) };
+  return { id, x, y, width, height: collapsed ? collapsedFrameHeight() : effectiveHeight(height, tileCount, columnsFor(width)) };
 }
 
 export function overlaps(a: Rect, b: Rect): boolean {

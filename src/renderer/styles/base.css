@@ -501,13 +501,32 @@ dialog h3 {
   background: var(--color-surface);
 }
 
-/* Toasts: bottom centre, over the content. */
-.toast {
+/* Toasts (020 D6): one region, fixed top right over the content; stacked with a gap, no layout shift. */
+.toast-region {
   position: fixed;
-  left: 50%;
-  bottom: var(--space-4);
-  transform: translateX(-50%);
+  top: var(--space-4);
+  right: var(--space-4);
   z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: min(420px, calc(100vw - var(--space-6)));
+  pointer-events: none;
+}
+
+.toast-region > * {
+  pointer-events: auto;
+}
+
+.toast-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.toast {
   display: flex;
   align-items: center;
   gap: var(--space-3);

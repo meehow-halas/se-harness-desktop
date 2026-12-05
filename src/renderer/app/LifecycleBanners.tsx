@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { StartupReportDto } from '../../shared/lifecycle';
 import { Banner } from '../ui/Banner';
+import { useToastPause, useToastTarget } from '../ui/ToastRegion';
 
 export function restoredText(restored: number, ended: number): string {
   const first = `Restored ${restored} ${restored === 1 ? 'session' : 'sessions'}.`;
@@ -34,11 +36,14 @@ export function LifecycleBanners() {
   }, []);
 
   const restored = report?.restored != null;
+  // The restored notice leaves on its own unless the pointer or focus is on it (020 D7).
+  const pause = useToastPause(Boolean(report?.restored || report?.unreachable));
+  const target = useToastTarget();
   useEffect(() => {
-    if (!restored) return;
+    if (!restored || pause.paused) return;
     const timer = window.setTimeout(() => void window.seh.app.dismissStartupReport(), RESTORED_NOTICE_MS);
     return () => window.clearTimeout(timer);
-  }, [restored]);
+  }, [restored, pause.paused]);
 
   function retry() {
     setRetrying(true);
@@ -48,10 +53,11 @@ export function LifecycleBanners() {
       .finally(() => setRetrying(false));
   }
 
-  return (
-    <div role="status">
+  if (!target) return null;
+  return createPortal(
+    <div role="status" className="toast-stack" {...pause.bind}>
       {report?.unreachable ? (
-        <Banner>
+        <Banner className="toast" role="alert">
           <span>{`Could not check background sessions. ${report.unreachable}`}</span>{' '}
           <button type="button" onClick={retry} disabled={retrying} aria-busy={retrying}>
             {retrying ? 'Checking…' : 'Retry'}
@@ -59,13 +65,14 @@ export function LifecycleBanners() {
         </Banner>
       ) : null}
       {report?.restored ? (
-        <Banner>
+        <Banner className="toast">
           <span>{restoredText(report.restored.restored, report.restored.ended)}</span>{' '}
           <button type="button" onClick={() => void window.seh.app.dismissStartupReport()}>
             Dismiss
           </button>
         </Banner>
       ) : null}
-    </div>
+    </div>,
+    target,
   );
 }

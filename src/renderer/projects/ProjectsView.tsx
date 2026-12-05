@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useToastPause, useToastTarget } from '../ui/ToastRegion';
 import type {
   CursorHooksOfferDto,
   FrameGeometryDto,
@@ -34,6 +36,8 @@ import { CursorRemovalDialog, type CursorRemovalItem } from './CursorRemovalDial
 import { ProjectDetailsView } from './ProjectDetailsView';
 import { Canvas } from './Canvas';
 import { CostValue, costDescId } from '../cost/CostValue';
+import { withChord } from '../ui/shortcutHint';
+import { formatCost } from '../cost/costFormat';
 import { TreeStatus, treeStatusDescId } from '../status/TreeStatus';
 import { useCostSummaries, valueFor } from '../cost/useCostSummary';
 import { CursorHooksConsentDialog } from '../status/CursorHooksConsentDialog';
@@ -53,12 +57,16 @@ import { expandedAfterClick, treeError, treeWorkspaces } from './treeModel';
 import { SkeletonRows } from '../ui/Skeleton';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
+import { liveCollapsedIds, useClearFocusRequestOnOpen } from './viewState';
 
 // Persisted UI state keys (001 ui_state): selection, expansion, tree width, per-project canvas view.
 const KEY_SELECTED = 'projects.selected';
 const KEY_EXPANDED = 'projects.expanded';
 const KEY_TREE_WIDTH = 'projects.treeWidth';
 const viewKey = (projectId: string): string => `canvas.view.${projectId}`;
+// Workspace ids drawn collapsed to their header (020), per project.
+const collapsedKey = (projectId: string): string => `canvas.collapsed.${projectId}`;
+const NO_COLLAPSED: string[] = [];
 
 const DEFAULT_TREE_WIDTH = 260;
 
@@ -127,13 +135,19 @@ function TreeSlots(props: {
   statusDescId: string;
   cost: CostAggregateDto | undefined;
   costError: boolean;
-  descId: string;
 }) {
+  // The cost is not shown in the row (020 D5): it is in the status icon's tooltip and the row's description.
+  const cost = formatCost(props.cost, { error: props.costError });
   return (
-    <>
-      <TreeStatus node={props.node} sessionCount={props.sessionCount} agg={props.agg} loading={props.loading} descId={props.statusDescId} />
-      <CostValue className="tree-slot tree-slot-cost" agg={props.cost} error={props.costError} descId={props.descId} />
-    </>
+    <TreeStatus
+      node={props.node}
+      sessionCount={props.sessionCount}
+      agg={props.agg}
+      loading={props.loading}
+      descId={props.statusDescId}
+      costText={cost.description}
+      costSummary={cost.summary}
+    />
   );
 }
 
@@ -172,6 +186,7 @@ export function ProjectsView() {
   const [expanded, setExpanded] = useState<string[]>([]);
   const [treeWidth, setTreeWidth] = useState(DEFAULT_TREE_WIDTH);
   const [views, setViews] = useState<Record<string, CanvasView>>({});
+  const [collapsedByProject, setCollapsedByProject] = useState<Record<string, string[]>>({});
   const [dialog, setDialog] = useState<Dialog>(null);
   // Cursor status tracking consent (010 D1): set after a save that gives a Cursor harness a directory with no app entries.
   const [cursorOffer, setCursorOffer] = useState<{ projectName: string; directory: string; offer: CursorHooksOfferDto } | null>(null);
@@ -183,11 +198,14 @@ export function ProjectsView() {
   const [announcement, setAnnouncement] = useState('');
   // Short confirmation or error with an optional Retry (004 States: toast on save success or failure).
   const [toast, setToast] = useState<{ text: string; retry: (() => void) | null; action?: { label: string; run: () => void }; sticky?: boolean } | null>(null);
+  // Auto-dismiss pauses while the pointer or focus is on the toast (020 D7).
+  const toastPause = useToastPause(toast !== null);
+  const toastTarget = useToastTarget();
   useEffect(() => {
-    if (!toast || toast.retry || toast.sticky) return;
+    if (!toast || toast.retry || toast.sticky || toastPause.paused) return;
     const timer = window.setTimeout(() => setToast(null), 4000);
     return () => window.clearTimeout(timer);
-  }, [toast]);
+  }, [toast, toastPause.paused]);
   const [focusRequest, setFocusRequest] = useState<{ id: string; nonce: number } | null>(null);
   // Project whose workspace list is loaded; a restored workspace selection waits for it.
   const [workspacesFor, setWorkspacesFor] = useState<string | null>(null);
@@ -361,6 +379,8 @@ export function ProjectsView() {
   }
   const [thumbnails, setThumbnails] = useState<Record<string, string | null>>({});
   const [openSession, setOpenSession] = useState<SessionDto | null>(null);
+  // Opening a session unmounts the canvas; a focus request left from before must not be replayed on return (020).
+  useClearFocusRequestOnOpen(openSession?.id ?? null, setFocusRequest);
   // Screen reader mode (006 D11): the OS report or the Settings > General toggle. Off if neither can be read.
   const [screenReaderMode, setScreenReaderMode] = useState(false);
   useEffect(() => {
@@ -957,18 +977,23 @@ export function ProjectsView() {
     if (!selectedProject) return;
     let cancelled = false;
     void (async () => {
-      let read: [WorkspaceDto[], unknown];
+      let read: [WorkspaceDto[], unknown, unknown];
       try {
-        read = await Promise.all([window.seh.projects.listWorkspaces(selectedProject.id), window.seh.uiState.get(viewKey(selectedProject.id))]);
+        read = await Promise.all([
+          window.seh.projects.listWorkspaces(selectedProject.id),
+          window.seh.uiState.get(viewKey(selectedProject.id)),
+          window.seh.uiState.get(collapsedKey(selectedProject.id)),
+        ]);
       } catch (err) {
         if (!cancelled) setWorkspacesError(reasonOf(err));
         return;
       }
-      const [list, savedView] = read;
+      const [list, savedView, savedCollapsed] = read;
       if (cancelled) return;
       setWorkspaces(list);
       setWorkspacesFor(selectedProject.id);
       if (isCanvasView(savedView)) setViews((v) => ({ ...v, [selectedProject.id]: savedView }));
+      setCollapsedByProject((c) => ({ ...c, [selectedProject.id]: liveCollapsedIds(asStringArray(savedCollapsed), list) }));
     })();
     return () => {
       cancelled = true;
@@ -1009,6 +1034,13 @@ export function ProjectsView() {
     void window.seh.uiState.set(viewKey(selectedProject.id), { ...next }).catch(() => undefined);
   }
 
+  const collapsedIds = selectedProject ? (collapsedByProject[selectedProject.id] ?? NO_COLLAPSED) : NO_COLLAPSED;
+  function setCollapsedIds(ids: string[]) {
+    if (!selectedProject) return;
+    setCollapsedByProject((c) => ({ ...c, [selectedProject.id]: ids }));
+    void window.seh.uiState.set(collapsedKey(selectedProject.id), ids).catch(() => undefined);
+  }
+
   function viewportSize(): { width: number; height: number } {
     const el = hostRef.current;
     return el ? { width: el.clientWidth, height: el.clientHeight } : { width: 800, height: 600 };
@@ -1033,7 +1065,7 @@ export function ProjectsView() {
     const size = viewportSize();
     const visible = visibleWorld(currentView, size);
     const place = findFreePosition(
-      workspaces.map((w) => workspaceFrame(w, sessionsByWorkspace[w.id]?.length ?? 0)),
+      workspaces.map((w) => workspaceFrame(w, sessionsByWorkspace[w.id]?.length ?? 0, collapsedIds.includes(w.id))),
       { width: frameWidthForColumns(NEW_FRAME_COLUMNS), height: frameHeightForRows(1) },
       visible,
     );
@@ -1098,10 +1130,11 @@ export function ProjectsView() {
     const width = frameWidthForColumns(values.columns);
     const count = sessionsByWorkspace[workspace.id]?.length ?? 0;
     const height = effectiveHeight(snap(values.height), count, values.columns);
+    // The frame's own stored height, even when collapsed: the claimed rect is for the height being saved (020).
     const currentHeight = workspaceFrame(workspace, count).height;
     const claimed = { x, y, width, height: claimedHeight(height, minFrameHeight(count, values.columns), currentHeight) };
     const clash = workspaces.find(
-      (w) => w.projectId === workspace.projectId && w.id !== workspace.id && overlaps(workspaceFrame(w, sessionsByWorkspace[w.id]?.length ?? 0), claimed),
+      (w) => w.projectId === workspace.projectId && w.id !== workspace.id && overlaps(workspaceFrame(w, sessionsByWorkspace[w.id]?.length ?? 0, collapsedIds.includes(w.id)), claimed),
     );
     if (clash) return STRINGS.refusedMove(workspace.name, clash.name);
     try {
@@ -1321,7 +1354,7 @@ export function ProjectsView() {
   }
 
   const settingsLink = (
-    <a className="tree-settings" href="#settings">
+    <a className="tree-settings" href="#settings" title={withChord('Settings', primaryChord('settings', platform))}>
       <Icon name="gear" />
       <span>Settings</span>
     </a>
@@ -1412,7 +1445,7 @@ export function ProjectsView() {
                       selected={isSelected}
                       expanded={isOpen}
                       tabbable={(treeFocus ?? visibleNodes[0]?.key) === key}
-                      describedBy={`${treeStatusDescId('project', project.id)} ${costDescId('tree-project', project.id)}`}
+                      describedBy={treeStatusDescId('project', project.id)}
                       menuItems={projectMenuItems((action) => onProjectMenu(project, action))}
                       onFocus={() => setTreeFocus(key)}
                       onActivate={() => {
@@ -1429,7 +1462,6 @@ export function ProjectsView() {
                         statusDescId={treeStatusDescId('project', project.id)}
                         cost={valueFor(costs, 'projects', project.id)}
                         costError={costError}
-                        descId={costDescId('tree-project', project.id)}
                       />
                     </TreeRow>
                     {isOpen ? (
@@ -1458,7 +1490,7 @@ export function ProjectsView() {
                                 title={ws.directory ?? `${ws.name} (${profileName(ws.harnessProfileId)})`}
                                 selected={wSelected}
                                 tabbable={(treeFocus ?? visibleNodes[0]?.key) === wkey}
-                                describedBy={`${treeStatusDescId('workspace', ws.id)} ${costDescId('tree-workspace', ws.id)}`}
+                                describedBy={treeStatusDescId('workspace', ws.id)}
                                 count={(sessionsByWorkspace[ws.id] ?? knownSessions[ws.id])?.length}
                                 menuItems={workspaceMenuItems((action) => onWorkspaceMenu(project, ws, action, 'tree'))}
                                 onFocus={() => setTreeFocus(wkey)}
@@ -1473,7 +1505,6 @@ export function ProjectsView() {
                                   statusDescId={treeStatusDescId('workspace', ws.id)}
                                   cost={valueFor(costs, 'workspaces', ws.id)}
                                   costError={costError}
-                                  descId={costDescId('tree-workspace', ws.id)}
                                 />
                               </TreeRow>
                             </li>
@@ -1551,7 +1582,7 @@ export function ProjectsView() {
                   onClick={closeOpenView}
                   aria-label="Back to canvas"
                   aria-keyshortcuts="Control+Shift+W Meta+Shift+W"
-                  title={`Back to canvas (${primaryChord('backToCanvas', platform) ?? ''})`}
+                  title={withChord('Back to canvas', primaryChord('backToCanvas', platform))}
                 >
                   <Icon name="back" />
                   <span>Canvas</span>
@@ -1642,6 +1673,8 @@ export function ProjectsView() {
                 if (ws) void quickStart(ws);
               }}
               startingIds={startingIds}
+              collapsed={collapsedIds}
+              onCollapsedChange={setCollapsedIds}
               workspaces={workspaces}
               view={currentView}
               onViewChange={setView}
@@ -1676,40 +1709,43 @@ export function ProjectsView() {
       <div className="visually-hidden" role="status" aria-live="polite">
         {announcement}
       </div>
-      {toast ? (
-        <div className="toast" role="status">
-          <span>{toast.text}</span>
-          {toast.action ? (
-            <button
-              type="button"
-              onClick={() => {
-                const run = toast.action?.run;
-                setToast(null);
-                run?.();
-              }}
-            >
-              {toast.action.label}
-            </button>
-          ) : null}
-          {toast.sticky ? (
-            <button type="button" className="ghost" onClick={() => setToast(null)}>
-              Dismiss
-            </button>
-          ) : null}
-          {toast.retry ? (
-            <button
-              type="button"
-              onClick={() => {
-                const retry = toast.retry;
-                setToast(null);
-                retry?.();
-              }}
-            >
-              {STRINGS.retry}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      {toast && toastTarget
+        ? createPortal(
+          <div className="toast" role="status" {...toastPause.bind}>
+            <span>{toast.text}</span>
+            {toast.action ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const run = toast.action?.run;
+                  setToast(null);
+                  run?.();
+                }}
+              >
+                {toast.action.label}
+              </button>
+            ) : null}
+            {toast.sticky ? (
+              <button type="button" className="ghost" onClick={() => setToast(null)}>
+                Dismiss
+              </button>
+            ) : null}
+            {toast.retry ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const retry = toast.retry;
+                  setToast(null);
+                  retry?.();
+                }}
+              >
+                {STRINGS.retry}
+              </button>
+            ) : null}
+          </div>,
+          toastTarget,
+        )
+        : null}
 
       {cursorOffer && (cursorOffer.offer.kind === 'plan' || cursorOffer.offer.kind === 'error') ? (
         <CursorHooksConsentDialog

@@ -6,6 +6,10 @@ export const STRINGS = {
   directoryMissing: 'Directory not found. Edit to choose another folder.',
   frameLabel: (name: string, sessions: number): string => `${name}, ${sessions} ${sessions === 1 ? 'session' : 'sessions'}`,
   overlaps: (name: string): string => `Overlaps ${name}`,
+  frameTiles: 'Workspace tiles',
+  collapseFrame: 'Collapse workspace',
+  expandFrame: 'Expand workspace',
+  expanded: (name: string): string => `${name} expanded`,
   refusedMove: (name: string, other: string): string =>
     other ? `${name} cannot move there: overlaps ${other}.` : `${name} cannot move there.`,
   refusedResize: (name: string, other?: string): string =>

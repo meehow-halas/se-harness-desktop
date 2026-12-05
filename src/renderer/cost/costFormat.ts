@@ -8,8 +8,10 @@ export interface CostText {
   state: CostState;
   // Visible slot text: marks and amount. Empty while loading.
   text: string;
-  // Accessible description and tooltip: the cost sentence with marks, tokens and records without a price.
+  // Accessible description: the cost sentence with marks, tokens and records without a price.
   description: string;
+  // Short form for a tooltip line, e.g. "Cost $0.08 (at least, partly estimated)". Empty while loading.
+  summary: string;
 }
 
 const USD_FULL = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -97,15 +99,16 @@ export function costMarks(a: CostAggregateDto): { prefix: string; suffix: string
 
 export function formatCost(a: CostAggregateDto | null | undefined, opts: { error?: boolean } = {}): CostText {
   if (opts.error) {
-    return { state: 'error', text: '—', description: 'Cost unavailable. Open project details to retry.' };
+    return { state: 'error', text: '—', description: 'Cost unavailable. Open project details to retry.', summary: 'Cost unavailable' };
   }
-  if (a === null || a === undefined) return { state: 'loading', text: '', description: '' };
-  if (a.records === 0) return { state: 'none', text: '—', description: 'No usage recorded yet' };
+  if (a === null || a === undefined) return { state: 'loading', text: '', description: '', summary: '' };
+  if (a.records === 0) return { state: 'none', text: '—', description: 'No usage recorded yet', summary: 'No usage yet' };
   if (!hasPrice(a)) {
     return {
       state: 'noPrice',
       text: 'No price',
       description: `No price for ${a.unpricedRecords} records. Set a price in Settings > Prices. ${fullTokenSentence(a)}; API price equivalent.`,
+      summary: `No price set for ${a.unpricedRecords} ${a.unpricedRecords === 1 ? 'record' : 'records'}`,
     };
   }
   const marks = costMarks(a);
@@ -122,5 +125,6 @@ export function formatCost(a: CostAggregateDto | null | undefined, opts: { error
     a.costReportedByHarness ? 'Reported by harness' : null,
   ].filter((x): x is string => x !== null);
   const description = [`${sentence}; ${fullTokenSentence(a)}`, ...extras].join('. ');
-  return { state: 'value', text: `${marks.prefix}${amount}${marks.suffix}`, description };
+  const summary = [`Cost ${fullUsd(a.costUsd)}`, ...(marks.words.length > 0 ? [`(${marks.words.join(', ')})`] : [])].join(' ');
+  return { state: 'value', text: `${marks.prefix}${amount}${marks.suffix}`, description, summary };
 }

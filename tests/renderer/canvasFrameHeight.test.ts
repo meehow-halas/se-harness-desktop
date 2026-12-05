@@ -39,6 +39,8 @@ function frameHtml(width: number, height: number, count: number): string {
     onTileAction: noop,
     onNewSession: noop,
     startingIds: [],
+    collapsed: [],
+    onCollapsedChange: () => undefined,
   };
   return renderToStaticMarkup(createElement(Canvas, props));
 }

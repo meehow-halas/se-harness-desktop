@@ -102,7 +102,7 @@ describe('cost text and marks (015 D3, D4)', () => {
   });
 
   it('loading (no aggregate yet) is an empty slot; an error is a dash with the retry hint', () => {
-    expect(formatCost(undefined)).toEqual({ state: 'loading', text: '', description: '' });
+    expect(formatCost(undefined)).toEqual({ state: 'loading', text: '', description: '', summary: '' });
     expect(formatCost(null).state).toBe('loading');
     const e = formatCost(agg({}), { error: true });
     expect(e.state).toBe('error');

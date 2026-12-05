@@ -6,6 +6,7 @@ import { GeneralView } from './settings/GeneralView';
 import { QuitDialog } from './app/QuitDialog';
 import { CloseHintDialog } from './app/CloseHintDialog';
 import { LifecycleBanners } from './app/LifecycleBanners';
+import { ToastScope } from './ui/ToastRegion';
 import { HarnessesView } from './settings/HarnessesView';
 import { PricesView } from './settings/PricesView';
 import { ProjectsView } from './projects/ProjectsView';
@@ -76,10 +77,12 @@ export function App() {
     return (
       <div className="app">
         <h1 className="visually-hidden">SE Harness</h1>
-        <LifecycleBanners />
-        <main className="projects-main">
-          <ProjectsView />
-        </main>
+        <ToastScope>
+          <LifecycleBanners />
+          <main className="projects-main">
+            <ProjectsView />
+          </main>
+        </ToastScope>
         <QuitDialog />
         <CloseHintDialog />
       </div>

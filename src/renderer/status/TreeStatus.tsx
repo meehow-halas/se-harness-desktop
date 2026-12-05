@@ -39,16 +39,27 @@ export function TreeStatus({
   agg,
   loading,
   descId,
+  costText = '',
+  costSummary = '',
 }: {
   node: string;
   sessionCount: number | null;
   agg: StatusAggregateDto | undefined;
   loading: boolean;
   descId: string;
+  // The cost (015) of the node, moved here from the row (020 D5): tooltip and description, not visible text.
+  costText?: string;
+  // The short cost line of the tooltip (one line); the description keeps costText.
+  costSummary?: string;
 }) {
-  const sentence = loading ? '' : nodeStatusSentence(node, sessionCount, agg);
+  const status = loading ? '' : nodeStatusSentence(node, sessionCount, agg);
+  const cost = loading ? '' : costText;
+  const sentence = [status, cost].filter((part) => part !== '').join(' · ');
+  // The tooltip is read at a glance: each part of the status sentence and the cost on its own line. The accessible
+  // description (below) stays one sentence.
+  const tooltip = [...status.split('; '), loading ? '' : costSummary].filter((part) => part !== '').join('\n');
   return (
-    <span className="tree-slot tree-slot-status tree-status" aria-busy={loading || undefined} title={sentence || undefined}>
+    <span className="tree-slot tree-slot-status tree-status" aria-busy={loading || undefined} title={tooltip || undefined}>
       {sentence !== '' && agg && isDisplayStatus(agg.top) ? (
         <span aria-hidden="true" className="tree-status__visual">
           {agg.counts.unread > 0 ? <span className="unread-dot" /> : null}
