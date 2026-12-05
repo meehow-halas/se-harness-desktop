@@ -14,7 +14,7 @@ import type { OpenRequestDto } from '../../shared/notifications';
 import { StatusBadge } from '../status/StatusBadge';
 import { staleById, statusById } from '../status/snapshot';
 import { ANNOUNCE_BATCH_MS, announcementFor, type StatusNotice } from '../status/announce';
-import { columnsFor, findFreePosition, frameWidthForColumns, effectiveHeight, fitLayout, frameHeightForRows, NEW_FRAME_COLUMNS, overlaps, snap, workspaceFrame } from '../../shared/canvasLayout';
+import { claimedHeight, columnsFor, findFreePosition, frameWidthForColumns, effectiveHeight, fitLayout, frameHeightForRows, minFrameHeight, NEW_FRAME_COLUMNS, overlaps, snap, workspaceFrame } from '../../shared/canvasLayout';
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
@@ -997,9 +997,12 @@ export function ProjectsView() {
     const x = snap(values.x);
     const y = snap(values.y);
     const width = frameWidthForColumns(values.columns);
-    const height = effectiveHeight(snap(values.height), sessionsByWorkspace[workspace.id]?.length ?? 0, values.columns);
+    const count = sessionsByWorkspace[workspace.id]?.length ?? 0;
+    const height = effectiveHeight(snap(values.height), count, values.columns);
+    const currentHeight = workspaceFrame(workspace, count).height;
+    const claimed = { x, y, width, height: claimedHeight(height, minFrameHeight(count, values.columns), currentHeight) };
     const clash = workspaces.find(
-      (w) => w.projectId === workspace.projectId && w.id !== workspace.id && overlaps(workspaceFrame(w, sessionsByWorkspace[w.id]?.length ?? 0), { x, y, width, height }),
+      (w) => w.projectId === workspace.projectId && w.id !== workspace.id && overlaps(workspaceFrame(w, sessionsByWorkspace[w.id]?.length ?? 0), claimed),
     );
     if (clash) return STRINGS.refusedMove(workspace.name, clash.name);
     try {

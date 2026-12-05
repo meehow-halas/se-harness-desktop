@@ -82,8 +82,18 @@ describe('resize minimum follows the tiles at the resulting width', () => {
     expect(resizeFrom(all, 'w', origin, { e: true }, { dx: -512, dy: 0 }, min)).toEqual({ x: 0, y: 400, width: 272, height: 896 });
   });
 
-  it('stops narrowing where the growth would hit a frame below', () => {
+  it('narrows past a frame below, which is pushed down afterwards', () => {
     const below: Frame = { id: 'b', x: 0, y: 960, width: 272, height: 224 };
-    expect(resizeFrom([...all, below], 'w', origin, { e: true }, { dx: -512, dy: 0 }, min)).toEqual({ x: 0, y: 400, width: 512, height: 560 });
+    expect(resizeFrom([...all, below], 'w', origin, { e: true }, { dx: -512, dy: 0 }, min)).toEqual({ x: 0, y: 400, width: 272, height: 896 });
+  });
+
+  it('still stops a height the user drags into a frame below', () => {
+    const below: Frame = { id: 'b', x: 0, y: 960, width: 272, height: 224 };
+    expect(resizeFrom([...all, below], 'w', origin, { s: true }, { dx: 0, dy: 400 }, min)).toEqual({ x: 0, y: 400, width: 784, height: 560 });
+  });
+
+  it('stops growth upward from a top edge at a frame above', () => {
+    const above: Frame = { id: 'u', x: 0, y: 0, width: 784, height: 400 };
+    expect(resizeFrom([...all, above], 'w', origin, { n: true, e: true }, { dx: -512, dy: 0 }, min)).toEqual({ ...origin, width: 768 });
   });
 });

@@ -5,6 +5,7 @@ import { valueFor, type CostMaps } from '../cost/useCostSummary';
 import { SessionTile, type SessionTileAction } from '../sessions/SessionTile';
 import { StatusBadge, UnreadDot } from '../status/StatusBadge';
 import {
+  claimedHeight,
   clampZoom,
   columnsFor,
   dropPosition,
@@ -15,6 +16,7 @@ import {
   minFrameHeight,
   minFrameWidth,
   overlaps,
+  pushDown,
   SNAP,
   snap,
   workspaceFrame,
@@ -101,7 +103,7 @@ export function Canvas(props: CanvasProps) {
   const frameRefs = useRef(new Map<string, HTMLDivElement>());
   const gestureRef = useRef<Gesture | null>(null);
   const [live, setLive] = useState<CanvasView | null>(null);
-  const [preview, setPreview] = useState<{ id: string; rect: Rect; collidesWith: string | null } | null>(null);
+  const [preview, setPreview] = useState<{ id: string; rect: Rect; collidesWith: string | null; pushes?: boolean } | null>(null);
   const shown = live ?? view;
   const latestView = useRef(shown);
   latestView.current = shown;
@@ -349,7 +351,7 @@ export function Canvas(props: CanvasProps) {
       height: g.origin.height + (ed.s ? sdy : 0) - (ed.n ? sdy : 0),
     };
     const clash = frames.find((f) => f.id !== g.id && overlaps(f, requested));
-    setPreview({ id: g.id, rect: fitted, collidesWith: clash ? clash.id : null });
+    setPreview({ id: g.id, rect: fitted, collidesWith: clash ? clash.id : null, pushes: true });
   }
 
   async function onPointerUp() {
@@ -407,7 +409,8 @@ export function Canvas(props: CanvasProps) {
         return;
       }
       const height = Math.max(min, current.height + arrow[1] * ROW_STEP);
-      const candidate = { x: w.x, y: w.y, width, height };
+      // A narrower frame that grows for its tiles pushes the frames below; a taller one stops at them.
+      const candidate = { x: w.x, y: w.y, width, height: claimedHeight(height, min, current.height) };
       if (!frames.every((f) => f.id === w.id || !overlaps(f, candidate))) {
         const clash = frames.find((f) => f.id !== w.id && overlaps(f, candidate));
         onAnnounce(STRINGS.refusedResize(w.name, nameOf(clash?.id ?? '')));
@@ -437,6 +440,9 @@ export function Canvas(props: CanvasProps) {
     }
   }
 
+  // While a resize is dragged, the frames it will push are shown where they will land.
+  const pushed = preview?.pushes ? new Map(pushDown(frames.map((f) => (f.id === preview.id ? { ...preview.rect, id: f.id } : f))).map((f) => [f.id, f])) : null;
+
   const transform = `translate(${shown.panX}px, ${shown.panY}px) scale(${scaleOf(shown)})`;
 
   return (
@@ -464,7 +470,7 @@ export function Canvas(props: CanvasProps) {
           {ordered.map((w) => {
             const base = rectOf(w);
             const p = preview && preview.id === w.id ? preview : null;
-            const rect = p ? p.rect : base;
+            const rect = p ? p.rect : (pushed?.get(w.id) ?? base);
             const warning = p ? p.collidesWith : null;
             const frameSessions = sessions[w.id] ?? [];
             const isSelected = selectedId === w.id;

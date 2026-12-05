@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { IPC, type FrameGeometryDto, type ProjectDto, type ProjectInputDto, type WorkspaceDto, type WorkspaceInputDto } from '../../shared/api';
 import {
   frameHeightForRows,
+  claimedHeight,
   columnsFor,
   effectiveHeight,
   frameWidthForColumns,
@@ -133,9 +134,15 @@ export function registerProjectIpc(ipc: IpcHandleTarget, store: ProjectStore, ti
     if (!workspace) throw new ValidationError('This workspace no longer exists.');
     const next = asGeometry(geometry);
     store.fitFrames(workspace.projectId, tileCount);
+    const current = store.getWorkspace(wid) ?? workspace;
+    const count = tileCount(wid);
+    const columns = columnsFor(next.width);
     // A height that is valid for an empty frame still grows to the tiles; a smaller one is refused below.
-    if (next.height >= MIN_HEIGHT_NO_TILES) next.height = effectiveHeight(next.height, tileCount(wid), columnsFor(next.width));
-    assertFits(store, workspace.projectId, wid, workspace.name, next);
-    return toWorkspaceDto(store.setGeometry(wid, next));
+    if (next.height >= MIN_HEIGHT_NO_TILES) next.height = effectiveHeight(next.height, count, columns);
+    const claimed = { ...next, height: claimedHeight(next.height, minFrameHeight(count, columns), current.height) };
+    assertFits(store, workspace.projectId, wid, workspace.name, claimed);
+    const saved = store.setGeometry(wid, next);
+    store.fitFrames(workspace.projectId, tileCount);
+    return toWorkspaceDto(saved);
   });
 }

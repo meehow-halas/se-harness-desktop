@@ -157,6 +157,21 @@ describe('project IPC frame growth', () => {
     expect(moved.height).toBe(392);
   });
 
+  it('narrowing a frame pushes the frames below down', () => {
+    const { tiles, call, a, b, c, list, geometry } = column();
+    tiles[a] = 3;
+    list();
+    call(IPC.workspaceSetGeometry, a, { x: 0, y: 0, width: 272, height: 560 }); // 1 column, 3 rows
+    expect(geometry(list())).toEqual({ [a]: [0, 560], [b]: [560, 224], [c]: [784, 224] });
+  });
+
+  it('refuses a height beyond the tiles that reaches a frame below', () => {
+    const { tiles, call, a } = column();
+    tiles[a] = 3;
+    expect(() => call(IPC.workspaceSetGeometry, a, { x: 0, y: 0, width: 528, height: 440 })).toThrow('Alpha cannot move there: overlaps Beta.');
+    expect(() => call(IPC.workspaceSetGeometry, a, { x: 0, y: 0, width: 784, height: 392 })).toThrow('Alpha cannot move there: overlaps Beta.');
+  });
+
   it('places a new frame only where the grown frames leave room', () => {
     const { tiles, call, project, c } = column();
     tiles[c] = 4; // 480 + 392 = 872

@@ -57,6 +57,12 @@ export function minFrameHeight(tileCount: number, columns: number): number {
   return frameHeightForRows(rowsFor(tileCount, columns));
 }
 
+// The part of a new frame height that must be free. Growth forced by the tiles pushes the frames below down instead
+// (pushDown); a height chosen above the content stops at them.
+export function claimedHeight(height: number, contentHeight: number, currentHeight: number): number {
+  return height > contentHeight ? height : Math.min(height, currentHeight);
+}
+
 // A frame as drawn: its stored height grown to hold its tiles.
 export function workspaceFrame(frame: Frame, tileCount: number): Frame {
   const { id, x, y, width, height } = frame;
@@ -156,7 +162,8 @@ export interface ResizeEdges {
 // Resize from any edge or corner. The edge opposite the one dragged stays put. The desired change is
 // shrunk one step at a time (larger axis first) until the rect is free and at least the minimum size,
 // so a resize stops at the neighbour's edge. Returns the origin when nothing fits.
-// A minimum height that depends on the width (tile rows) grows the rect to it, keeping the opposite edge.
+// A minimum height that depends on the width (tile rows) grows the rect to it, keeping the opposite edge. Growth
+// downward may cover frames below: the caller pushes them down. Growth upward stops at the frame above.
 export function resizeFrom(
   frames: readonly Frame[],
   id: string,
@@ -178,7 +185,9 @@ export function resizeFrom(
   let dy = edges.s || edges.n ? snap(delta.dy) : 0;
   for (;;) {
     const rect = rectFor(dx, dy);
-    const valid = rect.width >= min.width && rect.height >= minHeight(rect.width) && isFree(frames, id, rect);
+    const claimed =
+      typeof min.height === 'function' && !edges.n ? { ...rect, height: claimedHeight(rect.height, minHeight(rect.width), origin.height) } : rect;
+    const valid = rect.width >= min.width && rect.height >= minHeight(rect.width) && isFree(frames, id, claimed);
     if (valid) return rect;
     if (dx === 0 && dy === 0) return { ...origin };
     if (Math.abs(dx) >= Math.abs(dy) && dx !== 0) dx += dx > 0 ? -SNAP : SNAP;
