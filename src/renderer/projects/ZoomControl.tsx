@@ -32,9 +32,9 @@ export function ZoomControl({
         menu={menu}
         label="Zoom"
         items={[
-          { key: 'in', label: 'Zoom in', detail: primaryChord('zoomIn', platform), keepOpen: true, disabled: zoom >= max, onSelect: onZoomIn },
-          { key: 'out', label: 'Zoom out', detail: primaryChord('zoomOut', platform), keepOpen: true, disabled: zoom <= min, onSelect: onZoomOut },
-          { key: 'reset', label: 'Reset zoom to 100%', detail: primaryChord('zoomReset', platform), onSelect: onReset },
+          { key: 'in', label: 'Zoom in', shortcut: primaryChord('zoomIn', platform), keepOpen: true, disabled: zoom >= max, onSelect: onZoomIn },
+          { key: 'out', label: 'Zoom out', shortcut: primaryChord('zoomOut', platform), keepOpen: true, disabled: zoom <= min, onSelect: onZoomOut },
+          { key: 'reset', label: 'Reset zoom to 100%', shortcut: primaryChord('zoomReset', platform), onSelect: onReset },
           { key: 'fit', label: 'Fit all', onSelect: onFitAll },
         ]}
       />

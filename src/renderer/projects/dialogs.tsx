@@ -4,6 +4,7 @@ import { selectableHarnesses } from '../harnessChoices';
 import { STRINGS } from './strings';
 import { Banner } from '../ui/Banner';
 import { DialogClose } from '../ui/DialogClose';
+import { Select } from '../ui/Select';
 
 // Modal shell: focus moves in, Tab stays inside, Esc cancels, focus returns to the opener on close.
 // `busy`: a request is in flight; Escape does not close the dialog then (the result must land in it).
@@ -57,8 +58,8 @@ export function Field(props: { id: string; label: string; error?: string | null;
   const hintId = `${props.id}-hint`;
   const errorId = `${props.id}-error`;
   const describedBy = [props.error ? errorId : null, props.hint ? hintId : null].filter(Boolean).join(' ') || undefined;
-  // The control is the single child element; it gets aria-describedby so the error and hint are read with it.
-  const control = isValidElement(props.children) ? cloneElement(props.children, { 'aria-describedby': describedBy } as Record<string, unknown>) : props.children;
+  // The control is the single child element; it gets aria-describedby so the error and hint are read with it, and aria-invalid while it has an error.
+  const control = isValidElement(props.children) ? cloneElement(props.children, { 'aria-describedby': describedBy, ...(props.error ? { 'aria-invalid': true } : {}) } as Record<string, unknown>) : props.children;
   return (
     <div className="field">
       <label htmlFor={props.id}>{props.label}</label>
@@ -109,7 +110,7 @@ export function DirectoryField(props: { id: string; value: string | null; onChan
 function HarnessSelect(props: { id: string; value: string; profiles: HarnessProfileDto[]; onChange(id: string): void }) {
   return (
     <Field id={props.id} label="Harness">
-      <select
+      <Select
         id={props.id}
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
@@ -122,7 +123,7 @@ function HarnessSelect(props: { id: string; value: string; profiles: HarnessProf
             {p.status.level === 'warning' ? ' (warning)' : ''}
           </option>
         ))}
-      </select>
+      </Select>
     </Field>
   );
 }

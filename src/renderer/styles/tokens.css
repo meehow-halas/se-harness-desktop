@@ -1,107 +1,253 @@
-/* Design tokens (017). The only place colour literals live. Each colour token has a light and a dark value.
+/* Design tokens (017, refined in 023). The only place colour literals and sizes live. Each colour token has a light and a dark value.
    Light is the default; data-theme="dark" (set by theme.ts, which follows the app theme) switches the set.
    --term-bg / --term-fg and --color-canvas are mirrored in shared/theme.ts for the main process (window background,
    tmux window-style); tests/renderer/tokens.test.ts keeps them equal. */
 
 :root,
 :root[data-theme='light'] {
-  /* Surface and text levels */
-  --color-canvas: #f6f6f5;
-  --color-sidebar: #efefed;
-  --color-frame: #ebebe8;
+  /* Surface and text levels: Alucard (light) and Dracula (dark), 023 */
+  --color-canvas: #fffbeb;
+  --color-sidebar: #efeddc;
+  --color-frame: #ece9df;
   --color-surface: #ffffff;
-  --color-hover: #e3e3df;
-  --color-selected: #e2e8fd;
-  --color-fg: #1c1c21;
-  --color-muted: #52525c;
-  --color-border: #dcdcd7;
-  --color-border-strong: #7c7c85;
-  --color-accent: #3b55d9;
+  --color-hover: #dedccf;
+  --color-hover-strong: #ceccc0;
+  --color-selected: #cfcfde;
+  --color-fg: #1f1f1f;
+  --color-muted: #5c573f;
+  --color-border: #dedccf;
+  --color-border-strong: #837e68;
+  --color-accent: #644ac9;
+  --color-accent-hover: #5539b8;
+  --color-accent-active: #4a31a0;
   --color-on-accent: #ffffff;
   /* Status and danger */
-  --color-need: #824600;
-  --color-need-bg: #fcefd3;
-  --color-error: #a8201a;
-  --color-error-bg: #fce7e5;
-  --color-working: #1b569e;
-  --color-working-bg: #e3eefc;
-  --color-idle: #27633a;
-  --color-idle-bg: #e2f1e6;
-  --color-neutral-bg: #e8e8e5;
-  --color-danger-fill: #b3261e;
+  --color-need: #a34d14;
+  --color-need-bg: #fbebd8;
+  --color-error: #be3627;
+  --color-error-bg: #fff1eb;
+  --color-working: #036a96;
+  --color-working-bg: #e2f0f5;
+  --color-idle: #14710a;
+  --color-idle-bg: #e3f0dc;
+  --color-neutral-bg: #ece9df;
+  --color-danger-fill: #cb3a2a;
+  --color-danger-hover: #b32f21;
+  --color-danger-active: #9c281c;
   --color-on-danger: #ffffff;
-  /* Depth: used through color-mix for shadows and the dialog backdrop */
-  --color-shadow: #1c1c21;
-  --color-backdrop: #3a3a42;
-  /* Terminal palette (006): tile previews and the open view map ANSI colour names to the --term-* tokens. */
-  --term-bg: #ffffff;
-  --term-fg: #1c1c21;
-  --term-cursor: #3b55d9;
-  --term-selection: #e2e8fd;
-  --term-black: #24292f;
-  --term-red: #cf222e;
-  --term-green: #116329;
-  --term-yellow: #4d2d00;
-  --term-blue: #0969da;
-  --term-magenta: #8250df;
-  --term-cyan: #1b7c83;
-  --term-white: #6e7781;
-  --term-bright-black: #57606a;
-  --term-bright-red: #a40e26;
-  --term-bright-green: #1a7f37;
-  --term-bright-yellow: #633c01;
-  --term-bright-blue: #218bff;
-  --term-bright-magenta: #a475f9;
-  --term-bright-cyan: #3192aa;
-  --term-bright-white: #8c959f;
+  /* Canvas line grid (023): decorative, never a contrast-bearing element */
+  --color-grid: #ece9df;
+  --color-grid-major: #dedccf;
+  /* Depth: shadows, dark top highlight and dialog backdrop, used through color-mix */
+  --color-shadow: #1f1f1f;
+  --color-highlight: #ffffff;
+  --color-backdrop: #1f1f1f;
+  --color-track: #dedccf;
+  --color-selected-row: #dcd3f4;
+  /* Gradient stops (023), top and bottom */
+  --color-grad-primary-top: #7359d6;
+  --color-grad-primary-bottom: #5e43c4;
+  --color-grad-primary-hover-top: #644ac9;
+  --color-grad-primary-hover-bottom: #5539b8;
+  --color-grad-primary-active-top: #4a31a0;
+  --color-grad-primary-active-bottom: #5539b8;
+  --color-grad-danger-top: #cb3a2a;
+  --color-grad-danger-bottom: #b32f21;
+  --color-grad-danger-hover-top: #bc3325;
+  --color-grad-danger-hover-bottom: #9c281c;
+  --color-grad-danger-active-top: #8a2318;
+  --color-grad-danger-active-bottom: #9c281c;
+  --color-grad-selected-top: #ffffff;
+  --color-grad-selected-bottom: #e9e5f9;
+  --color-grad-header-top: #ffffff;
+  --color-grad-header-bottom: #ece9df;
+  --color-grad-header-selected-top: #e4def7;
+  --color-grad-header-selected-bottom: #eeeaf8;
+  --color-grad-sidebar-top: #e7e3db;
+  --color-grad-sidebar-bottom: #efeddc;
+  --color-grad-surface-top: #ffffff;
+  --color-grad-surface-bottom: #faf8f0;
+  /* Terminal palette (006, official Dracula / Alucard since 023): tile previews and the open view map ANSI names here */
+  --term-bg: #fffbeb;
+  --term-fg: #1f1f1f;
+  --term-cursor: #1f1f1f;
+  --term-selection: #cfcfde;
+  --term-black: #fffbeb;
+  --term-red: #cb3a2a;
+  --term-green: #14710a;
+  --term-yellow: #846e15;
+  --term-blue: #644ac9;
+  --term-magenta: #a3144d;
+  --term-cyan: #036a96;
+  --term-white: #1f1f1f;
+  --term-bright-black: #6c664b;
+  --term-bright-red: #d74c3d;
+  --term-bright-green: #198d0c;
+  --term-bright-yellow: #9e841a;
+  --term-bright-blue: #7862d0;
+  --term-bright-magenta: #bf185a;
+  --term-bright-cyan: #047fb4;
+  --term-bright-white: #2c2b31;
+  /* Depth (023): elevation steps, control shadows and the selected frame */
+  --elevation-raised: 0 0 0 1px color-mix(in srgb, var(--color-shadow) 8%, transparent),
+    0 1px 2px color-mix(in srgb, var(--color-shadow) 10%, transparent),
+    0 4px 12px -2px color-mix(in srgb, var(--color-shadow) 14%, transparent);
+  --elevation-lifted: 0 0 0 1px color-mix(in srgb, var(--color-shadow) 10%, transparent),
+    0 3px 6px color-mix(in srgb, var(--color-shadow) 10%, transparent),
+    0 12px 24px -4px color-mix(in srgb, var(--color-shadow) 20%, transparent);
+  --elevation-overlay: 0 0 0 1px color-mix(in srgb, var(--color-shadow) 10%, transparent),
+    0 4px 8px color-mix(in srgb, var(--color-shadow) 10%, transparent),
+    0 18px 40px -6px color-mix(in srgb, var(--color-shadow) 26%, transparent);
+  --elevation-modal: 0 0 0 1px color-mix(in srgb, var(--color-shadow) 12%, transparent),
+    0 8px 16px color-mix(in srgb, var(--color-shadow) 12%, transparent),
+    0 32px 72px -12px color-mix(in srgb, var(--color-shadow) 40%, transparent);
+  --elevation-edge: 1px 0 0 color-mix(in srgb, var(--color-shadow) 10%, transparent),
+    4px 0 16px -2px color-mix(in srgb, var(--color-shadow) 14%, transparent);
+  --shadow-control: inset 0 0 0 1px color-mix(in srgb, var(--color-shadow) 10%, transparent),
+    0 1px 2px color-mix(in srgb, var(--color-shadow) 12%, transparent);
+  --shadow-control-hover: inset 0 0 0 1px color-mix(in srgb, var(--color-shadow) 10%, transparent),
+    0 3px 8px -1px color-mix(in srgb, var(--color-shadow) 20%, transparent);
+  --shadow-pressed: inset 0 1px 3px color-mix(in srgb, var(--color-shadow) 22%, transparent);
+  --shadow-primary: 0 1px 2px color-mix(in srgb, var(--color-shadow) 20%, transparent),
+    0 3px 10px -2px color-mix(in srgb, var(--color-accent) 45%, transparent);
+  --shadow-primary-hover: 0 1px 2px color-mix(in srgb, var(--color-shadow) 20%, transparent),
+    0 5px 16px -3px color-mix(in srgb, var(--color-accent) 60%, transparent);
+  --shadow-danger: 0 1px 2px color-mix(in srgb, var(--color-shadow) 20%, transparent),
+    0 3px 10px -2px color-mix(in srgb, var(--color-danger-fill) 45%, transparent);
+  --shadow-danger-hover: 0 1px 2px color-mix(in srgb, var(--color-shadow) 20%, transparent),
+    0 5px 16px -3px color-mix(in srgb, var(--color-danger-fill) 60%, transparent);
+  --selection-frame: 0 0 0 1px color-mix(in srgb, var(--color-accent) 70%, transparent),
+    0 0 24px color-mix(in srgb, var(--color-accent) 28%, transparent);
+  --shadow-header: inset 0 -1px 0 var(--color-border);
+  --backdrop: color-mix(in srgb, var(--color-backdrop) 45%, transparent);
 }
 
 :root[data-theme='dark'] {
-  --color-canvas: #141416;
-  --color-sidebar: #1a1a1d;
-  --color-frame: #1d1d21;
-  --color-surface: #27272c;
-  --color-hover: #323239;
-  --color-selected: #2a3358;
-  --color-fg: #ececf0;
-  --color-muted: #ababb5;
-  --color-border: #34343b;
-  --color-border-strong: #7a7a86;
-  --color-accent: #93a8ff;
-  --color-on-accent: #10142a;
-  --color-need: #f5be62;
-  --color-need-bg: #3b2d12;
-  --color-error: #ff9f97;
-  --color-error-bg: #44211f;
-  --color-working: #93c0ff;
-  --color-working-bg: #1c2f4b;
-  --color-idle: #8ad69e;
-  --color-idle-bg: #1b3526;
-  --color-neutral-bg: #323239;
-  --color-danger-fill: #ff9f97;
-  --color-on-danger: #2b0b09;
+  /* Surface and text levels: Alucard (light) and Dracula (dark), 023 */
+  --color-canvas: #21222c;
+  --color-sidebar: #191a21;
+  --color-frame: #282a36;
+  --color-surface: #343746;
+  --color-hover: #424450;
+  --color-hover-strong: #4a4d60;
+  --color-selected: #44475a;
+  --color-fg: #f8f8f2;
+  --color-muted: #bcc2de;
+  --color-border: #3a3c4e;
+  --color-border-strong: #7a86b5;
+  --color-accent: #bd93f9;
+  --color-accent-hover: #caa6fa;
+  --color-accent-active: #d6acff;
+  --color-on-accent: #21222c;
+  /* Status and danger */
+  --color-need: #ffb86c;
+  --color-need-bg: #3d3328;
+  --color-error: #ff7a7a;
+  --color-error-bg: #3d2730;
+  --color-working: #8be9fd;
+  --color-working-bg: #263845;
+  --color-idle: #50fa7b;
+  --color-idle-bg: #22392b;
+  --color-neutral-bg: #343746;
+  --color-danger-fill: #ff5555;
+  --color-danger-hover: #ff6e6e;
+  --color-danger-active: #ff8787;
+  --color-on-danger: #21222c;
+  /* Canvas line grid (023): decorative, never a contrast-bearing element */
+  --color-grid: #282a36;
+  --color-grid-major: #343746;
+  /* Depth: shadows, dark top highlight and dialog backdrop, used through color-mix */
   --color-shadow: #000000;
+  --color-highlight: #f8f8f2;
   --color-backdrop: #000000;
-  --term-bg: #18181b;
-  --term-fg: #e4e4e9;
-  --term-cursor: #93a8ff;
-  --term-selection: #2a3358;
-  --term-black: #484f58;
-  --term-red: #ff7b72;
-  --term-green: #3fb950;
-  --term-yellow: #d29922;
-  --term-blue: #58a6ff;
-  --term-magenta: #bc8cff;
-  --term-cyan: #39c5cf;
-  --term-white: #b1bac4;
-  --term-bright-black: #6e7681;
-  --term-bright-red: #ffa198;
-  --term-bright-green: #56d364;
-  --term-bright-yellow: #e3b341;
-  --term-bright-blue: #79c0ff;
-  --term-bright-magenta: #d2a8ff;
-  --term-bright-cyan: #56d4dd;
-  --term-bright-white: #f0f6fc;
+  --color-track: #191a21;
+  --color-selected-row: #4f4677;
+  /* Gradient stops (023), top and bottom */
+  --color-grad-primary-top: #d6acff;
+  --color-grad-primary-bottom: #bd93f9;
+  --color-grad-primary-hover-top: #e4c6ff;
+  --color-grad-primary-hover-bottom: #caa6fa;
+  --color-grad-primary-active-top: #a87ee8;
+  --color-grad-primary-active-bottom: #bd93f9;
+  --color-grad-danger-top: #ff6e6e;
+  --color-grad-danger-bottom: #ff5555;
+  --color-grad-danger-hover-top: #ff8787;
+  --color-grad-danger-hover-bottom: #ff6e6e;
+  --color-grad-danger-active-top: #f25050;
+  --color-grad-danger-active-bottom: #ff5555;
+  --color-grad-selected-top: #5c5189;
+  --color-grad-selected-bottom: #4f4677;
+  --color-grad-header-top: #3a3c4e;
+  --color-grad-header-bottom: #2e303e;
+  --color-grad-header-selected-top: #4b416b;
+  --color-grad-header-selected-bottom: #363350;
+  --color-grad-sidebar-top: #282534;
+  --color-grad-sidebar-bottom: #191a21;
+  --color-grad-surface-top: #343746;
+  --color-grad-surface-bottom: #2e303e;
+  /* Terminal palette (006, official Dracula / Alucard since 023): tile previews and the open view map ANSI names here */
+  --term-bg: #282a36;
+  --term-fg: #f8f8f2;
+  --term-cursor: #f8f8f2;
+  --term-selection: #44475a;
+  --term-black: #21222c;
+  --term-red: #ff5555;
+  --term-green: #50fa7b;
+  --term-yellow: #f1fa8c;
+  --term-blue: #bd93f9;
+  --term-magenta: #ff79c6;
+  --term-cyan: #8be9fd;
+  --term-white: #f8f8f2;
+  --term-bright-black: #6272a4;
+  --term-bright-red: #ff6e6e;
+  --term-bright-green: #69ff94;
+  --term-bright-yellow: #ffffa5;
+  --term-bright-blue: #d6acff;
+  --term-bright-magenta: #ff92df;
+  --term-bright-cyan: #a4ffff;
+  --term-bright-white: #ffffff;
+  /* Depth (023): elevation steps, control shadows and the selected frame */
+  --elevation-raised: inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 8%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--color-border-strong) 28%, transparent),
+    0 1px 3px color-mix(in srgb, var(--color-shadow) 45%, transparent),
+    0 6px 16px -2px color-mix(in srgb, var(--color-shadow) 50%, transparent);
+  --elevation-lifted: inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 11%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--color-border-strong) 45%, transparent),
+    0 4px 8px color-mix(in srgb, var(--color-shadow) 45%, transparent),
+    0 14px 28px -4px color-mix(in srgb, var(--color-shadow) 60%, transparent);
+  --elevation-overlay: inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 12%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--color-border-strong) 45%, transparent),
+    0 6px 12px color-mix(in srgb, var(--color-shadow) 45%, transparent),
+    0 20px 44px -6px color-mix(in srgb, var(--color-shadow) 65%, transparent);
+  --elevation-modal: inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 14%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--color-border-strong) 55%, transparent),
+    0 10px 20px color-mix(in srgb, var(--color-shadow) 50%, transparent),
+    0 36px 80px -12px color-mix(in srgb, var(--color-shadow) 75%, transparent);
+  --elevation-edge: 1px 0 0 color-mix(in srgb, var(--color-shadow) 60%, transparent),
+    6px 0 20px -2px color-mix(in srgb, var(--color-shadow) 55%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--color-highlight) 6%, transparent);
+  --shadow-control: inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 10%, transparent),
+    0 1px 2px color-mix(in srgb, var(--color-shadow) 45%, transparent);
+  --shadow-control-hover: inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 14%, transparent),
+    0 3px 8px -1px color-mix(in srgb, var(--color-shadow) 55%, transparent);
+  --shadow-pressed: inset 0 2px 4px color-mix(in srgb, var(--color-shadow) 55%, transparent);
+  --shadow-primary: inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 35%, transparent),
+    0 1px 2px color-mix(in srgb, var(--color-shadow) 20%, transparent),
+    0 3px 10px -2px color-mix(in srgb, var(--color-accent) 35%, transparent);
+  --shadow-primary-hover: inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 35%, transparent),
+    0 1px 2px color-mix(in srgb, var(--color-shadow) 20%, transparent),
+    0 5px 16px -3px color-mix(in srgb, var(--color-accent) 50%, transparent);
+  --shadow-danger: inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 35%, transparent),
+    0 1px 2px color-mix(in srgb, var(--color-shadow) 20%, transparent),
+    0 3px 10px -2px color-mix(in srgb, var(--color-danger-fill) 35%, transparent);
+  --shadow-danger-hover: inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 35%, transparent),
+    0 1px 2px color-mix(in srgb, var(--color-shadow) 20%, transparent),
+    0 5px 16px -3px color-mix(in srgb, var(--color-danger-fill) 50%, transparent);
+  --selection-frame: 0 0 0 1px color-mix(in srgb, var(--color-accent) 70%, transparent),
+    0 0 24px color-mix(in srgb, var(--color-accent) 35%, transparent);
+  --shadow-header: inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 8%, transparent),
+    inset 0 -1px 0 var(--color-border);
+  --backdrop: color-mix(in srgb, var(--color-backdrop) 65%, transparent);
 }
 
 /* Native parts the page draws itself (scrollbars, selects, checkboxes) follow the theme. */
@@ -114,10 +260,14 @@
   color-scheme: dark;
 }
 
-/* Tokens that do not change with the theme: type, spacing, radius, elevation, motion. */
+/* Tokens that do not change with the theme: type, sizes, spacing, radius, elevation, motion. */
 :root {
   --font-ui: system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+  --weight-bold: 700;
   --text-caption: 400 12px/16px var(--font-ui);
   --text-body: 400 13px/20px var(--font-ui);
   --text-emphasis: 600 13px/20px var(--font-ui);
@@ -130,16 +280,47 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
-  --control-h: 32px; /* one height for every text input and select */
+  /* Control size scale (023): every button, field, select, tab, segmented item and menu item uses one of these. */
+  --control-h-sm: 24px;
+  --control-h-md: 32px;
+  --control-h-lg: 40px;
+  --control-pad-sm: 8px;
+  --control-pad-md: 12px;
+  --control-pad-lg: 16px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  /* The spec gives lg the md icon size. */
+  --icon-lg: var(--icon-md);
+  --row-h: 40px; /* list and Settings rows: not controls */
+  /* Canvas grid (023): lines every 32 world px (4 x SNAP = 8), every 4th one major; 1 px wide on screen. */
+  --grid-line: 1px;
+  /* Layers, in order: major vertical, major horizontal, minor vertical, minor horizontal (canvasView.ts sizes them). */
+  --grid-layers:
+    linear-gradient(to right, var(--color-grid-major) var(--grid-line), transparent var(--grid-line)),
+    linear-gradient(to bottom, var(--color-grid-major) var(--grid-line), transparent var(--grid-line)),
+    linear-gradient(to right, var(--color-grid) var(--grid-line), transparent var(--grid-line)),
+    linear-gradient(to bottom, var(--color-grid) var(--grid-line), transparent var(--grid-line));
   --radius-control: 6px;
   --radius-card: 8px;
   --radius-panel: 12px;
   --radius-pill: 999px;
   --motion: 120ms;
-  --elevation-1: 0 1px 2px color-mix(in srgb, var(--color-shadow) 14%, transparent);
-  --elevation-2: 0 8px 24px color-mix(in srgb, var(--color-shadow) 22%, transparent);
-  --elevation-3: 0 16px 48px color-mix(in srgb, var(--color-shadow) 32%, transparent);
-  --backdrop: color-mix(in srgb, var(--color-backdrop) 55%, transparent);
+  --elevation-flat: none;
+  /* Selection marks that look the same way in both themes; their colours come from the theme. */
+  --selection-tab: var(--elevation-raised);
+  --ring-need: 0 0 0 2px var(--color-need);
+  /* Gradients (023): two stops, top to bottom; the stops have a light and a dark value above. */
+  --gradient-primary: linear-gradient(var(--color-grad-primary-top), var(--color-grad-primary-bottom));
+  --gradient-primary-hover: linear-gradient(var(--color-grad-primary-hover-top), var(--color-grad-primary-hover-bottom));
+  --gradient-primary-active: linear-gradient(var(--color-grad-primary-active-top), var(--color-grad-primary-active-bottom));
+  --gradient-danger: linear-gradient(var(--color-grad-danger-top), var(--color-grad-danger-bottom));
+  --gradient-danger-hover: linear-gradient(var(--color-grad-danger-hover-top), var(--color-grad-danger-hover-bottom));
+  --gradient-danger-active: linear-gradient(var(--color-grad-danger-active-top), var(--color-grad-danger-active-bottom));
+  --gradient-selected: linear-gradient(var(--color-grad-selected-top), var(--color-grad-selected-bottom));
+  --gradient-frame-header: linear-gradient(var(--color-grad-header-top), var(--color-grad-header-bottom));
+  --gradient-frame-header-selected: linear-gradient(var(--color-grad-header-selected-top), var(--color-grad-header-selected-bottom));
+  --gradient-sidebar: linear-gradient(var(--color-grad-sidebar-top), var(--color-grad-sidebar-bottom));
+  --gradient-surface: linear-gradient(var(--color-grad-surface-top), var(--color-grad-surface-bottom));
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ArchiveListSessionDto, StoredOutputDto } from '../../shared/api';
 import { parseAnsi } from '../../shared/ansiRender';
 import { styleOf } from '../sessions/SessionTile';
+import { useTermRead } from '../sessions/useTermRead';
 import { archiveStatusText, shortDateTime } from './ProjectDetailsView';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
@@ -24,6 +25,7 @@ export function StoredOutputViewer({ session, onBack }: { session: ArchiveListSe
 
 function SessionOutput({ session, onBack }: { session: ArchiveListSessionDto; onBack?: () => void }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
+  const read = useTermRead();
 
   const refresh = useCallback(() => {
     setLoad({ state: 'loading' });
@@ -81,7 +83,7 @@ function SessionOutput({ session, onBack }: { session: ArchiveListSessionDto; on
             {lines.map((line, i) => (
               <span key={i} className="stored-output__line">
                 {line.map((span, j) => (
-                  <span key={j} style={styleOf(span)}>
+                  <span key={j} style={styleOf(span, read)}>
                     {span.text}
                   </span>
                 ))}

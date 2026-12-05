@@ -5,7 +5,7 @@ import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { IPC } from '../../src/shared/api';
 import { runMigrations } from '../../src/main/db/migrate';
-import { registerProjectIpc, type IpcHandleTarget } from '../../src/main/projects/ipc';
+import { hugStoredFrames, registerProjectIpc, type IpcHandleTarget } from '../../src/main/projects/ipc';
 import { ProjectStore } from '../../src/main/projects/projectStore';
 import { findFreePosition, frameHeightForRows, frameWidthForColumns, NEW_FRAME_COLUMNS } from '../../src/shared/canvasLayout';
 
@@ -247,5 +247,35 @@ describe('project IPC frame growth', () => {
     expect(() => call(IPC.workspaceCreate, project.id, { name: 'Delta', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 720 })).toThrow(
       'Delta cannot move there: overlaps Gamma.',
     );
+  });
+});
+
+describe('stored frames at start', () => {
+  const frames = (store: ProjectStore, id: string) => store.listWorkspaces(id).map(({ x, y, width, height }) => ({ x, y, width, height }));
+
+  it('close around their tiles, keep their place and stay put on the next start', () => {
+    const tiles: Record<string, number> = {};
+    const collapsed: Record<string, string[]> = {};
+    const { call, store } = harness(tiles, collapsed);
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const make = (name: string, y: number) =>
+      (call(IPC.workspaceCreate, project.id, { name, harnessProfileId: 'p-claude', directory: null }, { x: 0, y }) as { id: string }).id;
+    const two = make('Two', 0);
+    const shut = make('Shut', 1000);
+    tiles[two] = 2;
+    tiles[shut] = 1;
+    store.setGeometry(two, { x: 0, y: 0, width: 1040, height: 600 });
+    store.setGeometry(shut, { x: 0, y: 1000, width: 784, height: 600 });
+    collapsed[project.id] = [shut];
+    const start = () => hugStoredFrames(store, (id) => tiles[id] ?? 0, (id) => collapsed[id] ?? []);
+
+    start();
+    const expected = [
+      { x: 0, y: 0, width: 528, height: 224 },
+      { x: 0, y: 1000, width: 272, height: 224 },
+    ];
+    expect(frames(store, project.id)).toEqual(expected);
+    start();
+    expect(frames(store, project.id)).toEqual(expected);
   });
 });

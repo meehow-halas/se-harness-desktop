@@ -22,8 +22,9 @@ export function terminalTheme(read: ReadToken): ITheme {
   return theme;
 }
 
-export function terminalLook(read: ReadToken): Pick<ITerminalOptions, 'theme' | 'fontFamily' | 'fontSize'> {
-  return { theme: terminalTheme(read), fontFamily: read('--font-mono').trim(), fontSize: 13 };
+export function terminalLook(read: ReadToken): Pick<ITerminalOptions, 'theme' | 'fontFamily' | 'fontSize' | 'minimumContrastRatio'> {
+  // The minimum contrast covers colours the harness sends directly (023); xterm.js halves it for dim text.
+  return { theme: terminalTheme(read), fontFamily: read('--font-mono').trim(), fontSize: 13, minimumContrastRatio: 4.5 };
 }
 
 type Observer = new (callback: () => void) => {

@@ -61,100 +61,203 @@ code,
 
 .icon {
   flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
 }
 
-/* Buttons: secondary by default; primary, ghost, danger by class. */
+/* Buttons (023): one size scale from tokens. Secondary by default; primary, ghost, icon, link and destructive by class.
+   Every state is a token background or colour; hover never uses a filter. Focus-visible is the 2 px accent ring. */
 button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-width: 32px;
-  min-height: 32px;
-  padding: 0 var(--space-3);
+  min-width: var(--control-h-md);
+  min-height: var(--control-h-md);
+  padding: 0 var(--control-pad-md);
   border: 0;
   border-radius: var(--radius-control);
   background: var(--color-hover);
   color: var(--color-fg);
-  font: inherit;
+  font: var(--text-body);
   cursor: pointer;
-  transition: filter var(--motion), background-color var(--motion);
+  box-shadow: var(--shadow-control);
+  transition: background-color var(--motion), color var(--motion), box-shadow var(--motion);
 }
 
 button:hover:not(:disabled) {
-  filter: brightness(0.96);
+  background: var(--color-hover-strong);
+  box-shadow: var(--shadow-control-hover);
 }
 
-:root[data-theme='dark'] button:hover:not(:disabled) {
-  filter: brightness(1.18);
+button:active:not(:disabled) {
+  background: var(--color-selected);
+  box-shadow: var(--shadow-pressed);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 button:disabled {
-  color: var(--color-muted);
+  opacity: 0.45;
   cursor: not-allowed;
+  box-shadow: none;
 }
 
 button.primary {
-  background: var(--color-accent);
+  background: var(--gradient-primary);
   color: var(--color-on-accent);
-  font-weight: 600;
+  font: var(--text-emphasis);
+  box-shadow: var(--shadow-primary);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--gradient-primary-hover);
+  box-shadow: var(--shadow-primary-hover);
+}
+
+button.primary:active:not(:disabled) {
+  background: var(--gradient-primary-active);
+  box-shadow: var(--shadow-pressed);
 }
 
 button.primary:disabled {
   background: var(--color-hover);
   color: var(--color-muted);
+  box-shadow: none;
 }
 
 button.ghost {
   background: transparent;
+  box-shadow: none;
 }
 
 button.ghost:hover:not(:disabled) {
   background: var(--color-hover);
+  box-shadow: none;
 }
 
+button.ghost:active:not(:disabled) {
+  background: var(--color-hover-strong);
+  box-shadow: var(--shadow-pressed);
+}
+
+button.ghost:disabled {
+  background: transparent;
+}
+
+/* sm: the compact size for tile and frame header actions and inline actions. */
 button.compact {
-  min-width: 28px;
-  min-height: 28px;
-  padding: 0 var(--space-2);
+  min-width: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  font: var(--text-caption);
+}
+
+button.compact > .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
 }
 
 button.icon-button {
+  width: var(--control-h-md);
   padding: 0;
   background: transparent;
   color: var(--color-muted);
+  box-shadow: none;
 }
 
-button.icon-button:hover:not(:disabled),
-button.icon-button[aria-expanded='true'] {
+button.icon-button.compact {
+  width: var(--control-h-sm);
+}
+
+button.icon-button:hover:not(:disabled) {
   background: var(--color-hover);
   color: var(--color-fg);
+  box-shadow: none;
+}
+
+button.icon-button[aria-expanded='true'] {
+  background: var(--color-selected);
+  color: var(--color-fg);
+}
+
+button.icon-button:active:not(:disabled) {
+  background: var(--color-hover-strong);
+  box-shadow: var(--shadow-pressed);
+}
+
+button.icon-button:disabled {
+  background: transparent;
 }
 
 button.link {
   min-width: 0;
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   padding: 0;
   background: transparent;
   color: var(--color-accent);
   text-decoration: underline;
+  text-decoration-thickness: 1px;
+  box-shadow: none;
+}
+
+button.link:hover:not(:disabled) {
+  background: transparent;
+  color: var(--color-accent-hover);
+  text-decoration-thickness: 2px;
+  box-shadow: none;
+}
+
+button.link:active:not(:disabled) {
+  background: transparent;
+  color: var(--color-accent-active);
+  text-decoration-thickness: 2px;
+  box-shadow: none;
+}
+
+button.link:disabled {
+  color: var(--color-muted);
 }
 
 button.destructive {
-  background: var(--color-danger-fill);
+  background: var(--gradient-danger);
   color: var(--color-on-danger);
-  font-weight: 600;
+  font: var(--text-emphasis);
+  box-shadow: var(--shadow-danger);
+}
+
+button.destructive:hover:not(:disabled) {
+  background: var(--gradient-danger-hover);
+  box-shadow: var(--shadow-danger-hover);
+}
+
+button.destructive:active:not(:disabled) {
+  background: var(--gradient-danger-active);
+  box-shadow: var(--shadow-pressed);
 }
 
 button.destructive:disabled {
   background: var(--color-hover);
   color: var(--color-muted);
+  box-shadow: none;
 }
 
-/* Fields: surface fill, strong outline, label above, error under the field. */
+/* Buttons that act as rows or surfaces cast no control shadow; they use tone only (023). */
+button:is(.menu__item, .tree-item, .session-tile__open, .archive-row, .harness-row__name, .archive-group__toggle, .history-panel__results button, .cost-table thead button, .zoom-toolbar button, .cost-summary__unpriced button) {
+  --shadow-control: none;
+  --shadow-control-hover: none;
+  --shadow-pressed: none;
+  box-shadow: none;
+}
+
+/* Fields (023): one look for text, search, select and textarea. Rest: surface fill, 1 px strong outline, 6 px radius.
+   Hover mixes the outline towards fg; focus is the 2 px accent ring; disabled is the neutral fill; error is the error outline. */
 input:not([type='checkbox']):not([type='radio']),
 select {
-  height: var(--control-h);
+  height: var(--control-h-md);
 }
 
 /* Search fields otherwise take the platform's own box, which is taller than the text fields beside them. */
@@ -166,19 +269,89 @@ input[type='search'] {
 input:not([type='checkbox']):not([type='radio']),
 select,
 textarea {
-  min-height: var(--control-h);
-  padding: var(--space-1) var(--space-2);
+  min-height: var(--control-h-md);
+  padding: 0 var(--control-pad-md);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-fg);
-  font: inherit;
+  font: var(--text-body);
 }
 
-input:disabled,
+/* The app draws the select chevron in the wrapper, inside the field padding. The popup and keyboard stay native. */
+.select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.select > select {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  padding-right: calc(var(--control-pad-md) + var(--icon-sm) + var(--space-2));
+}
+
+.select::after {
+  content: '';
+  position: absolute;
+  /* The rotated square reaches 1.5 px past its box, so its tip keeps the field padding. */
+  right: calc(var(--control-pad-md) + 1.5px);
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--color-muted);
+  border-bottom: 1.5px solid var(--color-muted);
+  transform: translateY(-75%) rotate(45deg);
+  pointer-events: none;
+}
+
+.select:has(> select:disabled)::after {
+  opacity: 0.6;
+}
+
+textarea {
+  height: auto;
+  /* Four lines of body text, plus the padding and the outline (border-box). */
+  min-height: calc(4lh + 2 * var(--space-2) + 2px);
+  padding: var(--space-2) var(--control-pad-md);
+}
+
+input:not([type='checkbox']):not([type='radio']):hover:not(:disabled),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-fg) 60%, var(--color-border-strong));
+}
+
+input:not([type='checkbox']):not([type='radio']):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-color: var(--color-accent);
+}
+
+/* Error outline: at least the specificity of the hover rule above, so a hovered invalid field stays in error colour. */
+input:not([type='checkbox']):not([type='radio'])[aria-invalid='true']:not(:disabled),
+select[aria-invalid='true']:not(:disabled),
+textarea[aria-invalid='true']:not(:disabled) {
+  border-color: var(--color-error);
+}
+
+input:not([type='checkbox']):not([type='radio']):disabled,
 select:disabled,
 textarea:disabled {
+  background: var(--color-neutral-bg);
+  border-color: var(--color-border);
   color: var(--color-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 input[type='checkbox'],
@@ -198,7 +371,7 @@ fieldset {
 legend {
   padding: 0;
   margin-bottom: var(--space-2);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .field {
@@ -212,7 +385,7 @@ legend {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 24px;
+  min-height: var(--control-h-sm);
 }
 
 .help,
@@ -235,7 +408,8 @@ legend {
   gap: 2px;
   padding: 2px;
   border-radius: var(--radius-card);
-  background: var(--color-hover);
+  background: var(--color-track);
+  box-shadow: var(--shadow-pressed);
 }
 
 .segmented__item {
@@ -257,16 +431,24 @@ legend {
   align-items: center;
   justify-content: center;
   min-width: 72px;
-  min-height: 28px;
+  min-height: var(--control-h-md);
   padding: 0 var(--space-3);
   border-radius: var(--radius-control);
+  color: var(--color-muted);
   pointer-events: none;
+  transition: background-color var(--motion), color var(--motion), box-shadow var(--motion);
+}
+
+.segmented__item input:hover:not(:disabled):not(:checked) + span {
+  background: var(--color-hover-strong);
+  color: var(--color-fg);
 }
 
 .segmented__item input:checked + span {
-  background: var(--color-surface);
-  box-shadow: var(--elevation-1), inset 0 0 0 1px var(--color-accent);
-  font-weight: 600;
+  background: var(--gradient-selected);
+  color: var(--color-fg);
+  box-shadow: var(--selection-tab);
+  font-weight: var(--weight-strong);
 }
 
 .segmented__item input:focus-visible + span {
@@ -290,9 +472,9 @@ legend {
   overflow: auto;
   padding: var(--space-1);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--gradient-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-2), 0 0 0 1px var(--color-border);
+  box-shadow: var(--elevation-overlay);
   animation: appear var(--motion) ease-out;
 }
 
@@ -302,13 +484,24 @@ legend {
 }
 
 .menu__item {
-  justify-content: flex-start;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
   width: 100%;
-  min-height: 28px;
-  padding: var(--space-1) var(--space-2);
+  min-height: var(--control-h-md);
+  padding: 0 var(--control-pad-md);
+  font: var(--text-body);
   background: transparent;
   text-align: left;
   white-space: nowrap;
+}
+
+.menu__item.menu__item--shortcut {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
 }
 
 .menu__item:hover:not(:disabled),
@@ -324,10 +517,9 @@ legend {
   color: var(--color-error);
 }
 
-.menu__item {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
+.menu__item.menu__item--danger:hover:not(:disabled),
+.menu__item.menu__item--danger:focus {
+  background: var(--color-error-bg);
 }
 
 .menu__item[aria-disabled='true'] {
@@ -373,9 +565,9 @@ dialog {
   padding: var(--space-5);
   border: 0;
   border-radius: var(--radius-panel);
-  background: var(--color-surface);
+  background: var(--gradient-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-3), 0 0 0 1px var(--color-border);
+  box-shadow: var(--elevation-modal);
 }
 
 .modal--wide {
@@ -508,7 +700,7 @@ dialog h3 {
 }
 
 .banner button {
-  min-height: 28px;
+  min-height: var(--control-h-md);
   background: var(--color-surface);
 }
 
@@ -546,7 +738,7 @@ dialog h3 {
   border-radius: var(--radius-card);
   background: var(--color-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-2), 0 0 0 1px var(--color-border);
+  box-shadow: var(--elevation-overlay);
   animation: appear var(--motion) ease-out;
 }
 
@@ -556,6 +748,7 @@ dialog h3 {
   padding: var(--space-4);
   border-radius: var(--radius-panel);
   background: var(--color-frame);
+  box-shadow: var(--elevation-raised);
 }
 
 .card > :last-child {
@@ -590,7 +783,7 @@ dialog h3 {
 
 .skeleton-row,
 .archive-skeleton {
-  height: 28px;
+  height: var(--control-h-md);
   margin: var(--space-2) 0;
   border-radius: var(--radius-control);
   background: var(--color-hover);
@@ -636,7 +829,7 @@ dialog h3 {
 .status-badge--maybe_needs_input {
   background: var(--color-need-bg);
   color: var(--color-need);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .status-badge--error,
@@ -668,4 +861,16 @@ dialog h3 {
   height: 8px;
   border-radius: 50%;
   background: var(--color-accent);
+}
+
+/* Forced colours drop shadows and gradients: selection keeps a mark that changes no size or position (023). */
+@media (forced-colors: active) {
+  .frame-selected,
+  .segmented__item input:checked + span,
+  [role='tab'][aria-selected='true'],
+  .tree-node.selected,
+  .palette__row--active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
