@@ -6,6 +6,9 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
 import { chordFor, copyHintText, isMacPlatform } from './chords';
 import { decodeOsc52 } from './osc52';
+import { followTheme, terminalLook, terminalTheme } from './terminalTheme';
+import { Banner } from '../ui/Banner';
+import { SkeletonRows } from '../ui/Skeleton';
 
 // Typed input goes to the harness only while the session runs: not after its exit, not in a read-only (ended) view.
 export function canSendInput(exited: boolean, readOnly: boolean): boolean {
@@ -112,7 +115,10 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     setExitCode(null);
 
     // On macOS, Option+drag selects in the terminal (not tmux); see selectionModifierText.
+    const root = document.documentElement;
+    const readToken = (token: string): string => getComputedStyle(root).getPropertyValue(token);
     const term = new Terminal({
+      ...terminalLook(readToken),
       screenReaderMode,
       cursorBlink: true,
       allowProposedApi: false,
@@ -120,6 +126,10 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       macOptionClickForcesSelection: isMacPlatform(),
     });
     termRef.current = term;
+    // A theme change recolours the open terminal in place: no reattach, so scroll position and focus stay.
+    const offTheme = followTheme(root, () => {
+      term.options.theme = terminalTheme(readToken);
+    });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(container);
@@ -243,6 +253,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       active = false;
       termRef.current = null;
       resizeObserver.disconnect();
+      offTheme();
       osc52.dispose();
       offData.dispose();
       offEvent();
@@ -289,46 +300,56 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
 
   return (
     <section aria-label={`Terminal: ${name}`} aria-busy={connecting} className="terminal-view">
-      {linkHint !== null ? <p className="terminal-view__link-hint">{linkHint}</p> : null}
-      {connecting && error === null ? <p className="terminal-view__connecting">{`Connecting to ${name}…`}</p> : null}
-      {escHintShown ? (
-        <div className="banner terminal-view__hint">
-          <p>{`Press ${isMacPlatform() ? 'Cmd' : 'Ctrl'}+Shift+B to reach the toolbar`}</p>
-          <button type="button" onClick={dismissEscHint}>
-            Got it
-          </button>
-        </div>
-      ) : null}
-      {hintShown ? (
-        <div className="banner terminal-view__hint">
-          <p>
-            {copyHintText(isMacPlatform())}
-          </p>
-          <button type="button" onClick={dismissHint}>
-            Got it
-          </button>
-        </div>
-      ) : null}
-      {toast !== null ? (
-        <p role="status" className="terminal-view__toast">
-          {toast.text}
-        </p>
-      ) : null}
       {exitCode !== null ? (
         <p className="terminal-view__exited">{`Exited with code ${exitCode}. The output is read-only.`}</p>
       ) : null}
-      {error !== null ? (
-        <div role="alert" className="terminal-view__error">
-          <p>{error}</p>
-          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-            Retry
-          </button>
-          <button type="button" onClick={() => onBack()}>
-            Back to canvas
-          </button>
+      <div className="terminal-view__screen">
+        <div ref={containerRef} className="terminal-view__xterm" />
+        {connecting && error === null ? (
+          <div className="terminal-view__connecting">
+            <SkeletonRows count={3} label="Terminal" status={null} />
+            <p>{`Connecting to ${name}…`}</p>
+          </div>
+        ) : null}
+        {error !== null ? (
+          <div role="alert" className="terminal-view__error">
+            <p>{error}</p>
+            <div className="terminal-view__error-actions">
+              <button type="button" onClick={() => onBack()}>
+                Back to canvas
+              </button>
+              <button type="button" className="primary" onClick={() => setAttempt((n) => n + 1)}>
+                Retry
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {/* Hints and "Copied" lie over the bottom of the terminal, so they never resize it. */}
+        <div className="terminal-view__overlays">
+          {linkHint !== null ? <p className="terminal-view__link-hint">{linkHint}</p> : null}
+          {toast !== null ? (
+            <p role="status" className="terminal-view__toast">
+              {toast.text}
+            </p>
+          ) : null}
+          {escHintShown ? (
+            <Banner className="terminal-view__hint">
+              <p>{`Press ${isMacPlatform() ? 'Cmd' : 'Ctrl'}+Shift+B to reach the toolbar`}</p>
+              <button type="button" onClick={dismissEscHint}>
+                Got it
+              </button>
+            </Banner>
+          ) : null}
+          {hintShown ? (
+            <Banner className="terminal-view__hint">
+              <p>{copyHintText(isMacPlatform())}</p>
+              <button type="button" onClick={dismissHint}>
+                Got it
+              </button>
+            </Banner>
+          ) : null}
         </div>
-      ) : null}
-      <div ref={containerRef} className="terminal-view__xterm" />
+      </div>
     </section>
   );
 });

@@ -153,6 +153,13 @@ export class TmuxServer {
     });
   }
 
+  // The app theme's terminal colours (017) for every window of a running server. With no server there is nothing to
+  // set: the next start sets it.
+  async setWindowStyle(style: string): Promise<void> {
+    if ((await this.serverState()) !== 'running') return;
+    await this.exec(['set-option', '-g', 'window-style', style]);
+  }
+
   killSession(name: string): Promise<TmuxResult> {
     return this.run(['kill-session', '-t', `=${name}`]);
   }
@@ -182,6 +189,7 @@ export class TmuxServer {
 
   attachArgs(name: string): string[] {
     // -E: attaching must not apply `update-environment`, which would drop the session variables the client lacks.
-    return this.argv(['-u', 'attach-session', '-E', '-t', `=${name}`]);
+    // -T RGB: the xterm view draws true colour, which tmux cannot tell from TERM; without it colours are rounded (017).
+    return this.argv(['-u', '-T', 'RGB', 'attach-session', '-E', '-t', `=${name}`]);
   }
 }

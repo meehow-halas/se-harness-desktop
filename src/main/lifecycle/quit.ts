@@ -25,14 +25,11 @@ export async function endAllSessions(
   sessionIds: string[],
   end: (id: string) => Promise<unknown>,
 ): Promise<QuitResult> {
-  const failures: string[] = [];
-  for (const id of sessionIds) {
-    try {
-      await end(id);
-    } catch (err) {
-      failures.push(err instanceof Error ? err.message : String(err));
-    }
-  }
+  // All at once: a session that is slow to stop does not delay the signals to the others.
+  const results = await Promise.allSettled(sessionIds.map((id) => end(id)));
+  const failures = results.flatMap((r) =>
+    r.status === 'rejected' ? [r.reason instanceof Error ? r.reason.message : String(r.reason)] : [],
+  );
   if (failures.length === 0) return { ok: true };
   return { ok: false, failed: failures.length, total: sessionIds.length, reason: failures[0] };
 }

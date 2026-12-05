@@ -1,184 +1,351 @@
-body {
-  margin: 0;
-  font-family: system-ui, sans-serif;
-  background: var(--color-bg);
-  color: var(--color-fg);
-}
+/* Layout of the app: projects sidebar, canvas, project details and settings (017). Base elements and shared components
+   are in base.css; every colour comes from tokens.css. */
 
 .app {
-  padding: 24px;
-  /* Full window height, so the page never scrolls: the header keeps its place and the main area takes the rest. */
-  box-sizing: border-box;
+  /* Full window height, so the page never scrolls: each area scrolls by itself. */
   height: 100vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-.app button,
-.app select,
-.app input,
-.app textarea {
-  color: var(--color-fg);
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  padding: 6px 12px;
-  min-height: 24px;
-  font: inherit;
+.projects-main {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
-.app button {
-  color: var(--color-accent);
-  cursor: pointer;
-}
-
-.app button:disabled {
-  color: var(--color-muted);
-  cursor: not-allowed;
-}
-
-.app button:focus-visible,
-.app input:focus-visible,
-.app select:focus-visible,
-.app textarea:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-.settings-layout {
+.projects-layout {
   display: grid;
-  grid-template-columns: 180px 1fr;
-  gap: 24px;
+  height: 100%;
+  min-height: 0;
 }
 
-.toolbar {
+/* Sidebar: its tone sets it apart from the canvas; "Settings" stays at the bottom. */
+.tree-pane {
   display: flex;
-  gap: 8px;
-  margin: 12px 0;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-2);
+  background: var(--color-sidebar);
 }
 
-.harness-table {
-  width: 100%;
-  border-collapse: collapse;
+.tree-pane h2 {
+  margin: 0;
+  font: var(--text-emphasis);
 }
 
-.harness-table th,
-.harness-table td {
-  text-align: left;
-  padding: 8px;
-  border-bottom: 1px solid var(--color-border);
+.tree-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-left: var(--space-2);
 }
 
-.is-unavailable {
-  color: var(--color-muted);
+.tree-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
 }
 
-.badge {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--color-border);
-  font-size: 0.875rem;
-}
-
-.reason,
-.help {
-  color: var(--color-muted);
-  font-size: 0.875rem;
-}
-
-.field-error {
+.tree-settings {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
   color: var(--color-fg);
+  text-decoration: none;
+}
+
+.tree-settings:hover {
+  background: var(--color-hover);
+}
+
+button.needs-input {
+  flex: none;
+  justify-content: flex-start;
+  background: var(--color-need-bg);
+  color: var(--color-need);
   font-weight: 600;
 }
 
-.banner {
-  border: 2px solid var(--color-accent);
-  border-radius: 6px;
-  padding: 12px;
-  margin-bottom: 12px;
+[role='tree'],
+[role='group'] {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.mono {
-  font-family: ui-monospace, monospace;
+[role='tree'] > li,
+[role='group'] > li {
+  list-style: none;
 }
 
-.dialog-actions {
+/* A narrow sidebar moves the slots to a second line instead of squeezing the name away. */
+.tree-node {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 12px;
+  align-items: center;
+  gap: 2px;
+  min-height: 32px;
+  padding-right: var(--space-1);
+  border-radius: var(--radius-control);
 }
 
-dialog label {
-  display: grid;
-  gap: 4px;
-  margin-top: 8px;
+.tree-node:hover {
+  background: var(--color-hover);
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
+.tree-node.selected {
+  background: var(--color-selected);
+}
+
+button.tree-item {
+  flex: 1 1 56px;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 var(--space-1);
+  background: transparent;
+  text-align: left;
+}
+
+button.tree-item:hover:not(:disabled),
+:root[data-theme='dark'] button.tree-item:hover:not(:disabled) {
+  filter: none;
+}
+
+button.tree-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.tree-node.selected .tree-item {
+  font-weight: 600;
+}
+
+.tree-item__chevron {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  color: var(--color-muted);
+}
+
+.workspace-node {
+  padding-left: var(--space-2);
+}
+
+.tree-name {
+  min-width: 0;
   overflow: hidden;
-  clip: rect(0 0 0 0);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Projects and workspaces (004). Colours from tokens only. */
-.app-header { display: flex; align-items: baseline; gap: 16px; padding: 8px 16px; border-bottom: 1px solid var(--color-border); }
-.app-header h1 { font-size: 16px; margin: 0; }
-.app-header a { min-height: 24px; display: inline-flex; align-items: center; color: var(--color-accent); }
-.projects-main { flex: 1 1 auto; min-height: 0; }
-.app-header { flex: none; }
-.projects-layout { display: grid; height: 100%; min-height: 0; }
-.tree-pane { border-right: 0; overflow: auto; padding: 8px; min-width: 0; }
-.tree-pane h2 { font-size: 14px; margin: 0; }
-.tree-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.tree-header button, .empty-card button, .banner button, .dialog-actions button, .zoom-toolbar button, .directory-row button, .node-menu-list button {
-  min-height: 32px; min-width: 32px; padding: 0 10px; color: var(--color-fg); background: transparent;
-  border: 1px solid var(--color-border); border-radius: 6px; cursor: pointer;
+.tree-count {
+  flex: none;
+  color: var(--color-muted);
+  font: var(--text-caption);
 }
-[role='tree'], [role='group'] { list-style: none; margin: 0; padding: 0; }
-[role='tree'] > li, [role='group'] > li { list-style: none; }
-/* A narrow tree pane moves the slots to a second line instead of squeezing the name away. */
-.tree-node { position: relative; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
-.tree-item {
-  flex: 1 1 80px; display: flex; align-items: center; gap: 4px; min-height: 24px; text-align: left; background: transparent;
-  border: 0; color: var(--color-fg); padding: 4px 6px; border-radius: 4px; cursor: pointer; min-width: 0;
+
+/* The "..." button keeps its space; it shows on hover, focus, selection and while its menu is open. */
+button.node-menu {
+  flex: none;
+  min-width: 24px;
+  min-height: 24px;
+  opacity: 0;
 }
-.tree-item.selected { font-weight: 700; outline: 2px solid var(--color-accent); outline-offset: -2px; }
-.workspace-node { padding-left: 16px; }
-.tree-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; min-width: 0; max-width: 100%; vertical-align: bottom; }
-.tree-count { flex: 0 0 auto; font-size: 12px; font-weight: 400; color: var(--color-muted); }
-.node-menu { min-width: 24px; min-height: 24px; background: transparent; border: 0; color: var(--color-muted); cursor: pointer; }
-.node-menu-list { position: absolute; right: 0; top: 100%; z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 6px; }
-.pane-splitter { cursor: col-resize; background: var(--color-border); width: 6px; }
-.viewport-pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
-.canvas-host { position: absolute; inset: 0; }
-.canvas-root { position: absolute; inset: 0; }
-.canvas-viewport { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; outline-offset: -2px; }
-.canvas-viewport:focus-visible { outline: 2px solid var(--color-accent); }
-.canvas-world { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+
+.tree-node:hover .node-menu,
+.tree-node:focus-within .node-menu,
+.tree-node.selected .node-menu,
+.tree-node.menu-open .node-menu {
+  opacity: 1;
+}
+
+.tree-slot {
+  display: inline-block;
+  flex: 0 0 auto;
+}
+
+/* The status slot takes only what its content needs, so the name keeps the rest of a narrow row. */
+.tree-slot-status {
+  max-width: 64px;
+}
+
+.tree-slot-cost {
+  width: 56px;
+}
+
+.dir-warning {
+  min-width: 24px;
+  color: var(--color-need);
+  font-weight: 700;
+  text-align: center;
+}
+
+/* 6 px to grab; what shows is the hairline against the canvas, which only changes colour. */
+.pane-splitter {
+  width: 6px;
+  cursor: col-resize;
+  background: var(--color-sidebar);
+  border-right: 1px solid var(--color-border);
+}
+
+.pane-splitter:hover,
+.pane-splitter:active,
+.pane-splitter:focus-visible {
+  border-right-color: var(--color-accent);
+}
+
+/* Canvas. */
+.viewport-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-canvas);
+}
+
+.viewport-pane--message {
+  padding: var(--space-4);
+}
+
+.canvas-host,
+.canvas-root {
+  position: absolute;
+  inset: 0;
+}
+
+.canvas-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  /* A drag pans the canvas or moves a frame; it must not select the text of the tiles under it. */
+  user-select: none;
+}
+
+.canvas-viewport:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Focus that came from a click shows no ring when Shift goes down for a sideways scroll; the first other key brings the
+   ring back (ui/pointerFocus.ts). */
+:root[data-pointer-focus] .canvas-root :focus-visible {
+  outline: none;
+}
+
+:root[data-pointer-focus] .canvas-viewport:focus-visible {
+  outline: none;
+}
+
+.canvas-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+/* Frames: a surface tone, no border and no grip; the header is the drag handle. */
 .frame {
-  position: absolute; box-sizing: border-box; border: 1px solid var(--color-border); border-radius: 8px;
-  background: var(--color-bg); display: flex; flex-direction: column; overflow: visible;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  border-radius: var(--radius-panel);
+  background: var(--color-frame);
 }
-.frame:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.frame-selected { border-color: var(--color-accent); }
-.frame-warning { border: 2px dashed var(--color-accent); }
-.frame-warning-text { position: absolute; left: 8px; top: -22px; font-size: 12px; color: var(--color-fg); }
-.frame-header { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 8px; cursor: grab; border-bottom: 1px solid var(--color-border); }
-.frame-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
-.frame-harness { font-size: 12px; color: var(--color-muted); border: 1px solid var(--color-border); border-radius: 4px; padding: 0 6px; }
-.frame-status-slot { width: 64px; flex: 0 0 auto; }
-.frame-cost-slot { width: 56px; flex: 0 0 auto; }
-.frame-new, .frame-menu { min-width: 32px; min-height: 32px; background: transparent; border: 1px solid var(--color-border); border-radius: 6px; color: var(--color-fg); cursor: pointer; }
-.frame-new:disabled { color: var(--color-muted); cursor: default; }
-.frame-body { flex: 1; padding: 8px; min-height: 0; }
-.tile-placeholder { border: 1px dashed var(--color-border); border-radius: 6px; color: var(--color-muted); height: 152px; width: 240px; display: flex; align-items: center; justify-content: center; }
-.resize-handle { position: absolute; background: transparent; }
+
+.frame-selected {
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+}
+
+.frame-warning {
+  outline: 2px dashed var(--color-need);
+}
+
+.frame-warning:focus-visible {
+  outline: 2px dashed var(--color-accent);
+}
+
+.frame-warning-text {
+  position: absolute;
+  left: var(--space-2);
+  top: -22px;
+  color: var(--color-need);
+  font: var(--text-caption);
+}
+
+.frame-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  cursor: grab;
+}
+
+.frame-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--text-emphasis);
+}
+
+.frame-harness {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.frame-cost-slot {
+  flex: 0 0 auto;
+  width: 56px;
+}
+
+.frame-body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-2);
+}
+
+.tile-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 240px;
+  height: 152px;
+  color: var(--color-muted);
+}
+
+.tile-placeholder--loading {
+  border-radius: var(--radius-card);
+  background: var(--color-hover);
+}
+
+.resize-handle {
+  position: absolute;
+  background: transparent;
+}
+
 .resize-e { top: 0; right: -4px; width: 8px; height: 100%; cursor: ew-resize; }
 .resize-w { top: 0; left: -4px; width: 8px; height: 100%; cursor: ew-resize; }
 .resize-s { left: 0; bottom: -4px; height: 8px; width: 100%; cursor: ns-resize; }
@@ -187,42 +354,50 @@ dialog label {
 .resize-sw { left: -4px; bottom: -4px; width: 16px; height: 16px; cursor: nesw-resize; }
 .resize-ne { right: -4px; top: -4px; width: 16px; height: 16px; cursor: nesw-resize; }
 .resize-nw { left: -4px; top: -4px; width: 16px; height: 16px; cursor: nwse-resize; }
-.frame-menu-list { position: absolute; right: 8px; top: 44px; z-index: 6; display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 6px; }
-.frame-menu-list button { min-height: 32px; text-align: left; background: transparent; border: 0; color: var(--color-fg); cursor: pointer; padding: 0 8px; }
-.tree-slot { display: inline-block; flex: 0 0 auto; }
-.tree-slot-status { width: 64px; }
-.tree-slot-cost { width: 56px; }
-.dir-warning { color: var(--color-fg); font-weight: 700; min-width: 24px; text-align: center; }
-.viewport-banner { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 30; margin: 0; background: var(--color-bg); }
-.toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 30; display: flex; gap: 12px; align-items: center; background: var(--color-bg); color: var(--color-fg); border: 1px solid var(--color-border); border-radius: 8px; padding: 8px 12px; }
-.toast button { min-height: 32px; min-width: 32px; padding: 0 10px; color: var(--color-fg); background: transparent; border: 1px solid var(--color-border); border-radius: 6px; cursor: pointer; }
-.zoom-toolbar { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; background: var(--color-bg); padding: 4px; border: 1px solid var(--color-border); border-radius: 8px; }
-.empty-card { border: 1px solid var(--color-border); border-radius: 8px; padding: 16px; background: var(--color-bg); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-.centred-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; }
-.skeleton { opacity: 0.6; }
-.skeleton-row { height: 24px; margin: 6px 0; background: var(--color-border); border-radius: 4px; }
-.skeleton-frame { position: absolute; left: 24px; top: 24px; width: 784px; height: 224px; background: var(--color-border); border-radius: 8px; }
-.modal-backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20; }
-.modal-backdrop::before { content: ''; position: absolute; inset: 0; background: var(--color-fg); opacity: 0.4; }
-.modal { position: relative; background: var(--color-bg); color: var(--color-fg); border: 1px solid var(--color-border); border-radius: 10px; padding: 16px; min-width: 360px; max-width: 520px; }
-.modal h2 { font-size: 16px; margin: 0 0 12px; }
-.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
-.field input, .field select { min-height: 32px; padding: 4px 8px; background: var(--color-bg); color: var(--color-fg); border: 1px solid var(--color-border); border-radius: 6px; }
-.field-hint { margin: 0; font-size: 12px; color: var(--color-muted); }
-.directory-row { display: flex; gap: 6px; }
-.directory-row input { flex: 1; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-.banner { border: 1px solid var(--color-border); border-radius: 6px; padding: 8px; margin: 8px 0; }
 
-/* Dialog buttons (007): the destructive action by token, the primary one by weight, and a visible ring on the
-   button a dialog focuses by itself (programmatic focus does not always match :focus-visible). */
-.dialog-actions button.destructive { color: var(--color-danger); border-color: var(--color-danger); }
-.dialog-actions button.primary { border-color: var(--color-accent); font-weight: 700; }
-.modal button[data-initial-focus]:focus { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.zoom-toolbar {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  display: flex;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--elevation-2);
+}
 
-/* Settings > Notifications (012): rows and buttons are at least 24 px targets. */
-.notification-settings fieldset { border: 1px solid var(--color-border); border-radius: 6px; padding: 8px 12px; }
-.notification-settings label { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; }
-.notification-settings button { min-height: 32px; }
-.notification-settings .help { margin-top: 0; }
-.notification-settings .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.zoom-toolbar button {
+  min-width: 64px;
+  background: transparent;
+}
+
+.viewport-banner {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  right: var(--space-3);
+  z-index: 30;
+  margin: 0;
+}
+
+.centred-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+}
+
+.skeleton-frame {
+  position: absolute;
+  left: var(--space-5);
+  top: var(--space-5);
+  width: 784px;
+  height: 224px;
+  border-radius: var(--radius-panel);
+  background: var(--color-hover);
+}
+
+/* Lifecycle banners sit above both panes. */
+.app > [role='status'] > .banner {
+  margin: var(--space-2) var(--space-3);
+}

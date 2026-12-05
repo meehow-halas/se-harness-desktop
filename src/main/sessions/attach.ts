@@ -86,6 +86,11 @@ export class AttachManager {
     this.deps.onInput?.(sessionId, data);
   }
 
+  // A terminal report from the app itself (017: light / dark mode). Not user input, so onInput is not told.
+  report(data: string): void {
+    this.current?.pty.write(data);
+  }
+
   resize(sessionId: string, cols: number, rows: number): void {
     if (this.current?.sessionId === sessionId) this.current.pty.resize(cols, rows);
   }

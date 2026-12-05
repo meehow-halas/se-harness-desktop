@@ -3,6 +3,9 @@ import type { PriceOverrideDto, UnpricedPairDto } from '../../shared/api';
 import { PriceDialog, type PriceDialogStart } from './PriceDialog';
 import { priceDialogStart } from './priceDialogStart';
 import { saveToastText } from './priceForm';
+import { RowMenu } from '../ui/RowMenu';
+import { Banner } from '../ui/Banner';
+import { SkeletonRows } from '../ui/Skeleton';
 
 // Settings > Prices (015 D12, D14; 013 Q5, Q7). Two lists: the models that have records without a price, and the
 // user's prices. Shipped prices are not listed here. A save reprices in one operation (013), then a toast says how many.
@@ -27,7 +30,7 @@ function RemoveConfirm({ price, busy, onCancel, onRemove }: { price: PriceOverri
       <button type="button" autoFocus onClick={onCancel} disabled={busy}>
         Cancel
       </button>{' '}
-      <button type="button" onClick={onRemove} disabled={busy} aria-busy={busy}>
+      <button type="button" className="destructive" onClick={onRemove} disabled={busy} aria-busy={busy}>
         {busy ? 'Removing…' : 'Remove price'}
       </button>
     </div>
@@ -38,6 +41,8 @@ export function PricesView() {
   const [load, setLoad] = useState<LoadState>({ state: 'loading' });
   const [dialog, setDialog] = useState<PriceDialogStart | null>(null);
   const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
+  // A price dialog that could not be prepared: it stays until Retry succeeds or another price is opened.
+  const [openError, setOpenError] = useState<{ provider: string; model: string; reason: string } | null>(null);
   const [removing, setRemoving] = useState<PriceOverrideDto | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -45,6 +50,12 @@ export function PricesView() {
   const removeInFlight = useRef(false);
   // Overlapping refreshes (after a save or a remove) can resolve out of order: only the newest may write.
   const latest = useRef(0);
+
+  useEffect(() => {
+    if (toast === null) return;
+    const timer = window.setTimeout(() => setToast(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   const refresh = useCallback(() => {
     const seq = ++latest.current;
@@ -77,10 +88,11 @@ export function PricesView() {
   }, []);
 
   async function openDialog(provider: string, model: string) {
+    setOpenError(null);
     try {
       setDialog(await priceDialogStart(provider, model));
     } catch (err) {
-      setToast({ text: `Could not open the price. ${errorReason(err)}`, n: Date.now() });
+      setOpenError({ provider, model, reason: errorReason(err) });
     }
   }
 
@@ -110,98 +122,113 @@ export function PricesView() {
       <p>{`Prices are API price equivalents per million tokens. Shipped prices are read-only${version === null ? '' : ` (version ${version})`}. Your prices override them.`}</p>
 
       {load.state === 'error' ? (
-        <div role="alert" className="banner">
+        <Banner tone="error" role="alert">
           <p>{`Could not load prices. ${load.reason}`}</p>
           <button type="button" onClick={refresh}>
             Retry
           </button>
-        </div>
+        </Banner>
       ) : null}
 
-      <h3>Needs a price</h3>
-      {load.state === 'loading' ? (
-        <ul aria-label="Loading models" className="archive-skeleton-list">
-          <li className="archive-skeleton" />
-        </ul>
-      ) : null}
-      {data !== null && data.unpriced.length === 0 ? <p>Every model in your history has a price.</p> : null}
-      {data !== null && data.unpriced.length > 0 ? (
-        <ul>
-          {data.unpriced.map((p) => (
-            <li key={`${p.provider}/${p.model}`}>
-              <span>{`${p.provider} · ${p.model}: ${p.records} ${p.records === 1 ? 'record' : 'records'}`}</span>{' '}
-              <button type="button" onClick={() => void openDialog(p.provider, p.model)}>
-                Set price…<span className="visually-hidden"> for {p.model}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <div className="card">
+        <h3>Needs a price</h3>
+        {load.state === 'loading' ? (
+          <SkeletonRows count={1} label="Loading models" status="Loading models…" />
+        ) : null}
+        {data !== null && data.unpriced.length === 0 ? <div className="empty-state"><p>Every model in your history has a price.</p></div> : null}
+        {data !== null && data.unpriced.length > 0 ? (
+          <ul className="price-rows">
+            {data.unpriced.map((p) => (
+              <li key={`${p.provider}/${p.model}`}>
+                <span>{`${p.provider} · ${p.model}: ${p.records} ${p.records === 1 ? 'record' : 'records'}`}</span>{' '}
+                <button type="button" onClick={() => void openDialog(p.provider, p.model)}>
+                  Set price…<span className="visually-hidden"> for {p.model}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
 
-      <h3>Your prices</h3>
-      {load.state === 'loading' ? (
-        <ul aria-label="Loading your prices" className="archive-skeleton-list">
-          <li className="archive-skeleton" />
-        </ul>
-      ) : null}
-      {data !== null && data.overrides.length === 0 ? <p>No custom prices yet.</p> : null}
-      {data !== null && data.overrides.length > 0 ? (
-        <table>
-          <caption className="visually-hidden">Your prices, USD per million tokens</caption>
-          <thead>
-            <tr>
-              <th scope="col">Provider</th>
-              <th scope="col">Model</th>
-              <th scope="col">Input</th>
-              <th scope="col">Cache write 5m</th>
-              <th scope="col">Cache write 1h</th>
-              <th scope="col">Cache read</th>
-              <th scope="col">Output</th>
-              <th scope="col">
-                <span className="visually-hidden">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.overrides.map((o) => {
-              const key = `${o.provider}/${o.model}`;
-              return (
-                <tr key={key}>
-                  <td>{o.provider}</td>
-                  <td>{o.model}</td>
-                  <td>{o.input ?? '—'}</td>
-                  <td>{o.cacheWrite5m ?? '—'}</td>
-                  <td>{o.cacheWrite1h ?? '—'}</td>
-                  <td>{o.cacheRead ?? '—'}</td>
-                  <td>{o.output ?? '—'}</td>
-                  <td>
-                    <button type="button" onClick={() => void openDialog(o.provider, o.model)}>
-                      Edit<span className="visually-hidden"> price for {o.model}</span>
-                    </button>{' '}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRemoving(o);
-                        setRemoveError(null);
-                      }}
-                    >
-                      Remove…<span className="visually-hidden"> price for {o.model}</span>
-                    </button>
-                    {removing !== null && removing.provider === o.provider && removing.model === o.model ? (
-                      <RemoveConfirm price={o} busy={removeBusy} onCancel={() => setRemoving(null)} onRemove={() => void remove(o)} />
-                    ) : null}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      ) : null}
-      {removeError !== null ? (
-        <div role="alert" className="banner">
-          <p>{removeError}</p>
-        </div>
-      ) : null}
+      <div className="card card--wide">
+        <h3>Your prices</h3>
+        {load.state === 'loading' ? (
+          <SkeletonRows count={1} label="Loading your prices" status="Loading your prices…" />
+        ) : null}
+        {data !== null && data.overrides.length === 0 ? <div className="empty-state"><p>No custom prices yet.</p></div> : null}
+        {data !== null && data.overrides.length > 0 ? (
+          <div className="cost-table-wrap">
+          <table className="price-table">
+            <caption className="visually-hidden">Your prices, USD per million tokens</caption>
+            <thead>
+              <tr>
+                <th scope="col">Provider</th>
+                <th scope="col">Model</th>
+                <th scope="col">Input</th>
+                <th scope="col">Cache write 5m</th>
+                <th scope="col">Cache write 1h</th>
+                <th scope="col">Cache read</th>
+                <th scope="col">Output</th>
+                <th scope="col">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.overrides.map((o) => {
+                const key = `${o.provider}/${o.model}`;
+                return (
+                  <tr key={key}>
+                    <td>{o.provider}</td>
+                    <td>{o.model}</td>
+                    <td>{o.input ?? '—'}</td>
+                    <td>{o.cacheWrite5m ?? '—'}</td>
+                    <td>{o.cacheWrite1h ?? '—'}</td>
+                    <td>{o.cacheRead ?? '—'}</td>
+                    <td>{o.output ?? '—'}</td>
+                    <td>
+                      <RowMenu
+                        label={`Actions for ${o.model}`}
+                        items={[
+                          { key: 'edit', label: 'Edit', ariaLabel: `Edit price for ${o.model}`, onSelect: () => void openDialog(o.provider, o.model) },
+                          {
+                            key: 'remove',
+                            label: 'Remove…',
+                            ariaLabel: `Remove… price for ${o.model}`,
+                            danger: true,
+                            separatorBefore: true,
+                            onSelect: () => {
+                              setRemoving(o);
+                              setRemoveError(null);
+                            },
+                          },
+                        ]}
+                      />
+                      {removing !== null && removing.provider === o.provider && removing.model === o.model ? (
+                        <RemoveConfirm price={o} busy={removeBusy} onCancel={() => setRemoving(null)} onRemove={() => void remove(o)} />
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          </div>
+        ) : null}
+        {openError !== null ? (
+          <Banner tone="error" role="alert">
+            <p>{`Could not open the price. ${openError.reason}`}</p>
+            <button type="button" onClick={() => void openDialog(openError.provider, openError.model)}>
+              Retry
+            </button>
+          </Banner>
+        ) : null}
+        {removeError !== null ? (
+          <Banner tone="error" role="alert">
+            <p>{removeError}</p>
+          </Banner>
+        ) : null}
+      </div>
 
       {dialog !== null ? (
         <PriceDialog
@@ -216,7 +243,7 @@ export function PricesView() {
         />
       ) : null}
       {toast !== null ? (
-        <p key={toast.n} role="status">
+        <p key={toast.n} role="status" className="help">
           {toast.text}
         </p>
       ) : null}

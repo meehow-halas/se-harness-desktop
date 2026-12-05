@@ -11,6 +11,8 @@ import {
   type PriceForm,
   type PriceFormErrors,
 } from './priceForm';
+import { Banner } from '../ui/Banner';
+import { SkeletonRows } from '../ui/Skeleton';
 
 // The price dialog (015 D13, D14): Set price, or Edit (Update) when an override exists for the same provider and model.
 // Saving reprices the records that had no price, in one operation with the override (013 save action).
@@ -38,7 +40,23 @@ const PRICE_LABELS: Record<PriceField, string> = {
   output: 'Output (USD per million tokens)',
 };
 
-type ShipState = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; dto: ShippedPriceDto } | { state: 'error'; reason: string };
+export type ShipState = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; dto: ShippedPriceDto } | { state: 'error'; reason: string };
+
+// The shipped price under the fields, in each of its states (017).
+export function ShippedLine({ state, onRetry }: { state: ShipState; onRetry(): void }) {
+  if (state.state === 'loading') return <SkeletonRows count={1} label="Shipped price" status="Loading shipped price…" />;
+  if (state.state === 'error') {
+    return (
+      <Banner tone="error" role="alert">
+        <p>{`Could not load the shipped price. ${state.reason}`}</p>
+        <button type="button" onClick={onRetry}>
+          Retry
+        </button>
+      </Banner>
+    );
+  }
+  return <p className="field-hint">{state.state === 'idle' ? 'Enter a provider and model to see the shipped price.' : shippedText(state.dto)}</p>;
+}
 
 const CACHE_5M_HINT ="Also used for cache writes whose duration is unknown, such as Cursor's.";
 const FIXED_NOTE = 'Applies to all dates, any context size, standard mode.';
@@ -56,6 +74,7 @@ export function PriceDialog({ start, suggestions, onClose, onSaved }: PriceDialo
   // The shipped price for the provider and model typed in the form (read-only, 015 D13). Follows the fields, since a new
   // price can name another model.
   const [shipped, setShipped] = useState<ShipState>({ state: 'idle' });
+  const [shipAttempt, setShipAttempt] = useState(0);
   const shipProvider = form.provider.trim();
   const shipModel = form.model.trim();
   useEffect(() => {
@@ -76,15 +95,7 @@ export function PriceDialog({ start, suggestions, onClose, onSaved }: PriceDialo
     return () => {
       live = false;
     };
-  }, [shipProvider, shipModel]);
-  const shippedLine =
-    shipped.state === 'idle'
-      ? 'Enter a provider and model to see the shipped price.'
-      : shipped.state === 'loading'
-        ? 'Loading shipped price…'
-        : shipped.state === 'error'
-          ? `Could not load the shipped price. ${shipped.reason}`
-          : shippedText(shipped.dto);
+  }, [shipProvider, shipModel, shipAttempt]);
 
   const checked = useMemo(() => validatePriceForm(form), [form]);
   const errors: PriceFormErrors = checked.ok ? {} : checked.errors;
@@ -172,21 +183,21 @@ export function PriceDialog({ start, suggestions, onClose, onSaved }: PriceDialo
             />
           </Field>
         ))}
-        <p className="field-hint">{shippedLine}</p>
+        <ShippedLine state={shipped} onRetry={() => setShipAttempt((n) => n + 1)} />
         <p className="field-hint">{FIXED_NOTE}</p>
         {saveError !== null ? (
-          <div role="alert" className="banner">
+          <Banner tone="error" role="alert">
             <p>{`Could not save the price. ${saveError}. Nothing was changed.`}</p>
-            <button type="submit" disabled={saving}>
+            <button type="submit" className="primary" disabled={saving}>
               Try again
             </button>
-          </div>
+          </Banner>
         ) : null}
         <div className="modal-actions">
-          <button type="button" onClick={onClose} disabled={saving}>
+          <button className="dialog-cancel" type="button" onClick={onClose} disabled={saving}>
             Cancel
           </button>
-          <button type="submit" disabled={!checked.ok || saving} aria-busy={saving}>
+          <button type="submit" className="primary" disabled={!checked.ok || saving} aria-busy={saving}>
             {saving ? 'Saving…' : isEdit ? 'Update' : 'Save price'}
           </button>
         </div>

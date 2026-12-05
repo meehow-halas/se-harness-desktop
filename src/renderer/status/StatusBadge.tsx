@@ -1,3 +1,4 @@
+import { Icon } from '../ui/Icon';
 import { isDisplayStatus, statusDisplay } from './display';
 
 // The tooltip text of a status (011): the status tooltip, plus the note (for example "May be out of date"). Null for no badge.
@@ -14,7 +15,7 @@ export function StatusBadge(props: { status: string | null; narrow?: boolean; no
   const display = statusDisplay(props.status);
   return (
     <span className={`status-badge status-badge--${props.status}`} title={tooltip}>
-      <span aria-hidden="true" data-icon={display.icon} className="status-badge__icon" />
+      <Icon name={display.icon} className="status-badge__icon" />
       <span className="status-badge__text">{props.narrow ? display.short : display.label}</span>
     </span>
   );

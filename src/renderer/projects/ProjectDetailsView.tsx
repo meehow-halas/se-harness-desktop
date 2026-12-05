@@ -2,8 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ArchiveListGroupDto, ArchiveListSessionDto } from '../../shared/api';
 import { StoredOutputViewer } from './StoredOutputViewer';
 import { CostSection } from './CostSection';
+import { projectMenuItems, type ProjectAction } from './objectMenus';
+import { Icon } from '../ui/Icon';
+import { Menu, useMenu } from '../ui/Menu';
 import { CostValue } from '../cost/CostValue';
 import { useCostSummaries, valueFor } from '../cost/useCostSummary';
+import { Banner } from '../ui/Banner';
 
 // Project details (014): the top bar, the cost region reserved for 015, and the Archive section with the stored
 // output viewer beside it (two columns above 720 px, stacked below).
@@ -40,17 +44,19 @@ export function ProjectDetailsView({
   project,
   initialSessionId,
   onBack,
-  onDeleteProject,
+  onAction,
 }: {
   project: { id: string; name: string };
   initialSessionId: string | null;
   onBack(): void;
-  onDeleteProject(): void;
+  // From the project menu; "Project details" is not offered here.
+  onAction(action: ProjectAction): void;
 }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   // The archive row whose stored output is shown (014): null shows the viewer's "Select a session" state.
   const [viewing, setViewing] = useState<ArchiveListSessionDto | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const menu = useMenu();
   // Cost of each archived session for the archive rows (015 D11), whatever the "Include archived" filter says.
   const { costs, error: costError } = useCostSummaries([project.id]);
   // Focus moves to the heading when the view opens (014).
@@ -78,16 +84,26 @@ export function ProjectDetailsView({
   return (
     <section className="project-details" aria-label={`Project details: ${project.name}`} data-viewing={viewing !== null ? 'true' : 'false'}>
       <header className="project-details__bar">
-        <button type="button" onClick={onBack}>
+        <button type="button" className="ghost compact" onClick={onBack}>
+          <Icon name="back" />
           Back to canvas
         </button>
         <h1 ref={heading} tabIndex={-1} className="project-details__name" title={project.name}>
           {project.name}
         </h1>
         <span className="project-details__spacer" />
-        <button type="button" className="destructive" onClick={onDeleteProject}>
-          Delete project…
+        <button
+          type="button"
+          className="icon-button compact"
+          aria-label="Project actions"
+          title="Project actions"
+          aria-haspopup="menu"
+          aria-expanded={menu.isOpen}
+          onClick={(e) => menu.toggleFrom(e.currentTarget)}
+        >
+          <Icon name="more" />
         </button>
+        <Menu menu={menu} label="Project actions" items={projectMenuItems(onAction).filter((item) => item.key !== 'details')} />
       </header>
 
       <CostSection projectId={project.id} />
@@ -104,15 +120,17 @@ export function ProjectDetailsView({
               </ul>
             ) : null}
             {load.state === 'error' ? (
-              <div role="alert" className="banner">
+              <Banner tone="error" role="alert">
                 <p>{`Could not load the archive. ${load.reason}`}</p>
                 <button type="button" onClick={refresh}>
                   Retry
                 </button>
-              </div>
+              </Banner>
             ) : null}
             {load.state === 'ready' && groups.length === 0 ? (
-              <p>Nothing archived yet. Deleted sessions and workspaces appear here with their output.</p>
+              <div className="empty-state">
+                <p>Nothing archived yet. Deleted sessions and workspaces appear here with their output.</p>
+              </div>
             ) : null}
             {load.state === 'ready'
               ? groups.map((g) => (

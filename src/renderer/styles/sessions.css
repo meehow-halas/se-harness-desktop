@@ -1,51 +1,84 @@
-/* Session tiles (006 D1): 240 x 152, header 32 px, preview 96 px, footer 24 px. Colours from tokens only. */
+/* Sessions: tiles, the open view, history search, project details and cost (006-016, 017). */
 
+/* Tiles: 240 x 152, header 32 px, preview 96 px, footer 24 px. A surface card with no border; a session that needs
+   input gets a ring in the need colour. */
 .tile-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .session-tile {
-  box-sizing: border-box;
-  width: 240px;
-  height: 152px;
+  position: relative;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-bg);
+  width: 240px;
+  height: 152px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
   color: var(--color-fg);
-  /* Visible, so the tile menu can extend past the card's bottom edge; the preview clips its own text. */
-  overflow: visible;
+  box-shadow: var(--elevation-1);
+  transition: box-shadow var(--motion);
+}
+
+.session-tile:hover {
+  box-shadow: var(--elevation-2);
+}
+
+.session-tile[data-live-status='needs_input'],
+.session-tile[data-live-status='maybe_needs_input'] {
+  box-shadow: var(--elevation-1), 0 0 0 2px var(--color-need);
 }
 
 .session-tile__header {
-  box-sizing: border-box;
-  height: 32px;
   display: flex;
   align-items: center;
-  padding: 0 8px;
+  gap: var(--space-1);
+  height: 32px;
+  padding: 0 var(--space-1) 0 var(--space-2);
 }
 
 .session-tile__name {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
 }
 
-.session-tile__open {
-  all: unset;
-  box-sizing: border-box;
-  display: block;
-  height: 96px;
-  cursor: pointer;
-  overflow: hidden;
+button.session-tile__menu-button {
+  flex: none;
+  min-width: 28px;
+  min-height: 28px;
+  opacity: 0;
 }
 
-.session-tile__open:focus-visible {
-  outline: 2px solid var(--color-accent);
+.session-tile:hover .session-tile__menu-button,
+.session-tile:focus-within .session-tile__menu-button,
+.session-tile.menu-open .session-tile__menu-button {
+  opacity: 1;
+}
+
+button.session-tile__open {
+  display: block;
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  height: 96px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+
+button.session-tile__open:hover:not(:disabled),
+:root[data-theme='dark'] button.session-tile__open:hover:not(:disabled) {
+  filter: none;
+}
+
+button.session-tile__open:focus-visible {
   outline-offset: -2px;
 }
 
@@ -53,14 +86,12 @@
 .session-tile__placeholder {
   display: block;
   height: 96px;
-  padding: 4px 8px;
-  box-sizing: border-box;
+  padding: var(--space-1) var(--space-2);
   overflow: hidden;
   background: var(--term-bg);
   color: var(--term-fg);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  line-height: 14px;
+  font: var(--text-preview);
+  font-family: var(--font-mono);
   white-space: pre;
 }
 
@@ -72,27 +103,26 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
+  background: var(--color-surface);
   color: var(--color-muted);
-  background: var(--color-bg);
-  font-family: inherit;
+  font-family: var(--font-ui);
 }
 
 .session-tile__preview-error {
   display: block;
   height: 96px;
-  padding: 4px 8px;
-  box-sizing: border-box;
+  padding: var(--space-1) var(--space-2);
   color: var(--color-muted);
 }
 
 .session-tile__footer {
-  box-sizing: border-box;
-  height: 24px;
-  padding: 0 8px;
   display: flex;
   align-items: center;
+  gap: var(--space-2);
+  height: 24px;
+  padding: 0 var(--space-2);
   color: var(--color-muted);
-  font-size: 12px;
+  font: var(--text-caption);
 }
 
 .session-tile[data-status='lost'] .session-tile__footer,
@@ -101,7 +131,7 @@
   font-style: italic;
 }
 
-/* Open view (006 D6): bar on top, terminal below, filling the canvas area. */
+/* Open view: a 44 px bar, the terminal below filling the canvas area. */
 .open-view {
   display: flex;
   flex-direction: column;
@@ -110,23 +140,19 @@
 }
 
 .open-view__bar {
-  box-sizing: border-box;
-  height: 40px;
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 12px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.open-view__bar button {
-  min-height: 28px;
-  min-width: 28px;
+  gap: var(--space-3);
+  height: 44px;
+  padding: 0 var(--space-2);
+  background: var(--color-surface);
 }
 
 .open-view__harness {
   white-space: nowrap;
-  font-size: 12px;
+  color: var(--color-muted);
+  font: var(--text-caption);
 }
 
 .open-view__cost {
@@ -134,47 +160,41 @@
   width: 56px;
 }
 
-@media (max-width: 720px) {
-  .open-view__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-}
-
 .open-view__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  font: var(--text-emphasis);
+}
+
+.open-view__status {
+  color: var(--color-muted);
+  white-space: nowrap;
+  font: var(--text-caption);
+}
+
+.open-view__spacer {
+  flex: 1;
 }
 
 .terminal-view {
   position: relative;
-  flex: 1;
-  min-height: 0;
   display: flex;
+  flex: 1;
   flex-direction: column;
+  min-height: 0;
   background: var(--term-bg);
 }
 
-/* Shown while the pointer is over a link; overlays the terminal so the terminal size does not change (006 D9). */
-.terminal-view__link-hint {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  margin: 0;
-  padding: 2px 6px;
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  background: var(--color-bg);
-  color: var(--color-fg);
-  font-size: 12px;
-  pointer-events: none;
-  /* Above xterm's own layers (up to 11 in xterm.css), which come later in the page. */
-  z-index: 20;
+.terminal-view__screen {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  /* The padding is here, not on the xterm host: the fit addon measures the host's full box. */
+  padding: var(--space-2) var(--space-3);
 }
 
 .terminal-view__xterm {
@@ -182,61 +202,79 @@
   min-height: 0;
 }
 
-/* Tile menu (006 D4): header holds the name and the "⋯" button; the menu floats over the tile. */
-.session-tile {
-  position: relative;
-}
-
-.session-tile__header {
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.session-tile__menu-button {
-  min-width: 28px;
-  min-height: 28px;
-  border: 0;
-  background: transparent;
-  color: var(--color-fg);
-  cursor: pointer;
-}
-
-.session-tile__menu {
+.terminal-view__overlays {
   position: absolute;
-  top: 32px;
-  right: 4px;
-  z-index: 2;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  left: var(--space-2);
   display: flex;
   flex-direction: column;
-  min-width: 160px;
-  padding: 4px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-bg);
+  align-items: flex-end;
+  gap: var(--space-1);
+  /* Above xterm's own layers (up to 11 in xterm.css). */
+  z-index: 20;
+  pointer-events: none;
 }
 
-.session-tile__menu button {
-  min-height: 28px;
-  text-align: left;
-  padding: 4px 8px;
-  border: 0;
-  background: transparent;
+.terminal-view__link-hint,
+.terminal-view__toast {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
   color: var(--color-fg);
-  cursor: pointer;
+  box-shadow: var(--elevation-2);
+  font: var(--text-caption);
 }
 
-.session-tile__menu button:focus-visible,
-.session-tile__menu-button:focus-visible {
-  outline: 2px solid var(--color-accent);
+.terminal-view__overlays .terminal-view__hint {
+  align-self: center;
+  margin: 0;
+  box-shadow: var(--elevation-2);
+  pointer-events: auto;
 }
 
-.open-view__status {
+.terminal-view__connecting {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-3);
+  z-index: 20;
+  margin: 0;
   color: var(--color-muted);
-  font-size: 12px;
+  font: var(--text-caption);
 }
 
-.open-view__spacer {
-  flex: 1;
+.terminal-view__connecting .skeleton-list {
+  width: 240px;
+}
+
+/* The ended banner inside the terminal view: a tinted strip. */
+.terminal-view__exited {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-neutral-bg);
+  color: var(--color-fg);
+}
+
+/* Attach error: a card in the middle of the terminal area. */
+.terminal-view__error {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 21;
+  width: min(440px, calc(100% - var(--space-5)));
+  padding: var(--space-4);
+  transform: translate(-50%, -50%);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--elevation-2), 0 0 0 1px var(--color-border);
+}
+
+.terminal-view__error-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 /* Lost view (006 D15): the stored screen is shown larger than a tile, without the tile's fixed height. */
@@ -244,7 +282,15 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 16px;
+  padding: var(--space-5);
+  background: var(--color-canvas);
+}
+
+.lost-view__screen {
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-panel);
+  background: var(--term-bg);
 }
 
 .lost-view__screen .session-tile__preview {
@@ -255,18 +301,18 @@
 
 .open-view__banner {
   margin: 0;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--color-border);
-  color: var(--color-muted);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-neutral-bg);
+  color: var(--color-fg);
 }
 
 /* History search panel (006 D17): 360 px, docked right, overlaying the terminal without resizing it. */
 .open-view__body {
   position: relative;
-  flex: 1;
-  min-height: 0;
   display: flex;
+  flex: 1;
   flex-direction: column;
+  min-height: 0;
 }
 
 .history-panel {
@@ -274,17 +320,16 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: 360px;
-  z-index: 3;
-  box-sizing: border-box;
+  z-index: 25;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  gap: var(--space-2);
+  width: 360px;
+  padding: var(--space-3);
   overflow: auto;
-  border-left: 1px solid var(--color-border);
-  background: var(--color-bg);
+  background: var(--color-surface);
   color: var(--color-fg);
+  box-shadow: var(--elevation-2);
 }
 
 .history-panel__header {
@@ -295,126 +340,80 @@
 
 .history-panel__header h2 {
   margin: 0;
-  font-size: 16px;
 }
 
 .history-panel input {
-  min-height: 28px;
-  box-sizing: border-box;
   width: 100%;
 }
 
 .history-panel__status,
 .history-panel__cap {
-  color: var(--color-muted);
-  font-size: 12px;
   margin: 0;
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.history-panel__none {
+  margin: 0;
+  padding: var(--space-5) 0;
+  text-align: center;
 }
 
 .history-panel__results {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .history-panel__results button {
-  width: 100%;
-  min-height: 28px;
-  display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 4px 8px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
   background: transparent;
-  color: var(--color-fg);
   text-align: left;
-  cursor: pointer;
+}
+
+.history-panel__results button:hover:not(:disabled) {
+  background: var(--color-hover);
 }
 
 .history-panel__line {
   color: var(--color-muted);
-  font-size: 11px;
+  font: var(--text-caption);
 }
 
 .history-panel__snippet {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-all;
 }
 
-.history-panel__results button:focus-visible,
-.history-panel button:focus-visible {
-  outline: 2px solid var(--color-accent);
-}
-
-/* Status Badge and unread marker (011). Text and icon carry the meaning; colour only reinforces. */
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  padding: 0 6px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.status-badge--needs_input {
-  font-weight: 700;
-  border-color: var(--color-accent);
-}
-
-.status-badge--maybe_needs_input {
-  border-style: dashed;
-  border-color: var(--color-accent);
-}
-
-.status-badge__icon {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 2px solid currentColor;
-}
-
-.unread-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-bg);
-}
-
+/* Status badge and unread marker (011): base styles are in base.css. */
 .tree-status {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  font-size: 12px;
+  font: var(--text-caption);
 }
 
 .tree-status__visual {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-}
-
-.tree-status__attention {
-  font-variant-numeric: tabular-nums;
+  gap: var(--space-2);
 }
 
 /* Frame header status slot (011): up to 176 px; the counters truncate, the cost slot stays where it is. */
 .frame-status-slot {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   max-width: 176px;
   min-width: 0;
   overflow: hidden;
@@ -425,114 +424,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-muted);
-  font-size: 12px;
-}
-
-/* Project details (014): covers the canvas; the Archive list scrolls. */
-.project-details {
-  position: absolute;
-  inset: 0;
-  overflow: auto;
-  padding: 12px 16px;
-  background: var(--color-bg);
-  color: var(--color-fg);
-  z-index: 5;
-}
-
-.project-details__bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-
-.project-details__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 18px;
-}
-
-.archive-harness,
-.archive-status,
-.archive-ended {
-  color: var(--color-muted);
-  font-size: 12px;
-}
-
-/* Project details layout (014): list 320 px and the viewer beside it; stacked below 720 px. */
-.project-details__spacer {
-  flex: 1;
-}
-
-.project-details__cost {
-  min-height: 0;
-  margin: 8px 0;
-}
-
-.project-details__body {
-  display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-}
-
-.archive-row {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: baseline;
-  min-height: 28px;
-  min-width: 24px;
-  text-align: left;
-}
-
-.archive-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.archive-cost {
-  flex: 0 0 56px;
-  width: 56px;
-}
-
-.archive-skeleton {
-  height: 28px;
-  margin: 6px 0;
-  background: var(--color-border);
-  border-radius: 4px;
-}
-
-.stored-viewer__meta {
-  color: var(--color-muted);
-  font-size: 12px;
-}
-
-.stored-output {
-  white-space: pre;
-  overflow: auto;
-  max-height: 70vh;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  background: var(--term-bg);
-  color: var(--term-fg);
-  padding: 8px;
-}
-
-@media (max-width: 720px) {
-  .project-details__body {
-    grid-template-columns: 1fr;
-  }
-
-  .project-details__body[data-viewing='true'] .project-details__list {
-    display: none;
-  }
-
-  .project-details__body[data-viewing='false'] .project-details__viewer {
-    display: none;
-  }
+  font: var(--text-caption);
 }
 
 /* Cost slots (015 D2): text right-aligned, tabular numerals, never truncated. The 56 px width of the frame and tree
@@ -543,7 +435,7 @@
 .session-tile__cost,
 .archive-cost {
   text-align: right;
-  font-size: 12px;
+  font: var(--text-caption);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -564,81 +456,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Project details cost section (015 D7, D8): the table scrolls inside its named region below 720 px. */
-.project-details__cost-section {
-  padding: 8px 0;
-}
-
-.cost-summary__unpriced,
-.cost-legend {
-  font-size: 12px;
-}
-
-.cost-summary__unpriced button {
-  min-height: 24px;
-}
-
-.cost-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-}
-
-.cost-table-wrap {
-  overflow-x: auto;
-}
-
-.cost-table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: 13px;
-}
-
-.cost-table th,
-.cost-table td {
-  padding: 4px 8px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.cost-table th[scope='row'],
-.cost-table td:last-child {
-  text-align: left;
-}
-
-.cost-table thead button {
-  min-height: 24px;
-  min-width: 24px;
-}
-
-.cost-table .cost-indent {
-  padding-left: 24px;
-}
-
-.cost-row--workspace th[scope='row'],
-.cost-total-row th {
-  font-weight: 600;
-}
-
-.cost-badge {
-  margin-left: 4px;
-  font-size: 12px;
-}
-
-.cost-cell {
-  display: inline-block;
-  min-width: 56px;
-  text-align: right;
-}
-
-/* Set price… in the breakdown (015 D8): a native button, at least 24 px. */
-.cost-set-price {
-  min-height: 24px;
-  min-width: 24px;
-  margin-left: 6px;
 }
 
 /* Orchestration (016 D1, D2): the child badge truncates; the child count truncates before the lifecycle text; the
@@ -683,14 +500,272 @@
   top: 36px;
   z-index: 2;
   padding: 4px 8px;
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  background: var(--color-bg);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--elevation-2);
   color: var(--color-fg);
-  font-size: 12px;
+  font: var(--text-caption);
   pointer-events: none;
 }
 
 .session-tile__open:focus-visible ~ .session-tile__tip {
   display: block;
+}
+
+/* Project details (014, 017): covers the canvas; the Archive list scrolls. */
+.project-details {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  padding: var(--space-3) var(--space-4);
+  overflow: auto;
+  background: var(--color-canvas);
+  color: var(--color-fg);
+}
+
+.project-details__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.project-details__name {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--text-page);
+}
+
+.project-details__spacer {
+  flex: 1;
+}
+
+.project-details__cost-section {
+  padding: var(--space-2) 0;
+}
+
+.cost-summary__value {
+  font: var(--text-page);
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-summary > span {
+  color: var(--color-muted);
+}
+
+.cost-summary > .cost-summary__value {
+  color: var(--color-fg);
+}
+
+.cost-summary__unpriced,
+.cost-legend {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.cost-summary__unpriced button {
+  min-height: 24px;
+  background: transparent;
+  color: var(--color-accent);
+}
+
+.cost-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+
+.cost-skeleton,
+.project-details__list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cost-table-wrap {
+  overflow-x: auto;
+}
+
+.cost-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cost-table caption {
+  color: var(--color-muted);
+  font: var(--text-caption);
+  text-align: left;
+}
+
+.cost-table th,
+.cost-table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-table th[scope='row'],
+.cost-table thead th:first-child,
+.cost-table thead th:last-child,
+.cost-table td:last-child {
+  text-align: left;
+}
+
+.cost-table thead button {
+  min-height: 24px;
+  min-width: 24px;
+}
+
+.cost-table .cost-indent {
+  padding-left: var(--space-5);
+}
+
+.cost-row--session th[scope='row'] {
+  font-weight: 400;
+}
+
+.cost-row--workspace th[scope='row'],
+.cost-total-row th {
+  font-weight: 600;
+}
+
+.cost-badge {
+  margin-left: var(--space-1);
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.cost-cell {
+  display: inline-block;
+  min-width: 56px;
+  text-align: right;
+}
+
+/* Set price… in the breakdown (015 D8): a native button, at least 24 px. */
+button.cost-set-price {
+  min-width: 24px;
+  min-height: 24px;
+  margin-left: var(--space-2);
+  color: var(--color-accent);
+}
+
+/* Archive: list 320 px and the viewer beside it; stacked below 720 px. */
+.project-details__body {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.archive-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+button.archive-row {
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  background: transparent;
+  text-align: left;
+}
+
+button.archive-row:hover:not(:disabled) {
+  background: var(--color-hover);
+}
+
+button.archive-row[aria-current='true'] {
+  background: var(--color-selected);
+}
+
+.archive-harness,
+.archive-status,
+.archive-date,
+.archive-ended {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.archive-cost {
+  flex: 0 0 56px;
+  width: 56px;
+}
+
+.archive-skeleton {
+  height: 28px;
+  margin: var(--space-2) 0;
+  border-radius: var(--radius-control);
+  background: var(--color-hover);
+}
+
+.stored-viewer {
+  padding: var(--space-3);
+  border-radius: var(--radius-panel);
+  background: var(--term-bg);
+  color: var(--term-fg);
+}
+
+.stored-viewer__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.stored-viewer__name {
+  margin: 0;
+}
+
+.stored-viewer__meta {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.stored-output {
+  max-height: 70vh;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre;
+}
+
+.hooks-diff {
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--space-2);
+  border-radius: var(--radius-card);
+  background: var(--color-hover);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre;
+}
+
+@media (max-width: 720px) {
+  .project-details__body {
+    grid-template-columns: 1fr;
+  }
+
+  .project-details__body[data-viewing='true'] .project-details__list {
+    display: none;
+  }
+
+  .project-details__body[data-viewing='false'] .project-details__viewer {
+    display: none;
+  }
+}
+
+/* A little air between the label and the field with its focus ring. */
+.history-panel input {
+  margin-top: var(--space-1);
 }

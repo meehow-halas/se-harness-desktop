@@ -6,6 +6,7 @@ import { cacheTokens, formatCost, fullCount, fullTokenSentence } from '../cost/c
 import { PriceDialog, type PriceDialogStart } from '../settings/PriceDialog';
 import { priceDialogStart } from '../settings/priceDialogStart';
 import { saveToastText } from '../settings/priceForm';
+import { Banner } from '../ui/Banner';
 
 // Project details "Cost" section (015 D7, D8, D9, D15): summary, legend, "Include archived" (off on every open), and the
 // breakdown table. Values come from the main process; this component only orders and shows them.
@@ -176,14 +177,18 @@ export function CostSection({ projectId }: { projectId: string }) {
         </ul>
       ) : null}
       {view.error !== null ? (
-        <div role="alert" className="banner">
+        <Banner tone="error" role="alert">
           <p>{`Could not load costs. ${view.error}`}</p>
           <button type="button" onClick={() => load(includeArchived, false)}>
             Retry
           </button>
+        </Banner>
+      ) : null}
+      {emptyMessage !== null ? (
+        <div className="empty-state">
+          <p>{emptyMessage}</p>
         </div>
       ) : null}
-      {emptyMessage !== null ? <p>{emptyMessage}</p> : null}
 
       {data !== null && data.rows.length > 0 && total !== undefined ? (
         <div role="region" aria-label="Cost breakdown" tabIndex={0} className="cost-table-wrap" aria-busy={view.busy}>
@@ -193,7 +198,7 @@ export function CostSection({ projectId }: { projectId: string }) {
               <tr>
                 {COLUMNS.map((c) => (
                   <th key={c.key} scope="col" aria-sort={ariaSortOf(sort, c.key)}>
-                    <button type="button" onClick={() => activate(c.key)}>
+                    <button type="button" className="ghost compact" onClick={() => activate(c.key)}>
                       {c.label}
                     </button>
                   </th>
@@ -218,7 +223,7 @@ export function CostSection({ projectId }: { projectId: string }) {
                       <CostValue className="cost-cell" agg={a} />
                       {!isWorkspace
                         ? a.unpricedModels.map((m) => (
-                            <button key={`${m.provider}/${m.model}`} type="button" className="cost-set-price" onClick={() => void openPrice(m)}>
+                            <button key={`${m.provider}/${m.model}`} type="button" className="ghost compact cost-set-price" onClick={() => void openPrice(m)}>
                               Set price…<span className="visually-hidden"> for {m.model} on {r.name}</span>
                             </button>
                           ))

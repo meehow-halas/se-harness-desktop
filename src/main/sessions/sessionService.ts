@@ -7,7 +7,7 @@ import { buildSessionCommand, effectiveValues } from './command';
 import type { EventLog } from './eventLog';
 import { hookCommands } from './eventLog';
 import { type ExitReason, type NewSession, type Session, type SessionStore } from './sessionStore';
-import type { TmuxServer } from './tmuxServer';
+import type { NewSessionInput, TmuxServer } from './tmuxServer';
 import type { ReconcileResult } from '../lifecycle/startupReport';
 
 // True when the path exists and is a directory (006 D12: a session directory must exist when the session starts).
@@ -33,8 +33,12 @@ export interface SessionServiceDeps {
   now?: () => string;
   newId?: () => string;
   signal?: (pid: number, signal: NodeJS.Signals) => void;
+  // How long End session waits for the pane to die after each signal.
+  endGraceMs?: Readonly<Record<'term' | 'hup' | 'kill', number>>;
   // The status endpoint (008): a session's variables and its tokens. Optional: without it sessions start as before.
   status?: SessionStatusPort;
+  // The tmux `window-style` of the app theme at the time of a start (017). Optional.
+  windowStyle?: () => string;
 }
 
 export interface SessionStatusPort {
@@ -79,6 +83,10 @@ export const SERVER_OPTIONS: readonly { scope: 'global' | 'server'; key: string;
 ];
 
 const PASSED_ENV_KEYS = (key: string): boolean => key === 'PATH' || key === 'LANG' || key.startsWith('LC_');
+
+// A harness gets time to stop cleanly on SIGTERM. An interactive shell ignores it but exits on SIGHUP.
+const END_GRACE_MS = { term: 5000, hup: 2000, kill: 2000 } as const;
+const END_POLL_MS = 50;
 
 export class SessionService {
   private readonly now: () => string;
@@ -157,7 +165,7 @@ export class SessionService {
         rows: input.rows,
         cwd,
         command,
-        serverOptions: SERVER_OPTIONS,
+        serverOptions: this.serverOptions(),
         hooks: hookCommands(this.deps.events.file),
         env: statusEnv,
       });
@@ -193,7 +201,13 @@ export class SessionService {
     }
   }
 
+  private serverOptions(): NewSessionInput['serverOptions'] {
+    const style = this.deps.windowStyle?.();
+    return style === undefined ? SERVER_OPTIONS : [...SERVER_OPTIONS, { scope: 'global', key: 'window-style', value: style }];
+  }
+
   // End session: signals the harness process only. The tmux session and its dead pane stay (remain-on-exit).
+  // SIGTERM, then SIGHUP, then SIGKILL, until the pane is dead; throws when it is still alive after all three.
   // The exit is recorded when the pane dies (pane-died event or reconciliation), as reason killed.
   async end(id: string): Promise<Session> {
     const session = this.running(id);
@@ -208,12 +222,34 @@ export class SessionService {
     // The session may have ended while the pane list was read: then its pid may be gone or reused, so do nothing.
     if (this.require(id).status !== 'running') return this.require(id);
     this.deps.store.setKillRequested(id);
-    try {
-      this.signal(pane.pid, 'SIGTERM');
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ESRCH') throw err;
+    const grace = this.deps.endGraceMs ?? END_GRACE_MS;
+    const steps = [
+      ['SIGTERM', grace.term],
+      ['SIGHUP', grace.hup],
+      ['SIGKILL', grace.kill],
+    ] as const;
+    for (const [signal, waitMs] of steps) {
+      try {
+        this.signal(pane.pid, signal);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ESRCH') throw err;
+      }
+      if (await this.paneStopped(id, session.tmuxName, pane.pid, waitMs)) return this.require(id);
     }
-    return this.require(id);
+    throw new Error('The process is still running, or tmux did not confirm that it stopped.');
+  }
+
+  // Waits until the signalled process no longer runs in the pane. False when that was not seen in time.
+  private async paneStopped(id: string, tmuxName: string, pid: number, waitMs: number): Promise<boolean> {
+    const deadline = Date.now() + waitMs;
+    for (;;) {
+      const panes = await this.deps.tmux.panes();
+      // Events or reconciliation may have ended the session meanwhile.
+      if (this.require(id).status !== 'running') return true;
+      if (panes !== null && !panes.some((p) => p.sessionName === tmuxName && p.pid === pid && !p.dead)) return true;
+      if (Date.now() >= deadline) return false;
+      await new Promise((resolve) => setTimeout(resolve, END_POLL_MS));
+    }
   }
 
   rename(id: string, name: string): Session {

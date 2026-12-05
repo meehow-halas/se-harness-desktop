@@ -21,6 +21,11 @@ describe('status label and icon map (011 D8)', () => {
     expect(statusDisplay('unknown').tooltip).toBe('Waiting for the first status update');
   });
 
+  it('every status shown as its own state has its own icon shape (017)', () => {
+    const icons = [...ALL, 'off' as const].map((s) => statusDisplay(s).icon);
+    expect(new Set(icons).size).toBe(icons.length);
+  });
+
   it('recognises only known statuses (null and unknown strings are not display statuses)', () => {
     expect(isDisplayStatus('working')).toBe(true);
     expect(isDisplayStatus(null)).toBe(false);

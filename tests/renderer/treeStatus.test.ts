@@ -15,6 +15,8 @@ const aggregate = (over: Partial<StatusAggregateDto['counts']>, top: string | nu
 const visibleText = (markup: string): string =>
   markup.replace(/<span class="visually-hidden"[^>]*>[^<]*<\/span>/g, '').replace(/<[^>]*>/g, '');
 
+const iconsOf = (markup: string): string[] => [...markup.matchAll(/data-icon="([^"]*)"/g)].map((m) => m[1]);
+
 const render = (agg: StatusAggregateDto | undefined, loading = false): string =>
   renderToStaticMarkup(createElement(TreeStatus, { node: 'Workspace Alpha', sessionCount: 86, agg, loading, descId: 'd1' }));
 
@@ -29,13 +31,17 @@ describe('tree node status slot (011 aggregation)', () => {
 
   it('shows the attention number in the pill, beside the unread dot', () => {
     const markup = render(aggregate({ needsInput: 7, unread: 3 }, 'needs_input', 7, '7 needs input · 3 unread'));
-    expect(visibleText(markup)).toBe('!7');
+    expect(visibleText(markup)).toBe('7');
+    expect(iconsOf(markup)).toEqual(['bell']);
     expect(markup.indexOf('unread-dot')).toBeLessThan(markup.indexOf('status-badge'));
   });
 
-  it('tells statuses apart by the glyph, not only the colour', () => {
-    const idle = visibleText(render(aggregate({ idle: 1 }, 'idle', 0, '1 idle')));
-    const exited = visibleText(render(aggregate({ exited: 1 }, 'exited', 0, '1 exited')));
+  it('tells statuses apart by the icon shape, not only the colour', () => {
+    const shapeOf = (markup: string) => /<path d="([^"]*)"/.exec(markup)?.[1];
+    const idle = shapeOf(render(aggregate({ idle: 1 }, 'idle', 0, '1 idle')));
+    const exited = shapeOf(render(aggregate({ exited: 1 }, 'exited', 0, '1 exited')));
+    expect(idle).toBeDefined();
+    expect(exited).toBeDefined();
     expect(idle).not.toBe(exited);
   });
 

@@ -7,11 +7,19 @@ import { HarnessesView } from './settings/HarnessesView';
 import { PricesView } from './settings/PricesView';
 import { ProjectsView } from './projects/ProjectsView';
 import { NotificationSettings } from './settings/NotificationSettings';
+import { Icon } from './ui/Icon';
 
 // Two screens: the projects workspace (default) and Settings (#settings). Settings sections: General (first, also at
 // #settings), Notifications (#settings/notifications), Harnesses (#settings/harnesses) and Prices (#settings/prices).
 type Screen = 'projects' | 'settings';
 type Section = 'general' | 'notifications' | 'harnesses' | 'prices';
+
+const SECTIONS: { key: Section; href: string; label: string }[] = [
+  { key: 'general', href: '#settings', label: 'General' },
+  { key: 'notifications', href: '#settings/notifications', label: 'Notifications' },
+  { key: 'harnesses', href: '#settings/harnesses', label: 'Harnesses' },
+  { key: 'prices', href: '#settings/prices', label: 'Prices' },
+];
 
 function currentScreen(): Screen {
   const hash = window.location.hash;
@@ -50,10 +58,7 @@ export function App() {
   if (screen === 'projects') {
     return (
       <div className="app">
-        <header className="app-header">
-          <h1>SE Harness</h1>
-          <a href="#settings">Settings</a>
-        </header>
+        <h1 className="visually-hidden">SE Harness</h1>
         <LifecycleBanners />
         <main className="projects-main">
           <ProjectsView />
@@ -66,36 +71,26 @@ export function App() {
 
   return (
     <div className="app">
-      <header className="app-header">
-        <h1>Settings</h1>
-        <a href="#projects">Back to projects</a>
-      </header>
       <div className="settings-layout">
-        <nav aria-label="Settings sections">
-          <ul>
-            <li>
-              <a href="#settings" aria-current={section === 'general' ? 'page' : undefined}>
-                General
-              </a>
-            </li>
-            <li>
-              <a href="#settings/notifications" aria-current={section === 'notifications' ? 'page' : undefined}>
-                Notifications
-              </a>
-            </li>
-            <li>
-              <a href="#settings/harnesses" aria-current={section === 'harnesses' ? 'page' : undefined}>
-                Harnesses
-              </a>
-            </li>
-            <li>
-              <a href="#settings/prices" aria-current={section === 'prices' ? 'page' : undefined}>
-                Prices
-              </a>
-            </li>
-          </ul>
-        </nav>
-        <main>
+        <div className="settings-sidebar">
+          <a className="settings-link" href="#projects">
+            <Icon name="back" />
+            <span>Back to projects</span>
+          </a>
+          <h1>Settings</h1>
+          <nav aria-label="Settings sections">
+            <ul>
+              {SECTIONS.map((s) => (
+                <li key={s.key}>
+                  <a className="settings-link" href={s.href} aria-current={section === s.key ? 'page' : undefined}>
+                    {s.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
+        <main className={section === 'prices' ? 'settings-content settings-content--wide' : 'settings-content'}>
           {section === 'general' ? (
             <GeneralView />
           ) : section === 'notifications' ? (

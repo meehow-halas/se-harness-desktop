@@ -4,7 +4,7 @@ export const STRINGS = {
   newSessionSoon: 'Sessions arrive with the terminal feature',
   layoutNotSaved: 'Layout was not saved',
   directoryMissing: 'Directory not found. Edit to choose another folder.',
-  frameLabel: (name: string, sessions: number): string => `${name}, ${sessions} sessions`,
+  frameLabel: (name: string, sessions: number): string => `${name}, ${sessions} ${sessions === 1 ? 'session' : 'sessions'}`,
   overlaps: (name: string): string => `Overlaps ${name}`,
   refusedMove: (name: string, other: string): string =>
     other ? `${name} cannot move there: overlaps ${other}.` : `${name} cannot move there.`,
@@ -20,6 +20,8 @@ export const STRINGS = {
   loadError: 'Projects could not be loaded.',
   sessionGone: 'That session is no longer available.',
   retry: 'Retry',
+  workspacesError: 'Could not load workspaces.',
+  loadingWorkspaces: 'Loading workspaces…',
   loading: 'Loading projects…',
   noHarness: 'Add a harness profile in Settings > Harnesses before creating a project.',
   harnessSoon: 'Applies to new workspaces and sessions only. Existing ones keep their harness.',

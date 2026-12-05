@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { Db } from '../db/database';
 import type { ProfileReferences } from '../harness/profiles';
-import { minFrameHeight, NEW_FRAME_COLUMNS, frameWidthForColumns, SNAP } from '../../shared/canvasLayout';
+import { fitLayout, minFrameHeight, NEW_FRAME_COLUMNS, frameWidthForColumns, SNAP } from '../../shared/canvasLayout';
 
 export interface Project {
   id: string;
@@ -176,6 +176,18 @@ export class ProjectStore implements ProfileReferences {
       .prepare('SELECT * FROM workspaces WHERE project_id = ? AND deleted_at IS NULL ORDER BY rowid')
       .all(projectId) as WorkspaceRow[];
     return rows.map(fromWorkspace);
+  }
+
+  // Frame growth (004): heights grown to the tiles and the frames pushed down are stored, so they do not shrink back.
+  fitFrames(projectId: string, tileCount: (workspaceId: string) => number): Workspace[] {
+    return this.db.transaction(() => {
+      const workspaces = this.listWorkspaces(projectId);
+      const fitted = fitLayout(workspaces, tileCount);
+      return workspaces.map((w, i) => {
+        const { x, y, width, height } = fitted[i];
+        return y === w.y && height === w.height ? w : this.setGeometry(w.id, { x, y, width, height });
+      });
+    })();
   }
 
   // Soft delete (014): the workspace moves to the archive; its sessions and usage records stay.

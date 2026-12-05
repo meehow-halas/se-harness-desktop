@@ -14,6 +14,7 @@
 
 ### Changed
 
+- 017-visual-redesign-and-theme-switch (2026-12-05): Visual redesign with a System/Light/Dark theme (also passed to harness terminals), fewer visible controls with per-object menus, one-click new session and a Needs input button
 - 007-background-run-and-app-exit (2026-12-04): The window reopens with its last size, position, maximised and full screen state
 - 012-notifications-badge-and-tray (2026-12-04): Notifications, Dock badge and tray on macOS: per-status desktop notifications, attention count, tray menu with jumps to sessions, Settings > Notifications
 - 007-background-run-and-app-exit (2026-12-04): Background run and app exit on macOS: app stays in the Dock without a window, Quit dialog to leave or end sessions, restore banners, keep-awake setting

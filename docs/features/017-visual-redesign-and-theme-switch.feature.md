@@ -1,7 +1,7 @@
 ---
 id: 017-visual-redesign-and-theme-switch
 title: Visual redesign and theme switch
-status: todo
+status: done
 type: feature
 depends: []
 relates: [001-app-foundation, 004-projects-and-workspaces, 005-tmux-session-backend, 006-terminal-view-and-session-actions, 009-claude-code-and-omp-status-adapters, 011-status-display-aggregation-and-unread, 015-cost-presentation, 018-keyboard-shortcuts]

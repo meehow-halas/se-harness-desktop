@@ -67,6 +67,8 @@ import { TurnStore, claudeLastReply, ompLastReply } from './orchestration/turns'
 import { type InputClassifier, WakeEngine, inputLineEmpty, parseInputClassifier, pasteInto, visiblePaneText } from './orchestration/wake';
 import { offerCursorHooks } from './status/cursorHooksFile';
 import { parseClaudeAdapterConfig } from './status/adapterConfig';
+import { AppTheme } from './appTheme';
+import { THEME_COLOURS, THEME_KEY, tmuxWindowStyle } from '../shared/theme';
 import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath } from './status/harnessArgs';
 import { TmuxServer } from './sessions/tmuxServer';
 import { runPtySmoke, SMOKE_MARKER } from './packagingSmoke';
@@ -89,6 +91,9 @@ let db: Db | null = null;
 // Set by bootstrap: wires the lifecycle behaviour (007) to every window, also one opened by a second launch.
 let onWindowCreated: (win: BrowserWindow) => void = () => undefined;
 
+// The theme setting (017). Set in bootstrap, before the first window.
+let appTheme: AppTheme | null = null;
+
 // process.env-style maps may hold undefined values; the PTY wants strings only.
 function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   const out: Record<string, string> = {};
@@ -106,6 +111,10 @@ function createWindow(): BrowserWindow {
   const workAreas = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map((d) => d.workArea);
   const win = new BrowserWindow({
     ...windowBounds(saved, workAreas),
+    // The first frame already has the chosen theme (017): the window opens with its canvas colour and is shown once the
+    // page has painted.
+    show: false,
+    backgroundColor: THEME_COLOURS[appTheme?.resolved() ?? 'light'].canvas,
     webPreferences: {
       preload: path.join(__dirname, '../preload/preload.js'),
       contextIsolation: true,
@@ -113,6 +122,9 @@ function createWindow(): BrowserWindow {
       sandbox: true,
     },
   });
+  win.once('ready-to-show', () => win.show());
+  // A page that fails to load never paints: the window is still shown, so the app cannot start invisible.
+  win.webContents.once('did-fail-load', () => win.show());
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
   });
@@ -124,9 +136,6 @@ function createWindow(): BrowserWindow {
 
 async function bootstrap(): Promise<void> {
   await app.whenReady();
-
-  // Follow the OS theme; the renderer switches its colour tokens live (see renderer/theme.ts).
-  nativeTheme.themeSource = 'system';
 
   await importLoginShellEnv(() => import('shell-env').then((m) => m.shellEnv()));
 
@@ -144,11 +153,15 @@ async function bootstrap(): Promise<void> {
 
   const uiState = new KeyValueStore(db, 'ui_state');
   const ipcSettings = new KeyValueStore(db, 'settings');
+  // The app theme (017): native parts and the renderer follow nativeTheme (see renderer/theme.ts).
+  const theme = new AppTheme({ nativeTheme, settings: ipcSettings });
+  appTheme = theme;
   registerIpc(ipcMain, {
     uiState,
     settings: ipcSettings,
     onSettingSet: (key) => {
       if (key === KEEP_AWAKE_KEY) refreshKeepAwake();
+      if (key === THEME_KEY) theme.reload();
     },
   });
   const shutdown = new Shutdown();
@@ -169,7 +182,8 @@ async function bootstrap(): Promise<void> {
     loadTestedCursorVersions(path.join(app.getAppPath(), 'resources', 'adapters', 'cursor.json')),
   );
   registerHarnessIpc(ipcMain, harness);
-  registerProjectIpc(ipcMain, projects);
+  const tileSessions = new SessionStore(db);
+  registerProjectIpc(ipcMain, projects, (workspaceId) => tileSessions.listForWorkspace(workspaceId).length);
   // One settings store for the app's key/value settings (Cursor declines, max child sessions).
   const appSettings = new KeyValueStore(db, 'settings');
   registerCursorHooksIpc(ipcMain, appSettings);
@@ -270,6 +284,7 @@ async function bootstrap(): Promise<void> {
         .then((text) => sessionOutput.save(sessionId, text, new Date().toISOString()))
         .catch((err: unknown) => console.warn(`Could not store the output of ${sessionId}:`, err));
     },
+    windowStyle: () => tmuxWindowStyle(theme.resolved()),
     status: {
       binDir: sehdBinDir(app.isPackaged, app.getAppPath(), process.resourcesPath),
       environment: (sessionId) => ({
@@ -288,6 +303,7 @@ async function bootstrap(): Promise<void> {
           builtIn === 'claude-code'
             ? { helperPath: claudeStatuslinePath(app.isPackaged, app.getAppPath(), process.resourcesPath), userCommand: readUserStatuslineCommand(app.getPath('home')) }
             : undefined,
+          theme.resolved(),
         ),
       started: (sessionId, builtIn, provider, cwd, statusOff) =>
         monitor.started(
@@ -333,6 +349,13 @@ async function bootstrap(): Promise<void> {
       mainWindow?.webContents.send(IPC.sessionEvent, event);
     },
     onInput: (sessionId, data) => ompEstimator?.onInput(sessionId, data),
+  });
+  theme.follow({
+    styleTerminals: (style) => tmux.setWindowStyle(style),
+    notifyOpenTerminal: (data) => attach.report(data),
+    paintWindow: (resolved) => {
+      for (const win of BrowserWindow.getAllWindows()) win.setBackgroundColor(THEME_COLOURS[resolved].canvas);
+    },
   });
   // Tile thumbnails (006): refreshed every 2 s while the window is visible; changes go to the window.
   const thumbs = new ThumbnailService({

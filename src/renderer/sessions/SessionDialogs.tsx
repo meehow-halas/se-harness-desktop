@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { HarnessProfileDto, ProjectDeleteResultDto, SessionDto, WorkspaceDto } from '../../shared/api';
 import { defaultNewSessionHarness, selectableHarnesses } from '../harnessChoices';
 import { DirectoryField, Field, Modal } from '../projects/dialogs';
+import { viewportCells } from './viewportCells';
+import { Banner } from '../ui/Banner';
+import { SkeletonRows } from '../ui/Skeleton';
 
 // Blank names are refused (006 D21); surrounding spaces are trimmed on save.
 export function validateSessionName(name: string): string | null {
@@ -51,16 +54,16 @@ export function RenameSessionDialog({ session, onSaved, onClose }: RenameSession
           <input id="session-name" ref={inputRef} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         {error !== null ? (
-          <div role="alert" className="banner">
+          <Banner tone="error" role="alert">
             <p>{error}</p>
-            <button type="submit">Try again</button>
-          </div>
+            <button className="primary" type="submit">Try again</button>
+          </Banner>
         ) : null}
         <div className="dialog-actions">
-          <button type="button" onClick={onClose}>
+          <button className="dialog-cancel" type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" disabled={fieldError !== null || saving} aria-busy={saving}>
+          <button className="primary" type="submit" disabled={fieldError !== null || saving} aria-busy={saving}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
@@ -97,15 +100,15 @@ export function EndSessionDialog({ session, onEnded, onClose }: EndSessionDialog
     <Modal title={`End session "${session.name}"?`} onClose={onClose} busy={ending}>
       <p>This stops the process. The output so far stays readable (read-only) until you delete the session.</p>
       {error !== null ? (
-        <div role="alert" className="banner">
+        <Banner tone="error" role="alert">
           <p>{error}</p>
-        </div>
+        </Banner>
       ) : null}
       <div className="dialog-actions">
-        <button type="button" onClick={onClose} disabled={ending}>
+        <button className="dialog-cancel" type="button" onClick={onClose} disabled={ending}>
           Cancel
         </button>
-        <button type="button" onClick={() => void end()} disabled={ending} aria-busy={ending}>
+        <button className="destructive" type="button" onClick={() => void end()} disabled={ending} aria-busy={ending}>
           {ending ? 'Ending…' : error !== null ? 'Try again' : 'End session'}
         </button>
       </div>
@@ -144,15 +147,15 @@ export function DeleteSessionDialog({ session, onDeleted, onClose }: { session: 
           : 'This moves the session to the archive. Its cost history is kept and its output stays readable in project details. It cannot be restored in this version.'}
       </p>
       {error !== null ? (
-        <div role="alert" className="banner">
+        <Banner tone="error" role="alert">
           <p>{error}</p>
-        </div>
+        </Banner>
       ) : null}
       <div className="dialog-actions">
-        <button type="button" ref={cancel} onClick={onClose} disabled={deleting}>
+        <button className="dialog-cancel" type="button" ref={cancel} onClick={onClose} disabled={deleting}>
           Cancel
         </button>
-        <button type="button" onClick={() => void remove()} disabled={deleting} aria-busy={deleting}>
+        <button className="destructive" type="button" onClick={() => void remove()} disabled={deleting} aria-busy={deleting}>
           {deleting ? 'Deleting…' : error !== null ? 'Try again' : 'Delete session'}
         </button>
       </div>
@@ -210,15 +213,15 @@ export function DeleteWorkspaceDialog({
       ) : null}
       <p>{`The workspace and its ${sessionCount} sessions move to the archive. Cost history is kept and output stays readable in project details. It cannot be restored in this version.`}</p>
       {error !== null ? (
-        <div role="alert" className="banner">
+        <Banner tone="error" role="alert">
           <p>{error}</p>
-        </div>
+        </Banner>
       ) : null}
       <div className="dialog-actions">
-        <button type="button" ref={cancel} onClick={onClose} disabled={deleting}>
+        <button className="dialog-cancel" type="button" ref={cancel} onClick={onClose} disabled={deleting}>
           Cancel
         </button>
-        <button type="button" onClick={() => void remove()} disabled={deleting} aria-busy={deleting}>
+        <button className="destructive" type="button" onClick={() => void remove()} disabled={deleting} aria-busy={deleting}>
           {deleting ? 'Deleting…' : error !== null ? 'Try again' : 'Delete workspace'}
         </button>
       </div>
@@ -276,14 +279,14 @@ export function DeleteProjectDialog({
   return (
     <Modal title={`Delete project "${project.name}" permanently?`} onClose={onClose} busy={deleting}>
       {countError !== null ? (
-        <div role="alert" className="banner">
+        <Banner tone="error" role="alert">
           <p>{`Could not read project data. ${countError}`}</p>
           <button type="button" onClick={loadCounts}>
             Retry
           </button>
-        </div>
+        </Banner>
       ) : counts === null ? (
-        <p aria-busy="true">Counting…</p>
+        <SkeletonRows count={1} label="Project data" status="Counting…" />
       ) : (
         <p>{`This stops ${counts.running} running sessions and permanently removes the project, ${counts.workspaces} workspaces, ${counts.sessions} sessions (${counts.archived} archived), their stored output and all cost history. This cannot be undone.`}</p>
       )}
@@ -292,15 +295,15 @@ export function DeleteProjectDialog({
           <input id="project-delete-confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
         </Field>
         {error !== null ? (
-          <div role="alert" className="banner">
+          <Banner tone="error" role="alert">
             <p>{error}</p>
-          </div>
+          </Banner>
         ) : null}
         <div className="dialog-actions">
-          <button type="button" ref={cancel} onClick={onClose} disabled={deleting}>
+          <button className="dialog-cancel" type="button" ref={cancel} onClick={onClose} disabled={deleting}>
             Cancel
           </button>
-          <button type="submit" disabled={!matches || counts === null || deleting || countError !== null} aria-busy={deleting}>
+          <button className="destructive" type="submit" disabled={!matches || counts === null || deleting || countError !== null} aria-busy={deleting}>
             {deleting ? 'Deleting…' : error !== null ? 'Try again' : 'Delete project permanently'}
           </button>
         </div>
@@ -317,14 +320,6 @@ interface NewSessionDialogProps {
   profileName(id: string): string;
   onStarted(session: SessionDto): void;
   onClose(): void;
-}
-
-// Terminal size for a new session: estimated from the window until the open view attaches and resizes it.
-function viewportCells(): { cols: number; rows: number } {
-  return {
-    cols: Math.max(20, Math.floor(window.innerWidth / 8)),
-    rows: Math.max(10, Math.floor((window.innerHeight - 120) / 17)),
-  };
 }
 
 // New session (006 D12): workspace and harness are fixed by the frame. Blank name means the generated default (005).
@@ -399,20 +394,20 @@ export function NewSessionDialog({ workspace, workspaces, profiles, profileName,
           <input id="session-new-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={`${harnessLabel} <n>`} />
         </Field>
         {unavailable ? (
-          <div role="alert" className="banner">
+          <Banner tone="error" role="alert">
             <p>{`${harnessLabel} is unavailable. Check Settings > Harnesses.`}</p>
-          </div>
+          </Banner>
         ) : null}
         {error !== null ? (
-          <div role="alert" className="banner">
+          <Banner tone="error" role="alert">
             <p>{error}</p>
-          </div>
+          </Banner>
         ) : null}
         <div className="dialog-actions">
-          <button type="button" onClick={onClose} disabled={starting}>
+          <button className="dialog-cancel" type="button" onClick={onClose} disabled={starting}>
             Cancel
           </button>
-          <button type="submit" disabled={starting || unavailable || directoryMissing} aria-busy={starting}>
+          <button className="primary" type="submit" disabled={starting || unavailable || directoryMissing} aria-busy={starting}>
             {starting ? 'Starting…' : 'Start session'}
           </button>
         </div>

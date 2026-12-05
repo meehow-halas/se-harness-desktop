@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { APP_DISPLAY_NAME, NOTIFY_KEYS, type NotifiedStatus, type TestNotificationResultDto } from '../../shared/notifications';
 import { isMacPlatform } from '../terminal/chords';
+import { Banner } from '../ui/Banner';
 
 const CHOICES: { status: NotifiedStatus; label: string; help: string }[] = [
   { status: 'needs_input', label: 'Needs input', help: 'An agent is waiting for your answer or approval.' },
@@ -91,23 +92,25 @@ export function NotificationSettings() {
       <h2 id="notifications-heading">Notifications</h2>
       <div role="status">
         {failed && isMacPlatform() ? (
-          <div className="banner">
+          <Banner>
             <span>{`macOS is not allowing notifications from ${APP_DISPLAY_NAME}. Turn them on in System Settings > Notifications.`}</span>{' '}
             <button type="button" onClick={() => void window.seh.notifications.openSystemSettings().catch(() => undefined)}>
               Open System Settings
             </button>
-          </div>
+          </Banner>
         ) : null}
       </div>
       {load.state === 'error' ? (
-        <div className="banner" role="alert">
+        <Banner tone="error" role="alert">
           <span>{`Could not load notification settings. ${load.message}`}</span>{' '}
           <button type="button" onClick={read}>
             Retry
           </button>
-        </div>
+        </Banner>
       ) : (
         <>
+          <div className="card">
+          {/* Nothing is shown as chosen before the stored values are read. */}
           <fieldset disabled={loading} aria-busy={loading}>
             <legend>Notify me when a session needs me</legend>
             {CHOICES.map((c) => (
@@ -115,7 +118,7 @@ export function NotificationSettings() {
                 <label>
                   <input
                     type="checkbox"
-                    checked={values[c.status]}
+                    checked={!loading && values[c.status]}
                     aria-describedby={`notify-${c.status}-help`}
                     onChange={(e) => toggle(c.status, e.target.checked)}
                   />{' '}
@@ -132,15 +135,18 @@ export function NotificationSettings() {
             depend on these settings.
           </p>
           {saveError !== null ? (
-            <div className="banner" role="alert">
+            <Banner tone="error" role="alert">
               {saveError}
-            </div>
+            </Banner>
           ) : null}
           <p role="status">{loading ? '' : allOffText(values)}</p>
+          </div>
+          <div className="card">
           <button type="button" onClick={sendTest} disabled={loading || testing} aria-busy={testing}>
             Send test notification
           </button>
           <p role="status">{testText}</p>
+          </div>
         </>
       )}
     </section>

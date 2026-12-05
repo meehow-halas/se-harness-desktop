@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { ResolvedTheme } from '../../shared/theme';
 
 // Per-session hook injection (009). Nothing is written to ~/.claude or ~/.omp: Claude Code gets its hooks as the
 // --settings JSON argument, omp loads a TypeScript module with --hook. Both call the sehd-hook helper through the
@@ -19,13 +20,15 @@ export const OMP_HOOK_EVENTS = ['agent_start', 'agent_end', 'tool_approval_reque
 // `"$SEHD_HOOK" claude <event>`: the hook's JSON arrives on stdin; the helper always exits 0 (008).
 // With `statusLine`, the statusline command is the claude-statusline helper with the user's own command as its argument
 // (013): the app records usage from the JSON, and the user's statusline still runs.
-export function claudeSettingsJson(statusLine?: { helperPath: string; userCommand: string }): string {
+// `theme` (017) is the app's resolved light / dark: a per-session setting, so no user file is written.
+export function claudeSettingsJson(statusLine?: { helperPath: string; userCommand: string }, theme?: ResolvedTheme): string {
   const hooks = Object.fromEntries(
     CLAUDE_HOOK_EVENTS.map((event) => [event, [{ hooks: [{ type: 'command', command: `"$SEHD_HOOK" claude ${event}` }] }]]),
   );
-  if (statusLine === undefined) return JSON.stringify({ hooks });
+  const themed = theme === undefined ? {} : { theme };
+  if (statusLine === undefined) return JSON.stringify({ hooks, ...themed });
   const command = `sh ${shellQuote(statusLine.helperPath)} ${shellQuote(statusLine.userCommand)}`;
-  return JSON.stringify({ hooks, statusLine: { type: 'command', command } });
+  return JSON.stringify({ hooks, statusLine: { type: 'command', command }, ...themed });
 }
 
 // POSIX single-quote quoting: a value with a quote is written as '\'' so the shell reads it back unchanged.
@@ -38,8 +41,9 @@ export function harnessHookArgs(
   builtIn: string | null,
   ompHookModule: string,
   claudeStatusLine?: { helperPath: string; userCommand: string },
+  theme?: ResolvedTheme,
 ): string[] {
-  if (builtIn === 'claude-code') return ['--settings', claudeSettingsJson(claudeStatusLine)];
+  if (builtIn === 'claude-code') return ['--settings', claudeSettingsJson(claudeStatusLine, theme)];
   if (builtIn === 'omp') return ['--hook', ompHookModule];
   // Cursor (010): interactive sessions (never -p) with --trust; the app's entries skip the trust prompt (D2, D7).
   if (builtIn === 'cursor-agent') return ['--trust'];

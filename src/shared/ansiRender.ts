@@ -1,8 +1,9 @@
 // Shared ANSI SGR parser (006 thumbnails; 014 reuses it for stored scrollback). Input is the text of
 // `capture-pane -e -p`: lines with SGR sequences. Output is plain data: lines of styled spans, no DOM.
 // Only SGR (`ESC [ ... m`, `;` and `:` sub-parameter forms) is interpreted. Other CSI sequences, and private-marker
-// ones (`ESC [ ? ... m`), are dropped, so no cursor movement reaches the view. Non-CSI escapes (OSC, charset) are not
-// supported: capture-pane -e does not emit them. A lone ESC is removed.
+// ones (`ESC [ ? ... m`), are dropped, so no cursor movement reaches the view. OSC sequences (capture-pane -e emits OSC 8
+// for hyperlinks) are dropped, keeping the text between them. Other non-CSI escapes (charset) are not supported: only
+// their ESC is removed, as for a lone ESC.
 
 export interface AnsiStyle {
   fg: string | null;
@@ -113,7 +114,7 @@ function sameStyle(a: AnsiStyle, b: AnsiStyle): boolean {
   return a.fg === b.fg && a.bg === b.bg && a.bold === b.bold && a.dim === b.dim && a.italic === b.italic && a.underline === b.underline && a.inverse === b.inverse;
 }
 
-// Parses one line. Any CSI sequence that is not SGR is removed; a lone ESC is removed.
+// Parses one line. OSC sequences and any CSI sequence that is not SGR are removed; a lone ESC is removed.
 export function parseAnsiLine(line: string): AnsiLine {
   const spans: AnsiSpan[] = [];
   let style: AnsiStyle = DEFAULT_STYLE;
@@ -127,6 +128,8 @@ export function parseAnsiLine(line: string): AnsiLine {
   };
   // ESC [ params (0x30–0x3F)* intermediates (0x20–0x2F)* final (0x40–0x7E)
   const csi = /\x1b\[([0-9;:?<=>]*)([ -/]*)([@-~])/y;
+  // ESC ] body, ended by BEL or ESC \. An unterminated one ends before the next ESC, or at the end of the line.
+  const osc = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?/y;
   let i = 0;
   while (i < line.length) {
     const ch = line[i];
@@ -140,6 +143,11 @@ export function parseAnsiLine(line: string): AnsiLine {
           style = applySgr(style, sgrParams(m[1]));
         }
         i = csi.lastIndex;
+        continue;
+      }
+      osc.lastIndex = i;
+      if (osc.test(line)) {
+        i = osc.lastIndex;
         continue;
       }
       i += 1;

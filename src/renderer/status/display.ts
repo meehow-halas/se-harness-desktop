@@ -17,7 +17,7 @@ export interface StatusDisplay {
   // Short form for narrow slots (011 D8): "Input" and "Input?" only.
   short: string;
   // Name of the static icon; the icon is decorative (the label carries the meaning).
-  icon: 'hourglass' | 'activity' | 'bell' | 'bell-outline' | 'check-circle' | 'alert-circle' | 'stop' | 'question';
+  icon: 'hourglass' | 'activity' | 'bell' | 'bell-outline' | 'check-circle' | 'alert-circle' | 'stop' | 'question' | 'off';
   tooltip: string;
 }
 
@@ -48,7 +48,7 @@ const MAP: Record<DisplayStatus, StatusDisplay> = {
   off: {
     label: 'Status off',
     short: 'Off',
-    icon: 'question',
+    icon: 'off',
     tooltip: 'Cursor status tracking is not set up for this folder.',
   },
 };

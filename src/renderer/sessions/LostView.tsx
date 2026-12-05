@@ -22,7 +22,7 @@ export function LostView({ session, lastScreen, onOpenDetails }: { session: Sess
       )}
       <p className="lost-view__history">Its history is in project details.</p>
       {onOpenDetails ? (
-        <button type="button" onClick={onOpenDetails}>
+        <button type="button" className="primary" onClick={onOpenDetails}>
           Open project details
         </button>
       ) : null}

@@ -148,6 +148,16 @@ describe('tmux session start', () => {
     expect(await tmuxServer.exec(['show-options', '-g', '-w', 'window-size'])).toContain('latest');
   });
 
+  it('styles the windows with the theme colours of the time of each start (017)', async () => {
+    let style = 'bg=#101112,fg=#e0e1e2';
+    const { svc } = makeService({ windowStyle: () => style });
+    await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    expect(await tmuxServer.exec(['show-options', '-g', '-w', 'window-style'])).toContain('bg=#101112,fg=#e0e1e2');
+    style = 'bg=#f0f1f2,fg=#202122';
+    await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    expect(await tmuxServer.exec(['show-options', '-g', '-w', 'window-style'])).toContain('bg=#f0f1f2,fg=#202122');
+  });
+
   it('creates the window at the given size before any client attaches', async () => {
     const { svc } = makeService();
     const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
@@ -278,6 +288,48 @@ describe('exit detection', () => {
     expect(pane?.dead).toBe(true);
     expect(await svc.capture(session.id, 'screen')).toBeDefined();
   });
+
+  // A real interactive bash ignores SIGTERM, so End session has to go further than that.
+  async function startShell(svc: SessionService, script: string[]) {
+    const session = await svc.start(baseInput());
+    await waitFor(async () => (await tmuxServer.paneText(session.tmuxName))?.includes('$'));
+    for (const line of script) await tmuxServer.exec(['send-keys', '-t', `=${session.tmuxName}:`, line, 'Enter']);
+    return session;
+  }
+  const INTERACTIVE_BASH = { resolvedPath: '/bin/bash', args: ['--norc', '--noprofile', '-i'] };
+  const paneOf = async (tmuxName: string) => (await tmuxServer.panes())?.find((p) => p.sessionName === tmuxName);
+
+  it('End session ends an interactive shell, which ignores SIGTERM', async () => {
+    const { svc } = makeService({}, INTERACTIVE_BASH);
+    const session = await startShell(svc, []);
+    await svc.end(session.id);
+    expect((await paneOf(session.tmuxName))?.dead).toBe(true);
+    await svc.reconcile();
+    expect(svc.get(session.id)).toMatchObject({ status: 'exited', exitReason: 'killed' });
+  }, 20000);
+
+  it('End session ends a process that ignores SIGTERM and SIGHUP', async () => {
+    const { svc } = makeService({ endGraceMs: { term: 300, hup: 300, kill: 3000 } }, INTERACTIVE_BASH);
+    const session = await startShell(svc, ["trap '' TERM HUP; echo ignoring-$((1+1))"]);
+    await waitFor(async () => (await tmuxServer.paneText(session.tmuxName))?.includes('ignoring-2'));
+    await svc.end(session.id);
+    expect((await paneOf(session.tmuxName))?.dead).toBe(true);
+    await svc.reconcile();
+    expect(svc.get(session.id)).toMatchObject({ status: 'exited', exitReason: 'killed' });
+  }, 20000);
+
+  it('End session says so when the process survives every signal, and the session stays running', async () => {
+    const sent: NodeJS.Signals[] = [];
+    const { svc } = makeService(
+      { signal: (_pid, sig) => void sent.push(sig), endGraceMs: { term: 100, hup: 100, kill: 100 } },
+      INTERACTIVE_BASH,
+    );
+    const session = await startShell(svc, []);
+    await expect(svc.end(session.id)).rejects.toThrow(/still running/);
+    expect(sent).toEqual(['SIGTERM', 'SIGHUP', 'SIGKILL']);
+    expect(svc.get(session.id)?.status).toBe('running');
+    expect((await paneOf(session.tmuxName))?.dead).toBe(false);
+  }, 20000);
 
   it('kill-session with the server still running ends the session as lost', async () => {
     const { svc } = makeService();
