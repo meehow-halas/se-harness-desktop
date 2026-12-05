@@ -74,6 +74,39 @@ describe('parseAnsiLine', () => {
   });
 });
 
+describe('OSC sequences', () => {
+  const BEL = '\x07';
+  const ST = `${ESC}\\`;
+
+  it.each([
+    ['BEL', BEL],
+    ['ESC backslash', ST],
+  ])('strips an OSC 8 hyperlink ended by %s, keeping the link text', (_name, end) => {
+    const line = `see ${ESC}]8;id=1;https://example.com/a${end}the docs${ESC}]8;;${end} now`;
+    expect(plainText(parseAnsi(line))).toBe('see the docs now');
+  });
+
+  it('keeps the style across a hyperlink and applies SGR inside it', () => {
+    const spans = parseAnsiLine(`${ESC}[31mA${ESC}]8;;https://x.test${ST}B${ESC}[32mC${ESC}]8;;${ST}D`);
+    expect(spans.map((s) => [s.text, s.fg])).toEqual([
+      ['AB', 'red'],
+      ['CD', 'green'],
+    ]);
+  });
+
+  it('drops an unterminated sequence to the end of its line only', () => {
+    expect(plainText(parseAnsi(`a${ESC}]8;;https://x.test/cut\nb`))).toBe('a\nb');
+  });
+
+  it('ends an unterminated sequence at the next escape, which is still read', () => {
+    const spans = parseAnsiLine(`a${ESC}]0;title${ESC}[31mb`);
+    expect(spans.map((s) => [s.text, s.fg])).toEqual([
+      ['a', null],
+      ['b', 'red'],
+    ]);
+  });
+});
+
 describe('parseAnsi and lastLines', () => {
   it('shows the bottom lines of the screen, skipping trailing blank lines', () => {
     const capture = ['one', 'two', 'three', 'four', '', ''].join('\n');

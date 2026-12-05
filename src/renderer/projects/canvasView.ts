@@ -1,5 +1,6 @@
 // Pure view maths for the canvas (004 D20, D24): screen ↔ world, zoom around a point, pan clamp-free.
 // The DOM and pointer handling live in Canvas.tsx; this file has no React or DOM dependencies.
+import { ZOOM_MAX, ZOOM_MIN } from '../../shared/canvasLayout';
 
 export interface CanvasView {
   panX: number;
@@ -23,6 +24,17 @@ export function zoomAround(view: CanvasView, nextZoom: number, anchor: { x: numb
   const world = screenToWorld(view, anchor);
   const s = nextZoom / 100;
   return { zoom: nextZoom, panX: anchor.x - world.x * s, panY: anchor.y - world.y * s };
+}
+
+// Zoom by wheel (Cmd/Ctrl) or pinch, in proportion to the distance moved: a touchpad sends many small events, a mouse
+// wheel a few big ones, so one event counts at most one notch (about 10%). A pinch arrives with Ctrl and small deltas,
+// a Cmd scroll with pixel deltas, hence the two rates. `exact` is the unrounded zoom of the last wheel event, so that
+// slow movements add up; it is dropped when the shown zoom was changed by something else. Returns the new exact zoom.
+export function wheelZoom(exact: number, shown: number, deltaY: number, pinch: boolean): number {
+  const [limit, rate] = pinch ? [10, 0.01] : [50, 0.002];
+  const base = Math.round(exact) === shown ? exact : shown;
+  const next = base * Math.exp(-Math.max(-limit, Math.min(limit, deltaY)) * rate);
+  return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, next));
 }
 
 // The world rectangle currently visible in the viewport.

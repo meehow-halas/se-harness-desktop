@@ -14,7 +14,7 @@ import type { OpenRequestDto } from '../../shared/notifications';
 import { StatusBadge } from '../status/StatusBadge';
 import { staleById, statusById } from '../status/snapshot';
 import { ANNOUNCE_BATCH_MS, announcementFor, type StatusNotice } from '../status/announce';
-import { columnsFor, findFreePosition, frameWidthForColumns, minFrameHeight, frameHeightForRows, NEW_FRAME_COLUMNS, snap } from '../../shared/canvasLayout';
+import { columnsFor, findFreePosition, frameWidthForColumns, effectiveHeight, fitLayout, frameHeightForRows, NEW_FRAME_COLUMNS, overlaps, snap, workspaceFrame } from '../../shared/canvasLayout';
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
@@ -33,6 +33,19 @@ import { CursorHooksConsentDialog } from '../status/CursorHooksConsentDialog';
 import { centreOn, DEFAULT_VIEW, visibleWorld, type CanvasView } from './canvasView';
 import { PositionDialog, ProjectDialog, WorkspaceDialog, type PositionValues } from './dialogs';
 import { STRINGS } from './strings';
+import { TreeRow } from './TreeRow';
+import { projectMenuItems, workspaceMenuItems, type ProjectAction, type WorkspaceAction } from './objectMenus';
+import { NeedsInputButton } from '../status/NeedsInputButton';
+import type { NeedsInputSource } from '../status/needsInput';
+import { openViewActionsFor, sessionMenuItems } from '../sessions/sessionMenu';
+import { quickStartFor } from '../sessions/quickStart';
+import { viewportCells } from '../sessions/viewportCells';
+import { Banner } from '../ui/Banner';
+import { LoadError, PendingWorkspaces, sessionsState, type SessionsRead } from './loadStates';
+import { expandedAfterClick, treeError, treeWorkspaces } from './treeModel';
+import { SkeletonRows } from '../ui/Skeleton';
+import { Icon } from '../ui/Icon';
+import { Menu, useMenu } from '../ui/Menu';
 
 // Persisted UI state keys (001 ui_state): selection, expansion, tree width, per-project canvas view.
 const KEY_SELECTED = 'projects.selected';
@@ -40,7 +53,13 @@ const KEY_EXPANDED = 'projects.expanded';
 const KEY_TREE_WIDTH = 'projects.treeWidth';
 const viewKey = (projectId: string): string => `canvas.view.${projectId}`;
 
-const DEFAULT_TREE_WIDTH = 280;
+const DEFAULT_TREE_WIDTH = 260;
+
+const NEEDS_INPUT_SOURCE: NeedsInputSource = {
+  listWorkspaces: (projectId) => window.seh.projects.listWorkspaces(projectId),
+  listSessions: (workspaceId) => window.seh.sessions.list(workspaceId),
+  hookStatuses: () => window.seh.sessions.hookStatuses(),
+};
 
 // A workspace selection carries its project, so the right project is known before its workspaces load.
 type Selection = { kind: 'project'; id: string } | { kind: 'workspace'; id: string; projectId: string } | null;
@@ -115,6 +134,11 @@ function asStringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 }
 
+// The reason of a failed call, without Electron's wrapper text.
+function reasonOf(err: unknown): string {
+  return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err);
+}
+
 export function ProjectsView() {
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [projects, setProjects] = useState<ProjectDto[]>([]);
@@ -127,12 +151,16 @@ export function ProjectsView() {
   const [dialog, setDialog] = useState<Dialog>(null);
   // Cursor status tracking consent (010 D1): set after a save that gives a Cursor harness a directory with no app entries.
   const [cursorOffer, setCursorOffer] = useState<{ projectName: string; directory: string; offer: CursorHooksOfferDto } | null>(null);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
+  // The "..." menu of the open session view (017).
+  const openMenu = useMenu();
+  // Workspaces with a quick start in flight; the ref blocks a second click before the next render.
+  const [startingIds, setStartingIds] = useState<string[]>([]);
+  const startingRef = useRef(new Set<string>());
   const [announcement, setAnnouncement] = useState('');
   // Short confirmation or error with an optional Retry (004 States: toast on save success or failure).
-  const [toast, setToast] = useState<{ text: string; retry: (() => void) | null; action?: { label: string; run: () => void } } | null>(null);
+  const [toast, setToast] = useState<{ text: string; retry: (() => void) | null; action?: { label: string; run: () => void }; sticky?: boolean } | null>(null);
   useEffect(() => {
-    if (!toast || toast.retry) return;
+    if (!toast || toast.retry || toast.sticky) return;
     const timer = window.setTimeout(() => setToast(null), 4000);
     return () => window.clearTimeout(timer);
   }, [toast]);
@@ -144,6 +172,10 @@ export function ProjectsView() {
   const dragCleanup = useRef<(() => void) | null>(null);
   useEffect(() => () => dragCleanup.current?.(), []);
   const [treeFocus, setTreeFocus] = useState<string | null>(null);
+  const [readWorkspaces, setReadWorkspaces] = useState<Record<string, readonly WorkspaceDto[]>>({});
+  const [knownSessions, setKnownSessions] = useState<Record<string, SessionDto[]>>({});
+  const [treeErrors, setTreeErrors] = useState<Record<string, string>>({});
+  const [pendingMenu, setPendingMenu] = useState<{ project: ProjectDto; workspace: WorkspaceDto; action: WorkspaceAction } | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
 
   // Sessions of the loaded workspaces, their last thumbnails, and the one open terminal (006).
@@ -279,7 +311,10 @@ export function ProjectsView() {
     }
   }
 
-  const [sessionsLoad, setSessionsLoad] = useState<'loading' | 'ready' | 'error'>('loading');
+  // The last session read and the project it was for.
+  const [sessionsRead, setSessionsRead] = useState<SessionsRead | null>(null);
+  const sessionsLoad = sessionsState(sessionsRead, workspacesFor);
+  const [sessionsError, setSessionsError] = useState('');
   const [sessionsReload, setSessionsReload] = useState(0);
   // Status summary (011): refreshed when a session's status changes and on each sessions reload.
   const [summary, setSummary] = useState<StatusSummaryDto | null>(null);
@@ -381,6 +416,8 @@ export function ProjectsView() {
   );
 
   useEffect(() => {
+    // Until the project's workspaces are read there is nothing to read sessions of.
+    if (workspacesFor === null) return;
     let cancelled = false;
     // No 'loading' here: a reload keeps the current tiles until the fresh list arrives (the grid must not unmount).
     void (async () => {
@@ -393,15 +430,17 @@ export function ProjectsView() {
         setSessionsByWorkspace(lists);
         // Thumbnails pushed while this load was in flight are newer than the stored ones: they win.
         setThumbnails((prev) => ({ ...stored, ...prev }));
-        setSessionsLoad('ready');
-      } catch {
-        if (!cancelled) setSessionsLoad('error');
+        setSessionsRead({ projectId: workspacesFor, state: 'ready' });
+      } catch (err) {
+        if (cancelled) return;
+        setSessionsError(reasonOf(err));
+        setSessionsRead({ projectId: workspacesFor, state: 'error' });
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [workspaces, sessionsReload]);
+  }, [workspaces, workspacesFor, sessionsReload]);
 
   useEffect(() => {
     // Only live tiles that are on screen are refreshed. IntersectionObserver clips against the canvas pane (overflow
@@ -490,6 +529,11 @@ export function ProjectsView() {
     setAnnouncement(`Terminal opened: ${session.name}`);
   }
 
+  const [loadError, setLoadError] = useState('');
+  // The reason the selected project's workspaces could not be read, and the Retry counter.
+  const [workspacesError, setWorkspacesError] = useState<string | null>(null);
+  const [workspacesReload, setWorkspacesReload] = useState(0);
+
   // Restore persisted state, then load projects and profiles. Loading and error states are rendered below.
   const load = useCallback(async () => {
     setLoadState('loading');
@@ -508,7 +552,8 @@ export function ProjectsView() {
       const restored = asSelection(savedSelection);
       setSelection(restored);
       setLoadState('ready');
-    } catch {
+    } catch (err) {
+      setLoadError(reasonOf(err));
       setLoadState('error');
     }
   }, []);
@@ -521,13 +566,18 @@ export function ProjectsView() {
   useEffect(() => {
     setWorkspaces([]);
     setWorkspacesFor(null);
+    setWorkspacesError(null);
     if (!selectedProject) return;
     let cancelled = false;
     void (async () => {
-      const [list, savedView] = await Promise.all([
-        window.seh.projects.listWorkspaces(selectedProject.id),
-        window.seh.uiState.get(viewKey(selectedProject.id)),
-      ]);
+      let read: [WorkspaceDto[], unknown];
+      try {
+        read = await Promise.all([window.seh.projects.listWorkspaces(selectedProject.id), window.seh.uiState.get(viewKey(selectedProject.id))]);
+      } catch (err) {
+        if (!cancelled) setWorkspacesError(reasonOf(err));
+        return;
+      }
+      const [list, savedView] = read;
       if (cancelled) return;
       setWorkspaces(list);
       setWorkspacesFor(selectedProject.id);
@@ -536,7 +586,7 @@ export function ProjectsView() {
     return () => {
       cancelled = true;
     };
-  }, [selectedProject]);
+  }, [selectedProject, workspacesReload]);
 
   // Selection is persisted; a missing saved item falls back to the first project silently.
   useEffect(() => {
@@ -596,7 +646,7 @@ export function ProjectsView() {
     const size = viewportSize();
     const visible = visibleWorld(currentView, size);
     const place = findFreePosition(
-      workspaces.map((w) => ({ id: w.id, x: w.x, y: w.y, width: w.width, height: w.height })),
+      workspaces.map((w) => workspaceFrame(w, sessionsByWorkspace[w.id]?.length ?? 0)),
       { width: frameWidthForColumns(NEW_FRAME_COLUMNS), height: frameHeightForRows(1) },
       visible,
     );
@@ -658,21 +708,152 @@ export function ProjectsView() {
     // Typed X, Y and height snap to the 8 px grid before they are stored.
     const x = snap(values.x);
     const y = snap(values.y);
-    const height = snap(values.height);
+    const width = frameWidthForColumns(values.columns);
+    const height = effectiveHeight(snap(values.height), sessionsByWorkspace[workspace.id]?.length ?? 0, values.columns);
+    const clash = workspaces.find(
+      (w) => w.projectId === workspace.projectId && w.id !== workspace.id && overlaps(workspaceFrame(w, sessionsByWorkspace[w.id]?.length ?? 0), { x, y, width, height }),
+    );
+    if (clash) return STRINGS.refusedMove(workspace.name, clash.name);
     try {
       const saved = await window.seh.projects.setGeometry(workspace.id, {
         x,
         y,
-        width: frameWidthForColumns(values.columns),
+        width,
         height,
       });
       setWorkspaces((list) => list.map((w) => (w.id === saved.id ? saved : w)));
       setAnnouncement(STRINGS.resized(workspace.name, values.columns, height));
       return null;
     } catch (err) {
-      return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err);
+      return reasonOf(err);
     }
   }
+
+  // "+" and the empty frame's "New session" (017): start with the default harness at once and open the session. A
+  // harness or directory that cannot start opens the dialog, which says why; a failed start offers it as "Options…".
+  async function quickStart(ws: WorkspaceDto): Promise<void> {
+    if (startingRef.current.has(ws.id)) return;
+    const plan = quickStartFor(ws, profiles, viewportCells());
+    if (plan.kind === 'dialog') {
+      setSessionDialog({ kind: 'new', workspace: ws });
+      return;
+    }
+    startingRef.current.add(ws.id);
+    setStartingIds([...startingRef.current]);
+    try {
+      const session = await window.seh.sessions.start(plan.input);
+      setSessionsReload((n) => n + 1);
+      setSelection({ kind: 'workspace', id: ws.id, projectId: ws.projectId });
+      setHistoryOpen(false);
+      setDetailsProjectId(null);
+      setOpenSession(session);
+      setAnnouncement(`Terminal opened: ${session.name}`);
+    } catch (err) {
+      const reason = reasonOf(err);
+      setToast({
+        text: `Could not start the session. ${reason}`,
+        retry: null,
+        sticky: true,
+        action: { label: 'Options…', run: () => setSessionDialog({ kind: 'new', workspace: ws }) },
+      });
+    } finally {
+      startingRef.current.delete(ws.id);
+      setStartingIds([...startingRef.current]);
+    }
+  }
+
+  function onProjectMenu(project: ProjectDto, action: ProjectAction) {
+    if (action === 'newWorkspace') setDialog({ kind: 'newWorkspace', project });
+    else if (action === 'edit') setDialog({ kind: 'editProject', project });
+    else if (action === 'details') openDetails(project.id);
+    else setDialog({ kind: 'deleteProject', project });
+  }
+
+  function onWorkspaceMenu(project: ProjectDto, ws: WorkspaceDto, action: WorkspaceAction, origin: 'tree' | 'frame') {
+    // The dialogs work on the shown project: a workspace of another one is shown first.
+    if (ws.projectId !== workspacesFor) {
+      selectWorkspace(ws);
+      setPendingMenu({ project, workspace: ws, action });
+      return;
+    }
+    if (action === 'newSession') setSessionDialog({ kind: 'new', workspace: ws });
+    else if (action === 'edit') setDialog({ kind: 'editWorkspace', project, workspace: ws });
+    else if (action === 'position') setDialog({ kind: 'position', workspace: ws });
+    else openDeleteWorkspace(ws, origin);
+  }
+
+  // The tree menu choice that waits for its project to be read.
+  useEffect(() => {
+    if (pendingMenu === null) return;
+    const { project, workspace, action } = pendingMenu;
+    if (selectedProject?.id !== workspace.projectId || sessionsLoad === 'error') setPendingMenu(null);
+    else if (workspacesFor === workspace.projectId && sessionsLoad === 'ready') {
+      setPendingMenu(null);
+      onWorkspaceMenu(project, workspace, action, 'tree');
+    }
+  }, [pendingMenu, selectedProject, workspacesFor, sessionsLoad]);
+
+  // What the tree knows of the projects that are not on the canvas: kept from the last time each was shown, and read
+  // for every other open node.
+  useEffect(() => {
+    if (workspacesFor !== null) setReadWorkspaces((prev) => ({ ...prev, [workspacesFor]: workspaces }));
+  }, [workspaces, workspacesFor]);
+  useEffect(() => {
+    setKnownSessions((prev) => ({ ...prev, ...sessionsByWorkspace }));
+  }, [sessionsByWorkspace]);
+  const otherOpen = expanded.filter((id) => id !== selectedProject?.id && projects.some((p) => p.id === id)).join(' ');
+  useEffect(() => {
+    if (loadState !== 'ready' || otherOpen === '') return;
+    let cancelled = false;
+    for (const id of otherOpen.split(' ')) {
+      const setError = (reason: string | null) =>
+        setTreeErrors((prev) => {
+          const { [id]: _old, ...rest } = prev;
+          return reason === null ? rest : { ...rest, [id]: reason };
+        });
+      setError(null);
+      void (async () => {
+        try {
+          const list = await window.seh.projects.listWorkspaces(id);
+          const lists: Record<string, SessionDto[]> = {};
+          for (const ws of list) lists[ws.id] = await window.seh.sessions.list(ws.id);
+          if (cancelled) return;
+          setReadWorkspaces((prev) => ({ ...prev, [id]: list }));
+          setKnownSessions((prev) => ({ ...prev, ...lists }));
+        } catch (err) {
+          if (!cancelled) setError(reasonOf(err));
+        }
+      })();
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [loadState, otherOpen, sessionsReload]);
+  // Frame growth (004): when the tiles no longer fit the stored layout, the main process grows the frames, pushes the
+  // ones below down and stores that; the list is read again.
+  const layoutDrift =
+    sessionsLoad === 'ready'
+      ? fitLayout(workspaces, (id) => sessionsByWorkspace[id]?.length ?? 0)
+          .filter((f, i) => f.y !== workspaces[i].y || f.height !== workspaces[i].height)
+          .map((f) => `${f.id}:${f.y}:${f.height}`)
+          .join(' ')
+      : '';
+  useEffect(() => {
+    if (layoutDrift === '' || workspacesFor === null) return;
+    let cancelled = false;
+    window.seh.projects.listWorkspaces(workspacesFor).then(
+      (list) => {
+        if (!cancelled) setWorkspaces(list);
+      },
+      (err: unknown) => {
+        if (!cancelled) setToast({ text: `${STRINGS.layoutNotSaved} ${reasonOf(err)}`, retry: () => setWorkspacesReload((n) => n + 1) });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [layoutDrift, workspacesFor]);
+  const listedIn = (projectId: string) => treeWorkspaces(projectId, workspacesFor, workspaces, readWorkspaces);
 
   // Tree: roving focus across visible nodes. Up/Down move, Right/Left expand and collapse, Enter selects.
   const visibleNodes = useMemo(() => {
@@ -680,13 +861,13 @@ export function ProjectsView() {
     for (const p of projects) {
       out.push({ key: `p:${p.id}`, kind: 'project', id: p.id, projectId: p.id });
       if (expanded.includes(p.id)) {
-        for (const w of p.id === selectedProject?.id ? workspaces : []) {
+        for (const w of listedIn(p.id) ?? []) {
           out.push({ key: `w:${w.id}`, kind: 'workspace', id: w.id, projectId: p.id });
         }
       }
     }
     return out;
-  }, [projects, expanded, workspaces, selectedProject]);
+  }, [projects, expanded, workspaces, workspacesFor, readWorkspaces]);
 
   function onTreeKey(e: React.KeyboardEvent<HTMLUListElement>) {
     const index = visibleNodes.findIndex((n) => n.key === treeFocus);
@@ -703,17 +884,20 @@ export function ProjectsView() {
     } else if (e.key === 'ArrowLeft' && node.kind === 'project') {
       e.preventDefault();
       if (expanded.includes(node.id)) toggleExpanded(node.id);
-    } else if (e.key === 'Enter') {
+    } else if (e.key === 'Enter' && (e.target as Element).getAttribute('role') === 'treeitem') {
+      // Only a row: Enter on another button in the tree ("...", Retry) stays that button's.
       e.preventDefault();
       if (node.kind === 'project') setSelection({ kind: 'project', id: node.id });
       else {
-        const ws = workspaces.find((w) => w.id === node.id);
+        const ws = listedIn(node.projectId)?.find((w) => w.id === node.id);
         if (ws) selectWorkspace(ws);
       }
     }
   }
 
   function onResizeTree(e: React.PointerEvent<HTMLDivElement>) {
+    // Without this the drag also selects the text it passes over.
+    e.preventDefault();
     const startX = e.clientX;
     const startWidth = treeWidth;
     const move = (ev: PointerEvent) => setTreeWidth(Math.min(480, Math.max(200, startWidth + ev.clientX - startX)));
@@ -730,14 +914,25 @@ export function ProjectsView() {
     window.addEventListener('pointerup', up);
   }
 
+  const settingsLink = (
+    <a className="tree-settings" href="#settings">
+      <Icon name="gear" />
+      <span>Settings</span>
+    </a>
+  );
+
   if (loadState === 'loading') {
     return (
-      <div className="projects-layout" aria-busy="true">
-        <aside className="tree-pane skeleton" aria-label="Loading projects">
-          <div className="skeleton-row" />
-          <div className="skeleton-row" />
+      <div className="projects-layout" style={{ gridTemplateColumns: `${treeWidth}px 6px 1fr` }} aria-busy="true">
+        <aside className="tree-pane" aria-label="Loading projects">
+          <div className="tree-scroll">
+            <div className="skeleton-row" />
+            <div className="skeleton-row" />
+          </div>
+          {settingsLink}
         </aside>
-        <section className="viewport-pane skeleton" aria-busy="true">
+        <div className="pane-splitter" />
+        <section className="viewport-pane" aria-busy="true">
           <div className="skeleton-frame" />
         </section>
       </div>
@@ -746,11 +941,15 @@ export function ProjectsView() {
 
   if (loadState === 'error') {
     return (
-      <div className="banner" role="alert">
-        <span>{STRINGS.loadError}</span>{' '}
-        <button type="button" onClick={() => void load()}>
-          {STRINGS.retry}
-        </button>
+      <div className="projects-layout" style={{ gridTemplateColumns: `${treeWidth}px 6px 1fr` }}>
+        <aside className="tree-pane" aria-label="Projects">
+          <div className="tree-scroll" />
+          {settingsLink}
+        </aside>
+        <div className="pane-splitter" />
+        <section className="viewport-pane viewport-pane--message">
+          <LoadError text={STRINGS.loadError} reason={loadError} onRetry={() => void load()} />
+        </section>
       </div>
     );
   }
@@ -762,151 +961,128 @@ export function ProjectsView() {
       <aside className="tree-pane" aria-label="Projects">
         <div className="tree-header">
           <h2>Projects</h2>
-          {selectedProject ? (
-            <button type="button" onClick={() => openDetails(selectedProject.id)}>
-              Project details
-            </button>
-          ) : null}
-          <button type="button" onClick={() => setDialog({ kind: 'newProject' })}>
-            New project
+          <button type="button" className="icon-button compact" aria-label={STRINGS.newProject} title={STRINGS.newProject} onClick={() => setDialog({ kind: 'newProject' })}>
+            <Icon name="plus" />
           </button>
         </div>
-        {noProjects ? (
-          <div className="empty-card">
-            <p>{STRINGS.noProjects}</p>
-            <button type="button" onClick={() => setDialog({ kind: 'newProject' })}>
-              {STRINGS.newProject}
-            </button>
-          </div>
-        ) : (
-          <ul role="tree" aria-label="Projects" onKeyDown={onTreeKey}>
-            {projects.map((project) => {
-              const isOpen = expanded.includes(project.id);
-              const isSelected = selection?.kind === 'project' && selection.id === project.id;
-              const key = `p:${project.id}`;
-              return (
-                <li key={project.id} role="none">
-                  <div className="tree-node">
-                    <button
-                      id={`tree-${key}`}
-                      type="button"
-                      role="treeitem"
-                      aria-expanded={isOpen}
-                      aria-selected={isSelected}
-                      tabIndex={(treeFocus ?? visibleNodes[0]?.key) === key ? 0 : -1}
-                      className={isSelected ? 'tree-item selected' : 'tree-item'}
-                      data-tree-id={`p:${project.id}`}
-                      aria-describedby={`${treeStatusDescId('project', project.id)} ${costDescId('tree-project', project.id)}`}
+        <NeedsInputButton
+          projects={projects}
+          summary={summary}
+          source={NEEDS_INPUT_SOURCE}
+          onOpen={(entry) => void showRequested({ kind: 'session', sessionId: entry.sessionId, workspaceId: entry.workspaceId, projectId: entry.projectId })}
+          onError={(text) => setToast({ text, retry: null })}
+        />
+        <div className="tree-scroll">
+          {noProjects ? null : (
+            <ul role="tree" aria-label="Projects" onKeyDown={onTreeKey}>
+              {projects.map((project) => {
+                const isOpen = expanded.includes(project.id);
+                const readError = treeError(project.id, selectedProject?.id ?? null, workspacesError, treeErrors);
+                const isSelected = selection?.kind === 'project' && selection.id === project.id;
+                const key = `p:${project.id}`;
+                return (
+                  <li key={project.id} role="none">
+                    <TreeRow
+                      nodeKey={key}
+                      name={project.name}
+                      title={project.directory ?? project.name}
+                      selected={isSelected}
+                      expanded={isOpen}
+                      tabbable={(treeFocus ?? visibleNodes[0]?.key) === key}
+                      describedBy={`${treeStatusDescId('project', project.id)} ${costDescId('tree-project', project.id)}`}
+                      menuItems={projectMenuItems((action) => onProjectMenu(project, action))}
                       onFocus={() => setTreeFocus(key)}
-                      onClick={() => {
+                      onActivate={() => {
                         setSelection({ kind: 'project', id: project.id });
-                        toggleExpanded(project.id);
+                        setExpanded((list) => expandedAfterClick(list, project.id, selectedProject?.id === project.id));
                       }}
                     >
-                      <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> <span className="tree-name" title={project.directory ?? project.name}>{project.name}</span>
-                    </button>
-                    {project.directoryMissing ? <DirectoryWarning /> : null}
-                    <TreeSlots
-                      node={`Project ${project.name}`}
-                      sessionCount={null}
-                      agg={summary?.projects[project.id]}
-                      loading={summary === null}
-                      statusDescId={treeStatusDescId('project', project.id)}
-                      cost={valueFor(costs, 'projects', project.id)}
-                      costError={costError}
-                      descId={costDescId('tree-project', project.id)}
-                    />
-                    <button type="button" className="node-menu" aria-label={`Actions for ${project.name}`} onClick={() => setMenuFor(menuFor === key ? null : key)}>
-                      ⋯
-                    </button>
-                    {menuFor === key ? (
-                      <div className="node-menu-list">
-                        <button type="button" onClick={() => { setMenuFor(null); openDetails(project.id); }}>Project details</button>
-                        <button type="button" onClick={() => { setMenuFor(null); setDialog({ kind: 'editProject', project }); }}>Edit</button>
-                        <button type="button" onClick={() => { setMenuFor(null); setDialog({ kind: 'newWorkspace', project }); }}>New workspace</button>
-                        <hr aria-hidden="true" />
-                        <button type="button" className="destructive" onClick={() => { setMenuFor(null); setDialog({ kind: 'deleteProject', project }); }}>Delete project…</button>
-                      </div>
-                    ) : null}
-                  </div>
-                  {isOpen && selectedProject?.id === project.id ? (
-                    <ul role="group">
-                      {workspaces.map((ws) => {
-                        const wkey = `w:${ws.id}`;
-                        const wSelected = selection?.kind === 'workspace' && selection.id === ws.id;
-                        return (
-                          <li key={ws.id} role="none" className="tree-node workspace-node">
-                            <button
-                              id={`tree-${wkey}`}
-                              type="button"
-                              role="treeitem"
-                              aria-selected={wSelected}
-                              tabIndex={(treeFocus ?? visibleNodes[0]?.key) === wkey ? 0 : -1}
-                              className={wSelected ? 'tree-item selected' : 'tree-item'}
-                              data-tree-id={`w:${ws.id}`}
-                              aria-describedby={`${treeStatusDescId('workspace', ws.id)} ${costDescId('tree-workspace', ws.id)}`}
-                              onFocus={() => setTreeFocus(wkey)}
-                              onClick={() => selectWorkspace(ws)}
-                            >
-                              <span className="tree-name" title={ws.directory ?? `${ws.name} (${profileName(ws.harnessProfileId)})`}>{ws.name}</span>
-                              {sessionsByWorkspace[ws.id]?.length ? <span className="tree-count">{sessionsByWorkspace[ws.id].length}</span> : null}
-                            </button>
-                            {ws.directoryMissing ? <DirectoryWarning /> : null}
-                            <TreeSlots
-                              node={`Workspace ${ws.name}`}
-                              sessionCount={sessionsByWorkspace[ws.id]?.length ?? null}
-                              agg={summary?.workspaces[ws.id]}
-                              loading={summary === null}
-                              statusDescId={treeStatusDescId('workspace', ws.id)}
-                              cost={valueFor(costs, 'workspaces', ws.id)}
-                              costError={costError}
-                              descId={costDescId('tree-workspace', ws.id)}
+                      {project.directoryMissing ? <DirectoryWarning /> : null}
+                      <TreeSlots
+                        node={`Project ${project.name}`}
+                        sessionCount={null}
+                        agg={summary?.projects[project.id]}
+                        loading={summary === null}
+                        statusDescId={treeStatusDescId('project', project.id)}
+                        cost={valueFor(costs, 'projects', project.id)}
+                        costError={costError}
+                        descId={costDescId('tree-project', project.id)}
+                      />
+                    </TreeRow>
+                    {isOpen ? (
+                      <ul role="group">
+                        {readError !== null ? (
+                          <li role="none">
+                            <LoadError
+                              text={STRINGS.workspacesError}
+                              reason={readError}
+                              onRetry={() => (selectedProject?.id === project.id ? setWorkspacesReload : setSessionsReload)((n) => n + 1)}
                             />
-                            <button type="button" className="node-menu" aria-label={`Actions for ${ws.name}`} onClick={() => setMenuFor(menuFor === wkey ? null : wkey)}>
-                              ⋯
-                            </button>
-                            {menuFor === wkey ? (
-                              <div className="node-menu-list">
-                                <button type="button" onClick={() => { setMenuFor(null); setSessionDialog({ kind: 'new', workspace: ws }); }}>New session</button>
-                                <button type="button" onClick={() => { setMenuFor(null); setDialog({ kind: 'editWorkspace', project, workspace: ws }); }}>Edit</button>
-                                <button type="button" onClick={() => { setMenuFor(null); setDialog({ kind: 'position', workspace: ws }); }}>Position and size…</button>
-                                <hr aria-hidden="true" />
-                                <button
-                                  type="button"
-                                  className="destructive"
-                                  onClick={() => {
-                                    setMenuFor(null);
-                                    openDeleteWorkspace(ws, 'tree');
-                                  }}
-                                >
-                                  Delete workspace…
-                                </button>
-                              </div>
-                            ) : null}
                           </li>
-                        );
-                      })}
-                    </ul>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                        ) : listedIn(project.id) === undefined ? (
+                          <li role="none">
+                            <SkeletonRows count={1} label={`Workspaces of ${project.name}`} status={STRINGS.loadingWorkspaces} />
+                          </li>
+                        ) : null}
+                        {(listedIn(project.id) ?? []).map((ws) => {
+                          const wkey = `w:${ws.id}`;
+                          const wSelected = selection?.kind === 'workspace' && selection.id === ws.id;
+                          return (
+                            <li key={ws.id} role="none">
+                              <TreeRow
+                                nodeKey={wkey}
+                                name={ws.name}
+                                title={ws.directory ?? `${ws.name} (${profileName(ws.harnessProfileId)})`}
+                                selected={wSelected}
+                                tabbable={(treeFocus ?? visibleNodes[0]?.key) === wkey}
+                                describedBy={`${treeStatusDescId('workspace', ws.id)} ${costDescId('tree-workspace', ws.id)}`}
+                                count={(sessionsByWorkspace[ws.id] ?? knownSessions[ws.id])?.length}
+                                menuItems={workspaceMenuItems((action) => onWorkspaceMenu(project, ws, action, 'tree'))}
+                                onFocus={() => setTreeFocus(wkey)}
+                                onActivate={() => selectWorkspace(ws)}
+                              >
+                                {ws.directoryMissing ? <DirectoryWarning /> : null}
+                                <TreeSlots
+                                  node={`Workspace ${ws.name}`}
+                                  sessionCount={(sessionsByWorkspace[ws.id] ?? knownSessions[ws.id])?.length ?? null}
+                                  agg={summary?.workspaces[ws.id]}
+                                  loading={summary === null}
+                                  statusDescId={treeStatusDescId('workspace', ws.id)}
+                                  cost={valueFor(costs, 'workspaces', ws.id)}
+                                  costError={costError}
+                                  descId={costDescId('tree-workspace', ws.id)}
+                                />
+                              </TreeRow>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        {settingsLink}
       </aside>
       <div className="pane-splitter" role="separator" aria-orientation="vertical" aria-label="Resize tree" tabIndex={-1} onPointerDown={onResizeTree} />
       <section className="viewport-pane" aria-label="Viewport">
         {noProjects || !selectedProject ? (
-          <div className="empty-card centred-card">
+          <div className="empty-state centred-card">
             <p>{STRINGS.noProjects}</p>
-            <button type="button" onClick={() => setDialog({ kind: 'newProject' })}>
+            <button type="button" className="primary" onClick={() => setDialog({ kind: 'newProject' })}>
               {STRINGS.newProject}
             </button>
           </div>
+        ) : workspacesFor !== selectedProject.id ? (
+          detailsProject || openSession ? null : (
+            <PendingWorkspaces error={workspacesError} onRetry={() => setWorkspacesReload((n) => n + 1)} />
+          )
         ) : workspaces.length === 0 ? (
-          <div className="empty-card centred-card">
+          <div className="empty-state centred-card">
             <p>{STRINGS.noWorkspaces}</p>
-            <button type="button" onClick={() => setDialog({ kind: 'newWorkspace', project: selectedProject })}>
+            <button type="button" className="primary" onClick={() => setDialog({ kind: 'newWorkspace', project: selectedProject })}>
               {STRINGS.newWorkspace}
             </button>
           </div>
@@ -918,7 +1094,7 @@ export function ProjectsView() {
               project={detailsProject}
               initialSessionId={detailsSessionId}
               onBack={closeDetails}
-              onDeleteProject={() => setDialog({ kind: 'deleteProject', project: detailsProject })}
+              onAction={(action) => onProjectMenu(detailsProject, action)}
             />
           ) : null}
           {openSession && openNow ? (
@@ -934,28 +1110,42 @@ export function ProjectsView() {
                 }}
               >
                 {/* A lost session has no terminal: focus starts on Back to canvas (006 D15). */}
-                <button ref={backButton} type="button" onClick={closeOpenView} aria-keyshortcuts="Control+Shift+W Meta+Shift+W" title="Back to canvas (Cmd/Ctrl+Shift+W)">
-                  <span aria-hidden="true">←</span>
-                  <span>Back to canvas</span>
+                <button
+                  ref={backButton}
+                  type="button"
+                  className="ghost compact"
+                  onClick={closeOpenView}
+                  aria-label="Back to canvas"
+                  aria-keyshortcuts="Control+Shift+W Meta+Shift+W"
+                  title="Back to canvas (Cmd/Ctrl+Shift+W)"
+                >
+                  <Icon name="back" />
+                  <span>Canvas</span>
                 </button>
-                <span className="open-view__name">{openSession.name}</span>
+                <span className="open-view__name">{openNow.name}</span>
                 <span className="open-view__harness">{profileName(openNow.harnessProfileId)}</span>
                 <StatusBadge status={openNow.status === 'running' ? (liveStatus[openNow.id] ?? 'unknown') : 'exited'} />
                 <span className="open-view__status">{lifecycleText(openNow)}</span>
                 <span className="open-view__spacer" />
-                {openNow.status !== 'lost' ? (
-                  <button type="button" aria-label="Search history" onClick={() => setHistoryOpen(true)}>
-                    <span aria-hidden="true">⌕</span>
-                    <span className="open-view__label">Search history</span>
-                  </button>
-                ) : null}
-                {openNow.status === 'running' ? (
-                  <button type="button" aria-label="End session" onClick={() => setSessionDialog({ kind: 'end', session: openNow })}>
-                    <span aria-hidden="true">✕</span>
-                    <span className="open-view__label">End session…</span>
-                  </button>
-                ) : null}
                 <CostValue className="open-view__cost" agg={valueFor(costs, 'sessions', openNow.id)} error={costError} descId={costDescId('open-view', openNow.id)} />
+                <button
+                  type="button"
+                  className="icon-button compact open-view__menu"
+                  aria-label="Session actions"
+                  title="Session actions"
+                  aria-haspopup="menu"
+                  aria-expanded={openMenu.isOpen}
+                  onClick={(e) => openMenu.toggleFrom(e.currentTarget)}
+                >
+                  <Icon name="more" />
+                </button>
+                <Menu
+                  menu={openMenu}
+                  label="Session actions"
+                  items={sessionMenuItems(openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0), (action) =>
+                    onTileAction(openNow, action),
+                  )}
+                />
               </div>
               {endedBannerText(openNow) !== null ? (
                 <p role="status" className="open-view__banner">
@@ -999,6 +1189,7 @@ export function ProjectsView() {
             <Canvas
               sessions={sessionsByWorkspace}
               sessionsLoad={sessionsLoad}
+              sessionsError={sessionsError}
               onRetrySessions={() => setSessionsReload((n) => n + 1)}
               thumbnails={thumbnails}
               liveStatus={liveStatus}
@@ -1011,18 +1202,16 @@ export function ProjectsView() {
               onTileAction={onTileAction}
               onNewSession={(workspaceId) => {
                 const ws = workspaces.find((w) => w.id === workspaceId);
-                if (ws) setSessionDialog({ kind: 'new', workspace: ws });
+                if (ws) void quickStart(ws);
               }}
+              startingIds={startingIds}
               workspaces={workspaces}
               view={currentView}
               onViewChange={setView}
               onGeometry={saveGeometry}
               onFrameAction={(id, action) => {
                 const ws = workspaces.find((w) => w.id === id);
-                if (!ws || !selectedProject) return;
-                if (action === 'position') setDialog({ kind: 'position', workspace: ws });
-                else if (action === 'delete') openDeleteWorkspace(ws, 'frame');
-                else setDialog({ kind: 'editWorkspace', project: selectedProject, workspace: ws });
+                if (ws && selectedProject) onWorkspaceMenu(selectedProject, ws, action, 'frame');
               }}
               onLayoutError={(retry) => setToast({ text: STRINGS.layoutNotSaved, retry })}
               onAnnounce={setAnnouncement}
@@ -1039,12 +1228,12 @@ export function ProjectsView() {
         {statusError ? (
           // 011: the info banner does not take focus; the last statuses stay on the slots. Inside the viewport so the
           // projects grid gives it no row of its own (it is positioned over the canvas, like the toast).
-          <div className="banner viewport-banner" role="status">
+          <Banner className="viewport-banner" role="status">
             <p>Status updates have stopped. The statuses shown may be out of date.</p>
             <button type="button" onClick={() => setStatusError(false)}>
               Dismiss
             </button>
-          </div>
+          </Banner>
         ) : null}
       </section>
       <div className="visually-hidden" role="status" aria-live="polite">
@@ -1063,6 +1252,11 @@ export function ProjectsView() {
               }}
             >
               {toast.action.label}
+            </button>
+          ) : null}
+          {toast.sticky ? (
+            <button type="button" className="ghost" onClick={() => setToast(null)}>
+              Dismiss
             </button>
           ) : null}
           {toast.retry ? (
@@ -1187,7 +1381,7 @@ export function ProjectsView() {
             x: dialog.workspace.x,
             y: dialog.workspace.y,
             columns: columnsFor(dialog.workspace.width),
-            height: Math.max(dialog.workspace.height, minFrameHeight(0, 1)),
+            height: effectiveHeight(dialog.workspace.height, sessionsByWorkspace[dialog.workspace.id]?.length ?? 0, columnsFor(dialog.workspace.width)),
           }}
           onClose={() => setDialog(null)}
           onSave={(values) => savePosition(dialog.workspace, values)}

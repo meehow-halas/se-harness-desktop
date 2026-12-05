@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import { IPC, type FrameGeometryDto, type ProjectDto, type ProjectInputDto, type WorkspaceDto, type WorkspaceInputDto } from '../../shared/api';
 import {
   frameHeightForRows,
+  columnsFor,
+  effectiveHeight,
   frameWidthForColumns,
   minFrameHeight,
   minFrameWidth,
@@ -104,15 +106,18 @@ function assertFits(store: ProjectStore, projectId: string, self: string, name: 
   if (clash) throw new ValidationError(`${name} cannot move there: overlaps ${clash.overlapName}.`);
 }
 
-export function registerProjectIpc(ipc: IpcHandleTarget, store: ProjectStore): void {
+// `tileCount` is the number of session tiles in a workspace's frame. The stored layout is fitted to it before it is
+// read or checked.
+export function registerProjectIpc(ipc: IpcHandleTarget, store: ProjectStore, tileCount: (workspaceId: string) => number): void {
   ipc.handle(IPC.projectList, () => store.listProjects().map(toProjectDto));
   ipc.handle(IPC.projectCreate, (_e, input) => toProjectDto(store.createProject(asInput(input))));
   ipc.handle(IPC.projectUpdate, (_e, id, input) => toProjectDto(store.updateProject(asId(id, 'project'), asInput(input))));
-  ipc.handle(IPC.workspaceList, (_e, projectId) => store.listWorkspaces(asId(projectId, 'project')).map(toWorkspaceDto));
+  ipc.handle(IPC.workspaceList, (_e, projectId) => store.fitFrames(asId(projectId, 'project'), tileCount).map(toWorkspaceDto));
   ipc.handle(IPC.workspaceCreate, (_e, projectId, input, place) => {
     const pid = asId(projectId, 'project');
     const data = asInput(input);
     const at = asPlace(place);
+    store.fitFrames(pid, tileCount);
     // New frames are NEW_FRAME_COLUMNS wide and one row high; check the layout before inserting anything.
     assertFits(store, pid, '', data.name, { x: at.x, y: at.y, width: frameWidthForColumns(NEW_FRAME_COLUMNS), height: frameHeightForRows(1) });
     const created = store.createWorkspace(pid, { name: data.name, harnessProfileId: data.harnessProfileId, directory: data.directory }, at);
@@ -127,6 +132,9 @@ export function registerProjectIpc(ipc: IpcHandleTarget, store: ProjectStore): v
     const workspace = store.getWorkspace(wid);
     if (!workspace) throw new ValidationError('This workspace no longer exists.');
     const next = asGeometry(geometry);
+    store.fitFrames(workspace.projectId, tileCount);
+    // A height that is valid for an empty frame still grows to the tiles; a smaller one is refused below.
+    if (next.height >= MIN_HEIGHT_NO_TILES) next.height = effectiveHeight(next.height, tileCount(wid), columnsFor(next.width));
     assertFits(store, workspace.projectId, wid, workspace.name, next);
     return toWorkspaceDto(store.setGeometry(wid, next));
   });

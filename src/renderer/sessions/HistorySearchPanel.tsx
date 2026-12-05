@@ -1,6 +1,8 @@
 import { useEffect, useReducer, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { HISTORY_RESULT_CAP, type HistorySearchDto } from '../../shared/api';
 import { nextMenuIndex } from './SessionTile';
+import { Banner } from '../ui/Banner';
+import { SkeletonRows } from '../ui/Skeleton';
 import '../styles/sessions.css';
 
 // The history panel (006 D17): docked to the right of the terminal and overlaying it; it never resizes the terminal.
@@ -110,23 +112,24 @@ export function PanelBody({
     <>
       <div id="history-status" className="history-panel__status" aria-busy={state.status === 'loading'} role="status">
         {state.status === 'idle' ? 'Type to search the full history.' : null}
-        {state.status === 'loading' ? 'Searching…' : null}
-        {state.status === 'done' && count === 0 ? noMatchesText(state.searched) : null}
+        {state.status === 'loading' ? <span className="visually-hidden">Searching…</span> : null}
+        {state.status === 'done' && count === 0 ? <p className="history-panel__none">{noMatchesText(state.searched)}</p> : null}
         {state.status === 'done' && count > 0 ? matchCountText(count) : null}
       </div>
+      {state.status === 'loading' ? <SkeletonRows count={3} label="Search results" status={null} /> : null}
       {cap !== null ? <p className="history-panel__cap">{cap}</p> : null}
       {state.status === 'error' ? (
-        <div role="alert" className="banner">
+        <Banner tone="error" role="alert">
           <p>{searchFailedText(state.error ?? '')}</p>
           <button type="button" onClick={onRetry}>
             Retry
           </button>
-        </div>
+        </Banner>
       ) : null}
       {state.jumpError !== null ? (
-        <div role="alert" className="banner">
+        <Banner tone="error" role="alert">
           <p>{state.jumpError}</p>
-        </div>
+        </Banner>
       ) : null}
       {state.status === 'done' && state.result !== null && state.result.matches.length > 0 ? (
         <ul ref={resultsRef} className="history-panel__results">

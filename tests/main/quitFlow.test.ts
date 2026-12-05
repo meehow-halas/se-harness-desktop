@@ -66,6 +66,15 @@ describe('End all sessions (007)', () => {
     expect(result).toEqual({ ok: true });
   });
 
+  it('asks every session to end without waiting for a slow one', async () => {
+    let release = (): void => undefined;
+    const end = vi.fn((id: string) => (id === 'a' ? new Promise<void>((r) => (release = r)) : Promise.resolve()));
+    const result = endAllSessions(['a', 'b'], end);
+    expect(end.mock.calls.map((c) => c[0])).toEqual(['a', 'b']);
+    release();
+    expect(await result).toEqual({ ok: true });
+  });
+
   it('keeps going after a failure and reports how many did not end, with the first reason', async () => {
     const end = vi.fn(async (id: string) => {
       if (id === 'b') throw new Error('tmux did not answer');

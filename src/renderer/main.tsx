@@ -2,7 +2,9 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { applySystemTheme } from './theme';
 import './styles/tokens.css';
+import './styles/base.css';
 import './styles/app.css';
+import './styles/settings.css';
 
 applySystemTheme(window.matchMedia('(prefers-color-scheme: dark)'), document.documentElement);
 

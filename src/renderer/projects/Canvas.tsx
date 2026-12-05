@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FrameGeometryDto, SessionDto, StatusAggregateDto, WorkspaceDto } from '../../shared/api';
 import { CostValue, costDescId } from '../cost/CostValue';
 import { valueFor, type CostMaps } from '../cost/useCostSummary';
@@ -8,7 +8,6 @@ import {
   clampZoom,
   columnsFor,
   dropPosition,
-  effectiveHeight,
   resizeFrom,
   type ResizeEdges,
   fitZoom,
@@ -18,12 +17,20 @@ import {
   overlaps,
   SNAP,
   snap,
+  workspaceFrame,
   ZOOM_STEP,
   type Frame,
   type Rect,
 } from '../../shared/canvasLayout';
-import { centreOn, scaleOf, tileStale, zoomAround, type CanvasView } from './canvasView';
+import { centreOn, scaleOf, tileStale, zoomAround, type CanvasView, wheelZoom } from './canvasView';
 import { STRINGS } from './strings';
+import { workspaceMenuItems, type WorkspaceAction } from './objectMenus';
+import { ZoomControl } from './ZoomControl';
+import { Icon } from '../ui/Icon';
+import { LoadError } from './loadStates';
+import { trackPointerFocus } from '../ui/pointerFocus';
+import { Menu, useMenu } from '../ui/Menu';
+import { isMenuKey } from '../ui/menuKeys';
 
 const ROW_STEP = 168;
 
@@ -43,7 +50,7 @@ export interface CanvasProps {
   view: CanvasView;
   onViewChange(view: CanvasView): void;
   onGeometry(id: string, geometry: FrameGeometryDto): Promise<void>;
-  onFrameAction(id: string, action: 'edit' | 'rename' | 'position' | 'delete'): void;
+  onFrameAction(id: string, action: WorkspaceAction): void;
   onLayoutError(retry: () => void): void;
   onAnnounce(text: string): void;
   profileName(id: string): string;
@@ -53,6 +60,8 @@ export interface CanvasProps {
   // Sessions per workspace id, and the last thumbnail per session id (006 tiles).
   sessions: Record<string, SessionDto[]>;
   sessionsLoad: 'loading' | 'ready' | 'error';
+  // The reason of a failed session read.
+  sessionsError?: string;
   onRetrySessions(): void;
   thumbnails: Record<string, string | null>;
   // The last hook status per session id (011), and the unread session ids.
@@ -68,15 +77,23 @@ export interface CanvasProps {
   costs: CostMaps | null;
   costError: boolean;
   onTileAction(session: SessionDto, action: SessionTileAction): void;
+  // "+" and the empty frame's "New session": starts at once (017).
   onNewSession(workspaceId: string): void;
+  // Workspaces whose quick start is in flight: their buttons are disabled with a spinner.
+  startingIds: readonly string[];
 }
 
 // Frames of one project: position and size on the 8 px grid, drawn with auto-grown height. Session tiles sit in the
 // frame body (006).
 export function Canvas(props: CanvasProps) {
-  const { workspaces, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession } = props;
+  const { workspaces, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, sessionsError = '', onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession, startingIds } = props;
+  // The one frame menu (017): which workspace it is for.
+  const frameMenu = useMenu();
   const [menuFrame, setMenuFrame] = useState<string | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+  // The unrounded zoom of wheel and pinch gestures.
+  const exactZoom = useRef(0);
+  useEffect(() => trackPointerFocus(window, document.documentElement), []);
   const frameRefs = useRef(new Map<string, HTMLDivElement>());
   const gestureRef = useRef<Gesture | null>(null);
   const [live, setLive] = useState<CanvasView | null>(null);
@@ -103,17 +120,16 @@ export function Canvas(props: CanvasProps) {
   );
 
   const frames: Frame[] = useMemo(
-    () => workspaces.map((w) => ({ id: w.id, x: w.x, y: w.y, width: w.width, height: w.height })),
-    [workspaces],
+    () => workspaces.map((w) => workspaceFrame(w, sessions[w.id]?.length ?? 0)),
+    [workspaces, sessions],
   );
   const byId = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
   // Tab and screen-reader order: row by row, left to right (004 D26).
   const ordered = useMemo(() => [...workspaces].sort((a, b) => a.y - b.y || a.x - b.x), [workspaces]);
 
-  const rectOf = (w: WorkspaceDto): Rect => {
-    const cols = columnsFor(w.width);
-    return { x: w.x, y: w.y, width: w.width, height: effectiveHeight(w.height, 0, cols) };
-  };
+  const tileCount = (id: string): number => sessions[id]?.length ?? 0;
+  const rectOf = (w: WorkspaceDto): Rect => workspaceFrame(w, tileCount(w.id));
+  const minHeightOf = (id: string, width: number): number => minFrameHeight(tileCount(id), columnsFor(width));
 
   const nameOf = (id: string): string => byId.get(id)?.name ?? '';
 
@@ -140,8 +156,8 @@ export function Canvas(props: CanvasProps) {
       const current = latestView.current;
       let next: CanvasView;
       if (e.ctrlKey || e.metaKey) {
-        const step = e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
-        next = zoomAround(current, clampZoom(current.zoom + step), anchor);
+        exactZoom.current = wheelZoom(exactZoom.current, current.zoom, e.deltaY, e.ctrlKey);
+        next = zoomAround(current, clampZoom(exactZoom.current), anchor);
       } else if (e.shiftKey) {
         next = { ...current, panX: current.panX - (e.deltaY || e.deltaX) };
       } else {
@@ -258,7 +274,7 @@ export function Canvas(props: CanvasProps) {
       return;
     }
     const ed = edgesOf(g.edge);
-    const min = { width: minFrameWidth(), height: minFrameHeight(0, 1) };
+    const min = { width: minFrameWidth(), height: (width: number) => minHeightOf(g.id, width) };
     const fitted = resizeFrom(frames, g.id, g.origin, ed, { dx, dy }, min);
     // The requested rect (before stopping at a neighbour) decides whether to show the collision warning.
     const sdx = ed.e || ed.w ? snap(dx) : 0;
@@ -308,36 +324,44 @@ export function Canvas(props: CanvasProps) {
   // Keyboard move and resize on a focused frame (004 D26). Same rules as the pointer.
   function onFrameKey(e: React.KeyboardEvent<HTMLDivElement>, w: WorkspaceDto) {
     if (e.target !== e.currentTarget) return;
+    if (isMenuKey(e)) {
+      e.preventDefault();
+      setMenuFrame(w.id);
+      frameMenu.openAtElement(e.currentTarget);
+      return;
+    }
     const step = e.shiftKey ? 64 : SNAP;
     const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
     if (!arrow || !e.altKey) return;
     e.preventDefault();
+    const current = rectOf(w);
     if (e.altKey && e.ctrlKey) {
       // One tile column is 256 px, one tile row is 168 px (see canvasLayout).
       const width = frameWidthForColumns(Math.max(1, columnsFor(w.width) + arrow[0]));
-      const height = Math.max(minFrameHeight(0, 1), w.height + arrow[1] * ROW_STEP);
+      const min = minHeightOf(w.id, width);
+      if (arrow[1] < 0 && current.height <= min) {
+        onAnnounce(STRINGS.refusedSmaller(w.name));
+        return;
+      }
+      const height = Math.max(min, current.height + arrow[1] * ROW_STEP);
       const candidate = { x: w.x, y: w.y, width, height };
       if (!frames.every((f) => f.id === w.id || !overlaps(f, candidate))) {
         const clash = frames.find((f) => f.id !== w.id && overlaps(f, candidate));
         onAnnounce(STRINGS.refusedResize(w.name, nameOf(clash?.id ?? '')));
         return;
       }
-      if (height < minFrameHeight(0, 1)) {
-        onAnnounce(STRINGS.refusedSmaller(w.name));
-        return;
-      }
       void save(w, { x: w.x, y: w.y, width, height }, STRINGS.resized(w.name, columnsFor(width), height));
       return;
     }
     if (!e.altKey) return;
-    const candidate = { x: w.x + arrow[0] * step, y: w.y + arrow[1] * step, width: w.width, height: w.height };
+    const candidate = { x: w.x + arrow[0] * step, y: w.y + arrow[1] * step, width: w.width, height: current.height };
     const valid = dropPosition(frames, w.id, candidate);
     if (!valid) {
       const clash = frames.find((f) => f.id !== w.id && overlaps(f, candidate));
       onAnnounce(STRINGS.refusedMove(w.name, nameOf(clash?.id ?? '')));
       return;
     }
-    void save(w, { x: valid.x, y: valid.y, width: w.width, height: w.height }, `${w.name} moved to X ${valid.x}, Y ${valid.y}`);
+    void save(w, { x: valid.x, y: valid.y, width: w.width, height: current.height }, `${w.name} moved to X ${valid.x}, Y ${valid.y}`);
   }
 
   async function save(w: WorkspaceDto, geometry: FrameGeometryDto, announcement: string) {
@@ -390,7 +414,7 @@ export function Canvas(props: CanvasProps) {
                 }}
                 data-frame
                 role="group"
-                aria-label={STRINGS.frameLabel(w.name, 0)}
+                aria-label={STRINGS.frameLabel(w.name, frameSessions.length)}
                 aria-describedby={costDescId('frame', w.id)}
                 tabIndex={0}
                 aria-current={isSelected ? 'true' : undefined}
@@ -398,9 +422,13 @@ export function Canvas(props: CanvasProps) {
                 style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
                 onFocus={() => onSelect(w.id)}
                 onKeyDown={(e) => onFrameKey(e, w)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenuFrame(w.id);
+                  frameMenu.openAtPoint(e.clientX, e.clientY, e.currentTarget);
+                }}
               >
                 <div className="frame-header" onPointerDown={(e) => startFrameGesture(e, w.id, 'move')}>
-                  <span aria-hidden="true" className="frame-grip">⠿</span>
                   <span className="frame-name" title={w.name}>
                     {w.name}
                   </span>
@@ -421,70 +449,51 @@ export function Canvas(props: CanvasProps) {
                     })()}
                   </span>
                   <CostValue className="frame-cost-slot" agg={valueFor(costs, 'workspaces', w.id)} error={costError} descId={costDescId('frame', w.id)} />
-                  <button type="button" className="frame-new" onClick={() => onNewSession(w.id)}>
-                    <span aria-hidden="true">+</span>
+                  <button
+                    type="button"
+                    className="icon-button compact frame-new"
+                    title="New session"
+                    disabled={startingIds.includes(w.id)}
+                    aria-busy={startingIds.includes(w.id)}
+                    onClick={() => onNewSession(w.id)}
+                  >
+                    <Icon name={startingIds.includes(w.id) ? 'spinner' : 'plus'} className={startingIds.includes(w.id) ? 'spinner' : undefined} />
                     <span className="visually-hidden">New session</span>
                   </button>
                   <button
                     type="button"
-                    className="frame-menu"
+                    className="icon-button compact frame-menu"
                     aria-label="Workspace actions"
+                    title="Workspace actions"
                     aria-haspopup="menu"
-                    aria-expanded={menuFrame === w.id}
-                    onClick={() => setMenuFrame(menuFrame === w.id ? null : w.id)}
-                  >
-                    ⋯
-                  </button>
-                </div>
-                {menuFrame === w.id ? (
-                  <div
-                    className="frame-menu-list"
-                    role="menu"
-                    aria-label="Workspace actions"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') setMenuFrame(null);
+                    aria-expanded={frameMenu.isOpen && menuFrame === w.id}
+                    onClick={(e) => {
+                      // A second click closes the menu; a press on another frame's button closes it first (outside click).
+                      setMenuFrame(w.id);
+                      frameMenu.toggleFrom(e.currentTarget);
                     }}
                   >
-                    {(['edit', 'rename', 'position', 'delete'] as const).map((action) => (
-                      <Fragment key={action}>
-                        {action === 'delete' ? <hr aria-hidden="true" /> : null}
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className={action === 'delete' ? 'destructive' : undefined}
-                          onClick={() => {
-                            setMenuFrame(null);
-                            onFrameAction(w.id, action);
-                          }}
-                        >
-                          {action === 'edit'
-                            ? 'Edit'
-                            : action === 'rename'
-                              ? 'Rename'
-                              : action === 'position'
-                                ? 'Position and size…'
-                                : 'Delete workspace…'}
-                        </button>
-                      </Fragment>
-                    ))}
-                  </div>
-                ) : null}
+                    <Icon name="more" />
+                  </button>
+                </div>
                 <div className="frame-body">
                   {sessionsLoad === 'loading' ? (
-                    <div className="tile-placeholder" role="status">
-                      Loading sessions…
+                    <div className="tile-placeholder tile-placeholder--loading" role="status">
+                      <span className="visually-hidden">Loading sessions…</span>
                     </div>
                   ) : sessionsLoad === 'error' ? (
-                    <div className="tile-placeholder" role="alert">
-                      <span>Could not load sessions.</span>
-                      <button type="button" onClick={onRetrySessions}>
-                        Retry
-                      </button>
-                    </div>
+                    <LoadError text="Could not load sessions." reason={sessionsError} onRetry={onRetrySessions} />
                   ) : frameSessions.length === 0 ? (
                     <div className="tile-placeholder">
                       <span>No sessions yet</span>
-                      <button type="button" onClick={() => onNewSession(w.id)}>
+                      <button
+                        type="button"
+                        className="primary compact"
+                        disabled={startingIds.includes(w.id)}
+                        aria-busy={startingIds.includes(w.id)}
+                        onClick={() => onNewSession(w.id)}
+                      >
+                        {startingIds.includes(w.id) ? <Icon name="spinner" className="spinner" /> : null}
                         New session
                       </button>
                     </div>
@@ -521,20 +530,22 @@ export function Canvas(props: CanvasProps) {
           })}
         </div>
       </div>
-      <div className="zoom-toolbar" role="toolbar" aria-label="Zoom">
-        <button type="button" aria-label="Zoom out" onClick={() => zoomBy(-ZOOM_STEP)} disabled={shown.zoom <= 50}>
-          −
-        </button>
-        <button type="button" aria-label="Reset zoom to 100%" onClick={() => setZoom(100)}>
-          {shown.zoom}%
-        </button>
-        <button type="button" aria-label="Zoom in" onClick={() => zoomBy(ZOOM_STEP)} disabled={shown.zoom >= 150}>
-          +
-        </button>
-        <button type="button" onClick={fitAll}>
-          Fit all
-        </button>
-      </div>
+      <ZoomControl
+        zoom={shown.zoom}
+        min={50}
+        max={150}
+        onZoomIn={() => zoomBy(ZOOM_STEP)}
+        onZoomOut={() => zoomBy(-ZOOM_STEP)}
+        onReset={() => setZoom(100)}
+        onFitAll={fitAll}
+      />
+      <Menu
+        menu={frameMenu}
+        label="Workspace actions"
+        items={workspaceMenuItems((action) => {
+          if (menuFrame !== null) onFrameAction(menuFrame, action);
+        })}
+      />
     </div>
   );
 }

@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { MAX_CHILDREN_KEY, MAX_CHILDREN_MAX, MAX_CHILDREN_MIN, clampMaxChildren } from '../../shared/orchestration';
 import { SCREEN_READER_KEY } from '../terminal/screenReader';
 import { KEEP_AWAKE_KEY, type KeepAwakeState } from '../../shared/lifecycle';
+import { ThemeSetting } from './ThemeSetting';
+import { Banner } from '../ui/Banner';
+import { SkeletonRows } from '../ui/Skeleton';
 import { MAX_CHILDREN_ERROR, createSerialSaver, planMaxChildrenSave, type MaxChildrenSaveResult } from '../sessions/orchestrationView';
 
 type Load =
@@ -27,6 +30,11 @@ export function GeneralView() {
   const saverRef = useRef<ReturnType<typeof createSerialSaver> | null>(null);
   const latestRef = useRef<number | null>(null);
 
+  const [attempt, setAttempt] = useState(0);
+  function read() {
+    setLoad({ state: 'loading' });
+    setAttempt((n) => n + 1);
+  }
   useEffect(() => {
     let cancelled = false;
     Promise.all([
@@ -50,7 +58,7 @@ export function GeneralView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   // Saved at once on change (007). On failure the box reverts and says so.
   function onKeepAwake(next: boolean) {
@@ -124,38 +132,30 @@ export function GeneralView() {
   }
 
   return (
-    <section aria-labelledby="general-heading">
+    <section aria-labelledby="general-heading" className="settings-page">
       <h2 id="general-heading">General</h2>
-      {load.state === 'loading' ? <p>Loading…</p> : null}
+      <ThemeSetting />
+      {load.state === 'loading' ? <SkeletonRows count={3} label="Loading settings" /> : null}
       {load.state === 'error' ? (
-        <div className="banner" role="alert">
-          Settings could not be read. {load.message}
-        </div>
+        <Banner tone="error" role="alert">
+          <span>Settings could not be read. {load.message}</span>
+          <button type="button" onClick={read}>
+            Retry
+          </button>
+        </Banner>
       ) : null}
       {load.state === 'ready' ? (
         <>
-          <label>
-            <input type="checkbox" checked={load.toggleOn} onChange={(e) => onToggle(e.target.checked)} /> Screen reader mode for terminals
-          </label>
-          <p className="help">
-            {load.osReports
-              ? 'Your system reports assistive technology, so screen reader mode is on whatever this setting says.'
-              : 'Turn this on if you use a screen reader and your system does not report it.'}
-          </p>
-          <div>
-            <label>
+          <section aria-labelledby="power-heading" className="card">
+            <h3 id="power-heading">Power</h3>
+            <label className="check">
               <input type="checkbox" checked={load.keepAwakeOn} onChange={(e) => onKeepAwake(e.target.checked)} /> Keep the system awake while agents are working
             </label>
             <p className="help">Prevents the system from sleeping when idle while any session is working. Does not prevent sleep when you close the lid.</p>
             <p role="status">{keepAwakeStatusText(load.keepAwakeOn, load.keepAwakeState)}</p>
-          </div>
-          {saveError !== null ? (
-            <div className="banner" role="alert">
-              {saveError}
-            </div>
-          ) : null}
+          </section>
 
-          <section aria-labelledby="orchestration-heading">
+          <section aria-labelledby="orchestration-heading" className="card">
             <h3 id="orchestration-heading">Agent orchestration</h3>
             <div className="field">
               <label htmlFor="max-children">Max child sessions per orchestrator</label>
@@ -182,12 +182,29 @@ export function GeneralView() {
                 How many live child sessions one agent can run at once. {MAX_CHILDREN_MAX} is the maximum. Applies to new sessions only.
               </p>
               {maxError !== null ? (
-                <p id="max-children-error" className="error" role="alert">
+                <p id="max-children-error" className="field-error" role="alert">
                   {maxError}
                 </p>
               ) : null}
             </div>
           </section>
+
+          <section aria-labelledby="terminal-heading" className="card">
+            <h3 id="terminal-heading">Terminal</h3>
+            <label className="check">
+              <input type="checkbox" checked={load.toggleOn} onChange={(e) => onToggle(e.target.checked)} /> Screen reader mode for terminals
+            </label>
+            <p className="help">
+              {load.osReports
+                ? 'Your system reports assistive technology, so screen reader mode is on whatever this setting says.'
+                : 'Turn this on if you use a screen reader and your system does not report it.'}
+            </p>
+          </section>
+          {saveError !== null ? (
+            <Banner tone="error" role="alert">
+              <span>{saveError}</span>
+            </Banner>
+          ) : null}
         </>
       ) : null}
     </section>

@@ -3,6 +3,8 @@ import type { ArchiveListSessionDto, StoredOutputDto } from '../../shared/api';
 import { parseAnsi } from '../../shared/ansiRender';
 import { styleOf } from '../sessions/SessionTile';
 import { archiveStatusText, shortDateTime } from './ProjectDetailsView';
+import { Banner } from '../ui/Banner';
+import { SkeletonRows } from '../ui/Skeleton';
 
 // Stored output of an ended or archived session (014): read-only, with colours. No input reaches the session. The text
 // can be selected and copied. "Back to list" is visible in the narrow layout, where the list is replaced.
@@ -11,7 +13,7 @@ type Load = { state: 'loading' } | { state: 'ready'; output: StoredOutputDto | n
 export function StoredOutputViewer({ session, onBack }: { session: ArchiveListSessionDto | null; onBack(): void }) {
   if (session === null) {
     return (
-      <section className="stored-viewer stored-viewer--empty" aria-label="Stored output">
+      <section className="stored-viewer empty-state" aria-label="Stored output">
         <p>Select a session to view its output.</p>
       </section>
     );
@@ -54,17 +56,17 @@ function SessionOutput({ session, onBack }: { session: ArchiveListSessionDto; on
           .filter((x): x is string => x !== null)
           .join(' · ')}
       </p>
-      {load.state === 'loading' ? <p aria-busy="true">Loading output…</p> : null}
+      {load.state === 'loading' ? <SkeletonRows count={6} label="Stored output" status="Loading output…" /> : null}
       {load.state === 'error' ? (
-        <div role="alert" className="banner">
+        <Banner tone="error" role="alert">
           <p>{`Could not read the stored output. ${load.reason}`}</p>
           <button type="button" onClick={refresh}>
             Retry
           </button>
-        </div>
+        </Banner>
       ) : null}
       {load.state === 'ready' && load.output === null ? (
-        <div>
+        <div className="empty-state">
           <p>No stored output for this session.</p>
           <p>Output is stored when a session ends or is deleted.</p>
         </div>

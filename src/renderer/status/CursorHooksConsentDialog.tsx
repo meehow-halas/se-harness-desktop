@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { CursorHooksApplyDto, CursorHooksOfferDto } from '../../shared/api';
 import { Modal } from '../projects/dialogs';
 import { HooksDiff } from './HooksDiff';
+import { Banner } from '../ui/Banner';
 
 // App name used in the consent text (010 D13). One constant, no i18n library.
 export const APP_NAME = 'SE Harness';
@@ -74,13 +75,13 @@ export function CursorHooksConsentDialog(props: CursorHooksConsentDialogProps) {
     <Modal title="Set up Cursor status tracking?" onClose={() => void decline()} busy={busy}>
       <div aria-busy={busy || undefined}>
         {offer.kind === 'error' ? (
-          <div className="banner" role="alert">
+          <Banner tone="error" role="alert">
             <p>
               Could not read {offer.path}. {offer.reason}
               {offer.line !== null ? ` (line ${offer.line})` : ''} The file was not changed. Fix the file and try again, or
               continue without status tracking.
             </p>
-          </div>
+          </Banner>
         ) : (
           <>
             <p id="cursor-hooks-consent-body">
@@ -94,20 +95,20 @@ export function CursorHooksConsentDialog(props: CursorHooksConsentDialogProps) {
           </>
         )}
         {failure && (
-          <div className="banner" role="alert">
+          <Banner tone="error" role="alert">
             <p>{failure}</p>
-          </div>
+          </Banner>
         )}
         <div className="dialog-actions">
           <button type="button" onClick={() => void decline()} disabled={busy}>
             Don&apos;t set up
           </button>
           {offer.kind === 'plan' ? (
-            <button type="button" data-initial-focus onClick={() => void add()} disabled={busy} aria-describedby="cursor-hooks-consent-body">
+            <button type="button" className="primary" data-initial-focus onClick={() => void add()} disabled={busy} aria-describedby="cursor-hooks-consent-body">
               {busyLabel ?? 'Add hooks'}
             </button>
           ) : (
-            <button type="button" onClick={() => void retry()} disabled={busy}>
+            <button type="button" className="primary" onClick={() => void retry()} disabled={busy}>
               Try again
             </button>
           )}

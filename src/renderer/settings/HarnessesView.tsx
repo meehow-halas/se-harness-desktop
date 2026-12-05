@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HarnessProfileDto, HarnessProfileInput, TmuxStatusDto } from '../../shared/api';
+import { Banner } from '../ui/Banner';
+import { RowMenu } from '../ui/RowMenu';
+import { SkeletonRows } from '../ui/Skeleton';
+import { DialogClose } from '../ui/DialogClose';
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; profiles: HarnessProfileDto[] };
 
@@ -28,7 +32,7 @@ function emptyInput(): HarnessProfileInput {
 }
 
 function toInput(p: HarnessProfileDto): HarnessProfileInput {
-  return { ...p, args: p.args, env: p.env };
+  return { ...p };
 }
 
 export function HarnessesView() {
@@ -58,6 +62,9 @@ export function HarnessesView() {
     await refresh();
   };
 
+  const empty = load.state === 'ready' && load.profiles.length === 0;
+  const newProfile = (opener: HTMLElement) => setEditing({ input: emptyInput(), opener });
+
   return (
     <section aria-labelledby="harnesses-heading">
       <h2 id="harnesses-heading">Harnesses</h2>
@@ -66,67 +73,50 @@ export function HarnessesView() {
         <TmuxBanner reason={tmux.reason} command={tmux.command} />
       )}
 
-      <div className="toolbar">
-        <button type="button" onClick={(e) => setEditing({ input: emptyInput(), opener: e.currentTarget })}>
-          New profile
-        </button>
-        <button type="button" onClick={() => void restore()}>
-          Restore built-in profiles
-        </button>
-      </div>
+      {empty ? null : (
+        <div className="toolbar">
+          <button type="button" className="primary" onClick={(e) => newProfile(e.currentTarget)}>
+            New profile
+          </button>
+          <RowMenu label="Harness page actions" items={[{ key: 'restore', label: 'Restore built-in profiles', onSelect: () => void restore() }]} />
+        </div>
+      )}
 
       {notice && <p role="status">{notice}</p>}
 
-      {load.state === 'loading' && <p role="status">Loading harness profiles…</p>}
+      {load.state === 'loading' && <SkeletonRows count={3} label="Loading harness profiles" status="Loading harness profiles…" />}
       {load.state === 'error' && (
-        <p role="alert">Could not load harness profiles: {load.message}. Restart the app or try again.</p>
+        <Banner tone="error" role="alert">
+          <p>Could not load harness profiles: {load.message}. Restart the app or try again.</p>
+          <button type="button" onClick={() => void refresh()}>
+            Retry
+          </button>
+        </Banner>
       )}
-      {load.state === 'ready' && load.profiles.length === 0 && (
-        <p>No harness profiles. Create one, or restore the built-in profiles.</p>
+      {empty && (
+        <div className="empty-state">
+          <p>No harness profiles. Create one, or restore the built-in profiles.</p>
+          <div className="empty-state__actions">
+            <button type="button" className="primary" onClick={(e) => newProfile(e.currentTarget)}>
+              New profile
+            </button>
+            <button type="button" onClick={() => void restore()}>
+              Restore built-in profiles
+            </button>
+          </div>
+        </div>
       )}
       {load.state === 'ready' && load.profiles.length > 0 && (
-        <table className="harness-table">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Command</th>
-              <th scope="col">Status</th>
-              <th scope="col">
-                <span className="visually-hidden">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {load.profiles.map((p) => (
-              <tr key={p.id} className={p.status.level === 'unavailable' ? 'is-unavailable' : undefined}>
-                <td>{p.name}</td>
-                <td title={p.resolvedPath ?? undefined}>{p.command}</td>
-                <td>
-                  <span className={`badge badge-${p.status.level}`} role="status">
-                    {STATUS_LABEL[p.status.level]}
-                  </span>
-                  {p.status.reason && <span className="reason"> {p.status.reason}</span>}
-                </td>
-                <td className="row-actions">
-                  <button
-                    type="button"
-                    aria-label={`Edit ${p.name}`}
-                    onClick={(e) => setEditing({ input: toInput(p), opener: e.currentTarget })}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete ${p.name}`}
-                    onClick={(e) => setDeleting({ profile: p, opener: e.currentTarget })}
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="harness-list" aria-label="Harness profiles">
+          {load.profiles.map((p) => (
+            <HarnessRow
+              key={p.id}
+              profile={p}
+              onEdit={(opener) => setEditing({ input: toInput(p), opener })}
+              onDelete={(opener) => setDeleting({ profile: p, opener })}
+            />
+          ))}
+        </ul>
       )}
 
       {editing && (
@@ -158,10 +148,48 @@ export function HarnessesView() {
   );
 }
 
+// One profile (017): the name button covers the row, so a click anywhere on it edits; the menu holds Edit and Delete.
+export function HarnessRow({
+  profile,
+  onEdit,
+  onDelete,
+}: {
+  profile: HarnessProfileDto;
+  onEdit(opener: HTMLElement): void;
+  onDelete(opener: HTMLElement): void;
+}) {
+  // The menu returns focus to its button before the item runs, so that button is the dialog's opener.
+  const opener = () => document.activeElement as HTMLElement;
+  return (
+    <li className={profile.status.level === 'unavailable' ? 'harness-row is-unavailable' : 'harness-row'}>
+      {/* The button covers the row, so the full resolved path (003) is its tooltip. */}
+      <button type="button" className="harness-row__name" title={profile.resolvedPath ?? undefined} onClick={(e) => onEdit(e.currentTarget)}>
+        {profile.name}
+      </button>
+      <span className="harness-row__command mono">
+        {profile.command}
+      </span>
+      <span className="harness-row__status">
+        <span className={`badge badge-${profile.status.level}`} role="status">
+          {STATUS_LABEL[profile.status.level]}
+        </span>
+        {profile.status.reason && <span className="reason">{profile.status.reason}</span>}
+      </span>
+      <RowMenu
+        label={`Actions for ${profile.name}`}
+        items={[
+          { key: 'edit', label: 'Edit', ariaLabel: `Edit ${profile.name}`, onSelect: () => onEdit(opener()) },
+          { key: 'delete', label: 'Delete', ariaLabel: `Delete ${profile.name}`, danger: true, separatorBefore: true, onSelect: () => onDelete(opener()) },
+        ]}
+      />
+    </li>
+  );
+}
+
 function TmuxBanner({ reason, command }: { reason: string; command: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="banner" role="alert">
+    <Banner tone="error" role="alert">
       <p>
         {reason} tmux 3.4 or newer is required; session start is disabled until it is updated.
       </p>
@@ -176,7 +204,7 @@ function TmuxBanner({ reason, command }: { reason: string; command: string }) {
           {copied ? 'Copied' : 'Copy'}
         </button>
       </p>
-    </div>
+    </Banner>
   );
 }
 
@@ -197,6 +225,8 @@ function ProfileDialog({
 
   useEffect(() => {
     ref.current?.showModal();
+    // The first field, not the close button above it.
+    ref.current?.querySelector('input')?.focus();
     return () => opener?.focus();
   }, [opener]);
 
@@ -241,6 +271,7 @@ function ProfileDialog({
           void save();
         }}
       >
+        <DialogClose onClick={() => ref.current?.close()} />
         <h3 id="profile-title">{form.id ? 'Edit profile' : 'New profile'}</h3>
 
         <label>
@@ -309,10 +340,10 @@ function ProfileDialog({
         {error && <p role="alert" className="field-error">{error}</p>}
 
         <div className="dialog-actions">
-          <button type="button" onClick={() => ref.current?.close()}>
+          <button className="dialog-cancel" type="button" onClick={() => ref.current?.close()}>
             Cancel
           </button>
-          <button type="submit" disabled={invalid || submitting}>
+          <button type="submit" className="primary" disabled={invalid || submitting}>
             Save
           </button>
         </div>
@@ -356,6 +387,7 @@ function DeleteDialog({
 
   return (
     <dialog ref={ref} aria-labelledby="delete-title" onCancel={() => onClose(false)} onClose={() => onClose(false)}>
+      <DialogClose onClick={() => ref.current?.close()} />
       <h3 id="delete-title">Delete {profile.name}?</h3>
       <p>Projects and workspaces that use this profile are listed here once they exist. This cannot be undone.</p>
       <label>
@@ -371,10 +403,10 @@ function DeleteDialog({
       </label>
       {error && <p role="alert" className="field-error">{error}</p>}
       <div className="dialog-actions">
-        <button ref={cancelRef} type="button" onClick={() => ref.current?.close()}>
+        <button className="dialog-cancel" ref={cancelRef} type="button" onClick={() => ref.current?.close()}>
           Cancel
         </button>
-        <button type="button" onClick={() => void remove()}>
+        <button type="button" className="destructive" onClick={() => void remove()}>
           Delete
         </button>
       </div>

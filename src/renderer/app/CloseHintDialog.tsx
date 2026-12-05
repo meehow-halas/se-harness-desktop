@@ -13,7 +13,7 @@ export function CloseHintDialog() {
     <Modal title="Sessions keep running" onClose={() => setOpen(false)} describedBy={textId}>
       <p id={textId}>Closing the window does not stop your sessions. The app stays in the dock. To stop the app, use Quit in the app menu.</p>
       <div className="dialog-actions">
-        <button type="button" onClick={() => setOpen(false)}>
+        <button className="dialog-cancel" type="button" onClick={() => setOpen(false)}>
           Cancel
         </button>
         <button type="button" className="primary" data-initial-focus onClick={() => void window.seh.app.closeWindow()}>

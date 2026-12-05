@@ -2,18 +2,20 @@ import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type 
 import type { HarnessProfileDto, ProjectDto, WorkspaceDto } from '../../shared/api';
 import { selectableHarnesses } from '../harnessChoices';
 import { STRINGS } from './strings';
+import { Banner } from '../ui/Banner';
+import { DialogClose } from '../ui/DialogClose';
 
 // Modal shell: focus moves in, Tab stays inside, Esc cancels, focus returns to the opener on close.
 // `busy`: a request is in flight; Escape does not close the dialog then (the result must land in it).
-export function Modal(props: { title: string; onClose(): void; busy?: boolean; describedBy?: string; children: ReactNode }) {
-  const { title, onClose, busy = false, describedBy, children } = props;
+export function Modal(props: { title: string; onClose(): void; busy?: boolean; describedBy?: string; wide?: boolean; children: ReactNode }) {
+  const { title, onClose, busy = false, describedBy, wide = false, children } = props;
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
 
   useEffect(() => {
     const panel = panelRef.current;
-    (panel?.querySelector<HTMLElement>('[data-initial-focus]') ?? panel?.querySelector<HTMLElement>('input, select, textarea, button'))?.focus();
+    (panel?.querySelector<HTMLElement>('[data-initial-focus]') ?? panel?.querySelector<HTMLElement>('input, select, textarea, button:not(.dialog-close)'))?.focus();
     const returnTo = opener.current;
     return () => returnTo?.focus?.();
   }, []);
@@ -40,7 +42,8 @@ export function Modal(props: { title: string; onClose(): void; busy?: boolean; d
 
   return (
     <div className="modal-backdrop">
-      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy} className="modal" onKeyDown={onKeyDown}>
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy} className={wide ? 'modal modal--wide' : 'modal'} onKeyDown={onKeyDown}>
+        <DialogClose onClick={onClose} disabled={busy} />
         <h2 id={titleId}>{title}</h2>
         {children}
       </div>
@@ -158,16 +161,16 @@ function CursorStatusBanner(props: { directory: string; onSetUp(): Promise<void>
   if (!declined) return null;
   return (
     <>
-      <p className="banner" role="status">
+      <Banner role="status">
         Status tracking for Cursor is off in this folder.{' '}
         <button type="button" disabled={busy} onClick={() => void setUp()}>
           Set up…
         </button>
-      </p>
+      </Banner>
       {error ? (
-        <p className="banner" role="alert">
+        <Banner tone="error" role="alert">
           {error}
-        </p>
+        </Banner>
       ) : null}
     </>
   );
@@ -210,9 +213,9 @@ export function ProjectDialog(props: ProjectDialogProps) {
     <Modal title={props.project ? 'Edit project' : 'New project'} onClose={props.onClose}>
       <form onSubmit={(e) => void submit(e)} noValidate>
         {noHarness ? (
-          <p className="banner" role="status">
+          <Banner role="status">
             {STRINGS.noHarness}
-          </p>
+          </Banner>
         ) : null}
         <Field id="project-name" label="Name">
           <input id="project-name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -224,15 +227,15 @@ export function ProjectDialog(props: ProjectDialogProps) {
           <CursorStatusBanner directory={props.cursorDirectory} onSetUp={() => props.onSetUpCursor!(props.cursorDirectory!)} />
         ) : null}
         {error ? (
-          <p className="banner" role="alert">
+          <Banner tone="error" role="alert">
             {error}
-          </p>
+          </Banner>
         ) : null}
         <div className="dialog-actions">
-          <button type="button" onClick={props.onClose}>
+          <button className="dialog-cancel" type="button" onClick={props.onClose}>
             Cancel
           </button>
-          <button type="submit" disabled={!canSave}>
+          <button className="primary" type="submit" disabled={!canSave}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
@@ -293,15 +296,15 @@ export function WorkspaceDialog(props: WorkspaceDialogProps) {
           <CursorStatusBanner directory={props.cursorDirectory} onSetUp={() => props.onSetUpCursor!(props.cursorDirectory!)} />
         ) : null}
         {error ? (
-          <p className="banner" role="alert">
+          <Banner tone="error" role="alert">
             {error}
-          </p>
+          </Banner>
         ) : null}
         <div className="dialog-actions">
-          <button type="button" onClick={props.onClose}>
+          <button className="dialog-cancel" type="button" onClick={props.onClose}>
             Cancel
           </button>
-          <button type="submit" disabled={!canSave}>
+          <button className="primary" type="submit" disabled={!canSave}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
@@ -367,15 +370,15 @@ export function PositionDialog(props: {
           <input id="pos-height" inputMode="numeric" value={height} onChange={(e) => setHeight(e.target.value)} aria-invalid={errors.height ? true : undefined} />
         </Field>
         {error ? (
-          <p className="banner" role="alert">
+          <Banner tone="error" role="alert">
             {error}
-          </p>
+          </Banner>
         ) : null}
         <div className="dialog-actions">
-          <button type="button" onClick={props.onClose}>
+          <button className="dialog-cancel" type="button" onClick={props.onClose}>
             Cancel
           </button>
-          <button type="submit" disabled={saving || hasErrors}>
+          <button className="primary" type="submit" disabled={saving || hasErrors}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>

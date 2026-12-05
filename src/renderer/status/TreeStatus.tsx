@@ -1,17 +1,6 @@
 import type { StatusAggregateDto } from '../../shared/api';
-import { isDisplayStatus, statusDisplay, type StatusDisplay } from './display';
-
-// The 64 px slot has no room for the status label, so the pill shows a glyph per icon: shape, not colour, tells the status.
-const GLYPHS: Record<StatusDisplay['icon'], string> = {
-  hourglass: '⧗',
-  activity: '▶',
-  bell: '!',
-  'bell-outline': '!?',
-  'check-circle': '✓',
-  'alert-circle': '✕',
-  stop: '■',
-  question: '?',
-};
+import { Icon } from '../ui/Icon';
+import { isDisplayStatus, statusDisplay } from './display';
 
 // The id of a tree node's status sentence, which the tree item points at with aria-describedby.
 export function treeStatusDescId(place: 'project' | 'workspace', id: string): string {
@@ -43,7 +32,7 @@ export function nodeStatusSentence(node: string, sessionCount: number | null, ag
 }
 
 // The status slot of a tree node (011): the unread dot, then one pill with the top status icon and the attention number
-// (hidden at 0). The counters are only in the sentence.
+// (hidden at 0). The slot has no room for the status label: the icon shape, not colour, tells the status. The counters are only in the sentence.
 export function TreeStatus({
   node,
   sessionCount,
@@ -64,7 +53,7 @@ export function TreeStatus({
         <span aria-hidden="true" className="tree-status__visual">
           {agg.counts.unread > 0 ? <span className="unread-dot" /> : null}
           <span className={`status-badge status-badge--${agg.top}`}>
-            <span data-icon={statusDisplay(agg.top).icon}>{GLYPHS[statusDisplay(agg.top).icon]}</span>
+            <Icon name={statusDisplay(agg.top).icon} className="status-badge__icon" />
             {agg.attention > 0 ? <span className="tree-status__attention">{agg.attention}</span> : null}
           </span>
         </span>

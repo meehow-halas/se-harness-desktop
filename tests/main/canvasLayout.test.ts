@@ -5,6 +5,7 @@ import {
   dropPosition,
   effectiveHeight,
   findFreePosition,
+  fitLayout,
   fitResize,
   fitZoom,
   type Frame,
@@ -60,10 +61,21 @@ describe('snap and collision', () => {
   it('pushes frames below a grown frame down together, without overlap', () => {
     const frames = [frame('a', 0, 0, 784, 224), frame('b', 0, 240, 784, 224), frame('c', 0, 480, 784, 224)];
     const grown = [frame('a', 0, 0, 784, 392), frame('b', 0, 240, 784, 224), frame('c', 0, 480, 784, 224)];
-    const pushed = pushDown(grown, 'a');
+    const pushed = pushDown(grown);
     expect(pushed.find((f) => f.id === 'a')?.y).toBe(0);
     expect(pushed.find((f) => f.id === 'b')?.y).toBe(392);
     expect(pushed.find((f) => f.id === 'c')?.y).toBe(616);
+  });
+
+  it('keeps the vertical order and leaves frames in other columns alone', () => {
+    const frames = [frame('a', 0, 0, 784, 224), frame('low', 0, 480, 784, 224), frame('side', 800, 240, 784, 224), frame('mid', 0, 240, 784, 224)];
+    const fitted = fitLayout(frames, (id) => (id === 'a' ? 10 : 0));
+    expect(fitted.map((f) => [f.id, f.y, f.height])).toEqual([
+      ['a', 0, 728],
+      ['low', 952, 224],
+      ['side', 240, 224],
+      ['mid', 728, 224],
+    ]);
   });
 
   it('stops a resize at the neighbour edge, keeping the snapped size that fits', () => {

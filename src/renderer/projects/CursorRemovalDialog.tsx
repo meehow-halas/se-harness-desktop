@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CursorRemovalOfferDto } from '../../shared/api';
 import { Modal } from './dialogs';
+import { Banner } from '../ui/Banner';
 
 // Remove the app's Cursor status entries (010 D11, 014 step 5). One file at a time, with its own consent. Keep entries
 // has the initial focus. A failure never undoes the project delete; it is shown here.
@@ -34,11 +35,11 @@ export function CursorRemovalDialog({
     return (
       <Modal title="Status hooks could not be read" onClose={onDone}>
         <p>{`File ${index} of ${total}`}</p>
-        <div role="alert" className="banner">
+        <Banner tone="error" role="alert">
           <p>{`Could not read ${item.offer.path}. ${item.offer.reason} The project was deleted; the file was not changed.`}</p>
-        </div>
+        </Banner>
         <div className="dialog-actions">
-          <button type="button" ref={keep} onClick={onDone}>
+          <button type="button" className="primary" ref={keep} onClick={onDone}>
             Continue
           </button>
         </div>
@@ -78,9 +79,9 @@ export function CursorRemovalDialog({
         {offer.truncated ? <p>{`Showing the first ${offer.diff.length} of ${offer.totalLines} lines`}</p> : null}
       </div>
       {error !== null ? (
-        <div role="alert" className="banner">
+        <Banner tone="error" role="alert">
           <p>{error}</p>
-        </div>
+        </Banner>
       ) : null}
       <div className="dialog-actions">
         <button
@@ -94,7 +95,7 @@ export function CursorRemovalDialog({
         >
           Keep entries
         </button>
-        <button type="button" onClick={() => void remove()} disabled={removing} aria-busy={removing}>
+        <button type="button" className="destructive" onClick={() => void remove()} disabled={removing} aria-busy={removing}>
           {removing ? 'Removing…' : 'Remove entries'}
         </button>
       </div>

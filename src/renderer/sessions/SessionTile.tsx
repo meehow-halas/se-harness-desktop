@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { lastLines, parseAnsi, type AnsiSpan } from '../../shared/ansiRender';
 import type { CostAggregateDto, OrchestrationViewDto, SessionDto, SessionStatusDto } from '../../shared/api';
 import { CostValue, costDescId } from '../cost/CostValue';
 import { isDisplayStatus, statusDisplay } from '../status/display';
+import { Icon } from '../ui/Icon';
+import { Menu, useMenu } from '../ui/Menu';
+import { isMenuKey } from '../ui/menuKeys';
+import { menuActionsFor, sessionMenuItems, type SessionTileAction } from './sessionMenu';
 import { accessibleNameParts, childrenText, orchestratorBadgeText, pendingText, SEND_NOW_LABEL } from './orchestrationView';
 import { StatusBadge, UnreadDot, badgeTooltip } from '../status/StatusBadge';
 import '../styles/sessions.css';
@@ -27,34 +31,8 @@ export function lifecycleText(session: SessionDto): string {
   }
 }
 
-export type SessionTileAction = 'open' | 'search' | 'rename' | 'end' | 'delete' | 'sendNow';
-
-// Menu items (006 D4): Open, Search history, Rename; End session only for live sessions.
-// Send now (016 D3) comes first, only while wake events are pending.
-export function menuActionsFor(status: SessionStatusDto, pendingEvents = 0): SessionTileAction[] {
-  const sendNow: SessionTileAction[] = pendingEvents > 0 ? ['sendNow'] : [];
-  // Delete session (014) is last, after a separator in the menu; it is offered for every session.
-  const actions: SessionTileAction[] =
-    status === 'running' ? ['open', 'search', 'rename', 'end', 'delete'] : ['open', 'search', 'rename', 'delete'];
-  return [...sendNow, ...actions];
-}
-
-// Arrow / Home / End movement between menu items. Returns the index to focus; wraps at both ends.
-export function nextMenuIndex(current: number, key: string, count: number): number | null {
-  if (count === 0) return null;
-  switch (key) {
-    case 'ArrowDown':
-      return (current + 1) % count;
-    case 'ArrowUp':
-      return (current - 1 + count) % count;
-    case 'Home':
-      return 0;
-    case 'End':
-      return count - 1;
-    default:
-      return null;
-  }
-}
+export { menuActionsFor, type SessionTileAction } from './sessionMenu';
+export { nextMenuIndex } from '../ui/menuKeys';
 
 // ANSI colour names map to the terminal tokens (tokens.css); hex values from the 256-colour cube pass through.
 function colourOf(name: string | null): string | undefined {
@@ -125,19 +103,10 @@ export interface SessionTileProps {
   onAction(session: SessionDto, action: SessionTileAction): void;
 }
 
-const MENU_LABEL: Record<SessionTileAction, string> = {
-  open: 'Open',
-  search: 'Search history',
-  rename: 'Rename…',
-  end: 'End session…',
-  delete: 'Delete session…',
-  sendNow: SEND_NOW_LABEL,
-};
-
 // One session on the canvas (006 D1, D4). The primary button opens the session and carries the accessible name. The
-// "⋯" menu is off the tab order (the canvas keeps one stop per frame); it opens by right-click, the ContextMenu key or
-// Shift+F10 on the focused tile, and by the "⋯" button. Focus moves into the menu on open and returns to the tile on
-// Escape or after a choice. F2 on the focused tile renames.
+// "..." button (shown on hover and focus) is off the tab order (the canvas keeps one stop per frame); the menu opens by
+// right-click, the ContextMenu key or Shift+F10 on the focused tile, and by that button. Focus moves into the menu on
+// open and returns to the tile on Escape or after a choice. F2 on the focused tile renames.
 export function SessionTile({
   session,
   preview,
@@ -149,12 +118,11 @@ export function SessionTile({
   orchestration,
   onAction,
 }: SessionTileProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const menu = useMenu();
   // The status tooltip (011): shown when the tile is focused, and named in the open button's description.
   const tip = badgeTooltip(liveStatus ?? null, stale ? STALE_NOTE : undefined);
   const tipId = `session-tile-tip-${session.id}`;
   const openButton = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
   const lifecycle = lifecycleText(session);
   // The accessible name says the live status when there is one (011 D5), else the lifecycle as before.
   const liveDisplay = liveStatus && isDisplayStatus(liveStatus) ? statusDisplay(liveStatus) : null;
@@ -165,55 +133,28 @@ export function SessionTile({
   const pending = pendingText(orchestration?.pendingEvents ?? 0);
   const nameParts = [accessibleStatus, unread ? 'unread' : null, ...accessibleNameParts(orchestration)].filter((p): p is string => p !== null);
 
-  // Focus goes to the first item when the menu opens, so Escape and the arrow keys work at once.
-  useEffect(() => {
-    if (menuOpen) menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, [menuOpen]);
-
-  function closeMenu(restoreFocus: boolean) {
-    setMenuOpen(false);
-    if (restoreFocus) openButton.current?.focus();
-  }
-
-  function choose(action: SessionTileAction) {
-    // Focus returns to the tile before the dialog opens, so the dialog restores it on close.
-    closeMenu(true);
-    onAction(session, action);
-  }
-
   function onTileKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
     if (e.key === 'F2') {
       e.preventDefault();
       onAction(session, 'rename');
-    } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+    } else if (isMenuKey(e)) {
       e.preventDefault();
-      setMenuOpen(true);
-    }
-  }
-
-  function onMenuKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      closeMenu(true);
-      return;
-    }
-    const itemsInMenu = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-    const current = itemsInMenu.findIndex((el) => el === document.activeElement);
-    const next = nextMenuIndex(current < 0 ? 0 : current, e.key, itemsInMenu.length);
-    if (next !== null) {
-      e.preventDefault();
-      itemsInMenu[next].focus();
+      // The frame around the tile has its own menu on the same keys.
+      e.stopPropagation();
+      menu.openAtElement(e.currentTarget);
     }
   }
 
   return (
     <article
-      className="session-tile"
+      className={menu.isOpen ? 'session-tile menu-open' : 'session-tile'}
       data-session-id={session.id}
       data-status={session.status}
+      data-live-status={liveStatus ?? undefined}
       onContextMenu={(e) => {
         e.preventDefault();
-        setMenuOpen(true);
+        e.stopPropagation();
+        menu.openAtPoint(e.clientX, e.clientY, openButton.current);
       }}
     >
       <header className="session-tile__header">
@@ -230,13 +171,14 @@ export function SessionTile({
         <button
           type="button"
           tabIndex={-1}
-          className="session-tile__menu-button"
+          className="icon-button compact session-tile__menu-button"
           aria-label={`Session actions: ${session.name}`}
+          title="Session actions"
           aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((open) => !open)}
+          aria-expanded={menu.isOpen}
+          onClick={(e) => menu.toggleFrom(e.currentTarget, openButton.current)}
         >
-          <span aria-hidden="true">⋯</span>
+          <Icon name="more" />
         </button>
       </header>
       <button
@@ -267,12 +209,12 @@ export function SessionTile({
         {children !== null ? <span className="session-tile__children">{`· ${children}`}</span> : null}
         {pending !== null ? (
           <span className="session-tile__pending">
-            <span aria-hidden="true">◷ </span>
+            <Icon name="clock" />
             {pending}
             <button
               type="button"
               tabIndex={-1}
-              className="session-tile__send"
+              className="compact session-tile__send"
               onClick={() => onAction(session, 'sendNow')}
             >
               {SEND_NOW_LABEL}
@@ -281,15 +223,7 @@ export function SessionTile({
         ) : null}
         <CostValue className="session-tile__cost" agg={cost} error={costError} descId={costDescId('tile', session.id)} />
       </footer>
-      {menuOpen ? (
-        <div ref={menu} role="menu" aria-label="Session actions" className="session-tile__menu" onKeyDown={onMenuKeyDown}>
-          {items.map((action) => (
-            <button key={action} type="button" role="menuitem" onClick={() => choose(action)}>
-              {MENU_LABEL[action]}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      <Menu menu={menu} label="Session actions" items={sessionMenuItems(items, (action) => onAction(session, action))} />
     </article>
   );
 }

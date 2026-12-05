@@ -57,6 +57,12 @@ export function minFrameHeight(tileCount: number, columns: number): number {
   return frameHeightForRows(rowsFor(tileCount, columns));
 }
 
+// A frame as drawn: its stored height grown to hold its tiles.
+export function workspaceFrame(frame: Frame, tileCount: number): Frame {
+  const { id, x, y, width, height } = frame;
+  return { id, x, y, width, height: effectiveHeight(height, tileCount, columnsFor(width)) };
+}
+
 export function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
@@ -65,28 +71,22 @@ export function isFree(frames: readonly Frame[], id: string, rect: Rect): boolea
   return frames.every((f) => f.id === id || !overlaps(f, rect));
 }
 
-// Frames below a changed frame are pushed down (together with what they touch) so nothing overlaps.
-// `fixedId` is the frame that was moved or grew and never moves.
-export function pushDown(frames: readonly Frame[], fixedId: string): Frame[] {
+// Frames in the way of a grown frame are pushed down, together with those under them, so nothing overlaps. Walking
+// from the top keeps the vertical order; nothing moves up or sideways. The result keeps the input order.
+export function pushDown(frames: readonly Frame[]): Frame[] {
   const out = frames.map((f) => ({ ...f }));
-  let changed = true;
-  let guard = 0;
-  while (changed && guard++ < 10_000) {
-    changed = false;
-    for (const a of out) {
-      for (const b of out) {
-        if (a === b || !overlaps(a, b)) continue;
-        const bMoves = b.id !== fixedId && b.y >= a.y;
-        const aMoves = a.id !== fixedId && a.y >= b.y;
-        if (!bMoves && !aMoves) continue;
-        const mover = bMoves ? b : a;
-        const anchor = bMoves ? a : b;
-        mover.y = anchor.y + anchor.height;
-        changed = true;
-      }
-    }
+  const placed: Frame[] = [];
+  for (const f of [...out].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const above = placed.filter((p) => p.x < f.x + f.width && f.x < p.x + p.width);
+    f.y = Math.max(f.y, ...above.map((p) => p.y + p.height));
+    placed.push(f);
   }
   return out;
+}
+
+// The layout of one project after its frames grew to hold their tiles.
+export function fitLayout(frames: readonly Frame[], tileCount: (id: string) => number): Frame[] {
+  return pushDown(frames.map((f) => workspaceFrame(f, tileCount(f.id))));
 }
 
 // Returns the largest valid rect on the way from `from` toward `desired`, snapped. Stops at a neighbour's edge.
@@ -156,26 +156,29 @@ export interface ResizeEdges {
 // Resize from any edge or corner. The edge opposite the one dragged stays put. The desired change is
 // shrunk one step at a time (larger axis first) until the rect is free and at least the minimum size,
 // so a resize stops at the neighbour's edge. Returns the origin when nothing fits.
+// A minimum height that depends on the width (tile rows) grows the rect to it, keeping the opposite edge.
 export function resizeFrom(
   frames: readonly Frame[],
   id: string,
   origin: Rect,
   edges: ResizeEdges,
   delta: { dx: number; dy: number },
-  min: { width: number; height: number },
+  min: { width: number; height: number | ((width: number) => number) },
 ): Rect {
+  const minHeight = (width: number): number => (typeof min.height === 'function' ? min.height(width) : min.height);
   const rectFor = (dx: number, dy: number): Rect => {
     const x = edges.w ? origin.x + dx : origin.x;
     const y = edges.n ? origin.y + dy : origin.y;
     const width = origin.width + (edges.e ? dx : 0) - (edges.w ? dx : 0);
     const height = origin.height + (edges.s ? dy : 0) - (edges.n ? dy : 0);
-    return { x, y, width, height };
+    const grow = typeof min.height === 'function' ? Math.max(0, minHeight(width) - height) : 0;
+    return { x, y: edges.n ? y - grow : y, width, height: height + grow };
   };
   let dx = edges.e || edges.w ? snap(delta.dx) : 0;
   let dy = edges.s || edges.n ? snap(delta.dy) : 0;
   for (;;) {
     const rect = rectFor(dx, dy);
-    const valid = rect.width >= min.width && rect.height >= min.height && isFree(frames, id, rect);
+    const valid = rect.width >= min.width && rect.height >= minHeight(rect.width) && isFree(frames, id, rect);
     if (valid) return rect;
     if (dx === 0 && dy === 0) return { ...origin };
     if (Math.abs(dx) >= Math.abs(dy) && dx !== 0) dx += dx > 0 ? -SNAP : SNAP;

@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Modal } from '../projects/dialogs';
 import { APP_NAME } from '../status/CursorHooksConsentDialog';
 import type { QuitChoice, QuitRequest, QuitResult } from '../../shared/lifecycle';
+import { Banner } from '../ui/Banner';
 
 type Failure = { failed: number; total: number; reason: string };
 
@@ -58,23 +59,23 @@ export function QuitDialog() {
     busy === 'leave' ? 'Leaving sessions in background…' : busy === 'endAll' ? `Ending ${n} ${noun}…` : null;
 
   return (
-    <Modal title={`Quit ${APP_NAME}?`} onClose={cancel} busy={busy !== null} describedBy={textId}>
+    <Modal title={`Quit ${APP_NAME}?`} onClose={cancel} busy={busy !== null} describedBy={textId} wide>
       <div id={textId}>
         <p>{`${n} ${noun} running.`}</p>
         <p>Leave sessions in background: sessions keep running; open the app again to continue.</p>
         <p>{`End all sessions: stops all ${n} ${noun}. Their output stays readable (read-only).`}</p>
       </div>
       {failure !== null ? (
-        <div role="alert" className="banner">
+        <Banner tone="error" role="alert">
           <p>{`Could not end ${failure.failed} of ${failure.total} sessions. ${failure.reason}`}</p>
           <button type="button" onClick={() => choose('endAll')} disabled={busy !== null}>
             Try again
           </button>
-        </div>
+        </Banner>
       ) : null}
       {progress !== null ? <p role="status">{progress}</p> : null}
       <div className="dialog-actions">
-        <button type="button" onClick={cancel} disabled={busy !== null}>
+        <button className="dialog-cancel" type="button" onClick={cancel} disabled={busy !== null}>
           Cancel
         </button>
         <button type="button" className="destructive" onClick={() => choose('endAll')} disabled={busy !== null}>
