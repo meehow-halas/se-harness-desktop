@@ -120,8 +120,15 @@ Write tests that would fail if the promised behaviour broke, not tests that rest
 
 ## Versioning
 
-- Only a PR from `dev` to `main` bumps the version (`package.json`, `package-lock.json`). Tasks, commits and PRs into `dev` never do; their entries stay under `## [Unreleased]` in `CHANGELOG.md`.
-- How much to bump (major / minor / patch) is decided while creating that PR: ask the user, do not pick it yourself or in advance.
+- Version: SemVer in `package.json` `version`, mirrored in `package-lock.json`. The product version is not `.seh/VERSION`.
+- Shipped paths: `src/`, `resources/`, `package.json` (`dist/` is gitignored build output).
+- Any change under shipped paths bumps the version in the same change. Changes outside them (docs, tests, tooling) do not.
+- Patch (fix, copy; no new or removed behaviour or config key): bump without asking.
+- Minor (new behaviour or config key, backward compatible) and major (removed or changed behaviour or key; breaks install or config): propose the level and wait for approval.
+- One bump per unreleased set: if `CHANGELOG.md` has an entry for the current untagged version, extend it instead of bumping again. If a change needs a higher level, raise the number in that entry, `package.json` and `package-lock.json`, with approval for that level. Never add a second entry for one version.
+- Every bump extends the matching `CHANGELOG.md` entry (Keep a Changelog: Added / Changed / Fixed / Removed). A shipped change without a changelog line is not finished.
+- A PR from `dev` into `main` publishes a version. After it merges, tag the merge commit on `main` with `v<version>` (version from `package.json`). Do not tag PRs into `dev`.
+- Run `git fetch origin --tags` before checking whether a version is tagged.
 
 ## Stops
 
