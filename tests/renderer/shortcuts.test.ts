@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordsFor, electronAccelerator, isMenuStateDto, matchShortcut, menuItemEnabled, parseMenuCommand, shortcutGroups, type ShortcutKeyLike } from '../../src/shared/shortcuts';
+import { chordsFor, electronAccelerator, isMenuStateDto, jumpChordFor, matchShortcut, menuItemEnabled, parseMenuCommand, shortcutGroups, type ShortcutKeyLike } from '../../src/shared/shortcuts';
 import { cycleSessionTarget, filterPalette, frameOrder, jumpTarget, nextNeedsInput, type PaletteItem } from '../../src/renderer/projects/shortcutTargets';
 
 const press = (code: string, mods: Partial<Omit<ShortcutKeyLike, 'code'>> = {}): ShortcutKeyLike => ({
@@ -201,5 +201,12 @@ describe('macOS menu state (018: disabled items when they do nothing)', () => {
     expect(isMenuStateDto(canvas)).toBe(true);
     expect(isMenuStateDto({ sessionOpen: true, canvas: false })).toBe(false);
     expect(isMenuStateDto(null)).toBe(false);
+  });
+});
+
+describe('numbered tiles and the open view tooltip (018)', () => {
+  it('shows the jump chord of a tile number per platform', () => {
+    expect(jumpChordFor(3, 'mac')).toBe('⌘3');
+    expect(jumpChordFor(9, 'linux')).toBe('Ctrl+Shift+9');
   });
 });

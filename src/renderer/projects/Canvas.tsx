@@ -32,7 +32,7 @@ import { trackPointerFocus } from '../ui/pointerFocus';
 import { Menu, useMenu } from '../ui/Menu';
 import { isMenuKey } from '../ui/menuKeys';
 import { isMacPlatform } from '../terminal/chords';
-import { FIT_ALL_EVENT, platformOf, primaryChord } from '../../shared/shortcuts';
+import { FIT_ALL_EVENT, jumpChordFor, platformOf, primaryChord } from '../../shared/shortcuts';
 
 const ROW_STEP = 168;
 
@@ -563,10 +563,11 @@ export function Canvas(props: CanvasProps) {
                     </div>
                   ) : (
                     <div className="tile-grid">
-                      {frameSessions.map((session) => (
+                      {frameSessions.map((session, index) => (
                         <SessionTile
                           key={session.id}
                           session={session}
+                          openChord={w.id === currentWorkspaceId && index < 9 ? jumpChordFor(index + 1, platformOf(isMacPlatform())) : undefined}
                           preview={thumbnails[session.id] ?? null}
                           liveStatus={session.status === 'running' ? (liveStatus[session.id] ?? 'unknown') : 'exited'}
                           unread={unreadIds.includes(session.id)}

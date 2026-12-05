@@ -145,6 +145,11 @@ export function primaryChord(action: ShortcutAction, platform: ShortcutPlatform)
   return chordsFor(action, platform)[0];
 }
 
+// The jump chord of one tile number, shown on numbered tiles (018): ⌘3 on macOS, Ctrl+Shift+3 on Linux.
+export function jumpChordFor(n: number, platform: ShortcutPlatform): string {
+  return platform === 'mac' ? `⌘${n}` : `Ctrl+Shift+${n}`;
+}
+
 export function jumpChordText(platform: ShortcutPlatform): string {
   return platform === 'mac' ? '⌘1..9' : 'Ctrl+Shift+1..9';
 }

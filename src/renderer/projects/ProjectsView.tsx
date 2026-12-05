@@ -1431,8 +1431,10 @@ export function ProjectsView() {
                 <Menu
                   menu={openMenu}
                   label="Session actions"
-                  items={sessionMenuItems(openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0), (action) =>
-                    onTileAction(openNow, action),
+                  items={sessionMenuItems(
+                    openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0),
+                    (action) => onTileAction(openNow, action),
+                    { search: primaryChord('search', platform) },
                   )}
                 />
               </div>

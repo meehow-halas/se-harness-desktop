@@ -28,10 +28,16 @@ const LABEL: Record<SessionTileAction, string> = {
   sendNow: SEND_NOW_LABEL,
 };
 
-export function sessionMenuItems(actions: readonly SessionTileAction[], run: (action: SessionTileAction) => void): MenuItem[] {
+// `chords`: the chord to show per action, only where it does the same thing here (018): the open view's Search history.
+export function sessionMenuItems(
+  actions: readonly SessionTileAction[],
+  run: (action: SessionTileAction) => void,
+  chords: Partial<Record<SessionTileAction, string>> = {},
+): MenuItem[] {
   return actions.map((action) => ({
     key: action,
     label: LABEL[action],
+    detail: chords[action],
     danger: action === 'delete',
     separatorBefore: action === 'delete',
     onSelect: () => run(action),

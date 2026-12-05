@@ -87,6 +87,8 @@ export function Preview({ text, lines: lineCount = PREVIEW_LINES }: { text: stri
 
 export interface SessionTileProps {
   session: SessionDto;
+  // The jump chord of a numbered tile of the current workspace (018); shown in the Open tooltip.
+  openChord?: string;
   // Last thumbnail (live or stored); null when the session has none yet.
   preview: string | null;
   // The live status (011): a display status, or 'unknown' before the first update. Omitted: no badge.
@@ -109,6 +111,7 @@ export interface SessionTileProps {
 // open and returns to the tile on Escape or after a choice. F2 on the focused tile renames.
 export function SessionTile({
   session,
+  openChord,
   preview,
   liveStatus,
   unread = false,
@@ -185,6 +188,7 @@ export function SessionTile({
         ref={openButton}
         type="button"
         className="session-tile__open"
+        title={openChord}
         aria-label={[session.name, ...nameParts].join(', ')}
         aria-describedby={[costDescId('tile', session.id), tip !== null ? tipId : null].filter(Boolean).join(' ')}
         onClick={() => onAction(session, 'open')}
