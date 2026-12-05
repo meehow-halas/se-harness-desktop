@@ -19,6 +19,8 @@ describe('chordFor', () => {
     ['macOS Cmd+Shift+W', key('W', { metaKey: true, shiftKey: true }), true, 'back'],
     ['macOS Cmd+Shift+B', key('B', { metaKey: true, shiftKey: true }), true, 'focusBar'],
     ['macOS Cmd+Shift+F', key('F', { metaKey: true, shiftKey: true }), true, 'search'],
+    ['macOS Cmd+W (018)', key('w', { metaKey: true }), true, 'back'],
+    ['macOS Cmd+F (018)', key('f', { metaKey: true }), true, 'search'],
     ['Windows Ctrl+Shift+C', key('C', { ctrlKey: true, shiftKey: true }), false, 'copy'],
     ['Windows Ctrl+Shift+V', key('V', { ctrlKey: true, shiftKey: true }), false, 'paste'],
     ['Windows Ctrl+Shift+W', key('W', { ctrlKey: true, shiftKey: true }), false, 'back'],

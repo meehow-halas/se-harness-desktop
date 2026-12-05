@@ -401,3 +401,116 @@ button.node-menu {
 .app > [role='status'] > .banner {
   margin: var(--space-2) var(--space-3);
 }
+
+/* Command palette and keyboard shortcut list (018) */
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--space-4) var(--space-4);
+  background: var(--backdrop);
+}
+
+.palette {
+  width: 560px;
+  max-width: calc(100vw - var(--space-6));
+  max-height: min(70vh, 100%);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--elevation-3), 0 0 0 1px var(--color-border);
+  overflow: hidden;
+}
+
+.palette__field {
+  margin: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.palette__list {
+  overflow-y: auto;
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.palette__group,
+.palette__empty,
+.palette__context,
+.shortcut-list__note,
+.shortcut-list__footer {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.palette__group {
+  padding: var(--space-2) var(--space-2) 0;
+}
+
+.palette__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  cursor: default;
+}
+
+.palette__row--active {
+  background: var(--color-selected);
+  font-weight: 600;
+}
+
+.palette__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette__chord,
+.shortcut-list kbd {
+  font-family: var(--font-mono);
+  font: var(--text-caption);
+}
+
+.shortcut-list h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  font: var(--text-caption);
+  color: var(--color-muted);
+  font-weight: 600;
+}
+
+.shortcut-list__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.shortcut-list dl {
+  margin: 0;
+}
+
+.shortcut-list dt {
+  margin: 0;
+}
+
+.shortcut-list dd {
+  margin: 0;
+  text-align: right;
+}
+
+.shortcut-list__footer {
+  margin-top: var(--space-4);
+}

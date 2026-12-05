@@ -84,6 +84,8 @@ export const IPC = {
   // A clicked notification or tray item (012): main says something waits, the window takes it.
   appOpenRequest: 'app:open-request',
   appTakeOpenRequest: 'app:take-open-request',
+  // A macOS menu item (018): main sends the command; the window runs the same action as the shortcut.
+  appMenuCommand: 'app:menu-command',
   notificationsState: 'notifications:state',
   notificationsStateChanged: 'notifications:state-changed',
   notificationsTest: 'notifications:test',
@@ -276,6 +278,8 @@ export interface AppApi {
   // A clicked notification or tray item (012). Taking it clears it.
   onOpenRequest(listener: () => void): () => void;
   takeOpenRequest(): Promise<OpenRequestDto | null>;
+  // Menu commands (018), see shared/shortcuts.ts menuCommandFor.
+  onMenuCommand(listener: (command: string) => void): () => void;
 }
 
 // Settings > Notifications (012).

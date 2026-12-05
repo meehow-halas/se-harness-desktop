@@ -78,6 +78,7 @@ import { NotificationDelivery } from './notify/delivery';
 import { Notifier } from './notify/notifier';
 import { openRequestFor } from './notify/openRequest';
 import { glyphBitmap, GLYPH_SCALE } from './notify/trayIcons';
+import { installAppMenu } from './appMenu';
 import { onModelChange, trayMenu, trayModel, type TrayModel } from './notify/trayModel';
 import { showMainWindow } from './singleInstance';
 
@@ -137,6 +138,8 @@ function createWindow(): BrowserWindow {
 async function bootstrap(): Promise<void> {
   await app.whenReady();
 
+  // The menu before any window (018): macOS lists the shortcuts; Linux has no menu bar.
+  installAppMenu(process.platform === 'darwin');
   await importLoginShellEnv(() => import('shell-env').then((m) => m.shellEnv()));
 
   const dbPath = path.join(app.getPath('userData'), 'seh.db');

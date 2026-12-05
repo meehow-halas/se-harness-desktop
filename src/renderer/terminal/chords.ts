@@ -16,6 +16,8 @@ export function chordFor(e: KeyLike, isMac: boolean): TerminalChord | null {
   if (isMac && e.metaKey && !e.ctrlKey && !e.shiftKey) {
     if (key === 'c') return 'copy';
     if (key === 'v') return 'paste';
+    if (key === 'w') return 'back';
+    if (key === 'f') return 'search';
   }
   const modifier = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   if (modifier && e.shiftKey) {

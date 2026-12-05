@@ -172,14 +172,14 @@ export function Canvas(props: CanvasProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keyboard zoom shortcuts (004 D25): Cmd/Ctrl +, -, 0, 1 (fit all). Inactive is not needed: no terminal yet.
+  // Canvas zoom keys (018, replaces 004 D25): Cmd/Ctrl +, -, 0 change the canvas zoom, not the page zoom. Cmd/Ctrl+1
+  // no longer runs Fit all; Fit all stays in the zoom menu and the palette.
   const shortcutRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
   shortcutRef.current = (e: KeyboardEvent) => {
-    if (!(e.ctrlKey || e.metaKey)) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (e.key === '=' || e.key === '+') zoomBy(ZOOM_STEP);
     else if (e.key === '-') zoomBy(-ZOOM_STEP);
     else if (e.key === '0') setZoom(100);
-    else if (e.key === '1') fitAll();
     else return;
     e.preventDefault();
   };
