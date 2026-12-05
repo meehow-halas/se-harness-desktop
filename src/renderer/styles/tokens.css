@@ -1,0 +1,149 @@
+/* Design tokens (017). The only place colour literals live. Each colour token has a light and a dark value.
+   Light is the default; data-theme="dark" (set by theme.ts, which follows the app theme) switches the set.
+   --term-bg / --term-fg and --color-canvas are mirrored in shared/theme.ts for the main process (window background,
+   tmux window-style); tests/renderer/tokens.test.ts keeps them equal. */
+
+:root,
+:root[data-theme='light'] {
+  /* Surface and text levels */
+  --color-canvas: #f6f6f5;
+  --color-sidebar: #efefed;
+  --color-frame: #ebebe8;
+  --color-surface: #ffffff;
+  --color-hover: #e3e3df;
+  --color-selected: #e2e8fd;
+  --color-fg: #1c1c21;
+  --color-muted: #52525c;
+  --color-border: #dcdcd7;
+  --color-border-strong: #7c7c85;
+  --color-accent: #3b55d9;
+  --color-on-accent: #ffffff;
+  /* Status and danger */
+  --color-need: #824600;
+  --color-need-bg: #fcefd3;
+  --color-error: #a8201a;
+  --color-error-bg: #fce7e5;
+  --color-working: #1b569e;
+  --color-working-bg: #e3eefc;
+  --color-idle: #27633a;
+  --color-idle-bg: #e2f1e6;
+  --color-neutral-bg: #e8e8e5;
+  --color-danger-fill: #b3261e;
+  --color-on-danger: #ffffff;
+  /* Depth: used through color-mix for shadows and the dialog backdrop */
+  --color-shadow: #1c1c21;
+  --color-backdrop: #3a3a42;
+  /* Terminal palette (006): tile previews and the open view map ANSI colour names to the --term-* tokens. */
+  --term-bg: #ffffff;
+  --term-fg: #1c1c21;
+  --term-cursor: #3b55d9;
+  --term-selection: #e2e8fd;
+  --term-black: #24292f;
+  --term-red: #cf222e;
+  --term-green: #116329;
+  --term-yellow: #4d2d00;
+  --term-blue: #0969da;
+  --term-magenta: #8250df;
+  --term-cyan: #1b7c83;
+  --term-white: #6e7781;
+  --term-bright-black: #57606a;
+  --term-bright-red: #a40e26;
+  --term-bright-green: #1a7f37;
+  --term-bright-yellow: #633c01;
+  --term-bright-blue: #218bff;
+  --term-bright-magenta: #a475f9;
+  --term-bright-cyan: #3192aa;
+  --term-bright-white: #8c959f;
+}
+
+:root[data-theme='dark'] {
+  --color-canvas: #141416;
+  --color-sidebar: #1a1a1d;
+  --color-frame: #1d1d21;
+  --color-surface: #27272c;
+  --color-hover: #323239;
+  --color-selected: #2a3358;
+  --color-fg: #ececf0;
+  --color-muted: #ababb5;
+  --color-border: #34343b;
+  --color-border-strong: #7a7a86;
+  --color-accent: #93a8ff;
+  --color-on-accent: #10142a;
+  --color-need: #f5be62;
+  --color-need-bg: #3b2d12;
+  --color-error: #ff9f97;
+  --color-error-bg: #44211f;
+  --color-working: #93c0ff;
+  --color-working-bg: #1c2f4b;
+  --color-idle: #8ad69e;
+  --color-idle-bg: #1b3526;
+  --color-neutral-bg: #323239;
+  --color-danger-fill: #ff9f97;
+  --color-on-danger: #2b0b09;
+  --color-shadow: #000000;
+  --color-backdrop: #000000;
+  --term-bg: #18181b;
+  --term-fg: #e4e4e9;
+  --term-cursor: #93a8ff;
+  --term-selection: #2a3358;
+  --term-black: #484f58;
+  --term-red: #ff7b72;
+  --term-green: #3fb950;
+  --term-yellow: #d29922;
+  --term-blue: #58a6ff;
+  --term-magenta: #bc8cff;
+  --term-cyan: #39c5cf;
+  --term-white: #b1bac4;
+  --term-bright-black: #6e7681;
+  --term-bright-red: #ffa198;
+  --term-bright-green: #56d364;
+  --term-bright-yellow: #e3b341;
+  --term-bright-blue: #79c0ff;
+  --term-bright-magenta: #d2a8ff;
+  --term-bright-cyan: #56d4dd;
+  --term-bright-white: #f0f6fc;
+}
+
+/* Native parts the page draws itself (scrollbars, selects, checkboxes) follow the theme. */
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* Tokens that do not change with the theme: type, spacing, radius, elevation, motion. */
+:root {
+  --font-ui: system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --text-caption: 400 12px/16px var(--font-ui);
+  --text-body: 400 13px/20px var(--font-ui);
+  --text-emphasis: 600 13px/20px var(--font-ui);
+  --text-title: 600 15px/22px var(--font-ui);
+  --text-page: 600 20px/28px var(--font-ui);
+  --text-preview: 400 11px/14px var(--font-mono);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --control-h: 32px; /* one height for every text input and select */
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-panel: 12px;
+  --radius-pill: 999px;
+  --motion: 120ms;
+  --elevation-1: 0 1px 2px color-mix(in srgb, var(--color-shadow) 14%, transparent);
+  --elevation-2: 0 8px 24px color-mix(in srgb, var(--color-shadow) 22%, transparent);
+  --elevation-3: 0 16px 48px color-mix(in srgb, var(--color-shadow) 32%, transparent);
+  --backdrop: color-mix(in srgb, var(--color-backdrop) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0ms;
+  }
+}

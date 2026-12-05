@@ -1,0 +1,117 @@
+import type { IpcHandleTarget } from '../ipc';
+import { IPC } from '../../shared/api';
+import type { Db } from '../db/database';
+import { archiveSession, type ArchiveFlowDeps } from '../sessions/archiveFlow';
+import type { Session } from '../sessions/sessionStore';
+import { archiveList } from './archiveList';
+import { archiveProjectTree, listArchivedProjects, restoreProject, restoreWorkspace } from './archiveRestore';
+import { hardDeleteProject, projectCounts } from './hardDelete';
+import type { ProjectStore } from './projectStore';
+
+// Workspace soft delete, project archive/restore (019) and project hard delete over IPC (014). Sessions are stopped
+// and their output stored first.
+export interface ProjectArchiveDeps {
+  db: Db;
+  projects: Pick<ProjectStore, 'archiveWorkspace' | 'listWorkspaces' | 'listAllWorkspaces' | 'getProject' | 'findProject'>;
+  // The live and archivable sessions of a workspace (not yet deleted).
+  sessionsOf(workspaceId: string): Session[];
+  flow: ArchiveFlowDeps;
+  // The built-in kind of a harness profile ('cursor-agent', 'claude-code', ...), or null.
+  profileBuiltIn(profileId: string): string | null;
+  now(): string;
+  // Drops a session's status-summary state once its row is removed with the project (011).
+  forgetSession?(sessionId: string): void;
+}
+
+// The folders whose .cursor/hooks.json may hold the app's entries: the directory of every Cursor workspace or Cursor
+// session of the project (014 step 1, taken before the rows are removed). Archived workspaces count too (019).
+export function cursorDirectoriesOf(deps: ProjectArchiveDeps, projectId: string): string[] {
+  const project = deps.projects.findProject(projectId);
+  if (!project) return [];
+  const dirs = new Set<string>();
+  for (const w of deps.projects.listAllWorkspaces(projectId)) {
+    const dir = w.directory ?? project.directory;
+    const sessionsAreCursor = deps.sessionsOf(w.id).some((s) => deps.profileBuiltIn(s.harnessProfileId) === 'cursor-agent');
+    if (dir && (deps.profileBuiltIn(w.harnessProfileId) === 'cursor-agent' || sessionsAreCursor)) dirs.add(dir);
+  }
+  return [...dirs];
+}
+
+function requireId(id: unknown, what: string): string {
+  if (typeof id !== 'string' || id === '') throw new Error(`A ${what} id is required`);
+  return id;
+}
+
+// Stops the running sessions among `sessions` (output stored first, 014). Any failure stops the whole action, so the
+// caller returns before its rows change; sessions already stopped keep their output.
+async function stopRunning(deps: ProjectArchiveDeps, sessions: Session[], at: string, verb: 'archived' | 'deleted'): Promise<void> {
+  const running = sessions.filter((s) => s.status === 'running');
+  const failed: string[] = [];
+  for (const session of running) {
+    try {
+      // The tree update marks the session with the same timestamp; the flow must not mark it on its own.
+      await archiveSession({ ...deps.flow, softDelete: () => true }, session, at);
+    } catch (err) {
+      failed.push(`${session.name}: ${(err as Error).message}`);
+    }
+  }
+  if (failed.length > 0) {
+    throw new Error(`Could not stop ${failed.length} of ${running.length} sessions. ${failed[0]}. The project was not ${verb}.`);
+  }
+}
+
+export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArchiveDeps): void {
+  ipc.handle(IPC.projectArchiveList, (_e, id: unknown) => {
+    return archiveList(deps.db, requireId(id, 'project'));
+  });
+
+  ipc.handle(IPC.projectDeleteCounts, (_e, id: unknown) => {
+    return projectCounts(deps.db, requireId(id, 'project'));
+  });
+
+  // Workspace (soft): its sessions move to the archive with it. A session that cannot be stopped stops the delete.
+  ipc.handle(IPC.workspaceArchive, async (_e, id: unknown) => {
+    const workspaceId = requireId(id, 'workspace');
+    const at = deps.now();
+    for (const session of deps.sessionsOf(workspaceId)) await archiveSession(deps.flow, session, at);
+    if (!deps.projects.archiveWorkspace(workspaceId, at)) throw new Error(`Workspace ${workspaceId} does not exist`);
+    return null;
+  });
+
+  // Project (soft, 019): running sessions stop and store their output first; then the project, its live workspaces
+  // and their live sessions move to the archive with one timestamp. Usage records stay.
+  ipc.handle(IPC.projectArchive, async (_e, id: unknown) => {
+    const projectId = requireId(id, 'project');
+    const project = deps.projects.findProject(projectId);
+    if (!project) throw new Error(`Project ${projectId} does not exist`);
+    if (project.deletedAt !== null) throw new Error(`Project ${project.name} is already archived`);
+    const at = deps.now();
+    const sessions = deps.projects.listWorkspaces(projectId).flatMap((w) => deps.sessionsOf(w.id));
+    await stopRunning(deps, sessions, at, 'archived');
+    for (const s of sessions) deps.forgetSession?.(s.id);
+    return archiveProjectTree(deps.db, projectId, at);
+  });
+
+  // Restore (019): clears the timestamp of the project / workspace and of the sessions archived with it. No process starts.
+  ipc.handle(IPC.projectRestore, (_e, id: unknown) => restoreProject(deps.db, requireId(id, 'project')));
+  ipc.handle(IPC.workspaceRestore, (_e, id: unknown) => restoreWorkspace(deps.db, requireId(id, 'workspace')));
+  ipc.handle(IPC.projectArchivedList, () => listArchivedProjects(deps.db));
+
+  // Project (hard): the name must match exactly (surrounding spaces ignored). Running sessions stop and store their
+  // output first; then every row of the project is removed in one transaction. Works on archived projects (019).
+  ipc.handle(IPC.projectDeleteHard, async (_e, id: unknown, typed: unknown) => {
+    const projectId = requireId(id, 'project');
+    const project = deps.projects.findProject(projectId);
+    if (!project) throw new Error(`Project ${projectId} does not exist`);
+    if (typeof typed !== 'string' || typed.trim() !== project.name.trim()) {
+      throw new Error('The typed name does not match the project name');
+    }
+    const at = deps.now();
+    const cursorDirectories = cursorDirectoriesOf(deps, projectId);
+    const sessions = deps.projects.listAllWorkspaces(projectId).flatMap((w) => deps.sessionsOf(w.id));
+    await stopRunning(deps, sessions, at, 'deleted');
+    // The rows go with the project, so their unread marks go too (011). Running ones were soft-deleted above.
+    for (const w of deps.projects.listAllWorkspaces(projectId)) for (const s of deps.sessionsOf(w.id)) deps.forgetSession?.(s.id);
+    return { ...hardDeleteProject(deps.db, projectId), cursorDirectories };
+  });
+}

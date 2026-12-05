@@ -1,0 +1,901 @@
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, Tray, powerMonitor, powerSaveBlocker, screen, shell } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { openDatabase, type Db } from './db/database';
+import { KeyValueStore } from './db/keyValueStore';
+import { runMigrations } from './db/migrate';
+import * as pty from 'node-pty';
+import { getSessionEnv, importLoginShellEnv } from './env';
+import { registerIpc } from './ipc';
+import { KeepAwake } from './lifecycle/keepAwake';
+import { endAllSessions, quitPlan } from './lifecycle/quit';
+import { CLOSE_HINT_SHOWN_KEY, holdsClose } from './lifecycle/closeHint';
+import { StartupReport } from './lifecycle/startupReport';
+import { watchSystemQuit } from './lifecycle/systemQuit';
+import { keepWindowState, readWindowState, windowBounds } from './lifecycle/windowState';
+import { KEEP_AWAKE_KEY, type QuitRequest, type QuitResult } from '../shared/lifecycle';
+import { registerHarnessIpc } from './harness/ipc';
+import { ProfileStore } from './harness/profiles';
+import { createProbe, loadTestedCursorVersions } from './harness/probe';
+import { HarnessService } from './harness/service';
+import { registerDirectoryPicker } from './projects/directoryPicker';
+import { registerProjectIpc } from './projects/ipc';
+import { ProjectStore } from './projects/projectStore';
+import { EventLog } from './sessions/eventLog';
+import { registerClipboardIpc } from './clipboard';
+import { AttachManager } from './sessions/attach';
+import { ThumbnailService, ThumbnailStore } from './sessions/thumbnails';
+import { registerSessionIpc } from './sessions/ipc';
+import { promptFromPayload } from './sessions/sessionName';
+import { registerArchiveIpc, registerStoredOutputIpc } from './sessions/archiveIpc';
+import { registerProjectArchiveIpc } from './projects/archiveProjectIpc';
+import { SessionOutputStore } from './sessions/outputStore';
+import { SessionService } from './sessions/sessionService';
+import { IPC } from '../shared/api';
+import { SessionStore } from './sessions/sessionStore';
+import { StatusRouter } from './status/router';
+import { SqliteTokenStore } from './status/tokenStore';
+import { startStatusServer, stopStatusServer } from './status/server';
+import { Shutdown } from './lifecycle/shutdown';
+import { claudeStatuslinePath, sehdBinDir, sehdHookPath } from './status/paths';
+import { ClaudeTurnTracker } from './usage/claudeTurns';
+import { OmpTurnEstimator } from './usage/ompEstimate';
+import { registerOverridesIpc } from './usage/overridesIpc';
+import { parseOverrides, tableWithOverrides } from './usage/overrides';
+import type { PriceTable } from './usage/pricing';
+
+const OVERRIDES_KEY = 'pricing.overrides';
+import { readUserStatuslineCommand } from './usage/userStatusline';
+import { SessionStatusStore } from './status/store';
+import { publishToWindow } from './status/publish';
+import { StatusSummary } from './status/summary';
+import { registerSummaryIpc } from './status/summaryIpc';
+import { UsageStore } from './usage/usageStore';
+import { registerCostIpc, throttleTrailing } from './usage/costIpc';
+import { recordCursorStop, type RecorderSession } from './usage/recorder';
+import { loadNewestPriceTable } from './usage/priceFile';
+
+// ui_state key for the unread session ids (011): they survive restarts.
+const UNREAD_KEY = 'status.unread';
+import { StatusMonitor } from './status/monitor';
+import { CURSOR_HOOK_EVENTS, CURSOR_HOOK_HARNESS } from './status/cursorHooks';
+import { parseCursorAdapterConfig } from './status/cursorWindow';
+import { cursorDeclined, registerCursorHooksIpc } from './status/cursorHooksIpc';
+import { hookHarnessName } from './status/adapters';
+import { AgentLinks } from './orchestration/agentLinks';
+import { MAX_CHILDREN_KEY, OrchestrationCommands, clampMaxChildren } from './orchestration/commands';
+import { TurnStore, claudeLastReply, ompLastReply } from './orchestration/turns';
+import { type InputClassifier, WakeEngine, inputLineEmpty, parseInputClassifier, pasteInto, visiblePaneText } from './orchestration/wake';
+import { offerCursorHooks } from './status/cursorHooksFile';
+import { parseClaudeAdapterConfig } from './status/adapterConfig';
+import { AppTheme } from './appTheme';
+import { THEME_COLOURS, THEME_KEY, tmuxWindowStyle } from '../shared/theme';
+import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath } from './status/harnessArgs';
+import { TmuxServer } from './sessions/tmuxServer';
+import { runPtySmoke, SMOKE_MARKER } from './packagingSmoke';
+import { ensureSingleInstance } from './singleInstance';
+import { NOTIFY_KEYS, type OpenRequestDto } from '../shared/notifications';
+import { NotificationDelivery } from './notify/delivery';
+import { Notifier } from './notify/notifier';
+import { openRequestFor } from './notify/openRequest';
+import { glyphBitmap, GLYPH_SCALE } from './notify/trayIcons';
+import { installAppMenu, setMenuState } from './appMenu';
+import { isMenuStateDto } from '../shared/shortcuts';
+import { onModelChange, trayMenu, trayModel, type TrayModel } from './notify/trayModel';
+import { showMainWindow } from './singleInstance';
+
+const TMUX_SOCKET = 'seh';
+const EVENT_DRAIN_MS = 1000;
+const RECONCILE_MS = 30_000;
+const THUMBNAIL_MS = 2_000;
+
+let mainWindow: BrowserWindow | null = null;
+let db: Db | null = null;
+// Set by bootstrap: wires the lifecycle behaviour (007) to every window, also one opened by a second launch.
+let onWindowCreated: (win: BrowserWindow) => void = () => undefined;
+
+// The theme setting (017). Set in bootstrap, before the first window.
+let appTheme: AppTheme | null = null;
+
+// process.env-style maps may hold undefined values; the PTY wants strings only.
+function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
+
+function createWindow(): BrowserWindow {
+  const store = db ? new KeyValueStore(db, 'ui_state') : null;
+  const saved = store ? readWindowState(store) : null;
+  // The primary screen first: it limits the size when the saved position is gone.
+  const primary = screen.getPrimaryDisplay();
+  const workAreas = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map((d) => d.workArea);
+  const win = new BrowserWindow({
+    ...windowBounds(saved, workAreas),
+    // The first frame already has the chosen theme (017): the window opens with its canvas colour and is shown once the
+    // page has painted.
+    show: false,
+    backgroundColor: THEME_COLOURS[appTheme?.resolved() ?? 'light'].canvas,
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.once('ready-to-show', () => win.show());
+  // A page that fails to load never paints: the window is still shown, so the app cannot start invisible.
+  win.webContents.once('did-fail-load', () => win.show());
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
+  if (store) keepWindowState(win, saved, store, () => db?.open === true);
+  onWindowCreated(win);
+  void win.loadFile(path.join(__dirname, '../renderer/index.html'));
+  return win;
+}
+
+async function bootstrap(): Promise<void> {
+  await app.whenReady();
+
+  // The app menu's first title is the app name; in a dev run it would read "Electron" without this (018).
+  app.setName('SE Harness');
+  // The menu before any window (018): macOS lists the shortcuts; Linux has no menu bar.
+  installAppMenu(process.platform === 'darwin');
+  await importLoginShellEnv(() => import('shell-env').then((m) => m.shellEnv()));
+
+  const dbPath = path.join(app.getPath('userData'), 'seh.db');
+  try {
+    db = openDatabase(dbPath);
+    runMigrations(db);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    db?.close();
+    dialog.showErrorBox('Database error', `The database could not be opened or migrated.\n\n${message}`);
+    app.exit(1);
+    return;
+  }
+
+  const uiState = new KeyValueStore(db, 'ui_state');
+  const ipcSettings = new KeyValueStore(db, 'settings');
+  // The app theme (017): native parts and the renderer follow nativeTheme (see renderer/theme.ts).
+  const theme = new AppTheme({ nativeTheme, settings: ipcSettings });
+  appTheme = theme;
+  registerIpc(ipcMain, {
+    uiState,
+    settings: ipcSettings,
+    onSettingSet: (key) => {
+      if (key === KEEP_AWAKE_KEY) refreshKeepAwake();
+      if (key === THEME_KEY) theme.reload();
+    },
+  });
+  const shutdown = new Shutdown();
+  shutdown.add(() => db?.close());
+  app.on('will-quit', () => shutdown.run());
+  // A repeating job that stops before the database closes.
+  const every = (job: () => unknown, ms: number): void => {
+    const timer = setInterval(job, ms);
+    shutdown.add(() => clearInterval(timer));
+  };
+
+  // Harness profiles (003): built-ins on first start, paths and versions probed on start.
+  const projects = new ProjectStore(db);
+  const profiles = new ProfileStore(db, projects);
+  const harness = new HarnessService(
+    profiles,
+    createProbe(() => process.env.PATH ?? ''),
+    loadTestedCursorVersions(path.join(app.getAppPath(), 'resources', 'adapters', 'cursor.json')),
+  );
+  registerHarnessIpc(ipcMain, harness);
+  const tileSessions = new SessionStore(db);
+  registerProjectIpc(
+    ipcMain,
+    projects,
+    (workspaceId) => tileSessions.listForWorkspace(workspaceId).length,
+    // The canvas stores each project's collapsed frames in the UI state; the layout rules need them here too.
+    (projectId) => uiState.get(`canvas.collapsed.${projectId}`, []),
+  );
+  // One settings store for the app's key/value settings (Cursor declines, max child sessions).
+  const appSettings = new KeyValueStore(db, 'settings');
+  registerCursorHooksIpc(ipcMain, appSettings);
+  registerDirectoryPicker(ipcMain, dialog);
+  await harness.seedBuiltIns();
+  void harness.refreshAll();
+
+  // Harness sessions in tmux (005): dedicated server socket, events from hooks, reconciliation timers.
+  const events = new EventLog(path.join(app.getPath('userData'), 'tmux-events.log'));
+  events.skipExisting();
+  const tmux = new TmuxServer(TMUX_SOCKET);
+  // Status endpoint (008): one socket for every session's hooks; each session has its own token (hashed in the database, 016 restart).
+  const statusRouter = new StatusRouter({ log: (line) => console.warn(line), tokens: new SqliteTokenStore(db) });
+  const statusSocket = path.join(app.getPath('userData'), 'run', 'status.sock');
+  const hookPath = sehdHookPath(app.isPackaged, app.getAppPath(), process.resourcesPath);
+  await startStatusServer(statusRouter, statusSocket).then(
+    (server) => shutdown.add(() => stopStatusServer(server)),
+    (err: unknown) => console.warn('Status endpoint did not start:', err),
+  );
+  // Session status (009): hook events → status per session, published to the window on sessions:status.
+  const claudeConfig = parseClaudeAdapterConfig(
+    fs.readFileSync(path.join(app.getAppPath(), 'resources', 'adapters', 'claude-code.json'), 'utf8'),
+  );
+  // Set once the sessions service and the settings store exist (007 keep-awake); status changes may come earlier.
+  let refreshKeepAwake: () => void = () => undefined;
+  // The summary (011) is created after the sessions service; status changes reach it through this closure.
+  let summary: StatusSummary | null = null;
+  const sendStatus = publishToWindow((channel, payload) => mainWindow?.webContents.send(channel, payload));
+  // The orchestration commands (016) are created below; a status change before that has no wake queue to feed.
+  let orchestration: OrchestrationCommands | null = null;
+  let wake: WakeEngine | null = null;
+  // Badge, tray and notifications (012) are created below; they follow the summary.
+  let refreshAttention: () => void = () => undefined;
+  let notifier: Notifier | null = null;
+  const statusStore = new SessionStatusStore((change) => {
+    sendStatus(change);
+    refreshKeepAwake();
+    summary?.onStatusChanged(change.sessionId);
+    notifier?.onChange(change);
+    refreshAttention();
+    if (change.status === 'exited') orchestration?.childEnded(change.sessionId);
+    orchestration?.childStatusChanged(change.sessionId, change.status);
+    wake?.statusChanged(change.sessionId, change.status);
+    if (change.status === 'exited') {
+      orchestration?.orchestratorEnded(change.sessionId);
+      wake?.drop(change.sessionId);
+    }
+  });
+  // Cursor (010): the same trust check and candidate window, with the patterns from cursor.json.
+  const cursorConfig = parseCursorAdapterConfig(
+    fs.readFileSync(path.join(app.getAppPath(), 'resources', 'adapters', 'cursor.json'), 'utf8'),
+  );
+  const monitor = new StatusMonitor({
+    store: statusStore,
+    tmuxName: (id) => `seh-${id}`,
+    paneText: (name) => tmux.paneText(name),
+    windowActivity: (name) => tmux.windowActivity(name),
+    trust: {
+      claude: { patterns: claudeConfig.trustDialogPatterns, afterMs: claudeConfig.trustCheckAfterMs },
+      cursor: { patterns: cursorConfig.trustDialogPatterns, afterMs: cursorConfig.trustCheckAfterMs },
+    },
+    cursor: cursorConfig,
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  });
+  // The helper sends `claude` or `omp` as the harness name (sehd-hook <harness> <event>).
+  for (const event of CLAUDE_HOOK_EVENTS) {
+    statusRouter.subscribe('claude', event, (d) => monitor.onHook(d.sessionId, 'claude', d.event, d.payload));
+  }
+  for (const event of OMP_HOOK_EVENTS) {
+    statusRouter.subscribe('omp', event, (d) => monitor.onHook(d.sessionId, 'omp', d.event, d.payload));
+  }
+  for (const event of CURSOR_HOOK_EVENTS) {
+    statusRouter.subscribe(CURSOR_HOOK_HARNESS, event, (d) => monitor.onHook(d.sessionId, CURSOR_HOOK_HARNESS, d.event, d.payload));
+  }
+  const ompModule = ompHookModulePath(app.isPackaged, app.getAppPath(), process.resourcesPath);
+  const sessions = new SessionService({
+    store: new SessionStore(db),
+    tmux,
+    events,
+    profiles,
+    projects,
+    guard: () => harness.tmuxGuard(),
+    baseEnv: getSessionEnv,
+    // Scrollback is stored when a session ends (014), from its dead pane. Best effort: a failure keeps no copy.
+    onEnded: (sessionId) => {
+      // Every end (exit, End session, lost) reaches here; the status store only reports a harness exit (016).
+      // An orchestrator that ended in any way takes no more wake events and its queue is dropped.
+      orchestration?.childEnded(sessionId);
+      // The queued child event needs a wake check: the status store does not report this end.
+      wake?.statusChanged(sessionId, 'exited');
+      orchestration?.orchestratorEnded(sessionId);
+      wake?.drop(sessionId);
+      const ended = sessions.get(sessionId);
+      if (!ended) return;
+      void tmux
+        .capture(ended.tmuxName, true)
+        .then((text) => sessionOutput.save(sessionId, text, new Date().toISOString()))
+        .catch((err: unknown) => console.warn(`Could not store the output of ${sessionId}:`, err));
+    },
+    windowStyle: () => tmuxWindowStyle(theme.resolved()),
+    status: {
+      binDir: sehdBinDir(app.isPackaged, app.getAppPath(), process.resourcesPath),
+      environment: (sessionId) => ({
+        SEHD_TOKEN: statusRouter.issueToken(sessionId),
+        SEHD_SOCKET: statusSocket,
+        SEHD_HOOK: hookPath,
+      }),
+      invalidate: (sessionId) => {
+        statusRouter.invalidateSession(sessionId);
+        monitor.ended(sessionId);
+      },
+      harnessArgs: (builtIn) =>
+        harnessHookArgs(
+          builtIn,
+          ompModule,
+          builtIn === 'claude-code'
+            ? { helperPath: claudeStatuslinePath(app.isPackaged, app.getAppPath(), process.resourcesPath), userCommand: readUserStatuslineCommand(app.getPath('home')) }
+            : undefined,
+          theme.resolved(),
+        ),
+      started: (sessionId, builtIn, provider, cwd, statusOff) =>
+        monitor.started(
+          sessionId,
+          builtIn ?? '',
+          provider,
+          { off: hookHarnessName(builtIn ?? '') === 'cursor' && (statusOff || cursorDeclined(appSettings, cwd)) },
+        ),
+      resumed: (sessionId, builtIn, provider, cwd) =>
+        monitor.resumed(
+          sessionId,
+          builtIn ?? '',
+          provider,
+          { off: hookHarnessName(builtIn ?? '') === 'cursor' && cursorDeclined(appSettings, cwd) },
+        ),
+    },
+  });
+  // Keep the system awake while a session works (007): the assertion follows the setting and the status store.
+  const keepAwake = new KeepAwake({
+    start: (type) => powerSaveBlocker.start(type),
+    stop: (id) => powerSaveBlocker.stop(id),
+    isStarted: (id) => powerSaveBlocker.isStarted(id),
+  });
+  refreshKeepAwake = () => {
+    const enabled = ipcSettings.get(KEEP_AWAKE_KEY, false) === true;
+    const anyWorking = sessions.runningPanes().some((p) => statusStore.get(p.sessionId)?.status === 'working');
+    keepAwake.update(enabled, anyWorking);
+  };
+  refreshKeepAwake();
+  // Open view (006): one `tmux attach` PTY at a time; output and exit go to the window.
+  // omp usage estimate (013): counts the text of each omp turn. Created below; attach calls it through the variable.
+  let ompEstimator: OmpTurnEstimator | null = null;
+  const attach = new AttachManager({
+    spawn: (file, args, options) => pty.spawn(file, [...args], options),
+    env: () => definedEnv(getSessionEnv()),
+    cwd: () => app.getPath('home'),
+    emit: (event) => {
+      // Output marks a hidden session unread (011); the window learns about it through its next summary refresh.
+      if (event.kind === 'data') {
+        summary?.onOutput(event.sessionId);
+        ompEstimator?.onOutput(event.sessionId, event.data);
+      }
+      mainWindow?.webContents.send(IPC.sessionEvent, event);
+    },
+    onInput: (sessionId, data) => ompEstimator?.onInput(sessionId, data),
+  });
+  theme.follow({
+    styleTerminals: (style) => tmux.setWindowStyle(style),
+    notifyOpenTerminal: (data) => attach.report(data),
+    paintWindow: (resolved) => {
+      for (const win of BrowserWindow.getAllWindows()) win.setBackgroundColor(THEME_COLOURS[resolved].canvas);
+    },
+  });
+  // Tile thumbnails (006): refreshed every 2 s while the window is visible; changes go to the window.
+  const thumbs = new ThumbnailService({
+    tmux,
+    store: new ThumbnailStore(db),
+    now: () => new Date().toISOString(),
+  });
+  registerSessionIpc(ipcMain, sessions, attach, thumbs, {
+    // Both are read when called: the orchestration commands and the wake engine are created further down.
+    view: (id) =>
+      orchestration?.viewOf(id) ?? { orchestratorId: null, orchestratorName: null, orchestratorEnded: false, liveChildren: 0, pendingEvents: 0 },
+    sendNow: async (id) => {
+      if (!wake) throw new Error('Orchestration is not ready');
+      await wake.sendNow(id);
+    },
+  });
+  // Soft delete (014): scrollback stored first, then the tmux session removed, then the session is marked deleted.
+  const sessionStore = new SessionStore(db);
+  const sessionOutput = new SessionOutputStore(db);
+  // Workspace and project delete (014): the same steps per session; the project removal is one transaction.
+  const softDeleteSession = (id: string, at: string): boolean => {
+    const deleted = sessionStore.softDelete(id, at);
+    if (deleted) summary?.forget(id);
+    return deleted;
+  };
+  const archiveFlow = {
+    end: (id: string) => sessions.end(id),
+    softDelete: softDeleteSession,
+    output: sessionOutput,
+    capture: (name: string) => tmux.capture(name, true).then((t) => t, () => null),
+    removeTmux: (name: string) => tmux.killSession(name).then(() => undefined),
+  };
+  registerProjectArchiveIpc(ipcMain, {
+    db,
+    projects,
+    sessionsOf: (workspaceId) => sessions.list(workspaceId),
+    flow: archiveFlow,
+    profileBuiltIn: (profileId) => profiles.get(profileId)?.builtIn ?? null,
+    now: () => new Date().toISOString(),
+    forgetSession: (id) => summary?.forget(id),
+  });
+  registerStoredOutputIpc(ipcMain, sessionOutput);
+  // The `sehd` commands (016) over the status socket: the caller is the token's session.
+  const turns = new TurnStore(db);
+  const links = new AgentLinks(db);
+  orchestration = new OrchestrationCommands({
+    sessions,
+    profiles,
+    links,
+    turns,
+    statusOf: (sessionId) => statusStore.get(sessionId)?.status ?? null,
+    maxChildren: () => clampMaxChildren(appSettings.get(MAX_CHILDREN_KEY, null)),
+    directoryOf: (session) => {
+      const workspace = projects.getWorkspace(session.workspaceId);
+      if (!workspace) return null;
+      return session.directory ?? workspace.directory ?? projects.getProject(workspace.projectId)?.directory ?? null;
+    },
+    cursorHooksInstalled: (directory) => offerCursorHooks(directory).kind === 'unchanged',
+    // The pending count is shown by the tiles: every queue change refreshes the session list.
+    changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
+  });
+  const commands = orchestration;
+  // Wake delivery (016): paste into an idle orchestrator with an empty input line; the pattern comes from each adapter file.
+  // A malformed adapter file leaves that harness without a pattern (no automatic paste), instead of stopping the app.
+  const loadWakePattern = (name: string): InputClassifier => {
+    try {
+      return parseInputClassifier(fs.readFileSync(path.join(app.getAppPath(), 'resources', 'adapters', `${name}.json`), 'utf8'));
+    } catch (err) {
+      console.warn(`Adapter ${name}.json: no wake input pattern:`, err);
+      return { pattern: null, keepDim: false };
+    }
+  };
+  const wakePatterns = new Map<string, InputClassifier>(
+    (['claude-code', 'omp', 'cursor'] as const).map((name) => [name, loadWakePattern(name)]),
+  );
+  const patternFor = (sessionId: string): InputClassifier | null => {
+    const session = sessions.get(sessionId);
+    const builtIn = session ? profiles.get(session.harnessProfileId)?.builtIn : null;
+    return builtIn ? (wakePatterns.get(builtIn === 'cursor-agent' ? 'cursor' : builtIn) ?? null) : null;
+  };
+  wake = new WakeEngine({
+    pending: (id) => commands.pending(id),
+    take: (id) => commands.take(id),
+    requeue: (id, events) => commands.requeue(id, events),
+    orchestratorOf: (id) => links.orchestratorOf(id),
+    statusOf: (id) => statusStore.get(id)?.status ?? null,
+    isRunning: (id) => sessions.get(id)?.status === 'running',
+    inputLineEmpty: async (id) => {
+      const session = sessions.get(id);
+      if (!session) return false;
+      const classifier = patternFor(id);
+      const pane = await tmux.capture(session.tmuxName, false, true);
+      return inputLineEmpty(visiblePaneText(pane, classifier?.keepDim ?? false), classifier?.pattern ?? null);
+    },
+    takePendingPrompt: (id) => links.takePendingPrompt(id),
+    restorePendingPrompt: (id, prompt) => links.restorePendingPrompt(id, prompt),
+    paste: async (id, text) => {
+      const session = sessions.get(id);
+      if (!session || session.status !== 'running') throw new Error('the session is not running');
+      await pasteInto(tmux, session.tmuxName, text);
+    },
+  });
+  statusRouter.onRequest((request) => commands.handle(request.sessionId, request.name, request.payload));
+  // Turn ends (016 last_turn_end, last_reply): Claude Code Stop, omp agent_end, Cursor stop.
+  const nowIso = (): string => new Date().toISOString();
+  statusRouter.subscribe('claude', 'Stop', (d) => turns.record(d.sessionId, nowIso(), claudeLastReply(d.payload)));
+  statusRouter.subscribe('omp', 'agent_end', (d) => turns.record(d.sessionId, nowIso(), ompLastReply(d.payload)));
+  statusRouter.subscribe(CURSOR_HOOK_HARNESS, 'stop', (d) => turns.record(d.sessionId, nowIso(), null));
+  registerArchiveIpc(ipcMain, {
+    get: (id) => sessions.get(id),
+    end: (id) => sessions.end(id),
+    softDelete: softDeleteSession,
+    output: sessionOutput,
+    capture: (name) => tmux.capture(name, true).then((t) => t, () => null),
+    removeTmux: (name) => tmux.killSession(name).then(() => undefined),
+    now: () => new Date().toISOString(),
+  });
+  summary = new StatusSummary({
+    statuses: statusStore,
+    unreadStore: {
+      load: () => {
+        const saved = uiState.get(UNREAD_KEY, []);
+        return new Set(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []);
+      },
+      save: (ids) => {
+        uiState.set(UNREAD_KEY, [...ids]);
+        refreshAttention();
+      },
+    },
+    projectIds: () => projects.listProjects().map((p) => p.id),
+    workspaceIds: (projectId) => projects.listWorkspaces(projectId).map((w) => w.id),
+    sessionsOf: (workspaceId) => sessions.list(workspaceId).map((s) => ({ id: s.id, running: s.status === 'running' })),
+  });
+  registerSummaryIpc(ipcMain, summary);
+  // Usage (013): a Cursor stop payload becomes one usage record, priced from the newest shipped price table.
+  const priceTable = loadNewestPriceTable(path.join(app.getAppPath(), 'resources', 'pricing'), (line) => console.warn(line));
+  // The table in effect for each new record: shipped prices with the user's overrides in front (013 Q5, Q7).
+  const overrideStore = new KeyValueStore(db, 'settings');
+  const currentTable = (): PriceTable =>
+    tableWithOverrides(priceTable, parseOverrides(overrideStore.get(OVERRIDES_KEY, [])));
+  const usageStore = new UsageStore(db);
+  // Cost live updates (015 D6): one push per second at most, to the window; the renderer updates in place.
+  usageStore.onChange = throttleTrailing(() => mainWindow?.webContents.send(IPC.usageChanged), 1000);
+  registerCostIpc(ipcMain, { db, store: usageStore });
+  const usageLookup = (sessionId: string): RecorderSession | null => {
+    const s = sessions.get(sessionId);
+    const ws = s ? projects.getWorkspace(s.workspaceId) : null;
+    const pr = ws ? projects.getProject(ws.projectId) : null;
+    if (!s || !ws || !pr) return null;
+    return {
+      sessionId: s.id,
+      sessionName: s.name,
+      workspaceId: ws.id,
+      workspaceName: ws.name,
+      projectId: pr.id,
+      projectName: pr.name,
+      configModel: s.model,
+      mode: 'standard',
+    };
+  };
+  statusRouter.subscribe(CURSOR_HOOK_HARNESS, 'stop', (d) =>
+    recordCursorStop(
+      { store: usageStore, table: currentTable, lookup: usageLookup, now: () => new Date(), log: (line) => console.warn(line) },
+      d.sessionId,
+      d.payload,
+    ),
+  );
+  // Claude Code usage (013): turns open at UserPromptSubmit and close at Stop (+2 s) from the statusline snapshots.
+  const claudeTurns = new ClaudeTurnTracker({
+    lookup: usageLookup,
+    store: usageStore,
+    now: () => new Date(),
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  });
+  statusRouter.subscribe('claude', 'UserPromptSubmit', (d) => claudeTurns.onPromptSubmit(d.sessionId));
+  // Auto-name from the first qualifying prompt (021). Claude Code, Cursor and omp (before_agent_start) send the prompt text.
+  const nameFromPrompt = (d: { sessionId: string; payload: unknown }): void => {
+    const prompt = promptFromPayload(d.payload);
+    // Same update path as Rename: the renderer re-reads the session list on sessionsChanged (tile, bar, badges).
+    if (prompt !== null && sessions.autoNameFromPrompt(d.sessionId, prompt)) mainWindow?.webContents.send(IPC.sessionsChanged);
+  };
+  statusRouter.subscribe('claude', 'UserPromptSubmit', nameFromPrompt);
+  statusRouter.subscribe(CURSOR_HOOK_HARNESS, 'beforeSubmitPrompt', nameFromPrompt);
+  statusRouter.subscribe('omp', 'before_agent_start', nameFromPrompt);
+  statusRouter.subscribe('claude', 'Stop', (d) => claudeTurns.onStop(d.sessionId));
+  statusRouter.subscribe('claude', 'statusline', (d) => claudeTurns.onStatusline(d.sessionId, d.payload));
+  // omp usage (013): agent_end carries the numbers omp reported; the terminal estimate is the fallback.
+  ompEstimator = new OmpTurnEstimator({
+    lookup: (sessionId) => {
+      const s = sessions.get(sessionId);
+      const ws = s ? projects.getWorkspace(s.workspaceId) : null;
+      const pr = ws ? projects.getProject(ws.projectId) : null;
+      if (!s || !ws || !pr) return null;
+      const profile = profiles.get(s.harnessProfileId);
+      return {
+        sessionId: s.id,
+        sessionName: s.name,
+        workspaceId: ws.id,
+        workspaceName: ws.name,
+        projectId: pr.id,
+        projectName: pr.name,
+        provider: profile?.provider ?? null,
+        configModel: s.model,
+        mode: 'standard',
+      };
+    },
+    table: currentTable,
+    store: usageStore,
+    now: () => new Date(),
+  });
+  const omp = ompEstimator;
+  statusRouter.subscribe('omp', 'agent_start', (d) => omp.onAgentStart(d.sessionId));
+  statusRouter.subscribe('omp', 'agent_end', (d) => void omp.onAgentEnd(d.sessionId, d.payload));
+  statusRouter.subscribe('omp', 'subagent_usage', (d) => void omp.onSubagentUsage(d.sessionId, d.payload));
+  // Price overrides (013 Q5, Q7): kept in settings, so they survive a restart and a reload of the shipped table.
+  const settingsStore = new KeyValueStore(db, 'settings');
+  registerOverridesIpc(ipcMain, {
+    shipped: () => priceTable,
+    getList: () => parseOverrides(settingsStore.get(OVERRIDES_KEY, [])),
+    setList: (list) => settingsStore.set(OVERRIDES_KEY, list.map((o) => ({ ...o }))),
+    store: usageStore,
+  });
+  registerClipboardIpc(ipcMain, clipboard);
+  ipcMain.handle(IPC.appAccessibilityEnabled, () => app.accessibilitySupportEnabled);
+  ipcMain.handle(IPC.appQuit, () => app.quit());
+  ipcMain.handle(IPC.appMenuState, (_event, state: unknown) => {
+    if (isMenuStateDto(state)) setMenuState(state);
+  });
+  ipcMain.handle(IPC.appKeepAwakeState, () => keepAwake.state());
+  ipcMain.handle(IPC.sessionStatusList, () => statusStore.all());
+  ipcMain.handle(IPC.shellOpenExternal, async (_e, url: unknown) => {
+    // Terminal output can contain any link: only web links leave the app (006 D9).
+    if (typeof url !== 'string') throw new Error('A link is required');
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw new Error('That is not a valid link.');
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('Only web links can be opened.');
+    await shell.openExternal(parsed.href);
+  });
+  every(() => {
+    if (!mainWindow?.isVisible()) return;
+    thumbs
+      .tick()
+      .then((updates) => {
+        for (const update of updates) mainWindow?.webContents.send(IPC.sessionThumbnail, update);
+      })
+      .catch((err: unknown) => console.warn('Thumbnail refresh failed:', err));
+  }, THUMBNAIL_MS);
+  shutdown.add(() => attach.close());
+  // A session that ended since `before` was taken keeps its dead pane (remain-on-exit): store its last screen (006).
+  // Stores the screen of each running session that has ended (natural exit, End session, lost: no screen then).
+  const storeEnded = async (before: { sessionId: string; tmuxName: string }[]): Promise<void> => {
+    for (const pane of before) {
+      const now = sessions.get(pane.sessionId);
+      if (now && now.status !== 'running' && now.exitReason !== 'lost') await thumbs.captureNow(pane);
+    }
+  };
+  // The window is told when any session's status changed, so its tiles and open view update (006 D2, D14, D15).
+  const drainAndNotify = (): void => {
+    const states = sessions.statesFingerprint();
+    const before = sessions.runningPanes();
+    try {
+      sessions.drainEvents();
+    } catch (err) {
+      console.warn('Session events failed:', err);
+    }
+    storeEnded(before)
+      .catch((err: unknown) => console.warn('Storing ended screens failed:', err))
+      .finally(() => {
+        if (db?.open && sessions.statesFingerprint() !== states) mainWindow?.webContents.send(IPC.sessionsChanged);
+      });
+  };
+  every(drainAndNotify, EVENT_DRAIN_MS);
+  // Background sessions since the app closed (007). A session the user was ending when the app quit is not counted.
+  const report = new StartupReport({
+    atStart: sessions
+      .runningPanes()
+      .map((p) => p.sessionId)
+      .filter((id) => !sessions.get(id)?.killRequested),
+    isRunning: (id) => sessions.get(id)?.status === 'running',
+    // After the first successful reconciliation (016 restart wake): survivors are tracked again, and an orchestrator
+    // with a live child still running gets one restart event.
+    restored: async (ids) => {
+      await sessions.resumeSurvivors(ids);
+      for (const orchestrator of commands.restartTargets()) {
+        commands.queueRestart(orchestrator);
+        wake?.poke(orchestrator);
+      }
+    },
+    changed: () => mainWindow?.webContents.send(IPC.appStartupReportChanged),
+  });
+  const reconcileAndStore = async (): Promise<void> => {
+    const states = sessions.statesFingerprint();
+    const before = sessions.runningPanes();
+    try {
+      const result = await sessions.reconcile();
+      await storeEnded(before);
+      await report.apply(result);
+    } catch (err) {
+      console.warn('Session reconciliation failed:', err);
+    } finally {
+      if (db?.open && sessions.statesFingerprint() !== states) mainWindow?.webContents.send(IPC.sessionsChanged);
+    }
+  };
+  ipcMain.handle(IPC.appStartupReport, () => report.get());
+  ipcMain.handle(IPC.appStartupReportDismiss, () => report.dismiss());
+  ipcMain.handle(IPC.appStartupReportRetry, () => reconcileAndStore());
+  void reconcileAndStore();
+  every(reconcileAndStore, RECONCILE_MS);
+  powerMonitor.on('resume', reconcileAndStore);
+  // On quit every running session's screen is stored once, then the app quits (006: on app exit). With live sessions the
+  // Quit dialog asks first (007); its choice comes back through app:quit-choice. Without a window nothing can be asked,
+  // so the quit leaves the sessions running (tmux keeps them).
+  let screensStored = false;
+  let quitConfirmed = false;
+  // On macOS the app stays in the Dock without a window; Linux keeps Electron's default for now.
+  const staysRunning = process.platform === 'darwin';
+  const isSystemQuit = watchSystemQuit(powerMonitor, () => app.quit());
+  let pendingQuit: QuitRequest | null = null;
+  if (staysRunning) app.on('window-all-closed', () => undefined);
+  onWindowCreated = (win) => {
+    win.on('close', (event) => {
+      const contents = win.webContents;
+      const hold = holdsClose({
+        staysRunning,
+        quitting: screensStored || isSystemQuit(),
+        shown: uiState.get(CLOSE_HINT_SHOWN_KEY, false) === true,
+        canAsk: !contents.isLoading() && !contents.isCrashed(),
+      });
+      if (!hold) return;
+      event.preventDefault();
+      // Shown once: a second close goes through even if this dialog is never answered.
+      uiState.set(CLOSE_HINT_SHOWN_KEY, true);
+      contents.send(IPC.appCloseHint);
+    });
+    // Nothing is on screen any more: the view is detached (the harness keeps running) and nothing counts as seen.
+    win.on('closed', () => {
+      attach.close();
+      thumbs.setVisible([]);
+      summary?.setVisibility(null, false);
+    });
+  };
+  ipcMain.handle(IPC.appCloseWindow, () => mainWindow?.close());
+  ipcMain.handle(IPC.appPendingQuit, () => {
+    const request = pendingQuit;
+    pendingQuit = null;
+    return request;
+  });
+  app.on('before-quit', (event) => {
+    if (screensStored) return;
+    // Logout or shutdown: quit at once as Leave. Holding the quit back to store screens could cancel the logout.
+    if (isSystemQuit()) return;
+    const live = sessions.runningPanes().length;
+    const plan = quitPlan({ live, confirmed: quitConfirmed, hasWindow: mainWindow !== null, canReopen: staysRunning, systemQuit: false });
+    event.preventDefault();
+    if (plan === 'ask') {
+      mainWindow = showMainWindow(mainWindow, createWindow);
+      mainWindow.webContents.send(IPC.appQuitRequest, { live } satisfies QuitRequest);
+      return;
+    }
+    if (plan === 'reopen-and-ask') {
+      pendingQuit = { live };
+      mainWindow = createWindow();
+      return;
+    }
+    Promise.all(sessions.runningPanes().map((pane) => thumbs.captureNow(pane).catch(() => null)))
+      .catch(() => undefined)
+      .finally(() => {
+        screensStored = true;
+        app.quit();
+      });
+  });
+  // "leave": quit now, sessions keep running. "endAll": end every live session as End session does (005, 006); the app
+  // quits only when all of them ended, otherwise it stays open and reports how many did not.
+  ipcMain.handle(IPC.appQuitChoice, async (_e, choice: unknown): Promise<QuitResult> => {
+    if (choice !== 'leave' && choice !== 'endAll') throw new Error('An unknown quit choice');
+    if (choice === 'endAll') {
+      const result = await endAllSessions(
+        sessions.runningPanes().map((p) => p.sessionId),
+        (id) => sessions.end(id),
+      );
+      if (!result.ok) return result;
+    }
+    quitConfirmed = true;
+    app.quit();
+    return { ok: true };
+  });
+
+  // Notifications, badge and tray (012).
+  // A clicked notification or tray item waits here until the window takes it, also one opened for it.
+  let pendingOpen: { sessionId: string | null } | null = null;
+  const showWindow = (): void => {
+    mainWindow = showMainWindow(mainWindow, createWindow);
+    app.focus({ steal: true });
+  };
+  const openInWindow = (sessionId: string | null): void => {
+    pendingOpen = { sessionId };
+    showWindow();
+    mainWindow?.webContents.send(IPC.appOpenRequest);
+  };
+  ipcMain.handle(IPC.appTakeOpenRequest, (): OpenRequestDto | null => {
+    const waiting = pendingOpen;
+    pendingOpen = null;
+    if (waiting === null) return null;
+    return openRequestFor(waiting.sessionId, {
+      session: (id) => sessions.get(id),
+      workspace: (id) => projects.getWorkspace(id),
+      sessionsOf: (workspaceId) => sessions.list(workspaceId),
+    });
+  });
+  const timers = {
+    setTimer: (fn: () => void, ms: number) => setTimeout(fn, ms),
+    clearTimer: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  };
+  const delivery = new NotificationDelivery({
+    ...timers,
+    supported: () => Notification.isSupported(),
+    create: ({ title, body }) => new Notification({ title, body }),
+    changed: () => mainWindow?.webContents.send(IPC.notificationsStateChanged),
+    log: (line) => console.warn(line),
+  });
+  const placeOf = (sessionId: string): { name: string; project: string; workspace: string } | null => {
+    const s = sessions.get(sessionId);
+    const ws = s ? projects.getWorkspace(s.workspaceId) : null;
+    const pr = ws ? projects.getProject(ws.projectId) : null;
+    return s && ws && pr ? { name: s.name, project: pr.name, workspace: ws.name } : null;
+  };
+  notifier = new Notifier({
+    ...timers,
+    enabled: (status) => appSettings.get(NOTIFY_KEYS[status], true) !== false,
+    isVisible: (id) => summary?.isVisible(id) ?? false,
+    isChild: (id) => links.orchestratorOf(id) !== null,
+    describe: placeOf,
+    deliver: (notice) => delivery.send(notice, () => openInWindow(notice.sessionId)),
+  });
+  shutdown.add(() => {
+    notifier?.dispose();
+    delivery.dispose();
+  });
+  ipcMain.handle(IPC.notificationsState, () => delivery.state());
+  ipcMain.handle(IPC.notificationsTest, () => delivery.test(showWindow));
+  ipcMain.handle(IPC.notificationsOpenSystemSettings, () =>
+    shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension'),
+  );
+  // Dock badge and tray on macOS. Linux (launcher badge, title fallback, tray) is not done yet.
+  if (process.platform === 'darwin') {
+    const icon = (variant: TrayModel['variant']) => {
+      const { buffer, size } = glyphBitmap(variant);
+      const image = nativeImage.createFromBitmap(buffer, { width: size, height: size, scaleFactor: GLYPH_SCALE });
+      image.setTemplateImage(true);
+      return image;
+    };
+    const tray = new Tray(icon('default'));
+    const update = onModelChange(
+      () => {
+        const { overall, entries } = summary!.attention();
+        return trayModel(overall, entries, placeOf);
+      },
+      (model) => {
+        const badge = model.count > 0 ? String(model.count) : '';
+        app.dock?.setBadge(badge);
+        tray.setImage(icon(model.variant));
+        tray.setTitle(badge);
+        tray.setToolTip(model.tooltip);
+        tray.setContextMenu(
+          Menu.buildFromTemplate(
+            trayMenu(model, {
+              openSession: openInWindow,
+              showWindow,
+              // The Quit flow of 007 asks in the window, so the app comes forward first.
+              quit: () => {
+                app.focus({ steal: true });
+                app.quit();
+              },
+            }),
+          ),
+        );
+      },
+    );
+    refreshAttention = () => {
+      if (!db?.open) return;
+      try {
+        update();
+      } catch (err) {
+        console.warn('Badge and tray refresh failed:', err);
+      }
+    };
+    refreshAttention();
+    // Ended, renamed and deleted sessions are not all status changes.
+    every(() => refreshAttention(), EVENT_DRAIN_MS);
+    shutdown.add(() => {
+      refreshAttention = () => undefined;
+      tray.destroy();
+    });
+  }
+
+  mainWindow = createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
+  });
+}
+
+// Packaging smoke mode: prove that a PTY works inside the packed app, then exit. No window, no database.
+async function runPackagingSmoke(): Promise<void> {
+  await app.whenReady();
+  const result = await runPtySmoke(
+    (file, args, options) => pty.spawn(file, args, options),
+    '/bin/sh',
+    ['-c', `echo ${SMOKE_MARKER}`],
+    process.env,
+  );
+  console.log(JSON.stringify({ packagingSmoke: result }));
+  app.exit(result.ok ? 0 : 1);
+}
+
+if (process.env.SEH_PACKAGING_SMOKE === '1') {
+  void runPackagingSmoke();
+} else {
+  const isPrimary = ensureSingleInstance(app, () => {
+    mainWindow = showMainWindow(mainWindow, createWindow);
+  });
+
+  if (isPrimary) {
+    void bootstrap();
+  }
+}

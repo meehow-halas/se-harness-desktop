@@ -1,0 +1,132 @@
+#!/bin/bash
+# sehd (016): the orchestration CLI an agent runs inside a seh session. Sends one request line to the status socket
+# with the session token (008) and prints the reply body as JSON. The app decides the caller from the token; no
+# argument names the caller. Takes SEHD_TOKEN and SEHD_SOCKET from the session environment (never from arguments).
+# Exit codes: 0 ok, 1 refused or app error (reason on stderr), 2 usage, 3 not in a seh session or no reply.
+# Socket client: `nc -U`. The app dispatches on the request's newline and closes the socket after its one reply line,
+# which ends nc. BSD netcat on macOS; OpenBSD netcat on Linux. LC_ALL=C keeps the ranges ASCII.
+export LC_ALL=C
+
+usage() {
+  printf '%s\n' \
+    'usage: sehd session start --prompt TEXT [--name NAME] [--harness PROFILE_ID] [--model MODEL]' \
+    '       sehd session list' \
+    '       sehd session get ID' \
+    '       sehd session wait [--timeout SECONDS]' >&2
+  exit 2
+}
+
+fail() {
+  printf 'sehd: %s\n' "$1" >&2
+  exit "${2:-1}"
+}
+
+# Prints $1 as a JSON string literal: backslash, quote, and every control character escaped.
+json_str() {
+  local s="$1" hex ch
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\n'/\\n}"
+  s="${s//$'\r'/\\r}"
+  s="${s//$'\t'/\\t}"
+  for hex in 01 02 03 04 05 06 07 08 0b 0c 0e 0f 10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f; do
+    ch=$(printf "\\x$hex")
+    s="${s//"$ch"/\\u00$hex}"
+  done
+  printf '"%s"' "$s"
+}
+
+# Sends one request: $1 = command name, $2 = JSON payload. Sets REPLY. Exits 3 when the app cannot be reached.
+request() {
+  local token="$SEHD_TOKEN" line
+  # The token is 64 lowercase hex characters from the app; anything else is not sent.
+  if [ "${#token}" -ne 64 ] || [ -n "$(printf '%s' "$token" | tr -d '0-9a-f')" ] || [ -z "$SEHD_SOCKET" ]; then
+    fail 'not running in a seh session (SEHD_TOKEN or SEHD_SOCKET missing)' 3
+  fi
+  command -v nc >/dev/null 2>&1 || fail 'nc is not installed' 3
+  line=$(printf '{"token":"%s","kind":"request","event":%s,"payload":%s}' "$token" "$(json_str "$1")" "$2")
+  REPLY=$(printf '%s\n' "$line" | nc -U "$SEHD_SOCKET" 2>/dev/null)
+  [ -n "$REPLY" ] || fail 'no reply from the app' 3
+}
+
+# Prints the reply body (exit 0), or the refusal reason on stderr (exit 1).
+show_reply() {
+  case "$REPLY" in
+    '{"status":200,"body":'*)
+      local body="${REPLY#'{"status":200,"body":'}"
+      printf '%s\n' "${body%?}"
+      exit 0
+      ;;
+    '{"status":200}') exit 0 ;;
+    '{"status":401,'*)
+      fail 'not running in a seh session (the session has ended)' 3
+      ;;
+    *'"error":"'*)
+      local err="${REPLY#*\"error\":\"}"
+      err="${err%\"\}}"
+      # The app's error text is JSON-escaped: undo the escapes for the quote and the backslash.
+      err="${err//\\\"/\"}"
+      err="${err//\\\\/\\}"
+      fail "$err"
+      ;;
+    *) fail 'unexpected reply from the app' 3 ;;
+  esac
+}
+
+[ "$#" -ge 2 ] || usage
+group="$1"
+verb="$2"
+shift 2
+
+if [ "$group" != session ]; then usage; fi
+
+case "$verb" in
+  start)
+    prompt=''
+    have_prompt=no
+    payload='{'
+    sep=''
+    add() { payload="$payload$sep$(json_str "$1"):$2"; sep=','; }
+    while [ "$#" -gt 0 ]; do
+      [ "$#" -ge 2 ] || usage
+      case "$1" in
+        --prompt) prompt="$2"; have_prompt=yes ;;
+        --name) add name "$(json_str "$2")" ;;
+        --harness) add harness "$(json_str "$2")" ;;
+        --model) add model "$(json_str "$2")" ;;
+        *) usage ;;
+      esac
+      shift 2
+    done
+    [ "$have_prompt" = yes ] || usage
+    add prompt "$(json_str "$prompt")"
+    payload="$payload}"
+    request 'session.start' "$payload"
+    show_reply
+    ;;
+  list)
+    [ "$#" -eq 0 ] || usage
+    request 'session.list' '{}'
+    show_reply
+    ;;
+  get)
+    [ "$#" -eq 1 ] && [ -n "$1" ] || usage
+    request 'session.get' "{\"id\":$(json_str "$1")}"
+    show_reply
+    ;;
+  wait)
+    payload='{}'
+    if [ "$#" -ge 1 ]; then
+      [ "$#" -eq 2 ] && [ "$1" = --timeout ] || usage
+      case "$2" in
+        ''|*[!0-9]*) fail 'timeout must be a whole number of seconds' 2 ;;
+      esac
+      # Base 10 and a length cap: "007" is 7, and a huge number cannot overflow the arithmetic.
+      [ "${#2}" -le 6 ] || fail 'timeout must be at most 999999 seconds' 2
+      payload="{\"timeout\":$((10#$2))}"
+    fi
+    request 'session.wait' "$payload"
+    show_reply
+    ;;
+  *) usage ;;
+esac

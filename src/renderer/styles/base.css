@@ -1,0 +1,671 @@
+/* Base elements and shared components (017). Every colour comes from tokens.css. Areas are told apart by spacing and
+   surface tone; the accent is for the primary action, selection, focus, links and the unread dot only. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Painted once theme.ts has set the theme; before that the window's own background colour shows. */
+:root[data-theme] body {
+  background: var(--color-canvas);
+  color: var(--color-fg);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 var(--space-3);
+  font: var(--text-title);
+}
+
+p {
+  margin: 0 0 var(--space-2);
+}
+
+a {
+  color: var(--color-accent);
+}
+
+code,
+.mono {
+  font-family: var(--font-mono);
+}
+
+.visually-hidden,
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Focus: always visible, and unlike selection. */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+[tabindex='-1']:is(h1, h2):focus:not(:focus-visible) {
+  outline: none;
+}
+
+.icon {
+  flex: none;
+}
+
+/* Buttons: secondary by default; primary, ghost, danger by class. */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-hover);
+  color: var(--color-fg);
+  font: inherit;
+  cursor: pointer;
+  transition: filter var(--motion), background-color var(--motion);
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+:root[data-theme='dark'] button:hover:not(:disabled) {
+  filter: brightness(1.18);
+}
+
+button:disabled {
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 600;
+}
+
+button.primary:disabled {
+  background: var(--color-hover);
+  color: var(--color-muted);
+}
+
+button.ghost {
+  background: transparent;
+}
+
+button.ghost:hover:not(:disabled) {
+  background: var(--color-hover);
+}
+
+button.compact {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 var(--space-2);
+}
+
+button.icon-button {
+  padding: 0;
+  background: transparent;
+  color: var(--color-muted);
+}
+
+button.icon-button:hover:not(:disabled),
+button.icon-button[aria-expanded='true'] {
+  background: var(--color-hover);
+  color: var(--color-fg);
+}
+
+button.link {
+  min-width: 0;
+  min-height: 24px;
+  padding: 0;
+  background: transparent;
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+button.destructive {
+  background: var(--color-danger-fill);
+  color: var(--color-on-danger);
+  font-weight: 600;
+}
+
+button.destructive:disabled {
+  background: var(--color-hover);
+  color: var(--color-muted);
+}
+
+/* Fields: surface fill, strong outline, label above, error under the field. */
+input:not([type='checkbox']):not([type='radio']),
+select {
+  height: var(--control-h);
+}
+
+/* Search fields otherwise take the platform's own box, which is taller than the text fields beside them. */
+input[type='search'] {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+input:not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  min-height: var(--control-h);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font: inherit;
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  color: var(--color-muted);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+fieldset {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+
+.help,
+.reason,
+.field-hint {
+  margin: 0 0 var(--space-2);
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.field-error,
+.error {
+  margin: 0;
+  color: var(--color-error);
+  font: var(--text-caption);
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-card);
+  background: var(--color-hover);
+}
+
+.segmented__item {
+  position: relative;
+  display: inline-flex;
+}
+
+.segmented__item input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segmented__item span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  pointer-events: none;
+}
+
+.segmented__item input:checked + span {
+  background: var(--color-surface);
+  box-shadow: var(--elevation-1), inset 0 0 0 1px var(--color-accent);
+  font-weight: 600;
+}
+
+.segmented__item input:focus-visible + span {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.segmented-field:disabled .segmented__item {
+  color: var(--color-muted);
+}
+
+/* Menus. */
+.menu {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  min-width: 184px;
+  max-width: 360px;
+  max-height: calc(100vh - var(--space-4));
+  overflow: auto;
+  padding: var(--space-1);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--elevation-2), 0 0 0 1px var(--color-border);
+  animation: appear var(--motion) ease-out;
+}
+
+.menu__items {
+  display: flex;
+  flex-direction: column;
+}
+
+.menu__item {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 28px;
+  padding: var(--space-1) var(--space-2);
+  background: transparent;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menu__item:hover:not(:disabled),
+.menu__item:focus {
+  background: var(--color-hover);
+}
+
+.menu__item:focus-visible {
+  outline-offset: -2px;
+}
+
+.menu__item--danger {
+  color: var(--color-error);
+}
+
+.menu__item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.menu__item[aria-disabled='true'] {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.menu__detail {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.menu__separator {
+  margin: var(--space-1) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Dialogs: the app's own and native <dialog> look the same. */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: var(--backdrop);
+}
+
+.modal,
+dialog {
+  width: 440px;
+  max-width: min(560px, calc(100vw - var(--space-6)));
+  max-height: calc(100vh - var(--space-6));
+  overflow: auto;
+  padding: var(--space-5);
+  border: 0;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--elevation-3), 0 0 0 1px var(--color-border);
+}
+
+.modal--wide {
+  width: 520px;
+}
+
+/* Stored output of a session: the dialog is as wide as its longest line (the terminal's columns), capped by the window;
+   lines beyond the cap scroll inside the output box. */
+.modal--output {
+  width: fit-content;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
+  min-width: 0;
+}
+
+/* The panel takes focus only to route Esc (018); it is not a control, so the browser ring around it is removed. The
+   dialog's own border and elevation mark it, and the controls inside keep their focus styles. */
+.modal[tabindex='-1']:focus {
+  outline: none;
+}
+
+dialog::backdrop {
+  background: var(--backdrop);
+}
+
+dialog label {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+
+dialog .field label {
+  margin-top: 0;
+}
+
+.dialog-actions,
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* Cancel sits on the left, the actions on the right. */
+.dialog-actions .dialog-cancel,
+.modal-actions .dialog-cancel {
+  margin-right: auto;
+}
+
+.modal {
+  position: relative;
+}
+
+button.dialog-close {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+}
+
+/* The title keeps clear of the close button. */
+.modal h2,
+dialog h3 {
+  padding-right: var(--space-5);
+}
+
+/* Button labels stay on one line, and a wide dialog keeps its buttons in one row. */
+.dialog-actions button,
+.modal-actions button {
+  white-space: nowrap;
+}
+
+.modal--wide .dialog-actions {
+  flex-wrap: nowrap;
+}
+
+/* A button a dialog focuses by itself shows the ring too (programmatic focus does not always match :focus-visible). */
+.modal button[data-initial-focus]:focus,
+.dialog-actions button:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.directory-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.directory-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Banners: a tinted strip with an icon, text and actions. */
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-need-bg);
+  color: var(--color-fg);
+}
+
+.banner--error {
+  background: var(--color-error-bg);
+}
+
+.banner > .icon {
+  margin-top: var(--space-1);
+  color: var(--color-need);
+}
+
+.banner--error > .icon {
+  color: var(--color-error);
+}
+
+.banner__body {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.banner__body > p {
+  margin: 0;
+}
+
+.banner button {
+  min-height: 28px;
+  background: var(--color-surface);
+}
+
+/* Toasts (020 D6): one region, fixed top right over the content; stacked with a gap, no layout shift. */
+.toast-region {
+  position: fixed;
+  top: var(--space-4);
+  right: var(--space-4);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: min(420px, calc(100vw - var(--space-6)));
+  pointer-events: none;
+}
+
+.toast-region > * {
+  pointer-events: auto;
+}
+
+.toast-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: min(640px, calc(100vw - var(--space-6)));
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--elevation-2), 0 0 0 1px var(--color-border);
+  animation: appear var(--motion) ease-out;
+}
+
+/* Cards: grouped settings and stored screens. */
+.card {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--color-frame);
+}
+
+.card > :last-child {
+  margin-bottom: 0;
+}
+
+/* Empty state: one centred sentence and one primary button. */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  text-align: center;
+}
+
+.empty-state p {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.empty-state__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.skeleton-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skeleton-row,
+.archive-skeleton {
+  height: 28px;
+  margin: var(--space-2) 0;
+  border-radius: var(--radius-control);
+  background: var(--color-hover);
+}
+
+.spinner {
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
+/* Status badge (011, 017): a tinted pill; the icon shape and the text tell the status apart without colour. */
+.badge,
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 20px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-neutral-bg);
+  color: var(--color-muted);
+  font: var(--text-caption);
+  white-space: nowrap;
+}
+
+.status-badge__icon {
+  width: 12px;
+  height: 12px;
+}
+
+.status-badge--needs_input,
+.status-badge--maybe_needs_input {
+  background: var(--color-need-bg);
+  color: var(--color-need);
+  font-weight: 600;
+}
+
+.status-badge--error,
+.badge-unavailable {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+.status-badge--working {
+  background: var(--color-working-bg);
+  color: var(--color-working);
+}
+
+.status-badge--idle,
+.badge-ready {
+  background: var(--color-idle-bg);
+  color: var(--color-idle);
+}
+
+.badge-warning {
+  background: var(--color-need-bg);
+  color: var(--color-need);
+}
+
+.unread-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}

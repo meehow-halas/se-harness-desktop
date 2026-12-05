@@ -1,0 +1,972 @@
+/* Sessions: tiles, the open view, history search, project details and cost (006-016, 017). */
+
+/* Tiles: 240 x 152, header 32 px, preview 96 px, footer 24 px. A surface card with no border; a session that needs
+   input gets a ring in the need colour. */
+.tile-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.session-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  height: 152px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--elevation-1);
+  transition: box-shadow var(--motion);
+}
+
+.session-tile:hover {
+  box-shadow: var(--elevation-2);
+}
+
+.session-tile[data-live-status='needs_input'],
+.session-tile[data-live-status='maybe_needs_input'] {
+  box-shadow: var(--elevation-1), 0 0 0 2px var(--color-need);
+}
+
+.session-tile__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 32px;
+  padding: 0 var(--space-1) 0 var(--space-2);
+}
+
+.session-tile__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+button.session-tile__menu-button {
+  flex: none;
+  min-width: 28px;
+  min-height: 28px;
+  opacity: 0;
+}
+
+.session-tile:hover .session-tile__menu-button,
+.session-tile:focus-within .session-tile__menu-button,
+.session-tile.menu-open .session-tile__menu-button {
+  opacity: 1;
+}
+
+button.session-tile__open {
+  display: block;
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  height: 96px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+
+button.session-tile__open:hover:not(:disabled),
+:root[data-theme='dark'] button.session-tile__open:hover:not(:disabled) {
+  filter: none;
+}
+
+button.session-tile__open:focus-visible {
+  outline-offset: -2px;
+}
+
+.session-tile__preview,
+.session-tile__placeholder {
+  display: block;
+  height: 96px;
+  padding: var(--space-1) var(--space-2);
+  overflow: hidden;
+  background: var(--term-bg);
+  color: var(--term-fg);
+  font: var(--text-preview);
+  font-family: var(--font-mono);
+  white-space: pre;
+}
+
+.session-tile__line {
+  display: block;
+}
+
+.session-tile__placeholder {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-family: var(--font-ui);
+}
+
+.session-tile__preview-error {
+  display: block;
+  height: 96px;
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-muted);
+}
+
+.session-tile__footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 24px;
+  padding: 0 var(--space-2);
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.session-tile[data-status='lost'] .session-tile__footer,
+.session-tile[data-status='killed'] .session-tile__footer,
+.session-tile[data-status='exited'] .session-tile__footer {
+  font-style: italic;
+}
+
+/* Open view: a 44 px bar, the terminal below filling the canvas area. */
+.open-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.open-view__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  height: 44px;
+  padding: 0 var(--space-2);
+  background: var(--color-surface);
+}
+
+.open-view__harness {
+  white-space: nowrap;
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.open-view__cost {
+  flex: 0 0 56px;
+  width: 56px;
+}
+
+.open-view__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--text-emphasis);
+}
+
+.open-view__status {
+  color: var(--color-muted);
+  white-space: nowrap;
+  font: var(--text-caption);
+}
+
+.open-view__spacer {
+  flex: 1;
+}
+
+.terminal-view {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--term-bg);
+}
+
+.terminal-view__screen {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  /* The padding is here, not on the xterm host: the fit addon measures the host's full box. */
+  padding: var(--space-2) var(--space-3);
+}
+
+.terminal-view__xterm {
+  flex: 1;
+  min-height: 0;
+}
+
+.terminal-view__overlays {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  left: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  /* Above xterm's own layers (up to 11 in xterm.css). */
+  z-index: 20;
+  pointer-events: none;
+}
+
+.terminal-view__link-hint,
+.terminal-view__toast {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--elevation-2);
+  font: var(--text-caption);
+}
+
+.terminal-view__overlays .terminal-view__hint {
+  align-self: center;
+  margin: 0;
+  box-shadow: var(--elevation-2);
+  pointer-events: auto;
+}
+
+.terminal-view__connecting {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-3);
+  z-index: 20;
+  margin: 0;
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.terminal-view__connecting .skeleton-list {
+  width: 240px;
+}
+
+/* The ended banner inside the terminal view: a tinted strip. */
+.terminal-view__exited {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-neutral-bg);
+  color: var(--color-fg);
+}
+
+/* Attach error: a card in the middle of the terminal area. */
+.terminal-view__error {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 21;
+  width: min(440px, calc(100% - var(--space-5)));
+  padding: var(--space-4);
+  transform: translate(-50%, -50%);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--elevation-2), 0 0 0 1px var(--color-border);
+}
+
+.terminal-view__error-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* Lost view (006 D15): the stored screen is shown larger than a tile, without the tile's fixed height. */
+.lost-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-5);
+  background: var(--color-canvas);
+}
+
+.lost-view__screen {
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-panel);
+  background: var(--term-bg);
+}
+
+.lost-view__screen .session-tile__preview {
+  height: auto;
+  max-height: 480px;
+  overflow: auto;
+}
+
+.open-view__banner {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-neutral-bg);
+  color: var(--color-fg);
+}
+
+/* History search panel (006 D17): 360 px, docked right, overlaying the terminal without resizing it. */
+.open-view__body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.history-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 360px;
+  padding: var(--space-3);
+  overflow: auto;
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--elevation-2);
+}
+
+.history-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.history-panel__header h2 {
+  margin: 0;
+}
+
+.history-panel input {
+  width: 100%;
+}
+
+.history-panel__status,
+.history-panel__cap {
+  margin: 0;
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.history-panel__none {
+  margin: 0;
+  padding: var(--space-5) 0;
+  text-align: center;
+}
+
+.history-panel__results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-panel__results button {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  background: transparent;
+  text-align: left;
+}
+
+.history-panel__results button:hover:not(:disabled) {
+  background: var(--color-hover);
+}
+
+.history-panel__line {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.history-panel__snippet {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* Status badge and unread marker (011): base styles are in base.css. */
+.tree-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  font: var(--text-caption);
+}
+
+.tree-status__visual {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Frame header status slot (011): up to 176 px; the counters truncate, the cost slot stays where it is. */
+.frame-status-slot {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 176px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.frame-status-slot__counts {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+/* Cost slots (015 D2): text right-aligned, tabular numerals, never truncated. The 56 px width of the frame and tree
+   slots is in app.css, of the open-view and archive slots in their rules above; the tile slot sets its own below. */
+.frame-cost-slot,
+.open-view__cost,
+.session-tile__cost,
+.archive-cost {
+  text-align: right;
+  font: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.session-tile__cost {
+  width: 56px;
+  flex: 0 0 auto;
+}
+
+/* Tile footer (015 D1b): lifecycle text truncates before the cost slot. */
+.session-tile__footer {
+  gap: 8px;
+}
+
+.session-tile__lifecycle {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Orchestration (016 D1, D2): the child badge truncates; the child count truncates before the lifecycle text; the
+   pending indicator and Send now are never cut. Send now is a 24 px target (WCAG 2.5.8). */
+.session-tile__orchestrator {
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-tile__children {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-tile__pending {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.session-tile__send {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 6px;
+  font: inherit;
+}
+
+/* Status tooltip of a tile (011): shown while the tile's open button has keyboard focus; the same text is its description. */
+.session-tile__tip {
+  display: none;
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 36px;
+  z-index: 2;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--elevation-2);
+  color: var(--color-fg);
+  font: var(--text-caption);
+  pointer-events: none;
+}
+
+.session-tile__open:focus-visible ~ .session-tile__tip {
+  display: block;
+}
+
+/* Project details (014, 017): covers the canvas; the Archive list scrolls. */
+.project-details {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  padding: var(--space-3) var(--space-4);
+  overflow: auto;
+  background: var(--color-canvas);
+  color: var(--color-fg);
+}
+
+.project-details__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.project-details__name {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--text-page);
+}
+
+.project-details__spacer {
+  flex: 1;
+}
+
+.project-details__cost-section {
+  padding: var(--space-2) 0;
+}
+
+.cost-summary__value {
+  font: var(--text-page);
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-summary > span {
+  color: var(--color-muted);
+}
+
+.cost-summary > .cost-summary__value {
+  color: var(--color-fg);
+}
+
+.cost-summary__unpriced,
+.cost-legend {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.cost-summary__unpriced button {
+  min-height: 24px;
+  background: transparent;
+  color: var(--color-accent);
+}
+
+.cost-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+
+.cost-skeleton,
+.project-details__list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cost-table-wrap {
+  overflow-x: auto;
+}
+
+.cost-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cost-table caption {
+  color: var(--color-muted);
+  font: var(--text-caption);
+  text-align: left;
+}
+
+.cost-table th,
+.cost-table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-table th[scope='row'],
+.cost-table thead th:first-child,
+.cost-table thead th:last-child,
+.cost-table td:last-child {
+  text-align: left;
+}
+
+.cost-table thead button {
+  min-height: 24px;
+  min-width: 24px;
+}
+
+.cost-table .cost-indent {
+  padding-left: var(--space-5);
+}
+
+.cost-row--session th[scope='row'] {
+  font-weight: 400;
+}
+
+.cost-row--workspace th[scope='row'],
+.cost-total-row th {
+  font-weight: 600;
+}
+
+.cost-badge {
+  margin-left: var(--space-1);
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.cost-cell {
+  display: inline-block;
+  min-width: 56px;
+  text-align: right;
+}
+
+/* Set price… in the breakdown (015 D8): a native button, at least 24 px. */
+button.cost-set-price {
+  min-width: 24px;
+  min-height: 24px;
+  margin-left: var(--space-2);
+  color: var(--color-accent);
+}
+
+/* Archive: the list takes the full width; the stored output opens in a dialog from a row. */
+.project-details__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+/* The archive list grows with its rows up to a limit, then scrolls inside. */
+.project-details__list-scroll {
+  max-height: min(70vh, 720px);
+  overflow: auto;
+}
+
+.archive-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+button.archive-row {
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  background: transparent;
+  text-align: left;
+}
+
+button.archive-row:hover:not(:disabled) {
+  background: var(--color-hover);
+}
+
+button.archive-row[aria-current='true'] {
+  background: var(--color-selected);
+}
+
+.archive-harness,
+.archive-status,
+.archive-date,
+.archive-ended {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.archive-cost {
+  flex: 0 0 56px;
+  width: 56px;
+}
+
+.archive-skeleton {
+  height: 28px;
+  margin: var(--space-2) 0;
+  border-radius: var(--radius-control);
+  background: var(--color-hover);
+}
+
+.stored-viewer {
+  padding: var(--space-3);
+  border-radius: var(--radius-panel);
+  background: var(--term-bg);
+  color: var(--term-fg);
+}
+
+.stored-viewer__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.stored-viewer__name {
+  margin: 0;
+}
+
+.stored-viewer__meta {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.stored-output {
+  max-height: 70vh;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre;
+}
+
+.hooks-diff {
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--space-2);
+  border-radius: var(--radius-card);
+  background: var(--color-hover);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre;
+}
+
+/* A little air between the label and the field with its focus ring. */
+.history-panel input {
+  margin-top: var(--space-1);
+}
+
+/* Archive and restore (019): restore button beside an archived workspace heading; archived projects page rows; the
+   count badge of the sidebar link. Colours and spacing come from the tokens. */
+.archive-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.archived-projects__body {
+  padding: var(--space-3);
+  overflow: auto;
+}
+
+.archived-projects__list {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.archived-projects__row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.archived-projects__row > [role='alert'] {
+  grid-column: 1 / -1;
+}
+
+.archived-projects__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.tree-badge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--color-hover);
+  color: var(--color-fg);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Archive list (019 revision): toolbar with search and status filter, one collapsible group per workspace with a
+   dense table of its sessions (sticky header, scrolls inside the list), and paging of long groups. */
+.archive-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.archive-toolbar h2 {
+  margin: 0 auto 0 0;
+}
+
+.archive-toolbar__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font: var(--text-caption);
+  color: var(--color-muted);
+}
+
+.archive-toolbar__field input,
+.archive-toolbar__field select {
+  min-width: 180px;
+}
+
+.archive-group__toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.archive-group__summary {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.archive-panel__empty {
+  color: var(--color-muted);
+}
+
+.archive-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.archive-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-canvas);
+  color: var(--color-muted);
+  font: var(--text-caption);
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.archive-table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+
+.archive-table .archive-row {
+  width: 100%;
+  min-height: 28px;
+}
+
+.archive-more {
+  margin-top: var(--space-2);
+  min-height: 28px;
+}
+
+/* Restore and Delete permanently buttons of the archive (019 review): one size, room around the label, no wrap. */
+button.archive-restore {
+  flex: none;
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  margin-left: var(--space-2);
+  white-space: nowrap;
+}
+
+.archived-projects__row {
+  gap: var(--space-3);
+}
+
+/* Project details tabs: a segmented control. The selected tab uses the selection token and the accent text. */
+.project-details__tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 var(--space-4);
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--color-hover);
+}
+
+.project-details__tabs [role='tab'] {
+  min-height: 30px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.project-details__tabs [role='tab']:hover {
+  color: var(--color-fg);
+}
+
+.project-details__tabs [role='tab'][aria-selected='true'] {
+  background: var(--color-selected);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.project-details__tabs [role='tab']:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.project-overview__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.project-overview__facts dt {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.project-overview__facts dd {
+  margin: var(--space-1) 0 0;
+  font-size: 18px;
+}
+
+.project-overview__cost-note {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+  font: var(--text-caption);
+  max-width: 60ch;
+}

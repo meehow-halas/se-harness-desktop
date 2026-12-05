@@ -1,0 +1,78 @@
+{
+  "seh": {
+    "generatedFrom": "2.7.0",
+    "generatedPrefix": "_"
+  },
+  "product": "Electron desktop app for running several AI agent sessions in parallel",
+  "packsIgnored": [],
+  "jiraOffer": "declined",
+  "agents": {
+    "docs": [
+      "docs/prd.md"
+    ],
+    "baseBranch": "dev",
+    "contentLanguage": "English",
+    "statuses": {
+      "todo": "todo",
+      "in progress": "in progress",
+      "implemented": "implemented",
+      "in review": "in review",
+      "done": "done"
+    },
+    "roles": {
+      "architect": {
+        "model": {
+          "claude-code": "opus",
+          "cursor": "cursor-grok-4.6-medium",
+          "opencode": "anthropic/claude-opus-5-5",
+          "codex": "gpt-6-sol"
+        }
+      },
+      "implementer": {
+        "model": {
+          "claude-code": "sonnet",
+          "cursor": "cursor-grok-4.6-medium",
+          "opencode": "anthropic/claude-sonnet-5-5",
+          "codex": "gpt-6.1-sol"
+        }
+      },
+      "designer": {
+        "model": {
+          "claude-code": "sonnet",
+          "cursor": "cursor-grok-4.6-medium",
+          "opencode": "anthropic/claude-sonnet-5-5",
+          "codex": "gpt-6.1-sol"
+        }
+      },
+      "consultant": {
+        "model": {
+          "claude-code": "haiku",
+          "cursor": "composer-2.5",
+          "opencode": "anthropic/claude-haiku-5-5",
+          "codex": "gpt-6-luna"
+        }
+      },
+      "reviewer": {
+        "model": {
+          "claude-code": "sonnet",
+          "cursor": "cursor-grok-4.6-medium",
+          "opencode": "anthropic/claude-sonnet-5-5",
+          "codex": "gpt-6.1-sol"
+        }
+      }
+    },
+    "designer": {
+      "enabled": true
+    },
+    "brainstorm": {
+      "consult": "significant"
+    },
+    "reportChange": true,
+    "git": {
+      "worktree": false,
+      "commit": false,
+      "push": false,
+      "pr": false
+    }
+  }
+}

@@ -1,0 +1,49 @@
+// Keys the app takes before the terminal (006 D9). Everything else goes to the harness. Ctrl+C always reaches the harness.
+
+export type TerminalChord = 'copy' | 'paste' | 'back' | 'focusBar' | 'search';
+
+export interface KeyLike {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+}
+
+// Cmd+C / Cmd+V on macOS (no Shift needed); Cmd+Shift+letter there, Ctrl+Shift+letter elsewhere. Plain Ctrl+letter on
+// Windows/Linux is a terminal control code, so it is never a chord.
+export function chordFor(e: KeyLike, isMac: boolean): TerminalChord | null {
+  const key = e.key.toLowerCase();
+  if (isMac && e.metaKey && !e.ctrlKey && !e.shiftKey) {
+    if (key === 'c') return 'copy';
+    if (key === 'v') return 'paste';
+    if (key === 'w') return 'back';
+    if (key === 'f') return 'search';
+  }
+  const modifier = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  if (modifier && e.shiftKey) {
+    if (key === 'c') return 'copy';
+    if (key === 'v') return 'paste';
+    if (key === 'w') return 'back';
+    if (key === 'b') return 'focusBar';
+    if (key === 'f') return 'search';
+  }
+  return null;
+}
+
+export function isMacPlatform(): boolean {
+  return typeof navigator !== 'undefined' && navigator.userAgent.includes('Macintosh');
+}
+
+// xterm.js forces a local selection (bypassing tmux mouse mode) with Option on macOS, with Shift elsewhere.
+export function selectionModifierText(isMac: boolean): string {
+  return isMac ? 'Option' : 'Shift';
+}
+
+// Copy chord as shown to the user: Cmd+C on macOS, Ctrl+Shift+C elsewhere.
+export function copyChordText(isMac: boolean): string {
+  return isMac ? 'Cmd+C' : 'Ctrl+Shift+C';
+}
+
+export function copyHintText(isMac: boolean): string {
+  return `Drag selects in tmux and copies on release. Hold ${selectionModifierText(isMac)} to select in the terminal instead, then copy with ${copyChordText(isMac)}.`;
+}
