@@ -1,4 +1,6 @@
-import type { ProjectDto, SessionDto, WorkspaceDto } from '../../shared/api';
+import type { ArchiveListGroupDto, ArchiveListSessionDto, ProjectDto, SessionDto, WorkspaceDto } from '../../shared/api';
+import { isDisplayStatus, type DisplayStatus } from '../status/display';
+import type { PaletteItem } from './shortcutTargets';
 import { frameOrder } from './shortcutTargets';
 
 // The whole tree for the palette and "next session needing input" (018): every project, its workspaces and sessions in
@@ -44,4 +46,108 @@ export async function loadTree(projects: readonly ProjectDto[], source: TreeSour
     }
   }
   return { projects: [...projects], workspaces: allWorkspaces, sessions: all };
+}
+
+// The 011 status of a session as its tile shows it (022 palette rows and status matching): a running session takes its
+// last hook status ("needs input" with an annotation is the weaker "maybe" variant, 010), Unknown before the first one;
+// an ended or lost session is Exited.
+export function sessionDisplayStatus(session: Pick<SessionDto, 'status'>, hookStatus: string | undefined, annotated: boolean): DisplayStatus {
+  if (session.status !== 'running') return 'exited';
+  if (hookStatus === 'needs_input' && annotated) return 'maybe_needs_input';
+  return hookStatus !== undefined && isDisplayStatus(hookStatus) ? hookStatus : 'unknown';
+}
+
+// The final status of an archived session (022), as its neutral palette badge shows it.
+export function archivedStatusLabel(status: ArchiveListSessionDto['status']): string {
+  if (status === 'killed') return 'Killed';
+  if (status === 'lost') return 'Lost';
+  if (status === 'exited') return 'Exited';
+  // A running row should not be archived; its end is not known, so it does not claim one.
+  return 'Unknown';
+}
+
+// An archived session (014) for the palette (022), with the place it belonged to.
+export interface ArchivedTreeSession {
+  session: ArchiveListSessionDto;
+  project: ProjectDto;
+  workspaceId: string;
+  workspaceName: string;
+}
+
+export interface ArchiveSource {
+  archiveList(projectId: string): Promise<ArchiveListGroupDto[]>;
+}
+
+// Archived sessions of the given (non-archived) projects, in project order, then the archive list order. Ended sessions
+// that are not archived are left out: the tree already lists them. Any failed read fails the whole load (one Retry).
+export async function loadArchived(projects: readonly ProjectDto[], source: ArchiveSource): Promise<ArchivedTreeSession[]> {
+  const perProject = await Promise.all(projects.map(async (project) => ({ project, groups: await source.archiveList(project.id) })));
+  return perProject.flatMap(({ project, groups }) =>
+    groups.flatMap((group) =>
+      group.sessions
+        .filter((session) => session.archived)
+        .map((session) => ({ session, project, workspaceId: group.workspaceId, workspaceName: group.workspaceName })),
+    ),
+  );
+}
+
+// The session rows of the palette (022): Needs input, Sessions and Archived sessions, in that order. Live rows carry
+// the 011 status as the tile shows it and the unread mark; archived rows carry their final status. Ids are
+// "needs:<id>", "session:<id>" and "archived:<id>".
+export function paletteSessionItems(input: {
+  tree: TreeData | null;
+  archived: readonly ArchivedTreeSession[];
+  liveStatus: Readonly<Record<string, string>>;
+  staleIds: Readonly<Record<string, boolean>>;
+  unreadIds: readonly string[];
+}): PaletteItem[] {
+  const unread = new Set(input.unreadIds);
+  const sessions = input.tree?.sessions ?? [];
+  const row = (s: TreeSession, prefix: 'needs' | 'session', group: 'Needs input' | 'Sessions'): PaletteItem => ({
+    id: `${prefix}:${s.session.id}`,
+    group,
+    name: s.session.name,
+    context: `${s.project.name} / ${s.workspace.name}`,
+    status: sessionDisplayStatus(s.session, input.liveStatus[s.session.id], input.staleIds[s.session.id] === true),
+    unread: unread.has(s.session.id),
+  });
+  const archived = input.archived.map(
+    (a): PaletteItem => ({
+      id: `archived:${a.session.id}`,
+      group: 'Archived sessions',
+      name: a.session.name,
+      context: `${a.project.name} / ${a.workspaceName}`,
+      finalStatus: archivedStatusLabel(a.session.status),
+    }),
+  );
+  return [...sessions.filter((s) => s.needsInput).map((s) => row(s, 'needs', 'Needs input')), ...sessions.map((s) => row(s, 'session', 'Sessions')), ...archived];
+}
+
+// Where a palette session, workspace or archived row leads (022). A session opens with its workspace frame centred
+// behind the view (`centre`, kept while that session opens), a workspace is selected and centred, an archived session
+// opens project details. Null for other rows or a row whose data is gone.
+export type PaletteTarget =
+  | { kind: 'session'; session: SessionDto; projectId: string; centre: { id: string; keepOnOpen: string } }
+  | { kind: 'workspace'; workspace: WorkspaceDto }
+  | { kind: 'archived'; projectId: string; sessionId: string };
+
+export function paletteTarget(itemId: string, tree: TreeData | null, archived: readonly ArchivedTreeSession[]): PaletteTarget | null {
+  const sep = itemId.indexOf(':');
+  const kind = itemId.slice(0, sep);
+  const id = itemId.slice(sep + 1);
+  if (kind === 'session' || kind === 'needs') {
+    const found = tree?.sessions.find((s) => s.session.id === id);
+    return found
+      ? { kind: 'session', session: found.session, projectId: found.project.id, centre: { id: found.workspace.id, keepOnOpen: found.session.id } }
+      : null;
+  }
+  if (kind === 'workspace') {
+    const workspace = tree?.workspaces.find((w) => w.id === id);
+    return workspace ? { kind: 'workspace', workspace } : null;
+  }
+  if (kind === 'archived') {
+    const found = archived.find((a) => a.session.id === id);
+    return found ? { kind: 'archived', projectId: found.project.id, sessionId: found.session.id } : null;
+  }
+  return null;
 }

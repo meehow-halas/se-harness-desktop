@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { liveCollapsedIds, useClearFocusRequestOnOpen } from '../../src/renderer/projects/viewState';
+import { paletteTarget, type TreeData } from '../../src/renderer/projects/appTree';
+import type { ProjectDto, SessionDto, WorkspaceDto } from '../../src/shared/api';
 
 // Tests (020 task 2 and ProjectsView wiring): the stored collapsed ids follow the live workspaces, and a focus request
 // left from before a session opened is cleared, while a request made when the session closes stays.
@@ -35,7 +37,7 @@ afterEach(() => {
   container.remove();
 });
 
-type Request = { id: string; nonce: number } | null;
+type Request = { id: string; nonce: number; keepOnOpen?: string } | null;
 
 // Holds the focus request as ProjectsView does, and shows it in the DOM so the test can read it.
 // A new request (a new nonce) is set in the same render as the session state, as the handlers in ProjectsView do.
@@ -77,5 +79,39 @@ describe('focus request on session open', () => {
     await render(element('sess-1', null));
     await render(element(null, { id: 'ws-1', nonce: 2 }));
     expect(shown()).toBe('ws-1:2');
+  });
+
+  // 022: a palette session result centres its frame behind the session view; opening that session keeps the request.
+  it('keeps a request made for the session being opened', async () => {
+    await render(element(null, null));
+    await render(element('sess-7', { id: 'ws-3', nonce: 4, keepOnOpen: 'sess-7' }));
+    expect(shown()).toBe('ws-3:4');
+  });
+
+  it('clears a request kept for another session', async () => {
+    await render(element(null, { id: 'ws-3', nonce: 5, keepOnOpen: 'sess-other' }));
+    await render(element('sess-7', { id: 'ws-3', nonce: 5, keepOnOpen: 'sess-other' }));
+    expect(shown()).toBe('none');
+  });
+
+  // 022 wiring: the request a palette session result makes (paletteTarget's `centre`) survives that session opening.
+  it('keeps the centre request of a palette session result when that session opens', async () => {
+    const tree: TreeData = {
+      projects: [{ id: 'p2', name: 'Lab' } as ProjectDto],
+      workspaces: [{ id: 'w2', projectId: 'p2', name: 'Main' } as WorkspaceDto],
+      sessions: [
+        {
+          session: { id: 's2', workspaceId: 'w2', name: 's2', status: 'running' } as SessionDto,
+          workspace: { id: 'w2', projectId: 'p2', name: 'Main' } as WorkspaceDto,
+          project: { id: 'p2', name: 'Lab' } as ProjectDto,
+          needsInput: false,
+        },
+      ],
+    };
+    const target = paletteTarget('session:s2', tree, []);
+    if (target?.kind !== 'session') throw new Error('expected a session target');
+    await render(element(null, null));
+    await render(element(target.session.id, { ...target.centre, nonce: 9 }));
+    expect(shown()).toBe('w2:9');
   });
 });

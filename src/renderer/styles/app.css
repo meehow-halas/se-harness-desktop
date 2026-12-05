@@ -44,6 +44,38 @@
   padding-left: var(--space-2);
 }
 
+.tree-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Sidebar Search button (022): its tooltip also shows while it has keyboard focus. */
+.tree-search {
+  position: relative;
+  display: inline-flex;
+}
+
+.tree-search__tip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--elevation-2);
+  color: var(--color-fg);
+  font: var(--text-caption);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tree-search button:focus-visible + .tree-search__tip {
+  display: block;
+}
+
 .tree-scroll {
   flex: 1 1 auto;
   min-height: 0;
@@ -475,6 +507,11 @@ button.node-menu {
 .palette__row--active {
   background: var(--color-selected);
   font-weight: 600;
+}
+
+.palette__icon {
+  flex: none;
+  color: var(--color-muted);
 }
 
 .palette__name {

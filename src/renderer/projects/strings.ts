@@ -19,6 +19,7 @@ export const STRINGS = {
     `${name} resized to ${columns} ${columns === 1 ? 'column' : 'columns'}, height ${height}`,
   noProjects: 'No projects yet',
   newProject: 'New project',
+  search: 'Search',
   noWorkspaces: 'No workspaces in this project',
   newWorkspace: 'New workspace',
   loadError: 'Projects could not be loaded.',

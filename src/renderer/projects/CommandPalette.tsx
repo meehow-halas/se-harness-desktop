@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { filterPalette, type PaletteItem } from './shortcutTargets';
+import { filterPalette, paletteOptionLabel, type PaletteItem } from './shortcutTargets';
+import { StatusBadge, UnreadDot } from '../status/StatusBadge';
+import { Icon } from '../ui/Icon';
 
 // Command palette (018): one field, grouped results, Up / Down wrap, Enter runs, Esc closes and focus goes back to
 // where it was (the terminal included).
@@ -17,9 +19,13 @@ export function CommandPalette(props: {
   const listId = useId();
   const opener = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
 
+  // On close focus goes back to the opener, unless a picked result already moved it to its own target (a frame, 022).
   useEffect(() => {
     const returnTo = opener.current;
-    return () => returnTo?.focus?.();
+    return () => {
+      const now = document.activeElement;
+      if (now === null || now === document.body || !now.isConnected) returnTo?.focus?.();
+    };
   }, []);
 
   const sections = useMemo(() => filterPalette(items, query), [items, query]);
@@ -94,12 +100,17 @@ export function CommandPalette(props: {
                     role="option"
                     aria-selected={i === active}
                     aria-disabled={item.disabled === true}
+                    aria-label={paletteOptionLabel(item)}
                     className={i === active ? 'palette__row palette__row--active' : 'palette__row'}
                     onMouseMove={() => setActive(i)}
                     onClick={() => !item.disabled && onRun(item)}
                   >
+                    {item.group === 'Archived sessions' ? <Icon name="archive" className="palette__icon" /> : null}
                     <span className="palette__name">{item.name}</span>
                     <span className="palette__context">{item.context}</span>
+                    {item.status !== undefined ? <StatusBadge status={item.status} /> : null}
+                    {item.unread === true ? <UnreadDot count={1} /> : null}
+                    {item.finalStatus !== undefined ? <span className="badge">{item.finalStatus}</span> : null}
                     {item.chord ? <kbd className="palette__chord">{item.chord}</kbd> : null}
                   </div>
                 );
