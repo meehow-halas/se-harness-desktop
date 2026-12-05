@@ -16,7 +16,7 @@ import type { OpenRequestDto } from '../../shared/notifications';
 import { StatusBadge } from '../status/StatusBadge';
 import { staleById, statusById } from '../status/snapshot';
 import { ANNOUNCE_BATCH_MS, announcementFor, type StatusNotice } from '../status/announce';
-import { claimedHeight, columnsFor, findFreePosition, frameWidthForColumns, effectiveHeight, fitLayout, frameHeightForRows, minFrameHeight, NEW_FRAME_COLUMNS, overlaps, snap, workspaceFrame } from '../../shared/canvasLayout';
+import { claimedHeight, collapsedFrameHeight, columnsFor, findClusterPosition, findFreePosition, frameWidthForColumns, effectiveHeight, fitLayout, frameHeightForRows, minFrameHeight, NEW_FRAME_COLUMNS, overlaps, snap, workspaceFrame } from '../../shared/canvasLayout';
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
@@ -1038,7 +1038,12 @@ export function ProjectsView() {
   function setCollapsedIds(ids: string[]) {
     if (!selectedProject) return;
     setCollapsedByProject((c) => ({ ...c, [selectedProject.id]: ids }));
-    void window.seh.uiState.set(collapsedKey(selectedProject.id), ids).catch(() => undefined);
+    // Main fits the layout against the stored collapsed ids (expanding pushes the frames below down), so the list is
+    // read again once they are saved.
+    void window.seh.uiState
+      .set(collapsedKey(selectedProject.id), ids)
+      .then(() => setWorkspacesReload((n) => n + 1))
+      .catch(() => undefined);
   }
 
   function viewportSize(): { width: number; height: number } {
@@ -1064,13 +1069,17 @@ export function ProjectsView() {
   async function createWorkspace(project: ProjectDto, input: { name: string; harnessProfileId: string; directory: string | null }) {
     const size = viewportSize();
     const visible = visibleWorld(currentView, size);
-    const place = findFreePosition(
-      workspaces.map((w) => workspaceFrame(w, sessionsByWorkspace[w.id]?.length ?? 0, collapsedIds.includes(w.id))),
+    // Main fits and stores the layout on every list call and checks new frames against those stored heights, so place
+    // against the same list rather than the local state (which may hold other heights or be missing frames).
+    const fresh = await window.seh.projects.listWorkspaces(project.id);
+    // Collapsed frames are drawn at header height; place against that, and tell main which ones are collapsed.
+    const place = findClusterPosition(
+      fresh.map((w) => ({ id: w.id, x: w.x, y: w.y, width: w.width, height: collapsedIds.includes(w.id) ? collapsedFrameHeight() : w.height })),
       { width: frameWidthForColumns(NEW_FRAME_COLUMNS), height: frameHeightForRows(1) },
       visible,
     );
     const created = await window.seh.projects.createWorkspace(project.id, input, place);
-    setWorkspaces((list) => [...list, created]);
+    setWorkspaces([...fresh, created]);
     setSelection({ kind: 'workspace', id: created.id, projectId: created.projectId });
     const rect = { x: created.x, y: created.y, width: created.width, height: created.height };
     setView(centreOn(currentView, rect, size));
@@ -1272,7 +1281,7 @@ export function ProjectsView() {
   // ones below down and stores that; the list is read again.
   const layoutDrift =
     sessionsLoad === 'ready'
-      ? fitLayout(workspaces, (id) => sessionsByWorkspace[id]?.length ?? 0)
+      ? fitLayout(workspaces, (id) => sessionsByWorkspace[id]?.length ?? 0, new Set(collapsedIds))
           .filter((f, i) => f.y !== workspaces[i].y || f.height !== workspaces[i].height)
           .map((f) => `${f.id}:${f.y}:${f.height}`)
           .join(' ')

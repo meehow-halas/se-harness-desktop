@@ -7,18 +7,27 @@ import { IPC } from '../../src/shared/api';
 import { runMigrations } from '../../src/main/db/migrate';
 import { registerProjectIpc, type IpcHandleTarget } from '../../src/main/projects/ipc';
 import { ProjectStore } from '../../src/main/projects/projectStore';
+import { findFreePosition, frameHeightForRows, frameWidthForColumns, NEW_FRAME_COLUMNS } from '../../src/shared/canvasLayout';
 
 type Listener = (event: unknown, ...args: unknown[]) => unknown;
 
 // Captures handlers so the test calls the real channel functions, as the renderer's bridge would.
-function harness(tiles: Record<string, number> = {}): { call: (channel: string, ...args: unknown[]) => unknown; store: ProjectStore } {
+function harness(
+  tiles: Record<string, number> = {},
+  collapsed: Record<string, string[]> = {},
+): { call: (channel: string, ...args: unknown[]) => unknown; store: ProjectStore } {
   const db = new Database(':memory:');
   runMigrations(db);
   db.prepare("INSERT INTO harness_profiles (id, name, command) VALUES ('p-claude', 'Claude', 'claude')").run();
   const store = new ProjectStore(db, () => '2026-12-01T00:00:00.000Z');
   const handlers = new Map<string, Listener>();
   const target: IpcHandleTarget = { handle: (channel, listener) => handlers.set(channel, listener) };
-  registerProjectIpc(target, store, (workspaceId) => tiles[workspaceId] ?? 0);
+  registerProjectIpc(
+    target,
+    store,
+    (workspaceId) => tiles[workspaceId] ?? 0,
+    (projectId) => collapsed[projectId] ?? [],
+  );
   return {
     store,
     call: (channel, ...args) => {
@@ -70,6 +79,65 @@ describe('project IPC', () => {
       height: number;
     };
     expect(created).toMatchObject({ x: 808, y: 240, width: 784, height: 224 });
+  });
+
+  it('accepts a spot found from the listed frames even when a frame grew to hold its tiles', () => {
+    const tiles: Record<string, number> = {};
+    const { call } = harness(tiles);
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const alpha = call(IPC.workspaceCreate, project.id, { name: 'Alpha', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 0 }) as {
+      id: string;
+    };
+    tiles[alpha.id] = 12;
+    const listed = call(IPC.workspaceList, project.id) as Array<{ id: string; x: number; y: number; width: number; height: number }>;
+    const size = { width: frameWidthForColumns(NEW_FRAME_COLUMNS), height: frameHeightForRows(1) };
+    const place = findFreePosition(listed, size, { x: 0, y: 0, width: 800, height: 600 });
+    expect(() =>
+      call(IPC.workspaceCreate, project.id, { name: 'Beta', harnessProfileId: 'p-claude', directory: null }, place),
+    ).not.toThrow();
+  });
+
+  it('checks a new frame against a collapsed frame at its header height, not its stored height', () => {
+    const tiles: Record<string, number> = {};
+    const collapsed: Record<string, string[]> = {};
+    const { call } = harness(tiles, collapsed);
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const alpha = call(IPC.workspaceCreate, project.id, { name: 'Alpha', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 0 }) as {
+      id: string;
+    };
+    tiles[alpha.id] = 12;
+    const below = { x: 0, y: 300 };
+    expect(() => call(IPC.workspaceCreate, project.id, { name: 'Beta', harnessProfileId: 'p-claude', directory: null }, below)).toThrow(
+      'Beta cannot move there: overlaps Alpha.',
+    );
+    collapsed[project.id] = [alpha.id];
+    expect(() => call(IPC.workspaceCreate, project.id, { name: 'Beta', harnessProfileId: 'p-claude', directory: null }, below)).not.toThrow();
+  });
+
+  it('pushes the frames below a frame down when it expands, and keeps its stored height while collapsed', () => {
+    const tiles: Record<string, number> = {};
+    const collapsed: Record<string, string[]> = {};
+    const { call } = harness(tiles, collapsed);
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const alpha = call(IPC.workspaceCreate, project.id, { name: 'Alpha', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 0 }) as {
+      id: string;
+    };
+    const beta = call(IPC.workspaceCreate, project.id, { name: 'Beta', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 300 }) as {
+      id: string;
+    };
+    tiles[alpha.id] = 12;
+    collapsed[project.id] = [alpha.id];
+    const listedCollapsed = call(IPC.workspaceList, project.id) as Array<{ id: string; y: number; height: number }>;
+    const collapsedAlpha = listedCollapsed.find((w) => w.id === alpha.id) as { height: number };
+    expect(collapsedAlpha.height).toBe(224);
+    expect(listedCollapsed.find((w) => w.id === beta.id)?.y).toBe(300);
+
+    collapsed[project.id] = [];
+    const listed = call(IPC.workspaceList, project.id) as Array<{ id: string; y: number; height: number }>;
+    const expandedAlpha = listed.find((w) => w.id === alpha.id) as { y: number; height: number };
+    const movedBeta = listed.find((w) => w.id === beta.id) as { y: number };
+    expect(expandedAlpha.height).toBeGreaterThan(224);
+    expect(movedBeta.y).toBeGreaterThanOrEqual(expandedAlpha.y + expandedAlpha.height);
   });
 
   it('refuses non-finite coordinates on create and geometry, and wrong types instead of coercing them', () => {
@@ -135,10 +203,11 @@ describe('project IPC frame growth', () => {
   it('stores a grown height and pushes the frames below down in order', () => {
     const { tiles, store, a, b, c, list, geometry } = column();
     tiles[a] = 7; // 3 columns, 3 rows: 560
-    const expected = { [a]: [0, 560], [b]: [560, 224], [c]: [784, 224] };
+    // Pushed frames keep the 16 px gap: b starts 16 px below a, c 16 px below b.
+    const expected = { [a]: [0, 560], [b]: [576, 224], [c]: [816, 224] };
     expect(geometry(list())).toEqual(expected);
     expect(store.getWorkspace(a)).toMatchObject({ y: 0, height: 560 });
-    expect(store.getWorkspace(c)).toMatchObject({ y: 784, height: 224 });
+    expect(store.getWorkspace(c)).toMatchObject({ y: 816, height: 224 });
   });
 
   it('does not shrink or move back when tiles are removed', () => {
@@ -146,7 +215,7 @@ describe('project IPC frame growth', () => {
     tiles[a] = 4;
     list();
     tiles[a] = 0;
-    expect(geometry(list())).toEqual({ [a]: [0, 392], [b]: [392, 224], [c]: [616, 224] });
+    expect(geometry(list())).toEqual({ [a]: [0, 392], [b]: [408, 224], [c]: [648, 224] });
   });
 
   it('grows a saved frame to its tiles and checks overlap against grown neighbours', () => {
@@ -162,7 +231,7 @@ describe('project IPC frame growth', () => {
     tiles[a] = 3;
     list();
     call(IPC.workspaceSetGeometry, a, { x: 0, y: 0, width: 272, height: 560 }); // 1 column, 3 rows
-    expect(geometry(list())).toEqual({ [a]: [0, 560], [b]: [560, 224], [c]: [784, 224] });
+    expect(geometry(list())).toEqual({ [a]: [0, 560], [b]: [576, 224], [c]: [816, 224] });
   });
 
   it('refuses a height beyond the tiles that reaches a frame below', () => {

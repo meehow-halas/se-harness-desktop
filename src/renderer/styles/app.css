@@ -92,7 +92,7 @@ button.needs-input {
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
   min-height: 32px;
   padding-right: var(--space-1);
   border-radius: var(--radius-control);
@@ -153,7 +153,7 @@ button.tree-item:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 24px;
+  width: 40px; /* fixed slot: rows line up whatever the count's digits */
   height: 20px;
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
@@ -190,8 +190,9 @@ button.node-menu {
 }
 
 /* The status slot takes only what its content needs, so the name keeps the rest of a narrow row. */
+/* The width of an unread dot, the gap and an icon-only badge: no trailing room, so "..." sits one gap away like the others. */
 .tree-slot-status {
-  max-width: 64px;
+  min-width: 40px;
 }
 
 .dir-warning {

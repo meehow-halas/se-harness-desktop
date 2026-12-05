@@ -389,22 +389,17 @@ export function Canvas(props: CanvasProps) {
     void save(w, { x: valid.x, y: valid.y, width: w.width, height }, `${w.name} moved to X ${valid.x}, Y ${valid.y}`);
   }
 
-  // Collapse (020 D1): a collapsed frame keeps its stored height. Expanding gives it the height its tiles need and
-  // pushes the frames below down with the existing push-down rule; each moved or resized frame is saved.
+  // Collapse (020 D1): a collapsed frame keeps its stored height and takes only its header on the canvas. Expanding
+  // gives it back its tiles' height and pushes the frames below it down; main does both when the layout is read again.
+  // Expanding sets the frame to exactly the height its tiles need: a height left over from earlier tiles is dropped.
   function toggleCollapsed(w: WorkspaceDto) {
-    if (!collapsed.includes(w.id)) {
-      onCollapsedChange([...collapsed, w.id]);
+    if (collapsed.includes(w.id)) {
+      onCollapsedChange(collapsed.filter((id) => id !== w.id));
+      const height = minFrameHeight(tileCount(w.id), columnsFor(w.width));
+      if (height !== w.height) void save(w, { x: w.x, y: w.y, width: w.width, height }, STRINGS.expanded(w.name));
       return;
     }
-    const height = effectiveHeight(w.height, tileCount(w.id), columnsFor(w.width));
-    const laid = pushDown(frames.map((f) => (f.id === w.id ? { ...f, height } : f)));
-    onCollapsedChange(collapsed.filter((id) => id !== w.id));
-    for (const f of laid) {
-      const o = byId.get(f.id);
-      if (!o) continue;
-      if (f.id === w.id && height !== o.height) void save(o, { x: o.x, y: o.y, width: o.width, height }, STRINGS.expanded(o.name));
-      else if (f.id !== w.id && f.y !== o.y) void save(o, { x: o.x, y: f.y, width: o.width, height: o.height }, `${o.name} moved to X ${o.x}, Y ${f.y}`);
-    }
+    onCollapsedChange([...collapsed, w.id]);
   }
 
   async function save(w: WorkspaceDto, geometry: FrameGeometryDto, announcement: string) {

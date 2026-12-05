@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GAP,
   columnsFor,
   clampZoom,
   dropPosition,
   effectiveHeight,
+  findClusterPosition,
   findFreePosition,
   fitLayout,
   fitResize,
@@ -63,18 +65,20 @@ describe('snap and collision', () => {
     const grown = [frame('a', 0, 0, 784, 392), frame('b', 0, 240, 784, 224), frame('c', 0, 480, 784, 224)];
     const pushed = pushDown(grown);
     expect(pushed.find((f) => f.id === 'a')?.y).toBe(0);
-    expect(pushed.find((f) => f.id === 'b')?.y).toBe(392);
-    expect(pushed.find((f) => f.id === 'c')?.y).toBe(616);
+    // Pushed frames keep the gap between frames: a ends at 392, b starts at 408 (392 + GAP), b ends at 632, c at 648.
+    expect(pushed.find((f) => f.id === 'b')?.y).toBe(392 + GAP);
+    expect(pushed.find((f) => f.id === 'c')?.y).toBe(392 + GAP + 224 + GAP);
   });
 
   it('keeps the vertical order and leaves frames in other columns alone', () => {
     const frames = [frame('a', 0, 0, 784, 224), frame('low', 0, 480, 784, 224), frame('side', 800, 240, 784, 224), frame('mid', 0, 240, 784, 224)];
     const fitted = fitLayout(frames, (id) => (id === 'a' ? 10 : 0));
+    // mid is pushed below a (728 + GAP); low is pushed below mid (744 + 224 + GAP).
     expect(fitted.map((f) => [f.id, f.y, f.height])).toEqual([
       ['a', 0, 728],
-      ['low', 952, 224],
+      ['low', 744 + 224 + GAP, 224],
       ['side', 240, 224],
-      ['mid', 728, 224],
+      ['mid', 728 + GAP, 224],
     ]);
   });
 
@@ -130,3 +134,46 @@ describe('resize from any edge', () => {
     expect(rect).toEqual({ x: 736, y: 336, width: 848, height: 288 });
   });
 });
+
+describe('fitLayout with collapsed frames', () => {
+  it('pushes the frames below by the visible part only, and keeps a collapsed frame at its stored height', () => {
+    const frames = [frame('a', 0, 0, 784, 1200), frame('b', 0, 100, 784, 224)];
+    const fitted = fitLayout(frames, () => 0, new Set(['a']));
+    expect(fitted[0].height).toBe(1200);
+    // b sits inside a's stored height but below a's header: it stays put, it is not pushed past a's stored bottom.
+    expect(fitted[1].y).toBe(100);
+  });
+});
+
+describe('findClusterPosition', () => {
+  const size = { width: 784, height: 224 };
+  const visible = { x: 0, y: 0, width: 4000, height: 3000 };
+
+  it('puts a new frame next to the existing group, not at the top-left of the visible area', () => {
+    const frames = [frame('a', 1600, 800, 784, 224), frame('b', 2400, 800, 784, 224)];
+    const spot = findClusterPosition(frames, size, visible);
+    const near = frames.some((f) => Math.abs(f.x - spot.x) <= 800 + 224 && Math.abs(f.y - spot.y) <= 800 + 224);
+    expect(near).toBe(true);
+    expect(spot.x).toBeGreaterThan(1000);
+    expect(spot.y).toBeGreaterThan(500);
+  });
+
+  it('prefers a spot beside a tall frame over one below it', () => {
+    const frames = [frame('tall', 0, 0, 784, 1200)];
+    expect(findClusterPosition(frames, size, visible)).toEqual({ x: 800, y: 0 });
+  });
+
+  it('returns a spot that does not overlap any frame and is grid-aligned', () => {
+    const frames = [frame('a', 800, 400, 784, 224), frame('b', 1600, 400, 784, 224)];
+    const spot = findClusterPosition(frames, size, visible);
+    expect(spot.x % 8).toBe(0);
+    expect(spot.y % 8).toBe(0);
+    const placed = frame('new', spot.x, spot.y, size.width, size.height);
+    expect(frames.every((f) => f.x + f.width <= placed.x || placed.x + placed.width <= f.x || f.y + f.height <= placed.y || placed.y + placed.height <= f.y)).toBe(true);
+  });
+
+  it('falls back to the visible area when the project has no frames', () => {
+    expect(findClusterPosition([], size, { x: 96, y: 48, width: 800, height: 600 })).toEqual({ x: 96, y: 48 });
+  });
+});
+

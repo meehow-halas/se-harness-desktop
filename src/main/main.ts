@@ -190,7 +190,13 @@ async function bootstrap(): Promise<void> {
   );
   registerHarnessIpc(ipcMain, harness);
   const tileSessions = new SessionStore(db);
-  registerProjectIpc(ipcMain, projects, (workspaceId) => tileSessions.listForWorkspace(workspaceId).length);
+  registerProjectIpc(
+    ipcMain,
+    projects,
+    (workspaceId) => tileSessions.listForWorkspace(workspaceId).length,
+    // The canvas stores each project's collapsed frames in the UI state; the layout rules need them here too.
+    (projectId) => uiState.get(`canvas.collapsed.${projectId}`, []),
+  );
   // One settings store for the app's key/value settings (Cursor declines, max child sessions).
   const appSettings = new KeyValueStore(db, 'settings');
   registerCursorHooksIpc(ipcMain, appSettings);

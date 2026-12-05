@@ -90,15 +90,20 @@ export function pushDown(frames: readonly Frame[]): Frame[] {
   const placed: Frame[] = [];
   for (const f of [...out].sort((a, b) => a.y - b.y || a.x - b.x)) {
     const above = placed.filter((p) => p.x < f.x + f.width && f.x < p.x + p.width);
-    f.y = Math.max(f.y, ...above.map((p) => p.y + p.height));
+    // A frame in the way is pushed below the lowest one of them, with the usual gap between frames.
+    const bottom = Math.max(-Infinity, ...above.map((p) => p.y + p.height));
+    if (f.y < bottom) f.y = bottom + GAP;
     placed.push(f);
   }
   return out;
 }
 
 // The layout of one project after its frames grew to hold their tiles.
-export function fitLayout(frames: readonly Frame[], tileCount: (id: string) => number): Frame[] {
-  return pushDown(frames.map((f) => workspaceFrame(f, tileCount(f.id))));
+// Only the visible part of a frame takes room: a collapsed frame its header, an expanded one its tiles. A collapsed
+// frame keeps its stored height, so expanding it later gets its old size back.
+export function fitLayout(frames: readonly Frame[], tileCount: (id: string) => number, collapsed: ReadonlySet<string> = new Set()): Frame[] {
+  const pushed = pushDown(frames.map((f) => workspaceFrame(f, tileCount(f.id), collapsed.has(f.id))));
+  return pushed.map((f, i) => (collapsed.has(f.id) ? { ...f, height: frames[i].height } : f));
 }
 
 // Returns the largest valid rect on the way from `from` toward `desired`, snapped. Stops at a neighbour's edge.
@@ -145,6 +150,26 @@ export function findFreePosition(frames: readonly Frame[], size: { width: number
   }
   const bottom = frames.reduce((max, f) => Math.max(max, f.y + f.height), 0);
   return { x: startX, y: snap(bottom + SNAP) };
+}
+
+// A new frame goes beside the existing ones first: the free spot to the right of a frame, then to its left, both on
+// the frame's top edge (the row), then above or below the group. Within a tier the top-most, then left-most spot wins.
+// Falls back to the visible area when there are no frames yet.
+export function findClusterPosition(frames: readonly Frame[], size: { width: number; height: number }, visible: Rect): { x: number; y: number } {
+  if (frames.length === 0) return findFreePosition(frames, size, visible);
+  const tiers: Array<Array<{ x: number; y: number }>> = [
+    frames.map((f) => ({ x: f.x + f.width + GAP, y: f.y })),
+    frames.map((f) => ({ x: f.x - size.width - GAP, y: f.y })),
+    frames.map((f) => ({ x: f.x, y: f.y + f.height + GAP })),
+    frames.map((f) => ({ x: f.x, y: f.y - size.height - GAP })),
+  ];
+  for (const tier of tiers) {
+    const free = tier
+      .map((c) => ({ x: snap(c.x), y: snap(c.y) }))
+      .filter((spot) => isFree(frames, '', { ...spot, width: size.width, height: size.height }));
+    if (free.length > 0) return free.reduce((best, spot) => (spot.y < best.y || (spot.y === best.y && spot.x < best.x) ? spot : best));
+  }
+  return findFreePosition(frames, size, visible);
 }
 
 export function clampZoom(percent: number): number {

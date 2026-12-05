@@ -153,9 +153,20 @@ button.destructive:disabled {
 
 /* Fields: surface fill, strong outline, label above, error under the field. */
 input:not([type='checkbox']):not([type='radio']),
+select {
+  height: var(--control-h);
+}
+
+/* Search fields otherwise take the platform's own box, which is taller than the text fields beside them. */
+input[type='search'] {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+input:not([type='checkbox']):not([type='radio']),
 select,
 textarea {
-  min-height: 32px;
+  min-height: var(--control-h);
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control);

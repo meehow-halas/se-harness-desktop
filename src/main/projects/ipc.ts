@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { IPC, type FrameGeometryDto, type ProjectDto, type ProjectInputDto, type WorkspaceDto, type WorkspaceInputDto } from '../../shared/api';
 import {
+  collapsedFrameHeight,
   frameHeightForRows,
   claimedHeight,
   columnsFor,
@@ -10,6 +11,7 @@ import {
   minFrameWidth,
   NEW_FRAME_COLUMNS,
   overlaps,
+  workspaceFrame,
   type Frame,
   type Rect,
 } from '../../shared/canvasLayout';
@@ -81,6 +83,11 @@ function asGeometry(value: unknown): FrameGeometryDto {
   };
 }
 
+// Ids of the frames drawn collapsed; anything that is not a list of strings counts as none.
+function asIdSet(value: unknown): ReadonlySet<string> {
+  return new Set(Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+}
+
 function asPlace(value: unknown): { x: number; y: number } {
   if (value === null || value === undefined) return { x: 0, y: 0 };
   if (typeof value !== 'object') throw new ValidationError('Invalid place.');
@@ -88,39 +95,59 @@ function asPlace(value: unknown): { x: number; y: number } {
   return { x: asFiniteNumber(v.x, 'X'), y: asFiniteNumber(v.y, 'Y') };
 }
 
-// Main enforces the layout rules too: minimum size, then no overlap with another frame of the same project.
-// Returns the first frame it overlaps, or null when the geometry fits.
-function checkFrame(store: ProjectStore, projectId: string, self: string, name: string, rect: Rect): { overlapName: string } | null {
+// Frames other than `self` as they occupy the layout: a collapsed frame its header, an expanded one its tiles. Only
+// that visible part counts for overlap, placement and the drag preview.
+function occupiedOthers(
+  store: ProjectStore,
+  projectId: string,
+  self: string,
+  tileCount: (workspaceId: string) => number,
+  collapsed: ReadonlySet<string>,
+): Array<Frame & { name: string }> {
+  return store
+    .listWorkspaces(projectId)
+    .filter((w) => w.id !== self)
+    .map((w) => ({ ...workspaceFrame(w, tileCount(w.id), collapsed.has(w.id)), name: w.name }));
+}
+
+function assertClear(others: ReadonlyArray<Frame & { name: string }>, name: string, rect: Rect): void {
+  const clash = others.find((f) => overlaps(f, rect));
+  if (clash) throw new ValidationError(`${name} cannot move there: overlaps ${clash.name}.`);
+}
+
+function assertSize(name: string, rect: Rect): void {
   if (rect.width < minFrameWidth() || rect.height < MIN_HEIGHT_NO_TILES) {
     throw new ValidationError(`${name} cannot be smaller than its content.`);
   }
-  const others: Array<Frame & { name: string }> = store
-    .listWorkspaces(projectId)
-    .filter((w) => w.id !== self)
-    .map((w) => ({ id: w.id, name: w.name, x: w.x, y: w.y, width: w.width, height: w.height }));
-  const clash = others.find((f) => overlaps(f, rect));
-  return clash ? { overlapName: clash.name } : null;
 }
 
-function assertFits(store: ProjectStore, projectId: string, self: string, name: string, rect: Rect): void {
-  const clash = checkFrame(store, projectId, self, name, rect);
-  if (clash) throw new ValidationError(`${name} cannot move there: overlaps ${clash.overlapName}.`);
-}
-
-// `tileCount` is the number of session tiles in a workspace's frame. The stored layout is fitted to it before it is
-// read or checked.
-export function registerProjectIpc(ipc: IpcHandleTarget, store: ProjectStore, tileCount: (workspaceId: string) => number): void {
+// `tileCount` is the number of session tiles in a workspace's frame. `collapsedIds` gives the ids of the frames drawn
+// collapsed for a project (the canvas keeps them in the key/value store). The stored layout is fitted to both before it
+// is read or checked.
+export function registerProjectIpc(
+  ipc: IpcHandleTarget,
+  store: ProjectStore,
+  tileCount: (workspaceId: string) => number,
+  collapsedIds: (projectId: string) => unknown,
+): void {
+  const collapsedOf = (projectId: string): ReadonlySet<string> => asIdSet(collapsedIds(projectId));
   ipc.handle(IPC.projectList, () => store.listProjects().map(toProjectDto));
   ipc.handle(IPC.projectCreate, (_e, input) => toProjectDto(store.createProject(asInput(input))));
   ipc.handle(IPC.projectUpdate, (_e, id, input) => toProjectDto(store.updateProject(asId(id, 'project'), asInput(input))));
-  ipc.handle(IPC.workspaceList, (_e, projectId) => store.fitFrames(asId(projectId, 'project'), tileCount).map(toWorkspaceDto));
+  ipc.handle(IPC.workspaceList, (_e, projectId) => {
+    const pid = asId(projectId, 'project');
+    return store.fitFrames(pid, tileCount, collapsedOf(pid)).map(toWorkspaceDto);
+  });
   ipc.handle(IPC.workspaceCreate, (_e, projectId, input, place) => {
     const pid = asId(projectId, 'project');
     const data = asInput(input);
     const at = asPlace(place);
-    store.fitFrames(pid, tileCount);
+    const collapsed = collapsedOf(pid);
+    store.fitFrames(pid, tileCount, collapsed);
     // New frames are NEW_FRAME_COLUMNS wide and one row high; check the layout before inserting anything.
-    assertFits(store, pid, '', data.name, { x: at.x, y: at.y, width: frameWidthForColumns(NEW_FRAME_COLUMNS), height: frameHeightForRows(1) });
+    const rect = { x: at.x, y: at.y, width: frameWidthForColumns(NEW_FRAME_COLUMNS), height: frameHeightForRows(1) };
+    assertSize(data.name, rect);
+    assertClear(occupiedOthers(store, pid, '', tileCount, collapsed), data.name, rect);
     const created = store.createWorkspace(pid, { name: data.name, harnessProfileId: data.harnessProfileId, directory: data.directory }, at);
     return toWorkspaceDto(created);
   });
@@ -133,16 +160,28 @@ export function registerProjectIpc(ipc: IpcHandleTarget, store: ProjectStore, ti
     const workspace = store.getWorkspace(wid);
     if (!workspace) throw new ValidationError('This workspace no longer exists.');
     const next = asGeometry(geometry);
-    store.fitFrames(workspace.projectId, tileCount);
+    const pid = workspace.projectId;
+    const collapsed = collapsedOf(pid);
+    store.fitFrames(pid, tileCount, collapsed);
     const current = store.getWorkspace(wid) ?? workspace;
-    const count = tileCount(wid);
-    const columns = columnsFor(next.width);
-    // A height that is valid for an empty frame still grows to the tiles; a smaller one is refused below.
-    if (next.height >= MIN_HEIGHT_NO_TILES) next.height = effectiveHeight(next.height, count, columns);
-    const claimed = { ...next, height: claimedHeight(next.height, minFrameHeight(count, columns), current.height) };
-    assertFits(store, workspace.projectId, wid, workspace.name, claimed);
+    const others = occupiedOthers(store, pid, wid, tileCount, collapsed);
+    if (collapsed.has(wid)) {
+      // A collapsed frame keeps its stored height; only its header takes room on the canvas.
+      next.height = current.height;
+      const header = { x: next.x, y: next.y, width: next.width, height: collapsedFrameHeight() };
+      if (next.width < minFrameWidth()) throw new ValidationError(`${workspace.name} cannot be smaller than its content.`);
+      assertClear(others, workspace.name, header);
+    } else {
+      const count = tileCount(wid);
+      const columns = columnsFor(next.width);
+      // A height that is valid for an empty frame still grows to the tiles; a smaller one is refused below.
+      if (next.height >= MIN_HEIGHT_NO_TILES) next.height = effectiveHeight(next.height, count, columns);
+      const claimed = { ...next, height: claimedHeight(next.height, minFrameHeight(count, columns), current.height) };
+      assertSize(workspace.name, claimed);
+      assertClear(others, workspace.name, claimed);
+    }
     const saved = store.setGeometry(wid, next);
-    store.fitFrames(workspace.projectId, tileCount);
+    store.fitFrames(pid, tileCount, collapsed);
     return toWorkspaceDto(saved);
   });
 }

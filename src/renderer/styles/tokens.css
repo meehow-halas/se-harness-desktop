@@ -130,6 +130,7 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
+  --control-h: 32px; /* one height for every text input and select */
   --radius-control: 6px;
   --radius-card: 8px;
   --radius-panel: 12px;

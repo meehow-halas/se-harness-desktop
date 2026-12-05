@@ -126,7 +126,31 @@ describe('collapsible workspace frame', () => {
     expect(onGeometry.mock.calls[0][1].height).toBe(224);
   });
 
-  it('expanding pushes the frame below down so no frames overlap', async () => {
+  it('expanding sets a frame that is taller than its tiles to exactly the height its tiles need', async () => {
+    const onGeometry = vi.fn<(id: string, geometry: FrameGeometryDto) => Promise<void>>(async () => undefined);
+    const onCollapsedChange = vi.fn<(ids: string[]) => void>();
+    await render(
+      createElement(
+        Canvas,
+        props({
+          workspaces: [{ ...workspace('ws-1', 800, 160), height: 600 }],
+          collapsed: ['ws-1'],
+          sessions: {},
+          onGeometry,
+          onCollapsedChange,
+        }),
+      ),
+    );
+    const toggle = frameEl('ws-1').querySelector<HTMLButtonElement>('.frame-collapse');
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(onCollapsedChange).toHaveBeenCalledWith([]);
+    // No tiles: one row, 224 px. The 600 px left from an earlier, taller layout is not kept.
+    expect(onGeometry).toHaveBeenCalledWith('ws-1', { x: 800, y: 160, width: 784, height: 224 });
+  });
+
+  it('expanding asks for the collapsed set to change; main pushes the frames below down when the layout is read', async () => {
     const onGeometry = vi.fn<(id: string, geometry: FrameGeometryDto) => Promise<void>>(async () => undefined);
     const onCollapsedChange = vi.fn<(ids: string[]) => void>();
     await render(
@@ -145,8 +169,7 @@ describe('collapsible workspace frame', () => {
       toggle?.click();
     });
     expect(onCollapsedChange).toHaveBeenCalledWith([]);
-    // ws-1 regains its 224 px height (160..384); ws-2 starts at 300 and moves to 384.
-    expect(onGeometry).toHaveBeenCalledTimes(1);
-    expect(onGeometry).toHaveBeenCalledWith('ws-2', { x: 800, y: 384, width: 784, height: 224 });
+    // The push-down (ws-1 regains its height, ws-2 moves below it) is stored by main on the next layout read, not here.
+    expect(onGeometry).not.toHaveBeenCalled();
   });
 });
