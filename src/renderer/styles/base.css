@@ -371,6 +371,15 @@ dialog {
   width: 520px;
 }
 
+/* Stored output of a session: the dialog is as wide as its longest line (the terminal's columns), capped by the window;
+   lines beyond the cap scroll inside the output box. */
+.modal--output {
+  width: fit-content;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
+  min-width: 0;
+}
+
 /* The panel takes focus only to route Esc (018); it is not a control, so the browser ring around it is removed. The
    dialog's own border and elevation mark it, and the controls inside keep their focus styles. */
 .modal[tabindex='-1']:focus {

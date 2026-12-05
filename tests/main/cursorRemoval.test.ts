@@ -65,7 +65,12 @@ describe('folders to check at project delete (014 step 1)', () => {
       projects: {
         archiveWorkspace: () => true,
         getProject: (id: string) => (id === 'p' ? ({ id: 'p', name: 'P', harnessProfileId: 'pr', directory: '/proj' } as never) : null),
+        findProject: (id: string) => (id === 'p' ? ({ id: 'p', name: 'P', harnessProfileId: 'pr', directory: '/proj' } as never) : null),
         listWorkspaces: () => [
+          { id: 'w1', harnessProfileId: 'cursor', directory: null } as never,
+          { id: 'w2', harnessProfileId: 'claude', directory: '/w2' } as never,
+        ],
+        listAllWorkspaces: () => [
           { id: 'w1', harnessProfileId: 'cursor', directory: null } as never,
           { id: 'w2', harnessProfileId: 'claude', directory: '/w2' } as never,
         ],

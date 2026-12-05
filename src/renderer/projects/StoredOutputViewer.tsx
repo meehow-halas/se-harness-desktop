@@ -10,7 +10,8 @@ import { SkeletonRows } from '../ui/Skeleton';
 // can be selected and copied. "Back to list" is visible in the narrow layout, where the list is replaced.
 type Load = { state: 'loading' } | { state: 'ready'; output: StoredOutputDto | null } | { state: 'error'; reason: string };
 
-export function StoredOutputViewer({ session, onBack }: { session: ArchiveListSessionDto | null; onBack(): void }) {
+// onBack adds a "Back to list" button; the output dialog of project details does not pass it.
+export function StoredOutputViewer({ session, onBack }: { session: ArchiveListSessionDto | null; onBack?: () => void }) {
   if (session === null) {
     return (
       <section className="stored-viewer empty-state" aria-label="Stored output">
@@ -21,7 +22,7 @@ export function StoredOutputViewer({ session, onBack }: { session: ArchiveListSe
   return <SessionOutput key={session.id} session={session} onBack={onBack} />;
 }
 
-function SessionOutput({ session, onBack }: { session: ArchiveListSessionDto; onBack(): void }) {
+function SessionOutput({ session, onBack }: { session: ArchiveListSessionDto; onBack?: () => void }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
 
   const refresh = useCallback(() => {
@@ -41,9 +42,11 @@ function SessionOutput({ session, onBack }: { session: ArchiveListSessionDto; on
   return (
     <section className="stored-viewer" aria-label={`Stored output: ${session.name}`}>
       <header className="stored-viewer__bar">
-        <button type="button" className="stored-viewer__back" onClick={onBack}>
-          Back to list
-        </button>
+        {onBack ? (
+          <button type="button" className="stored-viewer__back" onClick={onBack}>
+            Back to list
+          </button>
+        ) : null}
         <h3 className="stored-viewer__name">{session.name}</h3>
       </header>
       <p className="stored-viewer__meta">

@@ -7,6 +7,7 @@ import { PriceDialog, type PriceDialogStart } from '../settings/PriceDialog';
 import { priceDialogStart } from '../settings/priceDialogStart';
 import { saveToastText } from '../settings/priceForm';
 import { Banner } from '../ui/Banner';
+import { pageOf } from './archiveFilter';
 
 // Project details "Cost" section (015 D7, D8, D9, D15): summary, legend, "Include archived" (off on every open), and the
 // breakdown table. Values come from the main process; this component only orders and shows them.
@@ -24,6 +25,9 @@ interface View {
 
 // A stable empty list, so memoised rows are not recomputed on every render while nothing has loaded.
 const NO_ROWS: CostBreakdownDto['rows'] = [];
+
+// Rows of the cost table per page (019 review: a project with many sessions made the table too long).
+const COST_PAGE_SIZE = 25;
 
 const COLUMNS: Array<{ key: SortKey; label: string }> = [
   { key: 'name', label: 'Name' },
@@ -56,7 +60,10 @@ export function UnpricedNote({ records }: { records: number }) {
 }
 
 export function CostSection({ projectId }: { projectId: string }) {
-  const [includeArchived, setIncludeArchived] = useState(false);
+  // Archived rows are included by default (019 review): the archive is part of the project's cost.
+  const [includeArchived, setIncludeArchived] = useState(true);
+  // The table shows its rows in pages; the total always covers all rows.
+  const [costShown, setCostShown] = useState(COST_PAGE_SIZE);
   const [view, setView] = useState<View>({ data: null, error: null, archivedRows: null, busy: false });
   // The row order the table shows: taken on sort activation, kept across live refreshes (D9).
   const [order, setOrder] = useState<string[] | null>(null);
@@ -113,10 +120,11 @@ export function CostSection({ projectId }: { projectId: string }) {
   useEffect(() => window.seh.costs.onChanged(() => load(includeRef.current, false)), [load]);
 
   const rows = view.data?.rows ?? NO_ROWS;
-  const shown = useMemo(
+  const sortedRows = useMemo(
     () => (order === null ? sortBreakdown(rows, DEFAULT_SORT) : applyOrder(rows, order)),
     [rows, order],
   );
+  const page = pageOf(sortedRows, costShown);
 
   function activate(key: SortKey) {
     const next = nextSort(sort, key);
@@ -207,7 +215,7 @@ export function CostSection({ projectId }: { projectId: string }) {
               </tr>
             </thead>
             <tbody>
-              {shown.map((r) => {
+              {page.visible.map((r) => {
                 const a = r.aggregate;
                 const isWorkspace = r.kind === 'workspace';
                 return (
@@ -247,6 +255,11 @@ export function CostSection({ projectId }: { projectId: string }) {
               </tr>
             </tfoot>
           </table>
+          {page.remaining > 0 ? (
+            <button type="button" className="archive-more" onClick={() => setCostShown((n) => n + page.next)}>
+              {`Show ${page.next} more (${page.remaining} left)`}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {priceFor !== null ? (

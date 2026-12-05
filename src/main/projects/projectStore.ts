@@ -141,6 +141,12 @@ export class ProjectStore implements ProfileReferences {
     return row ? fromProject(row) : null;
   }
 
+  // Live or archived (019): hard delete and the restore paths reach archived projects too.
+  findProject(id: string): Project | null {
+    const row = this.db.prepare('SELECT * FROM projects WHERE id = ?').get(id) as ProjectRow | undefined;
+    return row ? fromProject(row) : null;
+  }
+
   createProject(input: ProjectInput): Project {
     const project: Project = {
       id: randomUUID(),
@@ -174,6 +180,14 @@ export class ProjectStore implements ProfileReferences {
   listWorkspaces(projectId: string): Workspace[] {
     const rows = this.db
       .prepare('SELECT * FROM workspaces WHERE project_id = ? AND deleted_at IS NULL ORDER BY rowid')
+      .all(projectId) as WorkspaceRow[];
+    return rows.map(fromWorkspace);
+  }
+
+  // Live and archived workspaces of a project (019: hard delete and cursor cleanup cover archived ones).
+  listAllWorkspaces(projectId: string): Workspace[] {
+    const rows = this.db
+      .prepare('SELECT * FROM workspaces WHERE project_id = ? ORDER BY rowid')
       .all(projectId) as WorkspaceRow[];
     return rows.map(fromWorkspace);
   }

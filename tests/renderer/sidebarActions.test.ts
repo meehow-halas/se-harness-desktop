@@ -102,6 +102,6 @@ describe('object menus (017)', () => {
       expect(ran).toEqual(items.map((i) => i.key));
     }
     expect(workspaceMenuItems(run).map((i) => i.label)).toEqual(['New session…', 'Edit…', 'Position and size…', 'Delete workspace…']);
-    expect(projectMenuItems(run).map((i) => i.label)).toEqual(['New workspace', 'Edit…', 'Project details', 'Delete project…']);
+    expect(projectMenuItems(run).map((i) => i.label)).toEqual(['New workspace', 'Edit…', 'Project details', 'Archive project…', 'Delete project…']);
   });
 });

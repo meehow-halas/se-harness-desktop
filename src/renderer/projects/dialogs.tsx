@@ -7,8 +7,8 @@ import { DialogClose } from '../ui/DialogClose';
 
 // Modal shell: focus moves in, Tab stays inside, Esc cancels, focus returns to the opener on close.
 // `busy`: a request is in flight; Escape does not close the dialog then (the result must land in it).
-export function Modal(props: { title: string; onClose(): void; busy?: boolean; describedBy?: string; wide?: boolean; children: ReactNode }) {
-  const { title, onClose, busy = false, describedBy, wide = false, children } = props;
+export function Modal(props: { title: string; onClose(): void; busy?: boolean; describedBy?: string; wide?: boolean; output?: boolean; children: ReactNode }) {
+  const { title, onClose, busy = false, describedBy, wide = false, output = false, children } = props;
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
@@ -43,7 +43,7 @@ export function Modal(props: { title: string; onClose(): void; busy?: boolean; d
 
   return (
     <div className="modal-backdrop">
-      <div ref={panelRef} role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy} className={wide ? 'modal modal--wide' : 'modal'} onKeyDown={onKeyDown}>
+      <div ref={panelRef} role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy} className={output ? 'modal modal--output' : wide ? 'modal modal--wide' : 'modal'} onKeyDown={onKeyDown}>
         <DialogClose onClick={onClose} disabled={busy} />
         <h2 id={titleId}>{title}</h2>
         {children}

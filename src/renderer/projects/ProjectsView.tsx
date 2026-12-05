@@ -28,7 +28,8 @@ import { endedBannerText, lifecycleText, type SessionTileAction } from '../sessi
 import { pendingNotices, sendFailedText } from '../sessions/orchestrationView';
 import { LostView } from '../sessions/LostView';
 import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
-import { DeleteProjectDialog, DeleteSessionDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
+import { ArchiveProjectDialog, DeleteProjectDialog, DeleteSessionDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
+import { ArchivedProjectsView } from './ArchivedProjectsView';
 import { CursorRemovalDialog, type CursorRemovalItem } from './CursorRemovalDialog';
 import { ProjectDetailsView } from './ProjectDetailsView';
 import { Canvas } from './Canvas';
@@ -94,6 +95,8 @@ type Dialog =
   // Delete workspace (soft, 014) and delete project permanently (014).
   | { kind: 'deleteWorkspace'; origin: 'tree' | 'frame'; workspace: WorkspaceDto; sessionCount: number; runningNames: string[] }
   | { kind: 'deleteProject'; project: ProjectDto }
+  // Archive project (019): soft and reversible; running sessions are listed.
+  | { kind: 'archiveProject'; project: ProjectDto; runningNames: string[] }
   | null;
 
 // Session dialogs (006): New session, Rename, End session.
@@ -222,13 +225,113 @@ export function ProjectsView() {
   }
   // Project details (014): the Archive section covers the canvas while it is open. The opener gets focus back on Back.
   const [detailsProjectId, setDetailsProjectId] = useState<string | null>(null);
+  // Archived projects (019): a right-viewport page; the count badge in the sidebar follows archive and restore.
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [archiveVersion, setArchiveVersion] = useState(0);
+  const [archivedCount, setArchivedCount] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    window.seh.projects.archivedList().then(
+      (list) => !cancelled && setArchivedCount(list.length),
+      () => !cancelled && setArchivedCount(0),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [archiveVersion]);
   const [detailsSessionId, setDetailsSessionId] = useState<string | null>(null);
   const detailsOpener = useRef<HTMLElement | null>(null);
   const detailsProject = detailsProjectId === null ? null : (projects.find((p) => p.id === detailsProjectId) ?? null);
   function openDetails(projectId: string, sessionId: string | null = null) {
     detailsOpener.current = document.activeElement as HTMLElement | null;
+    setArchivedOpen(false);
     setDetailsSessionId(sessionId);
     setDetailsProjectId(projectId);
+  }
+  // Archived projects page (019): the sidebar link opens it; it replaces the project details in the right viewport.
+  function openArchived() {
+    detailsOpener.current = document.activeElement as HTMLElement | null;
+    setDetailsProjectId(null);
+    setDetailsSessionId(null);
+    setArchivedOpen(true);
+  }
+  function closeArchived() {
+    setArchivedOpen(false);
+    requestAnimationFrame(() => detailsOpener.current?.focus?.());
+  }
+  // Archive project (019): running sessions stop and are listed in the dialog; the project leaves the tree and canvas.
+  function onProjectArchived(project: ProjectDto, result: { workspaces: number; sessions: number }) {
+    setProjects((list) => list.filter((p) => p.id !== project.id));
+    if (selection?.kind === 'project' && selection.id === project.id) setSelection(null);
+    else if (selection?.kind === 'workspace' && selection.projectId === project.id) setSelection(null);
+    if (detailsProjectId === project.id) setDetailsProjectId(null);
+    // An open session of this project was stopped and archived with it: its view closes.
+    const ids = new Set((listedIn(project.id) ?? []).map((w) => w.id));
+    setOpenSession((open) => (open !== null && ids.has(open.workspaceId) ? null : open));
+    setArchiveVersion((n) => n + 1);
+    setSessionsReload((n) => n + 1);
+    setAnnouncement(`"${project.name}" moved to the archive`);
+    setToast({
+      text: `Project "${project.name}" moved to the archive (${result.workspaces} workspaces, ${result.sessions} sessions). You can restore it from Archived projects.`,
+      retry: null,
+      action: { label: 'Open Archived projects', run: openArchived },
+    });
+  }
+  // After a restore (019) focus goes to the restored tree node once it is rendered. Gives up after 3 s (for example when
+  // the node sits under a collapsed project); focus then stays where the restore left it.
+  const pendingTreeFocus = useRef<string | null>(null);
+  useEffect(() => {
+    const id = pendingTreeFocus.current;
+    if (id === null) return;
+    const node = document.getElementById(id);
+    if (node) {
+      pendingTreeFocus.current = null;
+      node.focus();
+    }
+  });
+  function focusTreeNodeLater(id: string) {
+    pendingTreeFocus.current = id;
+    window.setTimeout(() => {
+      if (pendingTreeFocus.current === id) pendingTreeFocus.current = null;
+    }, 3000);
+  }
+  // Restore (019): the project's tree is reloaded; the toast opens the restored project. Focus goes to its tree node.
+  function onProjectRestored(project: { id: string; name: string }, result: { workspaces: number; sessions: number; moved: string[] }) {
+    focusTreeNodeLater(`tree-p:${project.id}`);
+    setArchiveVersion((n) => n + 1);
+    void window.seh.projects.list().then(setProjects, () => undefined);
+    setSessionsReload((n) => n + 1);
+    setAnnouncement(`"${project.name}" restored`);
+    setToast({
+      text: `"${project.name}" restored with ${result.workspaces} workspaces and ${result.sessions} sessions${result.moved.length > 0 ? '. It was moved because its place was taken.' : ''}`,
+      retry: null,
+      action: {
+        label: 'Open project',
+        run: () => {
+          setArchivedOpen(false);
+          setSelection({ kind: 'project', id: project.id });
+        },
+      },
+    });
+  }
+  // Restore of an archived workspace from the project details (019).
+  function onWorkspaceRestored(projectId: string, restored: { id: string; name: string; sessions: number; moved: boolean }) {
+    focusTreeNodeLater(`tree-w:${restored.id}`);
+    setArchiveVersion((n) => n + 1);
+    setWorkspacesReload((n) => n + 1);
+    setSessionsReload((n) => n + 1);
+    setAnnouncement(`"${restored.name}" restored`);
+    setToast({
+      text: `"${restored.name}" restored with ${restored.sessions} sessions${restored.moved ? '. It was moved because its place was taken.' : ''}`,
+      retry: null,
+      action: {
+        label: 'Show on canvas',
+        run: () => {
+          setDetailsProjectId(null);
+          setSelection({ kind: 'workspace', id: restored.id, projectId });
+        },
+      },
+    });
   }
   function closeDetails() {
     setDetailsProjectId(null);
@@ -758,7 +861,7 @@ export function ProjectsView() {
 
   // The menu's disabled items follow the window (018): an open session, the canvas, a current workspace.
   const openSessionId = openSession?.id ?? null;
-  const canvasShown = openSession === null && detailsProjectId === null;
+  const canvasShown = openSession === null && detailsProjectId === null && !archivedOpen;
   const hasWorkspaceNow = appContext().currentId !== null;
   useEffect(() => {
     void window.seh.app.setMenuState({ sessionOpen: openSessionId !== null, canvas: canvasShown, hasWorkspace: hasWorkspaceNow }).catch(() => undefined);
@@ -1053,7 +1156,23 @@ export function ProjectsView() {
     if (action === 'newWorkspace') setDialog({ kind: 'newWorkspace', project });
     else if (action === 'edit') setDialog({ kind: 'editProject', project });
     else if (action === 'details') openDetails(project.id);
+    else if (action === 'archive') void openArchiveProject(project);
     else setDialog({ kind: 'deleteProject', project });
+  }
+
+  // Archive project (019): the running sessions come from the project's workspaces, loaded here, so the list is complete
+  // even when the project is not expanded in the tree. Nothing opens when they cannot be read.
+  async function openArchiveProject(project: ProjectDto) {
+    let runningNames: string[];
+    try {
+      const projectWorkspaces = await window.seh.projects.listWorkspaces(project.id);
+      const lists = await Promise.all(projectWorkspaces.map((w) => window.seh.sessions.list(w.id)));
+      runningNames = lists.flat().filter((s) => s.status === 'running').map((s) => s.name);
+    } catch (err) {
+      setToast({ text: `Could not read the sessions of "${project.name}". ${reasonOf(err)}`, retry: null });
+      return;
+    }
+    setDialog({ kind: 'archiveProject', project, runningNames });
   }
 
   function onWorkspaceMenu(project: ProjectDto, ws: WorkspaceDto, action: WorkspaceAction, origin: 'tree' | 'frame') {
@@ -1207,6 +1326,22 @@ export function ProjectsView() {
       <span>Settings</span>
     </a>
   );
+  // Archived projects (019): the entry opens the archive page; the count shows when there are archived projects.
+  const archivedLink = (
+    <button
+      type="button"
+      className="tree-settings"
+      onClick={openArchived}
+      aria-label={archivedCount > 0 ? `Archived projects, ${archivedCount}` : 'Archived projects'}
+    >
+      <span>Archived projects</span>
+      {archivedCount > 0 ? (
+        <span className="tree-badge" aria-hidden="true">
+          {archivedCount}
+        </span>
+      ) : null}
+    </button>
+  );
 
   if (loadState === 'loading') {
     return (
@@ -1352,6 +1487,7 @@ export function ProjectsView() {
             </ul>
           )}
         </div>
+        {archivedLink}
         {settingsLink}
       </aside>
       <div className="pane-splitter" role="separator" aria-orientation="vertical" aria-label="Resize tree" tabIndex={-1} onPointerDown={onResizeTree} />
@@ -1376,13 +1512,23 @@ export function ProjectsView() {
           </div>
         ) : null}
         <div className="canvas-host" ref={hostRef}>
-          {detailsProject ? (
+          {archivedOpen ? (
+            <ArchivedProjectsView
+              refreshKey={archiveVersion}
+              onBack={closeArchived}
+              onRestored={onProjectRestored}
+              onToast={(text) => setToast({ text, retry: null })}
+            />
+          ) : null}
+          {detailsProject && !archivedOpen ? (
             <ProjectDetailsView
               key={detailsProject.id}
               project={detailsProject}
               initialSessionId={detailsSessionId}
               onBack={closeDetails}
               onAction={(action) => onProjectMenu(detailsProject, action)}
+              onWorkspaceRestored={(restored) => onWorkspaceRestored(detailsProject.id, restored)}
+              onToast={(text) => setToast({ text, retry: null })}
             />
           ) : null}
           {openSession && openNow ? (
@@ -1637,6 +1783,18 @@ export function ProjectsView() {
               retry: null,
               action: detailsAction(),
             });
+          }}
+        />
+      ) : null}
+      {dialog?.kind === 'archiveProject' ? (
+        <ArchiveProjectDialog
+          project={dialog.project}
+          runningNames={dialog.runningNames}
+          onClose={() => setDialog(null)}
+          onArchived={(result) => {
+            const project = dialog.project;
+            setDialog(null);
+            onProjectArchived(project, result);
           }}
         />
       ) : null}

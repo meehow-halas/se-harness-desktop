@@ -1,7 +1,7 @@
 ---
 id: 019-archive-and-restore-projects-and-workspaces
 title: Archive and restore projects and workspaces
-status: todo
+status: done
 type: feature
 depends: []
 relates: [014-session-archive, 004-projects-and-workspaces, 015-cost-presentation]
@@ -71,3 +71,5 @@ Today a workspace can only be moved to the archive with no way back (014), and a
 - Text updates. The 014 workspace delete dialog drops "It cannot be restored in this version." and says "...move to the archive. You can restore the workspace from the project details Archive list."; its toast stays. The session delete dialog keeps "It cannot be restored in this version." The 014 UX decision "Undo and restore. None in v1" no longer holds for workspaces and projects.
 - Focus and announcements. After archive project: focus to next sibling project node, else previous, else the tree container (014 tree delete rule). After restore: focus to the restored node in the tree when visible, else it stays on the "Restore" trigger's list heading (h1 of the page, tabindex -1) when the row is gone. Polite live region repeats the toast text. Dialogs trap focus, Esc = Cancel, focus returns to the trigger or per the rule above when it is gone.
 - Accessibility and reuse. Native buttons, targets at least 24 px (28 preferred), visible focus, contrast 4.5:1, state by text not colour only, tokens only. Strings centralised in `src/renderer/projects/strings.ts`, no i18n library. Reuse Modal, Button, Banner, Badge, toast, Tree (004), top bar and skeleton pattern of ProjectDetailsView and ArchiveList (014), `DeleteWorkspaceDialog` shape for the archive dialog, and the 014 hard delete dialog as is. New feature components: ArchiveProjectDialog, ArchivedProjectsView.
+- Project details tabs (user approved, revised). Three tabs in a segmented control: Overview (facts), Costs (project cost section, Include archived on by default, paged), Archive (search, status filter and the full-width archive list). Clicking a session row opens its stored output in a wide dialog (user asked for a dialog; the list keeps the full width). No Output tab. Tabs follow the tab pattern: roving tabindex, arrow keys, Home/End.
+- Archive list layout (revised after review). The Archive section of project details has a search box (name or harness) and a status filter above the list. Each workspace is one collapsible group, collapsed by default, with a summary line ("12 sessions · 9 exited, 2 killed, 1 lost"); the expanded state is kept per project. A group shows its sessions as a dense table (session, harness, status, date, cost) with a sticky header, scrolling inside the list. Groups show 25 rows, then "Show N more (M left)". A filter with no match shows "No sessions match the filter." and "Clear filter". The stored output opens in a dialog from a session row (see Project details tabs above), sized to its longest output line, capped by the window; it has no "Back to list" button.

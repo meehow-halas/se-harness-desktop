@@ -4,6 +4,7 @@ import { defaultNewSessionHarness, selectableHarnesses } from '../harnessChoices
 import { DirectoryField, Field, Modal } from '../projects/dialogs';
 import { viewportCells } from './viewportCells';
 import { Banner } from '../ui/Banner';
+import { reasonOf } from '../projects/reasonOf';
 import { SkeletonRows } from '../ui/Skeleton';
 
 // Blank names are refused (006 D21); surrounding spaces are trimmed on save.
@@ -11,9 +12,6 @@ export function validateSessionName(name: string): string | null {
   return name.trim() === '' ? 'Enter a session name.' : null;
 }
 
-function reasonOf(err: unknown): string {
-  return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err);
-}
 
 interface RenameSessionDialogProps {
   session: SessionDto;
@@ -211,7 +209,7 @@ export function DeleteWorkspaceDialog({
           {more > 0 ? <p>{`and ${more} more`}</p> : null}
         </>
       ) : null}
-      <p>{`The workspace and its ${sessionCount} sessions move to the archive. Cost history is kept and output stays readable in project details. It cannot be restored in this version.`}</p>
+      <p>{`The workspace and its ${sessionCount} sessions move to the archive. Cost history is kept and output stays readable in project details. You can restore the workspace from the Archive list in project details.`}</p>
       {error !== null ? (
         <Banner tone="error" role="alert">
           <p>{error}</p>
@@ -223,6 +221,70 @@ export function DeleteWorkspaceDialog({
         </button>
         <button className="destructive" type="button" onClick={() => void remove()} disabled={deleting} aria-busy={deleting}>
           {deleting ? 'Deleting…' : error !== null ? 'Try again' : 'Delete workspace'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// Archive project (019): soft and reversible, so the button is not destructive. Running sessions stop first and are
+// listed (up to 10). Cancel has the initial focus. The project comes back from the Archived projects list.
+export function ArchiveProjectDialog({
+  project,
+  runningNames,
+  onArchived,
+  onClose,
+}: {
+  project: { id: string; name: string };
+  runningNames: string[];
+  onArchived(result: { workspaces: number; sessions: number }): void;
+  onClose(): void;
+}) {
+  const [archiving, setArchiving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
+  const shown = runningNames.slice(0, 10);
+  const more = runningNames.length - shown.length;
+
+  async function archive() {
+    if (archiving) return;
+    setArchiving(true);
+    setError(null);
+    try {
+      onArchived(await window.seh.projects.archiveProject(project.id));
+    } catch (err) {
+      setError(`Could not archive "${project.name}". ${reasonOf(err)}. Sessions already stopped stay stopped and keep their output.`);
+    } finally {
+      setArchiving(false);
+    }
+  }
+
+  return (
+    <Modal title={`Archive project "${project.name}"?`} onClose={onClose} busy={archiving}>
+      {runningNames.length > 0 ? (
+        <>
+          <p>{`${runningNames.length} running sessions will be stopped:`}</p>
+          <ul>
+            {shown.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+          {more > 0 ? <p>{`and ${more} more`}</p> : null}
+        </>
+      ) : null}
+      <p>The project and its workspaces and sessions move to the archive. Cost history is kept and output stays readable. You can restore it from Archived projects.</p>
+      {error !== null ? (
+        <Banner tone="error" role="alert">
+          <p>{error}</p>
+        </Banner>
+      ) : null}
+      <div className="dialog-actions">
+        <button className="dialog-cancel" type="button" ref={cancel} onClick={onClose} disabled={archiving}>
+          Cancel
+        </button>
+        <button type="button" onClick={() => void archive()} disabled={archiving} aria-busy={archiving}>
+          {archiving ? 'Archiving…' : error !== null ? 'Try again' : 'Archive project'}
         </button>
       </div>
     </Modal>

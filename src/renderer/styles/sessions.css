@@ -654,12 +654,17 @@ button.cost-set-price {
   color: var(--color-accent);
 }
 
-/* Archive: list 320 px and the viewer beside it; stacked below 720 px. */
+/* Archive: the list takes the full width; the stored output opens in a dialog from a row. */
 .project-details__body {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  align-items: start;
+}
+
+/* The archive list grows with its rows up to a limit, then scrolls inside. */
+.project-details__list-scroll {
+  max-height: min(70vh, 720px);
+  overflow: auto;
 }
 
 .archive-item {
@@ -751,21 +756,212 @@ button.archive-row[aria-current='true'] {
   white-space: pre;
 }
 
-@media (max-width: 720px) {
-  .project-details__body {
-    grid-template-columns: 1fr;
-  }
-
-  .project-details__body[data-viewing='true'] .project-details__list {
-    display: none;
-  }
-
-  .project-details__body[data-viewing='false'] .project-details__viewer {
-    display: none;
-  }
-}
-
 /* A little air between the label and the field with its focus ring. */
 .history-panel input {
   margin-top: var(--space-1);
+}
+
+/* Archive and restore (019): restore button beside an archived workspace heading; archived projects page rows; the
+   count badge of the sidebar link. Colours and spacing come from the tokens. */
+.archive-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.archived-projects__body {
+  padding: var(--space-3);
+  overflow: auto;
+}
+
+.archived-projects__list {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.archived-projects__row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.archived-projects__row > [role='alert'] {
+  grid-column: 1 / -1;
+}
+
+.archived-projects__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.tree-badge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--color-hover);
+  color: var(--color-fg);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Archive list (019 revision): toolbar with search and status filter, one collapsible group per workspace with a
+   dense table of its sessions (sticky header, scrolls inside the list), and paging of long groups. */
+.archive-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.archive-toolbar h2 {
+  margin: 0 auto 0 0;
+}
+
+.archive-toolbar__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font: var(--text-caption);
+  color: var(--color-muted);
+}
+
+.archive-toolbar__field input,
+.archive-toolbar__field select {
+  min-height: 28px;
+  min-width: 180px;
+}
+
+.archive-group__toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.archive-group__summary {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.archive-panel__empty {
+  color: var(--color-muted);
+}
+
+.archive-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.archive-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-canvas);
+  color: var(--color-muted);
+  font: var(--text-caption);
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.archive-table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+
+.archive-table .archive-row {
+  width: 100%;
+  min-height: 28px;
+}
+
+.archive-more {
+  margin-top: var(--space-2);
+  min-height: 28px;
+}
+
+/* Restore and Delete permanently buttons of the archive (019 review): one size, room around the label, no wrap. */
+button.archive-restore {
+  flex: none;
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  margin-left: var(--space-2);
+  white-space: nowrap;
+}
+
+.archived-projects__row {
+  gap: var(--space-3);
+}
+
+/* Project details tabs: a segmented control. The selected tab uses the selection token and the accent text. */
+.project-details__tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 var(--space-4);
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--color-hover);
+}
+
+.project-details__tabs [role='tab'] {
+  min-height: 30px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.project-details__tabs [role='tab']:hover {
+  color: var(--color-fg);
+}
+
+.project-details__tabs [role='tab'][aria-selected='true'] {
+  background: var(--color-selected);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.project-details__tabs [role='tab']:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.project-overview__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.project-overview__facts dt {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.project-overview__facts dd {
+  margin: var(--space-1) 0 0;
+  font-size: 18px;
 }

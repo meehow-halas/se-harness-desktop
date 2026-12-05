@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 019-archive-and-restore-projects-and-workspaces (2026-12-05): Archive and restore projects and workspaces: Archived tab with restore, archive dialogs, stored output viewer dialog, cost section updates.
+
 ## [0.2.0] - 2026-12-05
 
 ### Fixed

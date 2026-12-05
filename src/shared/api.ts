@@ -45,6 +45,11 @@ export const IPC = {
   projectDeleteCounts: 'projects:delete-counts',
   projectDeleteHard: 'projects:delete-hard',
   projectArchiveList: 'projects:archive-list',
+  // Archive and restore of projects and workspaces (019).
+  projectArchive: 'projects:archive',
+  projectRestore: 'projects:restore',
+  workspaceRestore: 'workspaces:restore',
+  projectArchivedList: 'projects:archived-list',
   sessionStoredOutput: 'sessions:stored-output',
   sessionRename: 'sessions:rename',
   sessionSendNow: 'sessions:send-now',
@@ -513,7 +518,31 @@ export interface ProjectsApi {
   deleteProject(projectId: string, typedName: string): Promise<ProjectDeleteResultDto>;
   archiveList(projectId: string): Promise<ArchiveListGroupDto[]>;
   storedOutput(sessionId: string): Promise<StoredOutputDto | null>;
+  // Archive and restore (019). Archive stops running sessions first; restore never starts a process.
+  archiveProject(projectId: string): Promise<ProjectArchiveResultDto>;
+  archivedList(): Promise<ArchivedProjectDto[]>;
+  restoreProject(projectId: string): Promise<RestoreResultDto>;
+  restoreWorkspace(workspaceId: string): Promise<RestoreResultDto>;
 }
+
+// Archived projects list (019): newest archive first. Counts are those archived together with the project.
+export interface ArchivedProjectDto {
+  id: string;
+  name: string;
+  archivedAt: string;
+  workspaces: number;
+  sessions: number;
+}
+
+export interface ProjectArchiveResultDto {
+  workspaces: number;
+  sessions: number;
+}
+
+// Restore outcome (019): the counts restored and the workspaces placed elsewhere, or not archived any more.
+export type RestoreResultDto =
+  | { status: 'restored'; workspaces: number; sessions: number; moved: string[] }
+  | { status: 'not-archived' };
 
 // Archive list of a project (014): archived workspaces and sessions, and ended sessions not yet archived.
 export interface ArchiveListSessionDto {

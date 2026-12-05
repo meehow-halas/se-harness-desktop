@@ -168,6 +168,10 @@ const api: SehApi = {
     deleteCounts: (projectId: string) => ipcRenderer.invoke(IPC.projectDeleteCounts, projectId),
     deleteProject: (projectId: string, typedName: string) => ipcRenderer.invoke(IPC.projectDeleteHard, projectId, typedName),
     archiveList: (projectId: string) => ipcRenderer.invoke(IPC.projectArchiveList, projectId),
+    archiveProject: (projectId: string) => ipcRenderer.invoke(IPC.projectArchive, projectId),
+    archivedList: () => ipcRenderer.invoke(IPC.projectArchivedList),
+    restoreProject: (projectId: string) => ipcRenderer.invoke(IPC.projectRestore, projectId),
+    restoreWorkspace: (workspaceId: string) => ipcRenderer.invoke(IPC.workspaceRestore, workspaceId),
     storedOutput: (sessionId: string) => ipcRenderer.invoke(IPC.sessionStoredOutput, sessionId),
     createWorkspace: (projectId: string, input: WorkspaceInputDto, place: { x: number; y: number }) =>
       ipcRenderer.invoke(IPC.workspaceCreate, projectId, input, place),
