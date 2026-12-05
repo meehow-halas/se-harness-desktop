@@ -19,7 +19,7 @@ import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
 import { FIT_ALL_EVENT, matchShortcut, parseMenuCommand, platformOf, primaryChord, type ShortcutAction } from '../../shared/shortcuts';
-import { cycleSessionTarget, currentWorkspaceId, frameOrder, jumpTarget, nextNeedsInput, type PaletteItem, type SessionRef } from './shortcutTargets';
+import { cycleSessionTarget, currentWorkspaceId, frameOrder, nextNeedsInput, type PaletteItem, type SessionRef } from './shortcutTargets';
 import { CommandPalette } from './CommandPalette';
 import { loadTree, type TreeData } from './appTree';
 import { takeOverlayRequest } from './overlayRequest';
@@ -348,8 +348,7 @@ export function ProjectsView() {
       projectWorkspaceIds: projectWorkspaces.map((w) => w.id),
     });
     const order: SessionRef[] = projectWorkspaces.flatMap((w) => (sessionsByWorkspace[w.id] ?? []).map((s) => ({ id: s.id, workspaceId: w.id })));
-    const sessionsOf = (workspaceId: string | null): SessionDto[] => (workspaceId === null ? [] : (sessionsByWorkspace[workspaceId] ?? []));
-    return { projectWorkspaces, currentId, order, sessionsOf };
+    return { projectWorkspaces, currentId, order };
   }
   // Shows a session from any project: its project becomes the selected one (018: opening makes its workspace current).
   function showSession(session: SessionDto, projectId: string): void {
@@ -411,7 +410,7 @@ export function ProjectsView() {
     showSession(found, selectedProject.id);
     return true;
   }
-  function runAction(action: ShortcutAction, index?: number): void {
+  function runAction(action: ShortcutAction): void {
     const ctx = appContext();
     if (action === 'newSession') {
       const ws = ctx.projectWorkspaces.find((w) => w.id === ctx.currentId);
@@ -425,9 +424,6 @@ export function ProjectsView() {
         currentWorkspaceId: ctx.currentId,
         direction: action === 'nextSession' ? 1 : -1,
       });
-      if (target) openSessionById(target.id);
-    } else if (action === 'jumpSession') {
-      const target = jumpTarget(ctx.sessionsOf(ctx.currentId), index ?? 0);
       if (target) openSessionById(target.id);
     } else if (action === 'nextNeedsInput') {
       const openId = openSession?.id ?? null;
@@ -486,7 +482,7 @@ export function ProjectsView() {
     if (['zoomIn', 'zoomOut', 'zoomReset'].includes(match.action)) return;
     if (e.repeat && match.action === 'newSession') return;
     e.preventDefault();
-    runAction(match.action, match.index);
+    runAction(match.action);
   }
   const shortcutRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
   shortcutRef.current = onAppKey;
@@ -507,7 +503,7 @@ export function ProjectsView() {
     else if (parsed.action === 'zoomIn') sendZoomKey('=');
     else if (parsed.action === 'zoomOut') sendZoomKey('-');
     else if (parsed.action === 'zoomReset') sendZoomKey('0');
-    else runAction(parsed.action, parsed.index);
+    else runAction(parsed.action);
   };
   useEffect(() => window.seh.app.onMenuCommand((command) => menuRef.current(command)), []);
 

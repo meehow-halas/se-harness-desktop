@@ -11,7 +11,6 @@ export type ShortcutAction =
   | 'backToCanvas'
   | 'nextSession'
   | 'previousSession'
-  | 'jumpSession'
   | 'nextNeedsInput'
   | 'settings'
   | 'search'
@@ -52,20 +51,10 @@ export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
   { action: 'zoomReset', code: 'Digit0', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
 ];
 
-// Digit1..Digit9 jump to the n-th session of the current workspace.
-const JUMP_BINDINGS: readonly ShortcutBinding[] = Array.from({ length: 9 }, (_, i) => ({
-  action: 'jumpSession' as const,
-  code: `Digit${i + 1}`,
-  mod: { mac: 'meta', linux: 'ctrl' },
-  shift: { mac: 'no', linux: 'yes' },
-}));
-
-const ALL_BINDINGS: readonly ShortcutBinding[] = [...SHORTCUT_BINDINGS, ...JUMP_BINDINGS];
+const ALL_BINDINGS: readonly ShortcutBinding[] = SHORTCUT_BINDINGS;
 
 export interface ShortcutMatch {
   action: ShortcutAction;
-  // 1..9 for jumpSession, otherwise undefined.
-  index?: number;
 }
 
 export interface ShortcutKeyLike {
@@ -91,7 +80,6 @@ export function matchShortcut(e: ShortcutKeyLike, platform: ShortcutPlatform): S
   for (const b of ALL_BINDINGS) {
     if (e.code !== b.code) continue;
     if (!modifierMatches(e, b.mod[platform]) || !shiftMatches(e, b.shift[platform])) continue;
-    if (b.action === 'jumpSession') return { action: 'jumpSession', index: Number(b.code.slice(-1)) };
     return { action: b.action };
   }
   return null;
@@ -145,15 +133,6 @@ export function primaryChord(action: ShortcutAction, platform: ShortcutPlatform)
   return chordsFor(action, platform)[0];
 }
 
-// The jump chord of one tile number, shown on numbered tiles (018): ⌘3 on macOS, Ctrl+Shift+3 on Linux.
-export function jumpChordFor(n: number, platform: ShortcutPlatform): string {
-  return platform === 'mac' ? `⌘${n}` : `Ctrl+Shift+${n}`;
-}
-
-export function jumpChordText(platform: ShortcutPlatform): string {
-  return platform === 'mac' ? '⌘1..9' : 'Ctrl+Shift+1..9';
-}
-
 export function platformOf(isMac: boolean): ShortcutPlatform {
   return isMac ? 'mac' : 'linux';
 }
@@ -191,7 +170,6 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
         row('Back to canvas', chordsFor('backToCanvas', platform)),
         row('Next session', chordsFor('nextSession', platform)),
         row('Previous session', chordsFor('previousSession', platform)),
-        row('Jump to session 1–9', [jumpChordText(platform)]),
         row('Next session needing input', chordsFor('nextNeedsInput', platform)),
       ],
     },
@@ -215,12 +193,12 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
   ];
 }
 
-// Electron accelerator text for the macOS menu (018): the first chord of the action, or of digit `index` for jump.
-// Undefined where the action has no chord on this platform.
-export function electronAccelerator(action: ShortcutAction, platform: ShortcutPlatform, index?: number): string | undefined {
+// Electron accelerator text for the macOS menu (018): the first chord of the action. Undefined where the action has no
+// chord on this platform.
+export function electronAccelerator(action: ShortcutAction, platform: ShortcutPlatform): string | undefined {
   // Linux has no menu bar, so its chords are matched by the window only.
   if (platform !== 'mac') return undefined;
-  const candidates = action === 'jumpSession' ? JUMP_BINDINGS.filter((b) => b.code === `Digit${index ?? 1}`) : ALL_BINDINGS.filter((b) => b.action === action);
+  const candidates = ALL_BINDINGS.filter((b) => b.action === action);
   const b = candidates.find((c) => c.shift[platform] !== 'either') ?? candidates[0];
   if (!b) return undefined;
   const shift = b.shift[platform] === 'yes' ? 'Shift+' : '';
@@ -228,22 +206,18 @@ export function electronAccelerator(action: ShortcutAction, platform: ShortcutPl
   return `${shift}${mod}+${keyLabel(b.code)}`;
 }
 
-// Menu commands sent from the main process to the window: a ShortcutAction, or jumpSession with its digit.
-export function menuCommandFor(action: ShortcutAction, index?: number): string {
-  return action === 'jumpSession' ? `jumpSession:${index ?? 1}` : action;
+// Menu commands sent from the main process to the window: a ShortcutAction name.
+export function menuCommandFor(action: ShortcutAction): string {
+  return action;
 }
 
-export function parseMenuCommand(command: string): { action: ShortcutAction; index?: number } | null {
-  const [name, digit] = command.split(':');
+export function parseMenuCommand(command: string): { action: ShortcutAction } | null {
   const known: readonly ShortcutAction[] = [
-    'shortcutList', 'palette', 'newSession', 'backToCanvas', 'nextSession', 'previousSession', 'jumpSession',
+    'shortcutList', 'palette', 'newSession', 'backToCanvas', 'nextSession', 'previousSession',
     'nextNeedsInput', 'settings', 'search', 'focusBar', 'zoomIn', 'zoomOut', 'zoomReset',
   ];
-  const action = known.find((k) => k === name);
-  if (!action) return null;
-  if (action !== 'jumpSession') return { action };
-  const index = Number(digit);
-  return Number.isInteger(index) && index >= 1 && index <= 9 ? { action, index } : null;
+  const action = known.find((k) => k === command);
+  return action === undefined ? null : { action };
 }
 
 // What the window tells main so the macOS menu can disable items that do nothing now (018).
@@ -252,14 +226,13 @@ export interface MenuStateDto {
   sessionOpen: boolean;
   // The canvas is shown (zoom and fit act only here).
   canvas: boolean;
-  // A current workspace exists (New session and jump act only here).
+  // A current workspace exists (New session acts only here).
   hasWorkspace: boolean;
 }
 
 export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): boolean {
   switch (action) {
     case 'newSession':
-    case 'jumpSession':
       return state.hasWorkspace;
     case 'nextSession':
     case 'previousSession':

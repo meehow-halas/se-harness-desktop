@@ -34,7 +34,7 @@ import { trackPointerFocus } from '../ui/pointerFocus';
 import { Menu, useMenu } from '../ui/Menu';
 import { isMenuKey } from '../ui/menuKeys';
 import { isMacPlatform } from '../terminal/chords';
-import { FIT_ALL_EVENT, jumpChordFor, platformOf, primaryChord } from '../../shared/shortcuts';
+import { FIT_ALL_EVENT, platformOf, primaryChord } from '../../shared/shortcuts';
 
 const ROW_STEP = 168;
 
@@ -195,72 +195,11 @@ export function Canvas(props: CanvasProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Holding Cmd (macOS) or Ctrl+Shift (Linux) for 400 ms numbers the first nine tiles of the current workspace (018).
-  // The numbers stay on their tiles while the canvas pans or zooms; another key, the release or a window blur hides them.
-  const [chips, setChips] = useState<{ n: number; left: number; top: number }[] | null>(null);
-  const chipsShown = useRef(false);
-  const currentRef = useRef(currentWorkspaceId);
-  currentRef.current = currentWorkspaceId;
-  const measureChipsRef = useRef<() => { n: number; left: number; top: number }[] | null>(() => null);
-  measureChipsRef.current = () => {
-    const id = currentRef.current;
-    if (id === null) return null;
-    const frame = document.querySelector<HTMLElement>(`[data-frame][data-workspace-id="${CSS.escape(id)}"]`);
-    const tiles = Array.from(frame?.querySelectorAll<HTMLElement>('[data-session-id]') ?? []).slice(0, 9);
-    if (tiles.length === 0) return null;
-    return tiles.map((tile, i) => {
-      const r = tile.getBoundingClientRect();
-      return { n: i + 1, left: r.left + 6, top: r.top + 6 };
-    });
-  };
-  // While the numbers show, a pan or zoom re-measures them after the DOM has moved.
-  useLayoutEffect(() => {
-    if (!chipsShown.current) return;
-    const next = measureChipsRef.current();
-    chipsShown.current = next !== null;
-    setChips(next);
-  }, [view, workspaces]);
+  // Fit all is asked for by the palette (018); the zoom menu calls it directly.
   useEffect(() => {
-    const isMac = platformOf(isMacPlatform()) === 'mac';
-    const held = (e: KeyboardEvent): boolean => (isMac ? e.metaKey : e.ctrlKey && e.shiftKey);
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const hide = () => {
-      if (timer !== null) clearTimeout(timer);
-      timer = null;
-      chipsShown.current = false;
-      setChips(null);
-    };
-    const show = () => {
-      timer = null;
-      const next = measureChipsRef.current();
-      if (next === null) return;
-      chipsShown.current = true;
-      setChips(next);
-    };
-    const onDown = (e: KeyboardEvent) => {
-      if (!['Meta', 'Control', 'Shift'].includes(e.key)) {
-        hide();
-        return;
-      }
-      if (held(e) && !chipsShown.current && timer === null) timer = setTimeout(show, 400);
-    };
-    const onUp = (e: KeyboardEvent) => {
-      if (!held(e)) hide();
-    };
-    // Fit all is asked for by the palette (018); the zoom menu calls it directly.
     const onFit = () => fitAllRef.current();
-    window.addEventListener('keydown', onDown);
-    window.addEventListener('keyup', onUp);
-    window.addEventListener('blur', hide);
     window.addEventListener(FIT_ALL_EVENT, onFit);
-    return () => {
-      hide();
-      window.removeEventListener('keydown', onDown);
-      window.removeEventListener('keyup', onUp);
-      window.removeEventListener('blur', hide);
-      window.removeEventListener(FIT_ALL_EVENT, onFit);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => window.removeEventListener(FIT_ALL_EVENT, onFit);
   }, []);
   const fitAllRef = useRef<() => void>(() => undefined);
   fitAllRef.current = () => fitAll();
@@ -580,11 +519,10 @@ export function Canvas(props: CanvasProps) {
                     </div>
                   ) : (
                     <div className="tile-grid">
-                      {frameSessions.map((session, index) => (
+                      {frameSessions.map((session) => (
                         <SessionTile
                           key={session.id}
                           session={session}
-                          openChord={w.id === currentWorkspaceId && index < 9 ? jumpChordFor(index + 1, platformOf(isMacPlatform())) : undefined}
                           preview={thumbnails[session.id] ?? null}
                           liveStatus={session.status === 'running' ? (liveStatus[session.id] ?? 'unknown') : 'exited'}
                           unread={unreadIds.includes(session.id)}
@@ -612,15 +550,6 @@ export function Canvas(props: CanvasProps) {
           })}
         </div>
       </div>
-      {chips ? (
-        <div className="tile-numbers" aria-hidden="true">
-          {chips.map((chip) => (
-            <span key={chip.n} className="tile-number" style={{ left: chip.left, top: chip.top }}>
-              {chip.n}
-            </span>
-          ))}
-        </div>
-      ) : null}
       <ZoomControl
         zoom={shown.zoom}
         min={50}

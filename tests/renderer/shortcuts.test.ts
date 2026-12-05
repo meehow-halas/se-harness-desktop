@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { chordsFor, electronAccelerator, isMenuStateDto, jumpChordFor, matchShortcut, menuItemEnabled, parseMenuCommand, shortcutGroups, type ShortcutKeyLike } from '../../src/shared/shortcuts';
-import { cycleSessionTarget, filterPalette, frameOrder, jumpTarget, nextNeedsInput, type PaletteItem } from '../../src/renderer/projects/shortcutTargets';
+import { chordsFor, electronAccelerator, isMenuStateDto, matchShortcut, menuItemEnabled, parseMenuCommand, shortcutGroups, type ShortcutKeyLike } from '../../src/shared/shortcuts';
+import { cycleSessionTarget, filterPalette, frameOrder, nextNeedsInput, type PaletteItem } from '../../src/renderer/projects/shortcutTargets';
 
 const press = (code: string, mods: Partial<Omit<ShortcutKeyLike, 'code'>> = {}): ShortcutKeyLike => ({
   code,
@@ -22,8 +22,6 @@ describe('matchShortcut (018 table)', () => {
     ['linux Ctrl+Shift+Tab', press('Tab', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'previousSession' }],
     ['mac Cmd+Shift+]', press('BracketRight', { metaKey: true, shiftKey: true }), 'mac', { action: 'nextSession' }],
     ['mac Cmd+Shift+[', press('BracketLeft', { metaKey: true, shiftKey: true }), 'mac', { action: 'previousSession' }],
-    ['mac Cmd+3', press('Digit3', { metaKey: true }), 'mac', { action: 'jumpSession', index: 3 }],
-    ['linux Ctrl+Shift+9', press('Digit9', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'jumpSession', index: 9 }],
     ['mac Cmd+K', press('KeyK', { metaKey: true }), 'mac', { action: 'palette' }],
     ['linux Ctrl+Shift+K', press('KeyK', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'palette' }],
     ['mac Cmd+Shift+J', press('KeyJ', { metaKey: true, shiftKey: true }), 'mac', { action: 'nextNeedsInput' }],
@@ -32,6 +30,7 @@ describe('matchShortcut (018 table)', () => {
     ['linux Ctrl+Shift+B', press('KeyB', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'focusBar' }],
     ['mac Cmd+=', press('Equal', { metaKey: true }), 'mac', { action: 'zoomIn' }],
     ['linux Ctrl+0', press('Digit0', { ctrlKey: true }), 'linux', { action: 'zoomReset' }],
+    ['mac Cmd+3 is no app chord (jump to session was removed)', press('Digit3', { metaKey: true }), 'mac', null],
   ])('%s', (_label, event, platform, expected) => {
     expect(matchShortcut(event, platform as 'mac' | 'linux')).toEqual(expected);
   });
@@ -40,7 +39,6 @@ describe('matchShortcut (018 table)', () => {
     // German layout: Shift+7 types "/" and Shift+8 types "(", but the physical keys are Digit7 / Slash.
     const shiftSlash = { ...press('Slash', { ctrlKey: true, shiftKey: true }) };
     expect(matchShortcut(shiftSlash, 'linux')).toEqual({ action: 'shortcutList' });
-    expect(matchShortcut(press('Digit7', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'jumpSession', index: 7 });
   });
 
   it.each([
@@ -80,15 +78,13 @@ describe('shortcut list and menu (one map)', () => {
   it('builds Electron accelerators from the same table', () => {
     expect(electronAccelerator('palette', 'mac')).toBe('Cmd+K');
     expect(electronAccelerator('nextNeedsInput', 'mac')).toBe('Shift+Cmd+J');
-    expect(electronAccelerator('jumpSession', 'mac', 4)).toBe('Cmd+4');
     expect(electronAccelerator('nextSession', 'mac')).toBe('Ctrl+Tab');
     expect(electronAccelerator('palette', 'linux')).toBeUndefined();
   });
 
   it('parses menu commands and rejects unknown or out-of-range ones', () => {
-    expect(parseMenuCommand('jumpSession:7')).toEqual({ action: 'jumpSession', index: 7 });
     expect(parseMenuCommand('backToCanvas')).toEqual({ action: 'backToCanvas' });
-    expect(parseMenuCommand('jumpSession:10')).toBeNull();
+    expect(parseMenuCommand('jumpSession:7')).toBeNull();
     expect(parseMenuCommand('quit')).toBeNull();
   });
 });
@@ -124,11 +120,6 @@ describe('session targets', () => {
     expect(cycleSessionTarget({ order, openSessionId: null, currentWorkspaceId: 'w1', direction: -1 })?.id).toBe('s2');
     expect(cycleSessionTarget({ order, openSessionId: null, currentWorkspaceId: 'w9', direction: 1 })?.id).toBe('s1');
     expect(cycleSessionTarget({ order: [], openSessionId: null, currentWorkspaceId: 'w1', direction: 1 })).toBeNull();
-  });
-
-  it('jump 1-9 takes the n-th session of the workspace and nothing when there is none', () => {
-    expect(jumpTarget(['x', 'y'], 2)).toBe('y');
-    expect(jumpTarget(['x', 'y'], 3)).toBeNull();
   });
 
   it('next needing input crosses projects in tree order, wraps and skips the open session', () => {
@@ -192,7 +183,6 @@ describe('macOS menu state (018: disabled items when they do nothing)', () => {
     expect(menuItemEnabled('zoomIn', open)).toBe(false);
     expect(menuItemEnabled('zoomIn', canvas)).toBe(true);
     expect(menuItemEnabled('newSession', noWorkspace)).toBe(false);
-    expect(menuItemEnabled('jumpSession', noWorkspace)).toBe(false);
     expect(menuItemEnabled('nextSession', canvas)).toBe(true);
     expect(menuItemEnabled('nextNeedsInput', noWorkspace)).toBe(true);
   });
@@ -204,9 +194,3 @@ describe('macOS menu state (018: disabled items when they do nothing)', () => {
   });
 });
 
-describe('numbered tiles and the open view tooltip (018)', () => {
-  it('shows the jump chord of a tile number per platform', () => {
-    expect(jumpChordFor(3, 'mac')).toBe('⌘3');
-    expect(jumpChordFor(9, 'linux')).toBe('Ctrl+Shift+9');
-  });
-});

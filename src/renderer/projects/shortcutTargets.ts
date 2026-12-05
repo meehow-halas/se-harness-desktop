@@ -49,11 +49,6 @@ export function cycleSessionTarget(input: {
   return direction === 1 ? (pool[0] ?? null) : (pool[pool.length - 1] ?? null);
 }
 
-// Jump 1-9 (018): the n-th session of the current workspace, in canvas order. A number with no session is null.
-export function jumpTarget<T>(sessionsOfWorkspace: readonly T[], n: number): T | null {
-  return sessionsOfWorkspace[n - 1] ?? null;
-}
-
 export type NeedsInputResult = { kind: 'open'; sessionId: string } | { kind: 'message'; text: string };
 
 // Next session needing input (018): in tree order, starting after the open session, wrapping. The open session is

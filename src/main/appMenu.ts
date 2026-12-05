@@ -10,13 +10,12 @@ let menuState: MenuStateDto = ALL_ENABLED;
 let sendCommand: ((command: string) => void) | null = null;
 
 export function appMenuTemplate(send: (command: string) => void, state: MenuStateDto = ALL_ENABLED): MenuItemConstructorOptions[] {
-  const item = (label: string, action: ShortcutAction, index?: number): MenuItemConstructorOptions => ({
+  const item = (label: string, action: ShortcutAction): MenuItemConstructorOptions => ({
     label,
-    accelerator: electronAccelerator(action, 'mac', index),
+    accelerator: electronAccelerator(action, 'mac'),
     enabled: menuItemEnabled(action, state),
-    click: () => send(menuCommandFor(action, index)),
+    click: () => send(menuCommandFor(action)),
   });
-  const jump = Array.from({ length: 9 }, (_, i) => item(`Session ${i + 1}`, 'jumpSession', i + 1));
   return [
     {
       label: 'SE Harness',
@@ -57,7 +56,6 @@ export function appMenuTemplate(send: (command: string) => void, state: MenuStat
         { type: 'separator' },
         item('Search History', 'search'),
         item('Focus Session Bar', 'focusBar'),
-        { label: 'Jump to Session', submenu: jump },
       ],
     },
     {
