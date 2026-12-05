@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### Fixed
 
 - 006-terminal-view-and-session-actions (2026-12-04): An opened running session's terminal takes focus, so typing works at once
@@ -14,6 +16,7 @@
 
 ### Changed
 
+- 018-keyboard-shortcuts (2026-12-05): App keyboard shortcuts: command palette, shortcut list (Cmd/Ctrl+/), session and canvas chords, macOS app menu, Keyboard card in Settings; Cmd+W no longer closes the window; Cmd/Ctrl+1 no longer runs Fit all
 - 017-visual-redesign-and-theme-switch (2026-12-05): Visual redesign with a System/Light/Dark theme (also passed to harness terminals), fewer visible controls with per-object menus, one-click new session and a Needs input button
 - 007-background-run-and-app-exit (2026-12-04): The window reopens with its last size, position, maximised and full screen state
 - 012-notifications-badge-and-tray (2026-12-04): Notifications, Dock badge and tray on macOS: per-status desktop notifications, attention count, tray menu with jumps to sessions, Settings > Notifications
