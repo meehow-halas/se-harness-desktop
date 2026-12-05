@@ -196,42 +196,53 @@ export function Canvas(props: CanvasProps) {
   }, []);
 
   // Holding Cmd (macOS) or Ctrl+Shift (Linux) for 400 ms numbers the first nine tiles of the current workspace (018).
-  // Nothing moves; another key, the release or a window blur hides the numbers.
+  // The numbers stay on their tiles while the canvas pans or zooms; another key, the release or a window blur hides them.
   const [chips, setChips] = useState<{ n: number; left: number; top: number }[] | null>(null);
+  const chipsShown = useRef(false);
   const currentRef = useRef(currentWorkspaceId);
   currentRef.current = currentWorkspaceId;
+  const measureChipsRef = useRef<() => { n: number; left: number; top: number }[] | null>(() => null);
+  measureChipsRef.current = () => {
+    const id = currentRef.current;
+    if (id === null) return null;
+    const frame = document.querySelector<HTMLElement>(`[data-frame][data-workspace-id="${CSS.escape(id)}"]`);
+    const tiles = Array.from(frame?.querySelectorAll<HTMLElement>('[data-session-id]') ?? []).slice(0, 9);
+    if (tiles.length === 0) return null;
+    return tiles.map((tile, i) => {
+      const r = tile.getBoundingClientRect();
+      return { n: i + 1, left: r.left + 6, top: r.top + 6 };
+    });
+  };
+  // While the numbers show, a pan or zoom re-measures them after the DOM has moved.
+  useLayoutEffect(() => {
+    if (!chipsShown.current) return;
+    const next = measureChipsRef.current();
+    chipsShown.current = next !== null;
+    setChips(next);
+  }, [view, workspaces]);
   useEffect(() => {
     const isMac = platformOf(isMacPlatform()) === 'mac';
     const held = (e: KeyboardEvent): boolean => (isMac ? e.metaKey : e.ctrlKey && e.shiftKey);
     let timer: ReturnType<typeof setTimeout> | null = null;
-    let showing = false;
     const hide = () => {
       if (timer !== null) clearTimeout(timer);
       timer = null;
-      showing = false;
+      chipsShown.current = false;
       setChips(null);
     };
     const show = () => {
       timer = null;
-      const id = currentRef.current;
-      if (id === null) return;
-      const frame = document.querySelector<HTMLElement>(`[data-frame][data-workspace-id="${CSS.escape(id)}"]`);
-      const tiles = Array.from(frame?.querySelectorAll<HTMLElement>('[data-session-id]') ?? []).slice(0, 9);
-      if (tiles.length === 0) return;
-      showing = true;
-      setChips(
-        tiles.map((tile, i) => {
-          const r = tile.getBoundingClientRect();
-          return { n: i + 1, left: r.left + 6, top: r.top + 6 };
-        }),
-      );
+      const next = measureChipsRef.current();
+      if (next === null) return;
+      chipsShown.current = true;
+      setChips(next);
     };
     const onDown = (e: KeyboardEvent) => {
       if (!['Meta', 'Control', 'Shift'].includes(e.key)) {
         hide();
         return;
       }
-      if (held(e) && !showing && timer === null) timer = setTimeout(show, 400);
+      if (held(e) && !chipsShown.current && timer === null) timer = setTimeout(show, 400);
     };
     const onUp = (e: KeyboardEvent) => {
       if (!held(e)) hide();
