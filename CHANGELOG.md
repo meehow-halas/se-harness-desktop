@@ -2,8 +2,11 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
 ### Changed
 
+- 023-visual-polish-and-component-consistency (2026-12-06): Visual polish: Dracula (dark) and Alucard (light) themes including terminal palettes and minimum terminal text contrast, one control and type scale, unified button and field states, depth and gradients, canvas line grid following pan and zoom; zoom range 25-150%, selection shown by fill only, menu shortcuts on the label line, blank cost slots on canvas frames and tiles without usage, frames close around their tiles on resize and at app start (saved frame geometry is rewritten), 16 px frame padding, aligned archive group row, one select chevron
 - 022-global-search-in-the-command-palette (2026-12-05): Command palette finds workspaces and sessions globally (centres frame, archived sessions, status words, status badges) and a sidebar Search button opens it
 - 020-canvas-and-sidebar-ux-fixes (2026-12-05): Zwijane ramki workspace, stały widok canvas po Settings, chordy w tooltipach, koszt w tooltipie statusu zamiast w sidebarze, toasty w prawym górnym rogu
 - 019-archive-and-restore-projects-and-workspaces (2026-12-05): Archive and restore projects and workspaces: Archived tab with restore, archive dialogs, stored output viewer dialog, cost section updates.

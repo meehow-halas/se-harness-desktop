@@ -6,6 +6,7 @@ import { viewportCells } from './viewportCells';
 import { Banner } from '../ui/Banner';
 import { reasonOf } from '../projects/reasonOf';
 import { SkeletonRows } from '../ui/Skeleton';
+import { Select } from '../ui/Select';
 
 // Blank names are refused (006 D21); surrounding spaces are trimmed on save.
 export function validateSessionName(name: string): string | null {
@@ -429,22 +430,22 @@ export function NewSessionDialog({ workspace, workspaces, profiles, profileName,
     <Modal title="New session" onClose={onClose} busy={starting}>
       <form onSubmit={(e) => void start(e)} noValidate>
         <Field id="session-new-workspace" label="Workspace">
-          <select id="session-new-workspace" value={workspace.id} disabled>
+          <Select id="session-new-workspace" value={workspace.id} disabled>
             {workspaces.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field id="session-new-harness" label="Harness">
-          <select id="session-new-harness" value={harnessId} onChange={(e) => setHarnessId(e.target.value)} disabled={starting}>
+          <Select id="session-new-harness" value={harnessId} onChange={(e) => setHarnessId(e.target.value)} disabled={starting}>
             {selectableHarnesses(profiles, '').map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <DirectoryField id="session-new-directory" value={directory} onChange={setDirectory} hint={directoryHint} />
         {directoryError !== null ? (

@@ -19,6 +19,7 @@ import {
   pageOf,
   type ArchiveStatusFilter,
 } from './archiveFilter';
+import { Select } from '../ui/Select';
 
 // Project details (014): the top bar, the cost region reserved for 015, and the Archive section with the stored
 // output viewer beside it (two columns above 720 px, stacked below).
@@ -275,13 +276,13 @@ export function ProjectDetailsView({
           </label>
           <label className="archive-toolbar__field" htmlFor={statusId}>
             <span>Status</span>
-            <select id={statusId} value={status} onChange={(e) => setStatus(e.target.value as ArchiveStatusFilter)}>
+            <Select id={statusId} value={status} onChange={(e) => setStatus(e.target.value as ArchiveStatusFilter)}>
               {ARCHIVE_STATUS_FILTERS.map((f) => (
                 <option key={f} value={f}>
                   {f === 'all' ? 'All statuses' : f}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
         <div className="project-details__body">

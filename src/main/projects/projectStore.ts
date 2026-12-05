@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { Db } from '../db/database';
 import type { ProfileReferences } from '../harness/profiles';
-import { fitLayout, minFrameHeight, NEW_FRAME_COLUMNS, frameWidthForColumns, SNAP } from '../../shared/canvasLayout';
+import { fitLayout, hugLayout, minFrameHeight, NEW_FRAME_COLUMNS, frameWidthForColumns, SNAP } from '../../shared/canvasLayout';
 
 export interface Project {
   id: string;
@@ -200,6 +200,18 @@ export class ProjectStore implements ProfileReferences {
       return workspaces.map((w, i) => {
         const { x, y, width, height } = fitted[i];
         return y === w.y && height === w.height ? w : this.setGeometry(w.id, { x, y, width, height });
+      });
+    })();
+  }
+
+  // Stored frames closed around their tiles (run once at start), so no saved empty column or row stays.
+  hugFrames(projectId: string, tileCount: (workspaceId: string) => number, collapsed: ReadonlySet<string>): void {
+    this.db.transaction(() => {
+      const workspaces = this.listWorkspaces(projectId);
+      const hugged = hugLayout(workspaces, tileCount, collapsed);
+      workspaces.forEach((w, i) => {
+        const { x, y, width, height } = hugged[i];
+        if (y !== w.y || width !== w.width || height !== w.height) this.setGeometry(w.id, { x, y, width, height });
       });
     })();
   }

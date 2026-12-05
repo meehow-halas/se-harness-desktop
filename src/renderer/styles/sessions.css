@@ -17,24 +17,29 @@
   border-radius: var(--radius-card);
   background: var(--color-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-1);
+  box-shadow: var(--elevation-raised);
   transition: box-shadow var(--motion);
 }
 
 .session-tile:hover {
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-lifted);
 }
 
 .session-tile[data-live-status='needs_input'],
 .session-tile[data-live-status='maybe_needs_input'] {
-  box-shadow: var(--elevation-1), 0 0 0 2px var(--color-need);
+  box-shadow: var(--ring-need), var(--elevation-raised);
+}
+
+.session-tile[data-live-status='needs_input']:hover,
+.session-tile[data-live-status='maybe_needs_input']:hover {
+  box-shadow: var(--ring-need), var(--elevation-lifted);
 }
 
 .session-tile__header {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  height: 32px;
+  height: var(--control-h-md);
   padding: 0 var(--space-1) 0 var(--space-2);
 }
 
@@ -44,13 +49,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 button.session-tile__menu-button {
   flex: none;
   min-width: 28px;
-  min-height: 28px;
+  min-height: var(--control-h-md);
   opacity: 0;
 }
 
@@ -119,7 +124,7 @@ button.session-tile__open:focus-visible {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: 24px;
+  height: var(--control-h-sm);
   padding: 0 var(--space-2);
   color: var(--color-muted);
   font: var(--text-caption);
@@ -144,9 +149,12 @@ button.session-tile__open:focus-visible {
   flex: none;
   align-items: center;
   gap: var(--space-3);
-  height: 44px;
+  height: var(--control-h-lg);
   padding: 0 var(--space-2);
   background: var(--color-surface);
+  position: relative;
+  z-index: 1;
+  box-shadow: var(--elevation-raised);
 }
 
 .open-view__harness {
@@ -223,14 +231,14 @@ button.session-tile__open:focus-visible {
   border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-overlay);
   font: var(--text-caption);
 }
 
 .terminal-view__overlays .terminal-view__hint {
   align-self: center;
   margin: 0;
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-overlay);
   pointer-events: auto;
 }
 
@@ -268,7 +276,7 @@ button.session-tile__open:focus-visible {
   border-radius: var(--radius-panel);
   background: var(--color-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-2), 0 0 0 1px var(--color-border);
+  box-shadow: var(--elevation-overlay);
 }
 
 .terminal-view__error-actions {
@@ -329,7 +337,7 @@ button.session-tile__open:focus-visible {
   overflow: auto;
   background: var(--color-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-overlay);
 }
 
 .history-panel__header {
@@ -388,8 +396,8 @@ button.session-tile__open:focus-visible {
 }
 
 .history-panel__snippet {
+  font: var(--text-caption);
   font-family: var(--font-mono);
-  font-size: 12px;
   white-space: pre-wrap;
   word-break: break-all;
 }
@@ -485,7 +493,7 @@ button.session-tile__open:focus-visible {
 
 .session-tile__send {
   min-width: 24px;
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   padding: 0 6px;
   font: inherit;
 }
@@ -501,7 +509,7 @@ button.session-tile__open:focus-visible {
   padding: 4px 8px;
   border-radius: var(--radius-control);
   background: var(--color-surface);
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-overlay);
   color: var(--color-fg);
   font: var(--text-caption);
   pointer-events: none;
@@ -566,16 +574,21 @@ button.session-tile__open:focus-visible {
 }
 
 .cost-summary__unpriced button {
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   background: transparent;
   color: var(--color-accent);
+}
+
+.cost-summary__unpriced button:hover:not(:disabled),
+.cost-summary__unpriced button:active:not(:disabled) {
+  color: var(--color-fg);
 }
 
 .cost-filter {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 24px;
+  min-height: var(--control-h-sm);
 }
 
 .cost-skeleton,
@@ -616,7 +629,7 @@ button.session-tile__open:focus-visible {
 }
 
 .cost-table thead button {
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   min-width: 24px;
 }
 
@@ -625,12 +638,12 @@ button.session-tile__open:focus-visible {
 }
 
 .cost-row--session th[scope='row'] {
-  font-weight: 400;
+  font-weight: var(--weight-regular);
 }
 
 .cost-row--workspace th[scope='row'],
 .cost-total-row th {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .cost-badge {
@@ -648,9 +661,16 @@ button.session-tile__open:focus-visible {
 /* Set price… in the breakdown (015 D8): a native button, at least 24 px. */
 button.cost-set-price {
   min-width: 24px;
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   margin-left: var(--space-2);
+  background: var(--color-surface);
   color: var(--color-accent);
+}
+
+/* Accent text misses AA on the secondary hover and pressed fills, so those states use the foreground colour. */
+button.cost-set-price:hover:not(:disabled),
+button.cost-set-price:active:not(:disabled) {
+  color: var(--color-fg);
 }
 
 /* Archive: the list takes the full width; the stored output opens in a dialog from a row. */
@@ -679,7 +699,7 @@ button.archive-row {
   align-items: baseline;
   gap: var(--space-2);
   min-width: 0;
-  min-height: 32px;
+  min-height: var(--control-h-md);
   padding: var(--space-1) var(--space-2);
   background: transparent;
   text-align: left;
@@ -707,7 +727,7 @@ button.archive-row[aria-current='true'] {
 }
 
 .archive-skeleton {
-  height: 28px;
+  height: var(--control-h-md);
   margin: var(--space-2) 0;
   border-radius: var(--radius-control);
   background: var(--color-hover);
@@ -739,8 +759,8 @@ button.archive-row[aria-current='true'] {
   max-height: 70vh;
   margin: 0;
   overflow: auto;
+  font: var(--text-caption);
   font-family: var(--font-mono);
-  font-size: 12px;
   white-space: pre;
 }
 
@@ -750,8 +770,8 @@ button.archive-row[aria-current='true'] {
   padding: var(--space-2);
   border-radius: var(--radius-card);
   background: var(--color-hover);
+  font: var(--text-caption);
   font-family: var(--font-mono);
-  font-size: 12px;
   white-space: pre;
 }
 
@@ -767,6 +787,7 @@ button.archive-row[aria-current='true'] {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  padding: var(--space-2) 0;
 }
 
 .archived-projects__body {
@@ -807,7 +828,7 @@ button.archive-row[aria-current='true'] {
   border-radius: var(--radius-control);
   background: var(--color-hover);
   color: var(--color-fg);
-  font-size: 12px;
+  font: var(--text-caption);
   text-align: center;
 }
 
@@ -838,13 +859,19 @@ button.archive-row[aria-current='true'] {
   min-width: 180px;
 }
 
+.archive-group {
+  margin: 0;
+}
+
 .archive-group__toggle {
   display: inline-flex;
   flex-wrap: wrap;
+  /* One line or several, the text sits in the middle of the button. */
+  align-content: center;
   align-items: baseline;
   gap: var(--space-2);
-  min-height: 28px;
-  padding: 0;
+  min-height: var(--control-h-md);
+  padding: var(--space-1) var(--control-pad-md);
   border: 0;
   background: none;
   color: inherit;
@@ -887,18 +914,18 @@ button.archive-row[aria-current='true'] {
 
 .archive-table .archive-row {
   width: 100%;
-  min-height: 28px;
+  min-height: var(--control-h-md);
 }
 
 .archive-more {
   margin-top: var(--space-2);
-  min-height: 28px;
+  min-height: var(--control-h-md);
 }
 
 /* Restore and Delete permanently buttons of the archive (019 review): one size, room around the label, no wrap. */
 button.archive-restore {
   flex: none;
-  min-height: 28px;
+  min-height: var(--control-h-md);
   padding: 0 var(--space-3);
   margin-left: var(--space-2);
   white-space: nowrap;
@@ -916,33 +943,39 @@ button.archive-restore {
   margin: var(--space-2) 0 var(--space-4);
   padding: var(--space-1);
   border-radius: var(--radius-control);
-  background: var(--color-hover);
+  background: var(--color-track);
+  box-shadow: var(--shadow-pressed);
 }
 
-.project-details__tabs [role='tab'] {
-  min-height: 30px;
-  padding: 0 var(--space-4);
+.project-details__tabs button[role='tab'] {
+  min-height: var(--control-h-md);
+  padding: 0 var(--control-pad-md);
   border: 0;
-  border-radius: calc(var(--radius-control) - 2px);
-  background: none;
+  border-radius: var(--radius-control);
+  background: transparent;
   color: var(--color-muted);
-  font: inherit;
-  font-weight: 500;
+  font: var(--text-body);
   white-space: nowrap;
   cursor: pointer;
+  box-shadow: none;
 }
 
-.project-details__tabs [role='tab']:hover {
+.project-details__tabs button[role='tab']:hover:not(:disabled) {
+  background: var(--color-hover-strong);
   color: var(--color-fg);
+  box-shadow: none;
 }
 
-.project-details__tabs [role='tab'][aria-selected='true'] {
-  background: var(--color-selected);
-  color: var(--color-accent);
-  font-weight: 600;
+.project-details__tabs button[role='tab'][aria-selected='true'],
+.project-details__tabs button[role='tab'][aria-selected='true']:hover:not(:disabled),
+.project-details__tabs button[role='tab'][aria-selected='true']:active:not(:disabled) {
+  background: var(--gradient-selected);
+  color: var(--color-fg);
+  font-weight: var(--weight-strong);
+  box-shadow: var(--selection-tab);
 }
 
-.project-details__tabs [role='tab']:focus-visible {
+.project-details__tabs button[role='tab']:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
 }
@@ -954,6 +987,13 @@ button.archive-restore {
   margin: 0;
 }
 
+.project-overview__facts > div {
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-frame);
+  box-shadow: var(--elevation-raised);
+}
+
 .project-overview__facts dt {
   color: var(--color-muted);
   font: var(--text-caption);
@@ -961,7 +1001,7 @@ button.archive-restore {
 
 .project-overview__facts dd {
   margin: var(--space-1) 0 0;
-  font-size: 18px;
+  font: var(--text-title);
 }
 
 .project-overview__cost-note {

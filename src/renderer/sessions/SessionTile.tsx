@@ -6,7 +6,9 @@ import { isDisplayStatus, statusDisplay } from '../status/display';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { isMenuKey } from '../ui/menuKeys';
+import { readableColour } from './previewContrast';
 import { menuActionsFor, sessionMenuItems, type SessionTileAction } from './sessionMenu';
+import { useTermRead, type ReadToken } from './useTermRead';
 import { accessibleNameParts, childrenText, orchestratorBadgeText, pendingText, SEND_NOW_LABEL } from './orchestrationView';
 import { StatusBadge, UnreadDot, badgeTooltip } from '../status/StatusBadge';
 import '../styles/sessions.css';
@@ -40,16 +42,26 @@ function colourOf(name: string | null): string | undefined {
   return name.startsWith('#') ? name : `var(--term-${name})`;
 }
 
-export function styleOf(span: AnsiSpan): CSSProperties {
+// With `read` (the theme's tokens) the foreground keeps the minimum contrast against what it is drawn on (023).
+export function styleOf(span: AnsiSpan, read?: ReadToken): CSSProperties {
   const fg = span.inverse ? span.bg : span.fg;
   const bg = span.inverse ? span.fg : span.bg;
+  const hex = (name: string | null, fallback: string): string => {
+    if (name?.startsWith('#')) return name;
+    return read ? read(`--term-${name ?? fallback}`) : '';
+  };
+  const front = hex(fg, 'fg');
+  const back = hex(bg, 'bg');
+  const resolved = read !== undefined && front !== '' && back !== '';
+  const readable = resolved ? readableColour(front, back, span.dim) : null;
   return {
-    color: colourOf(fg),
+    color: readable ?? colourOf(fg),
     backgroundColor: colourOf(bg),
     fontWeight: span.bold ? 700 : undefined,
     fontStyle: span.italic ? 'italic' : undefined,
     textDecoration: span.underline ? 'underline' : undefined,
-    opacity: span.dim ? 0.6 : undefined,
+    // A resolved dim span already carries its dimness in the colour.
+    opacity: span.dim && readable === null ? 0.6 : undefined,
   };
 }
 
@@ -62,13 +74,14 @@ export function endedBannerText(session: SessionDto): string | null {
 
 // Inside a button, so only phrasing content: lines are spans styled as blocks.
 export function Preview({ text, lines: lineCount = PREVIEW_LINES }: { text: string; lines?: number }) {
+  const read = useTermRead();
   let nodes: ReactNode[];
   try {
     const lines = lastLines(parseAnsi(text), lineCount);
     nodes = lines.map((line, i) => (
       <span key={i} className="session-tile__line">
         {line.map((span, j) => (
-          <span key={j} style={styleOf(span)}>
+          <span key={j} style={styleOf(span, read)}>
             {span.text}
           </span>
         ))}
@@ -221,7 +234,7 @@ export function SessionTile({
             </button>
           </span>
         ) : null}
-        <CostValue className="session-tile__cost" agg={cost} error={costError} descId={costDescId('tile', session.id)} />
+        <CostValue className="session-tile__cost" blankWhenNone agg={cost} error={costError} descId={costDescId('tile', session.id)} />
       </footer>
       <Menu menu={menu} label="Session actions" items={sessionMenuItems(items, (action) => onAction(session, action))} />
     </article>

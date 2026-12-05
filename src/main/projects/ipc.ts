@@ -121,6 +121,11 @@ function assertSize(name: string, rect: Rect): void {
   }
 }
 
+// At start every project's stored frames close around their tiles.
+export function hugStoredFrames(store: ProjectStore, tileCount: (workspaceId: string) => number, collapsedIds: (projectId: string) => unknown): void {
+  for (const project of store.listProjects()) store.hugFrames(project.id, tileCount, asIdSet(collapsedIds(project.id)));
+}
+
 // `tileCount` is the number of session tiles in a workspace's frame. `collapsedIds` gives the ids of the frames drawn
 // collapsed for a project (the canvas keeps them in the key/value store). The stored layout is fitted to both before it
 // is read or checked.

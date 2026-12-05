@@ -13,6 +13,7 @@ import {
   type Frame,
   frameHeightForRows,
   frameWidthForColumns,
+  hugTiles,
   minFrameHeight,
   pushDown,
   resizeFrom,
@@ -107,10 +108,11 @@ describe('placement and zoom', () => {
   });
 
   it('keeps zoom within 50–150 and fits all frames without zooming above 100%', () => {
-    expect(clampZoom(40)).toBe(50);
+    expect(clampZoom(20)).toBe(25);
+    expect(clampZoom(40)).toBe(40);
     expect(clampZoom(200)).toBe(150);
     expect(fitZoom({ x: 0, y: 0, width: 400, height: 300 }, { width: 800, height: 600 })).toBe(100);
-    expect(fitZoom({ x: 0, y: 0, width: 1600, height: 300 }, { width: 800, height: 600 })).toBe(50);
+    expect(fitZoom({ x: 0, y: 0, width: 6400, height: 300 }, { width: 800, height: 600 })).toBe(25);
   });
 });
 
@@ -177,3 +179,31 @@ describe('findClusterPosition', () => {
   });
 });
 
+
+describe('hugTiles after a resize', () => {
+  const origin = frame('a', 0, 0, 1040, 392);
+
+  it('closes the width and height around whole tiles', () => {
+    const dragged = frame('a', 0, 0, 656, 560);
+    expect(hugTiles([dragged], 'a', dragged, origin, {}, 5)).toEqual({ x: 0, y: 0, width: 784, height: 392 });
+    const narrower = frame('a', 0, 0, 560, 560);
+    expect(hugTiles([narrower], 'a', narrower, origin, {}, 5)).toEqual({ x: 0, y: 0, width: 528, height: 560 });
+  });
+
+  it('keeps no more columns than there are tiles, and one tile of room when empty', () => {
+    const wide = frame('a', 0, 0, 1296, 600);
+    expect(hugTiles([wide], 'a', wide, origin, {}, 2)).toEqual({ x: 0, y: 0, width: 528, height: 224 });
+    expect(hugTiles([wide], 'a', wide, origin, {}, 0)).toEqual({ x: 0, y: 0, width: 272, height: 224 });
+  });
+
+  it('keeps the edges that were not dragged', () => {
+    const dragged = frame('a', 400, 400, 600, 400);
+    expect(hugTiles([dragged], 'a', dragged, origin, { w: true, n: true }, 2)).toEqual({ x: 472, y: 576, width: 528, height: 224 });
+  });
+
+  it('rounds down when rounding up would reach a neighbour', () => {
+    const dragged = frame('a', 0, 0, 672, 224);
+    const all = [dragged, frame('b', 680, 0, 272, 224)];
+    expect(hugTiles(all, 'a', dragged, frame('a', 0, 0, 528, 224), {}, 3)).toEqual({ x: 0, y: 0, width: 528, height: 392 });
+  });
+});

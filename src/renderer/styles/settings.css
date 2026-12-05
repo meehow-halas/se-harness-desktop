@@ -12,7 +12,10 @@
   gap: var(--space-2);
   padding: var(--space-2);
   overflow: auto;
-  background: var(--color-sidebar);
+  position: relative;
+  z-index: 1;
+  background: var(--gradient-sidebar);
+  box-shadow: var(--elevation-edge);
 }
 
 .settings-sidebar h1 {
@@ -31,7 +34,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 32px;
+  min-height: var(--control-h-md);
   padding: 0 var(--space-2);
   border-radius: var(--radius-control);
   color: var(--color-fg);
@@ -43,8 +46,8 @@
 }
 
 .settings-link[aria-current='page'] {
-  background: var(--color-selected);
-  font-weight: 600;
+  background: var(--color-selected-row);
+  font-weight: var(--weight-strong);
 }
 
 .settings-content {
@@ -86,6 +89,7 @@
   padding: var(--space-2);
   border-radius: var(--radius-panel);
   background: var(--color-frame);
+  box-shadow: var(--elevation-raised);
   list-style: none;
 }
 
@@ -95,7 +99,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-3);
-  min-height: 44px;
+  min-height: var(--control-h-lg);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-card);
 }
@@ -108,7 +112,7 @@ button.harness-row__name {
   justify-content: flex-start;
   padding: 0;
   background: transparent;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 button.harness-row__name:hover:not(:disabled),
@@ -129,7 +133,7 @@ button.harness-row__name:hover:not(:disabled),
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-muted);
-  font-size: 12px;
+  font: var(--text-caption);
 }
 
 .harness-row__status {
@@ -164,7 +168,7 @@ button.harness-row__name:hover:not(:disabled),
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-height: 40px;
+  min-height: var(--row-h);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -189,5 +193,5 @@ button.harness-row__name:hover:not(:disabled),
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 24px;
+  min-height: var(--control-h-sm);
 }

@@ -4,6 +4,7 @@ import { Banner } from '../ui/Banner';
 import { RowMenu } from '../ui/RowMenu';
 import { SkeletonRows } from '../ui/Skeleton';
 import { DialogClose } from '../ui/DialogClose';
+import { Select } from '../ui/Select';
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; profiles: HarnessProfileDto[] };
 
@@ -410,14 +411,14 @@ function DeleteDialog({
       <p>Projects and workspaces that use this profile are listed here once they exist. This cannot be undone.</p>
       <label>
         Replacement profile
-        <select value={replacement} onChange={(e) => setReplacement(e.target.value)}>
+        <Select value={replacement} onChange={(e) => setReplacement(e.target.value)}>
           <option value="">None</option>
           {candidates.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {error && <p role="alert" className="field-error">{error}</p>}
       <div className="dialog-actions">

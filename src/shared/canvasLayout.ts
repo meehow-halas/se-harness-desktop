@@ -4,10 +4,10 @@
 export const TILE_W = 240;
 export const TILE_H = 152;
 export const GAP = 16;
-export const FRAME_PAD = 8; // per side, horizontal and vertical
+export const FRAME_PAD = 8; // per side; with the trailing GAP of the size formulas the drawn padding is GAP on all sides
 export const HEADER_H = 40;
 export const SNAP = 8;
-export const ZOOM_MIN = 50;
+export const ZOOM_MIN = 25;
 export const ZOOM_MAX = 150;
 export const ZOOM_STEP = 10;
 export const NEW_FRAME_COLUMNS = 3;
@@ -104,6 +104,44 @@ export function pushDown(frames: readonly Frame[]): Frame[] {
 export function fitLayout(frames: readonly Frame[], tileCount: (id: string) => number, collapsed: ReadonlySet<string> = new Set()): Frame[] {
   const pushed = pushDown(frames.map((f) => workspaceFrame(f, tileCount(f.id), collapsed.has(f.id))));
   return pushed.map((f, i) => (collapsed.has(f.id) ? { ...f, height: frames[i].height } : f));
+}
+
+// A resized frame closes around its tiles: the nearest whole number of columns, never more than the tiles fill, and
+// the height of the rows they need. The edges that were not dragged stay. `origin` is the frame before the resize: as
+// in claimedHeight, only a height up to it has to be free (growth for the tiles pushes the frames below).
+export function hugTiles(
+  frames: readonly Frame[],
+  id: string,
+  rect: Rect,
+  origin: Rect,
+  edges: { n?: boolean; w?: boolean },
+  tileCount: number,
+): Rect {
+  const most = Math.max(1, tileCount);
+  const clamp = (columns: number): number => Math.min(most, Math.max(1, columns));
+  const nearest = clamp(Math.round((rect.width - 2 * FRAME_PAD) / (TILE_W + GAP)));
+  // Rounding up can reach a neighbour; rounding down stays inside the dragged rect.
+  for (const columns of [nearest, clamp(columnsFor(rect.width))]) {
+    const width = frameWidthForColumns(columns);
+    const height = frameHeightForRows(rowsFor(tileCount, columns));
+    const x = edges.w ? rect.x + rect.width - width : rect.x;
+    const y = edges.n ? rect.y + rect.height - height : rect.y;
+    const claimed = { x, y, width, height: edges.n ? height : Math.min(height, origin.height) };
+    if (isFree(frames, id, claimed)) return { x, y, width, height };
+  }
+  return rect;
+}
+
+// Stored frames closed around their tiles, as after a resize with the top-left edges kept. One after another, so a
+// frame that rounds its width up sees the sizes the earlier ones now have. A collapsed frame takes only its header.
+export function hugLayout(frames: readonly Frame[], tileCount: (id: string) => number, collapsed: ReadonlySet<string> = new Set()): Frame[] {
+  const out = fitLayout(frames, tileCount, collapsed);
+  const drawn = (f: Frame): Frame => workspaceFrame(f, tileCount(f.id), collapsed.has(f.id));
+  out.forEach((f, i) => {
+    const rect = drawn(f);
+    out[i] = { id: f.id, ...hugTiles(out.map(drawn), f.id, rect, rect, {}, tileCount(f.id)) };
+  });
+  return out;
 }
 
 // Returns the largest valid rect on the way from `from` toward `desired`, snapped. Stops at a neighbour's edge.

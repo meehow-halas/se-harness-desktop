@@ -12,6 +12,8 @@ export interface MenuItem {
   ariaLabel?: string;
   // A second, muted line under the label.
   detail?: string;
+  // A key chord, muted, at the end of the label's line.
+  shortcut?: string;
   onSelect(): void;
   // Destructive: error colour.
   danger?: boolean;
@@ -167,7 +169,7 @@ function OpenMenu({
               role="menuitem"
               aria-label={item.ariaLabel}
               tabIndex={-1}
-              className={item.danger ? 'menu__item menu__item--danger' : 'menu__item'}
+              className={['menu__item', item.danger && 'menu__item--danger', item.shortcut && 'menu__item--shortcut'].filter(Boolean).join(' ')}
               // A disabled item stays focusable, so the keyboard never loses its place in an open menu.
               aria-disabled={item.disabled || undefined}
               onClick={() => {
@@ -179,6 +181,7 @@ function OpenMenu({
             >
               <span>{item.label}</span>
               {item.detail ? <span className="menu__detail">{item.detail}</span> : null}
+              {item.shortcut ? <span className="menu__detail">{item.shortcut}</span> : null}
             </button>
           </div>
         ))}
