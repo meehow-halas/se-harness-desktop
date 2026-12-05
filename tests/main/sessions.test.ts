@@ -194,6 +194,46 @@ describe('tmux session start', () => {
     expect(named.name).toBe('Mine');
   });
 
+  it('marks a generated name as default and a given or renamed name as user, and replaces only a default name once (021)', async () => {
+    const { svc, store } = makeService();
+    const generated = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    expect(generated.nameSource).toBe('default');
+    expect(store.setAutoName(generated.id, 'Fix the login redirect bug')).toBe(true);
+    const auto = store.get(generated.id);
+    expect(auto?.name).toBe('Fix the login redirect bug');
+    expect(auto?.nameSource).toBe('auto');
+    expect(store.setAutoName(generated.id, 'A second prompt')).toBe(false);
+    expect(store.get(generated.id)?.name).toBe('Fix the login redirect bug');
+
+    const given = await svc.start({ ...baseInput({ STUB_SLEEP: '1' }), name: 'Mine' });
+    expect(given.nameSource).toBe('user');
+    expect(store.setAutoName(given.id, 'Other')).toBe(false);
+    expect(store.get(given.id)?.name).toBe('Mine');
+
+    svc.rename(generated.id, 'Renamed');
+    expect(store.get(generated.id)?.nameSource).toBe('user');
+  });
+
+  it('names a session without a given name from its initial prompt at start, and keeps a given name (021)', async () => {
+    const { svc, store } = makeService();
+    const prompted = await svc.start({ ...baseInput({ STUB_SLEEP: '1' }), initialPrompt: 'Add tests for the parser' });
+    expect(prompted.name).toBe('Add tests for the parser');
+    expect(prompted.nameSource).toBe('auto');
+    expect(store.get(prompted.id)?.name).toBe('Add tests for the parser');
+    const given = await svc.start({ ...baseInput({ STUB_SLEEP: '1' }), initialPrompt: 'Add tests', name: 'x' });
+    expect(given.name).toBe('x');
+    expect(given.nameSource).toBe('user');
+  });
+
+  it('names a default-named session from the first qualifying hook prompt only, once (021)', async () => {
+    const { svc, store } = makeService();
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    expect(svc.autoNameFromPrompt(session.id, '/model')).toBe(false);
+    expect(svc.autoNameFromPrompt(session.id, 'Fix the login redirect bug')).toBe(true);
+    expect(svc.autoNameFromPrompt(session.id, 'A later prompt')).toBe(false);
+    expect(store.get(session.id)?.name).toBe('Fix the login redirect bug');
+  });
+
   it('stores the directory chosen for a session and refuses a directory that does not exist', async () => {
     const { svc } = makeService();
     const chosen = await svc.start({ ...baseInput({ STUB_SLEEP: '1' }), directory: process.cwd() });

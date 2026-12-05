@@ -26,6 +26,7 @@ import { registerClipboardIpc } from './clipboard';
 import { AttachManager } from './sessions/attach';
 import { ThumbnailService, ThumbnailStore } from './sessions/thumbnails';
 import { registerSessionIpc } from './sessions/ipc';
+import { promptFromPayload } from './sessions/sessionName';
 import { registerArchiveIpc, registerStoredOutputIpc } from './sessions/archiveIpc';
 import { registerProjectArchiveIpc } from './projects/archiveProjectIpc';
 import { SessionOutputStore } from './sessions/outputStore';
@@ -538,6 +539,15 @@ async function bootstrap(): Promise<void> {
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   });
   statusRouter.subscribe('claude', 'UserPromptSubmit', (d) => claudeTurns.onPromptSubmit(d.sessionId));
+  // Auto-name from the first qualifying prompt (021). Claude Code, Cursor and omp (before_agent_start) send the prompt text.
+  const nameFromPrompt = (d: { sessionId: string; payload: unknown }): void => {
+    const prompt = promptFromPayload(d.payload);
+    // Same update path as Rename: the renderer re-reads the session list on sessionsChanged (tile, bar, badges).
+    if (prompt !== null && sessions.autoNameFromPrompt(d.sessionId, prompt)) mainWindow?.webContents.send(IPC.sessionsChanged);
+  };
+  statusRouter.subscribe('claude', 'UserPromptSubmit', nameFromPrompt);
+  statusRouter.subscribe(CURSOR_HOOK_HARNESS, 'beforeSubmitPrompt', nameFromPrompt);
+  statusRouter.subscribe('omp', 'before_agent_start', nameFromPrompt);
   statusRouter.subscribe('claude', 'Stop', (d) => claudeTurns.onStop(d.sessionId));
   statusRouter.subscribe('claude', 'statusline', (d) => claudeTurns.onStatusline(d.sessionId, d.payload));
   // omp usage (013): agent_end carries the numbers omp reported; the terminal estimate is the fallback.

@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const OMP_EVENTS = ['agent_start', 'agent_end', 'tool_approval_requested', 'session_shutdown'] as const;
+// Registered below with its own handler: before_agent_start (021) sends the prompt text, the events above send no text.
 
 function send(event: string, data: Record<string, unknown>): void {
   const hook = process.env.SEHD_HOOK;
@@ -54,6 +55,13 @@ export default function sehStatusHook(pi: { on: (event: string, handler: (e: unk
   pi.on('message_end', (e: unknown) => {
     const one = usageOf(fieldsOf(e).message);
     if (one) usage.push(one);
+  });
+  // The user's prompt (021 auto name): omp's before_agent_start for a typed prompt (reason 'prompt'). Only the prompt text is
+  // sent; a subagent's prompt does not name the session.
+  pi.on('before_agent_start', (e: unknown, ctx?: unknown) => {
+    const event = fieldsOf(e);
+    if (event.reason !== 'prompt' || typeof event.prompt !== 'string' || isSubagent(ctx)) return;
+    send('before_agent_start', { prompt: event.prompt });
   });
   for (const event of OMP_EVENTS) {
     pi.on(event, (e: unknown, ctx?: unknown) => {

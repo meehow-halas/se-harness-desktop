@@ -15,7 +15,8 @@ export const CLAUDE_HOOK_EVENTS = [
   'StopFailure',
 ] as const;
 
-export const OMP_HOOK_EVENTS = ['agent_start', 'agent_end', 'tool_approval_requested', 'session_shutdown'] as const;
+// before_agent_start carries the user's prompt text (021 auto name); the adapter maps it to no status.
+export const OMP_HOOK_EVENTS = ['agent_start', 'agent_end', 'tool_approval_requested', 'session_shutdown', 'before_agent_start'] as const;
 
 // `"$SEHD_HOOK" claude <event>`: the hook's JSON arrives on stdin; the helper always exits 0 (008).
 // With `statusLine`, the statusline command is the claude-statusline helper with the user's own command as its argument

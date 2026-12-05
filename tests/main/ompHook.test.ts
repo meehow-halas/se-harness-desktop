@@ -52,6 +52,18 @@ describe('omp status hook module (009)', () => {
     ]);
   });
 
+  it('sends the prompt text of a typed prompt with before_agent_start (021), and nothing for a subagent or another reason', () => {
+    const pi = registeredPi();
+    sehStatusHook(pi);
+    const parent = { sessionManager: { getSessionFile: () => '/no/such/dir/session.jsonl' } };
+    pi.handlers.get('before_agent_start')?.({ reason: 'prompt', prompt: 'Fix the login redirect bug', images: undefined }, parent);
+    expect(recorded.spawned).toEqual([
+      { file: '/opt/sehd-hook', args: ['omp', 'before_agent_start'], stdin: ['{"prompt":"Fix the login redirect bug"}'] },
+    ]);
+    pi.handlers.get('before_agent_start')?.({ reason: 'revive', prompt: '' }, parent);
+    expect(recorded.spawned).toHaveLength(1);
+  });
+
   it('sends willContinue as null when omp does not give it', () => {
     const pi = registeredPi();
     sehStatusHook(pi);

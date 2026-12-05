@@ -2,12 +2,15 @@ import type { Db } from '../db/database';
 
 export type SessionStatus = 'running' | 'exited';
 export type ExitReason = 'killed' | 'lost';
+// Where the name came from (021). Only 'default' is replaced automatically.
+export type NameSource = 'default' | 'auto' | 'user';
 
 export interface Session {
   id: string;
   workspaceId: string;
   harnessProfileId: string;
   name: string;
+  nameSource: NameSource;
   model: string | null;
   initialPrompt: string | null;
   tmuxName: string;
@@ -27,6 +30,7 @@ export interface NewSession {
   workspaceId: string;
   harnessProfileId: string;
   name: string;
+  nameSource: NameSource;
   model: string | null;
   initialPrompt: string | null;
   tmuxName: string;
@@ -39,6 +43,7 @@ interface SessionRow {
   workspace_id: string;
   harness_profile_id: string;
   name: string;
+  name_source: NameSource;
   model: string | null;
   initial_prompt: string | null;
   tmux_name: string;
@@ -57,6 +62,7 @@ const toSession = (r: SessionRow): Session => ({
   workspaceId: r.workspace_id,
   harnessProfileId: r.harness_profile_id,
   name: r.name,
+  nameSource: r.name_source,
   model: r.model,
   initialPrompt: r.initial_prompt,
   tmuxName: r.tmux_name,
@@ -107,8 +113,8 @@ export class SessionStore {
   insert(input: NewSession): Session {
     this.db
       .prepare(
-        `INSERT INTO sessions (id, workspace_id, harness_profile_id, name, model, initial_prompt, tmux_name, status, kill_requested, created_at, directory)
-         VALUES (@id, @workspaceId, @harnessProfileId, @name, @model, @initialPrompt, @tmuxName, 'running', 0, @createdAt, @directory)`,
+        `INSERT INTO sessions (id, workspace_id, harness_profile_id, name, name_source, model, initial_prompt, tmux_name, status, kill_requested, created_at, directory)
+         VALUES (@id, @workspaceId, @harnessProfileId, @name, @nameSource, @model, @initialPrompt, @tmuxName, 'running', 0, @createdAt, @directory)`,
       )
       .run(input);
     const session = this.get(input.id);
@@ -116,8 +122,18 @@ export class SessionStore {
     return session;
   }
 
+  // A rename always makes the name the user's (021).
   rename(id: string, name: string): void {
-    this.db.prepare('UPDATE sessions SET name = ? WHERE id = ?').run(name, id);
+    this.db.prepare(`UPDATE sessions SET name = ?, name_source = 'user' WHERE id = ?`).run(name, id);
+  }
+
+  // Replaces a 'default' name once with the name from the first prompt (021). Returns false when the name is not
+  // 'default' any more (an auto or user name is never replaced).
+  setAutoName(id: string, name: string): boolean {
+    const result = this.db
+      .prepare(`UPDATE sessions SET name = ?, name_source = 'auto' WHERE id = ? AND name_source = 'default'`)
+      .run(name, id);
+    return result.changes === 1;
   }
 
   setKillRequested(id: string): void {

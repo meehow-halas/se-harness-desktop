@@ -6,6 +6,7 @@ import type { Project, Workspace } from '../projects/projectStore';
 import { buildSessionCommand, effectiveValues } from './command';
 import type { EventLog } from './eventLog';
 import { hookCommands } from './eventLog';
+import { deriveAutoName } from './sessionName';
 import { type ExitReason, type NewSession, type Session, type SessionStore } from './sessionStore';
 import type { NewSessionInput, TmuxServer } from './tmuxServer';
 import type { ReconcileResult } from '../lifecycle/startupReport';
@@ -136,7 +137,8 @@ export class SessionService {
       model: input.model ?? null,
       prompt: input.initialPrompt ?? null,
     });
-    const name = input.name?.trim() ? input.name.trim() : `${profile.name} ${this.deps.store.countForWorkspace(workspace.id) + 1}`;
+    const givenName = input.name?.trim() ? input.name.trim() : null;
+    const name = givenName ?? `${profile.name} ${this.deps.store.countForWorkspace(workspace.id) + 1}`;
 
     const base = this.deps.baseEnv();
     const passed: Record<string, string> = {};
@@ -179,6 +181,7 @@ export class SessionService {
       workspaceId: workspace.id,
       harnessProfileId: profile.id,
       name,
+      nameSource: givenName === null ? 'default' : 'user',
       model: values.model,
       initialPrompt: values.prompt,
       tmuxName,
@@ -186,7 +189,10 @@ export class SessionService {
       directory: override,
     };
     try {
-      const session = this.deps.store.insert(row);
+      const inserted = this.deps.store.insert(row);
+      // A session without a given name takes its name from the initial prompt at start (021).
+      const autoName = givenName === null && input.initialPrompt != null ? deriveAutoName(input.initialPrompt) : null;
+      const session = autoName !== null && this.deps.store.setAutoName(id, autoName) ? this.require(id) : inserted;
       // Only a recorded session is marked starting: a failed insert leaves no status behind (009).
       this.deps.status?.started?.(id, profile.builtIn, profile.provider, cwd, input.statusOff === true);
       return session;
@@ -250,6 +256,13 @@ export class SessionService {
       if (Date.now() >= deadline) return false;
       await new Promise((resolve) => setTimeout(resolve, END_POLL_MS));
     }
+  }
+
+  // A session with a default name takes its name from the first qualifying prompt reported by a harness hook (021).
+  // Returns true when the name was set; an auto or user name is never replaced.
+  autoNameFromPrompt(id: string, prompt: string): boolean {
+    const derived = deriveAutoName(prompt);
+    return derived !== null && this.deps.store.setAutoName(id, derived);
   }
 
   rename(id: string, name: string): Session {

@@ -203,4 +203,12 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX status_tokens_by_session ON status_tokens(session_id);
     `,
   },
+  {
+    version: 12,
+    name: 'session name source',
+    // Where a session's name came from (021): 'default' (generated, 005), 'auto' (from the first prompt) or 'user'
+    // (given at start or by Rename). Only a 'default' name is replaced automatically. Existing sessions are 'user',
+    // so no name changes retroactively.
+    up: `ALTER TABLE sessions ADD COLUMN name_source TEXT NOT NULL DEFAULT 'user' CHECK (name_source IN ('default', 'auto', 'user'));`,
+  },
 ];
