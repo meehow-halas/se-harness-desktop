@@ -262,7 +262,11 @@ function ProfileDialog({
     <dialog
       ref={ref}
       aria-labelledby="profile-title"
-      onCancel={() => onClose(false)}
+      // Esc is ignored while the save is in flight, as in the Modal dialogs: its result must land here (018).
+      onCancel={(e) => {
+        if (submitting) e.preventDefault();
+        else onClose(false);
+      }}
       onClose={() => onClose(false)}
     >
       <form
@@ -367,6 +371,7 @@ function DeleteDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const [replacement, setReplacement] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
     ref.current?.showModal();
@@ -376,17 +381,30 @@ function DeleteDialog({
 
   // No project or workspace uses a profile yet (004 adds them), so the replacement is optional for now.
   const remove = async () => {
+    if (removing) return;
+    setRemoving(true);
     try {
       await window.seh.harness.remove(profile.id, replacement || undefined);
       ref.current?.close();
       onClose(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRemoving(false);
     }
   };
 
   return (
-    <dialog ref={ref} aria-labelledby="delete-title" onCancel={() => onClose(false)} onClose={() => onClose(false)}>
+    <dialog
+      ref={ref}
+      aria-labelledby="delete-title"
+      onCancel={(e) => {
+        // Esc waits while the removal is in flight (018).
+        if (removing) e.preventDefault();
+        else onClose(false);
+      }}
+      onClose={() => onClose(false)}
+    >
       <DialogClose onClick={() => ref.current?.close()} />
       <h3 id="delete-title">Delete {profile.name}?</h3>
       <p>Projects and workspaces that use this profile are listed here once they exist. This cannot be undone.</p>
@@ -406,7 +424,7 @@ function DeleteDialog({
         <button className="dialog-cancel" ref={cancelRef} type="button" onClick={() => ref.current?.close()}>
           Cancel
         </button>
-        <button type="button" className="destructive" onClick={() => void remove()}>
+        <button type="button" className="destructive" disabled={removing} aria-busy={removing} onClick={() => void remove()}>
           Delete
         </button>
       </div>

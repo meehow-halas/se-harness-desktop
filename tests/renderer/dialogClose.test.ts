@@ -20,3 +20,14 @@ describe('the close button of a dialog (017)', () => {
     expect(close(render(true))).toContain('disabled');
   });
 });
+
+describe('the dialog panel can take focus when it has no control (018 Esc)', () => {
+  beforeEach(() => vi.stubGlobal('document', { activeElement: null }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is focusable, so Esc reaches it in a dialog with only text', () => {
+    const html = renderToStaticMarkup(createElement(Modal, { title: 'Keyboard shortcuts', onClose: () => undefined }, createElement('p', null, 'text')));
+    expect(html).toMatch(/role="dialog"[^>]*tabindex="-1"/);
+  });
+});
+

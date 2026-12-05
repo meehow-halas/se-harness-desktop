@@ -15,7 +15,8 @@ export function Modal(props: { title: string; onClose(): void; busy?: boolean; d
 
   useEffect(() => {
     const panel = panelRef.current;
-    (panel?.querySelector<HTMLElement>('[data-initial-focus]') ?? panel?.querySelector<HTMLElement>('input, select, textarea, button:not(.dialog-close)'))?.focus();
+    // With no field or button inside (the shortcut list), the panel takes focus, so Esc reaches it (018).
+    (panel?.querySelector<HTMLElement>('[data-initial-focus]') ?? panel?.querySelector<HTMLElement>('input, select, textarea, button:not(.dialog-close)') ?? panel)?.focus();
     const returnTo = opener.current;
     return () => returnTo?.focus?.();
   }, []);
@@ -42,7 +43,7 @@ export function Modal(props: { title: string; onClose(): void; busy?: boolean; d
 
   return (
     <div className="modal-backdrop">
-      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy} className={wide ? 'modal modal--wide' : 'modal'} onKeyDown={onKeyDown}>
+      <div ref={panelRef} role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy} className={wide ? 'modal modal--wide' : 'modal'} onKeyDown={onKeyDown}>
         <DialogClose onClick={onClose} disabled={busy} />
         <h2 id={titleId}>{title}</h2>
         {children}
