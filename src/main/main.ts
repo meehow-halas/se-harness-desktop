@@ -139,6 +139,8 @@ function createWindow(): BrowserWindow {
 async function bootstrap(): Promise<void> {
   await app.whenReady();
 
+  // The app menu's first title is the app name; in a dev run it would read "Electron" without this (018).
+  app.setName('SE Harness');
   // The menu before any window (018): macOS lists the shortcuts; Linux has no menu bar.
   installAppMenu(process.platform === 'darwin');
   await importLoginShellEnv(() => import('shell-env').then((m) => m.shellEnv()));

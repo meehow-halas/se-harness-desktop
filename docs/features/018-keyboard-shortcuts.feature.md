@@ -1,7 +1,7 @@
 ---
 id: 018-keyboard-shortcuts
 title: Keyboard shortcuts
-status: todo
+status: done
 type: feature
 depends: [017-visual-redesign-and-theme-switch]
 relates: [004-projects-and-workspaces, 006-terminal-view-and-session-actions, 007-background-run-and-app-exit]
