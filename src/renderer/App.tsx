@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { matchShortcut, platformOf } from '../shared/shortcuts';
+import { isMacPlatform } from './terminal/chords';
+import { requestOverlay } from './projects/overlayRequest';
 import { GeneralView } from './settings/GeneralView';
 import { QuitDialog } from './app/QuitDialog';
 import { CloseHintDialog } from './app/CloseHintDialog';
@@ -54,6 +57,20 @@ export function App() {
       }),
     [],
   );
+
+  // Settings has no canvas: the palette and the shortcut list chords open them on the projects screen (018).
+  useEffect(() => {
+    if (screen !== 'settings') return;
+    const onKey = (e: KeyboardEvent) => {
+      const match = matchShortcut(e, platformOf(isMacPlatform()));
+      if (match?.action === 'palette') requestOverlay('palette');
+      else if (match?.action === 'shortcutList') requestOverlay('shortcutList');
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [screen]);
 
   if (screen === 'projects') {
     return (

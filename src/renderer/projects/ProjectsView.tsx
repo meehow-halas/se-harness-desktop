@@ -18,9 +18,11 @@ import { columnsFor, findFreePosition, frameWidthForColumns, effectiveHeight, fi
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
-import { matchShortcut, parseMenuCommand, platformOf, primaryChord, type ShortcutAction } from '../../shared/shortcuts';
+import { FIT_ALL_EVENT, matchShortcut, parseMenuCommand, platformOf, primaryChord, type ShortcutAction } from '../../shared/shortcuts';
 import { cycleSessionTarget, currentWorkspaceId, frameOrder, jumpTarget, nextNeedsInput, type PaletteItem, type SessionRef } from './shortcutTargets';
 import { CommandPalette } from './CommandPalette';
+import { loadTree, type TreeData } from './appTree';
+import { takeOverlayRequest } from './overlayRequest';
 import { ShortcutListDialog } from './ShortcutListDialog';
 import { endedBannerText, lifecycleText, type SessionTileAction } from '../sessions/SessionTile';
 import { pendingNotices, sendFailedText } from '../sessions/orchestrationView';
@@ -58,6 +60,21 @@ const KEY_TREE_WIDTH = 'projects.treeWidth';
 const viewKey = (projectId: string): string => `canvas.view.${projectId}`;
 
 const DEFAULT_TREE_WIDTH = 260;
+
+// The palette action ids that have a chord (018): anything else shows no chord.
+const ACTION_CHORD_IDS: Record<string, ShortcutAction> = {
+  newSession: 'newSession',
+  nextNeedsInput: 'nextNeedsInput',
+  nextSession: 'nextSession',
+  previousSession: 'previousSession',
+  backToCanvas: 'backToCanvas',
+  zoomIn: 'zoomIn',
+  zoomOut: 'zoomOut',
+  zoomReset: 'zoomReset',
+  settings: 'settings',
+  shortcutList: 'shortcutList',
+};
+const HINT_KEY = 'keyboard.hintSeen';
 
 const NEEDS_INPUT_SOURCE: NeedsInputSource = {
   listWorkspaces: (projectId) => window.seh.projects.listWorkspaces(projectId),
@@ -318,6 +335,9 @@ export function ProjectsView() {
   // App keyboard shortcuts (018). The handler reads the latest state through a ref; it is registered once.
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [paletteReload, setPaletteReload] = useState(0);
+  const [paletteTree, setPaletteTree] = useState<{ status: 'loading' | 'ready' | 'error'; data: TreeData | null }>({ status: 'loading', data: null });
+  const [hintVisible, setHintVisible] = useState(false);
   const platform = platformOf(isMacPlatform());
   // The current project's workspaces and their sessions in canvas order (018 "current" rules).
   function appContext() {
@@ -329,18 +349,66 @@ export function ProjectsView() {
     });
     const order: SessionRef[] = projectWorkspaces.flatMap((w) => (sessionsByWorkspace[w.id] ?? []).map((s) => ({ id: s.id, workspaceId: w.id })));
     const sessionsOf = (workspaceId: string | null): SessionDto[] => (workspaceId === null ? [] : (sessionsByWorkspace[workspaceId] ?? []));
-    const needsEntries = order.map((s) => ({ id: s.id, needsInput: ['needs_input', 'maybe_needs_input'].includes(liveStatus[s.id] ?? '') }));
-    return { projectWorkspaces, currentId, order, sessionsOf, needsEntries };
+    return { projectWorkspaces, currentId, order, sessionsOf };
   }
-  function openSessionById(id: string): boolean {
-    const found = Object.entries(sessionsByWorkspace)
-      .flatMap(([workspaceId, list]) => list.filter((s) => s.id === id).map((session) => ({ session, workspaceId })))[0];
-    if (!found || !selectedProject) return false;
-    setSelection({ kind: 'workspace', id: found.workspaceId, projectId: selectedProject.id });
+  // Shows a session from any project: its project becomes the selected one (018: opening makes its workspace current).
+  function showSession(session: SessionDto, projectId: string): void {
+    setSelection({ kind: 'workspace', id: session.workspaceId, projectId });
     setDetailsProjectId(null);
     setHistoryOpen(false);
-    setOpenSession(found.session);
-    setAnnouncement(`Terminal opened: ${found.session.name}`);
+    setOpenSession(session);
+    setAnnouncement(`Terminal opened: ${session.name}`);
+  }
+  function readTree(): Promise<TreeData> {
+    return loadTree(projects, {
+      listWorkspaces: (projectId) => window.seh.projects.listWorkspaces(projectId),
+      listSessions: (workspaceId) => window.seh.sessions.list(workspaceId),
+      waitingIds: () => window.seh.sessions.hookStatuses().then((held) => new Set(held.filter((h) => h.status === 'needs_input').map((h) => h.sessionId))),
+    });
+  }
+  // The palette reads the whole tree when it opens; Retry reads it again. Loaded results stay usable on failure.
+  useEffect(() => {
+    if (!paletteOpen) return;
+    let active = true;
+    setPaletteTree({ status: 'loading', data: null });
+    readTree().then(
+      (data) => active && setPaletteTree({ status: 'ready', data }),
+      () => active && setPaletteTree({ status: 'error', data: null }),
+    );
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paletteOpen, paletteReload]);
+  // A palette or shortcut list chord, menu item or Settings button counts as using the hint (018 "dismissed also by opening").
+  function dismissHint(): void {
+    if (!hintVisible) return;
+    setHintVisible(false);
+    void window.seh.uiState.set(HINT_KEY, true).catch(() => undefined);
+  }
+  // Settings asked for an overlay (018): it opens once, on mount.
+  useEffect(() => {
+    const request = takeOverlayRequest();
+    if (request === null) return;
+    // Opening either overlay counts as using the hint (018).
+    setHintVisible(false);
+    void window.seh.uiState.set(HINT_KEY, true).catch(() => undefined);
+    if (request === 'palette') setPaletteOpen(true);
+    else setShortcutsOpen(true);
+  }, []);
+  // The first-run hint (018): once per install, after the first start with a project.
+  useEffect(() => {
+    void window.seh.uiState.get(HINT_KEY).then(
+      (seen) => setHintVisible(seen !== true),
+      () => undefined,
+    );
+  }, []);
+
+  function openSessionById(id: string): boolean {
+    if (!selectedProject) return false;
+    const found = Object.values(sessionsByWorkspace).flat().find((s) => s.id === id);
+    if (!found) return false;
+    showSession(found, selectedProject.id);
     return true;
   }
   function runAction(action: ShortcutAction, index?: number): void {
@@ -362,9 +430,19 @@ export function ProjectsView() {
       const target = jumpTarget(ctx.sessionsOf(ctx.currentId), index ?? 0);
       if (target) openSessionById(target.id);
     } else if (action === 'nextNeedsInput') {
-      const result = nextNeedsInput({ entries: ctx.needsEntries, openSessionId: openSession?.id ?? null });
-      if (result.kind === 'open') openSessionById(result.sessionId);
-      else setToast({ text: result.text, retry: null });
+      const openId = openSession?.id ?? null;
+      readTree().then(
+        (tree) => {
+          const result = nextNeedsInput({ entries: tree.sessions.map((s) => ({ id: s.session.id, needsInput: s.needsInput })), openSessionId: openId });
+          if (result.kind === 'message') {
+            setToast({ text: result.text, retry: null });
+            return;
+          }
+          const target = tree.sessions.find((s) => s.session.id === result.sessionId);
+          if (target) showSession(target.session, target.project.id);
+        },
+        () => setToast({ text: 'Could not read the sessions that need input.', retry: null }),
+      );
     } else if (action === 'settings') {
       window.location.hash = '#settings';
     } else if (action === 'search') {
@@ -373,26 +451,34 @@ export function ProjectsView() {
       if (openSession) backButton.current?.focus();
     }
   }
-  // Zoom keys belong to the canvas (Canvas.tsx listens itself); the palette re-sends them as a key press.
+  // Zoom keys belong to the canvas (Canvas.tsx listens itself); the palette and the menu re-send them as a key press.
   function sendZoomKey(key: '=' | '-' | '0'): void {
     const code = key === '=' ? 'Equal' : key === '-' ? 'Minus' : 'Digit0';
     window.dispatchEvent(new KeyboardEvent('keydown', { key, code, metaKey: platform === 'mac', ctrlKey: platform !== 'mac' }));
+  }
+  function toggleOverlay(kind: 'palette' | 'shortcutList'): void {
+    dismissHint();
+    if (kind === 'palette') {
+      setShortcutsOpen(false);
+      setPaletteOpen((open) => !open);
+    } else {
+      setPaletteOpen(false);
+      setShortcutsOpen((open) => !open);
+    }
   }
   function onAppKey(e: KeyboardEvent): void {
     if (e.defaultPrevented) return;
     const match = matchShortcut(e, platform);
     if (match === null) return;
-    // Chords that toggle the two overlays work over each other and over any modal.
+    // The two overlay chords work over each other and over any modal (018: the palette chord replaces the list).
     if (match.action === 'shortcutList') {
       e.preventDefault();
-      setPaletteOpen(false);
-      setShortcutsOpen((open) => !open);
+      toggleOverlay('shortcutList');
       return;
     }
     if (match.action === 'palette') {
       e.preventDefault();
-      setShortcutsOpen(false);
-      setPaletteOpen((open) => !open);
+      toggleOverlay('palette');
       return;
     }
     // Every other chord waits while a modal dialog or the palette is open; zoom belongs to the canvas.
@@ -415,77 +501,94 @@ export function ProjectsView() {
   menuRef.current = (command: string) => {
     const parsed = parseMenuCommand(command);
     if (parsed === null) return;
-    if (parsed.action === 'palette') {
-      setShortcutsOpen(false);
-      setPaletteOpen((open) => !open);
-    } else if (parsed.action === 'shortcutList') {
-      setPaletteOpen(false);
-      setShortcutsOpen((open) => !open);
-    } else if (paletteOpen || document.querySelector('[aria-modal="true"]') !== null) {
-      return;
-    } else if (parsed.action === 'zoomIn') sendZoomKey('=');
+    if (parsed.action === 'palette') toggleOverlay('palette');
+    else if (parsed.action === 'shortcutList') toggleOverlay('shortcutList');
+    else if (paletteOpen || document.querySelector('[aria-modal="true"]') !== null) return;
+    else if (parsed.action === 'zoomIn') sendZoomKey('=');
     else if (parsed.action === 'zoomOut') sendZoomKey('-');
     else if (parsed.action === 'zoomReset') sendZoomKey('0');
     else runAction(parsed.action, parsed.index);
   };
   useEffect(() => window.seh.app.onMenuCommand((command) => menuRef.current(command)), []);
 
-  // Command palette items (018): needs input, the current project's sessions, workspaces and projects, and actions.
+  // Command palette items (018): needs input, sessions, workspaces and projects of every project, and actions.
   function buildPaletteItems(): PaletteItem[] {
     const ctx = appContext();
-    const wsName = (id: string) => ctx.projectWorkspaces.find((w) => w.id === id)?.name ?? '';
+    const tree = paletteTree.data;
     const current = ctx.projectWorkspaces.find((w) => w.id === ctx.currentId);
-    const sessionItems = ctx.order.map((s): PaletteItem => ({ id: `session:${s.id}`, group: 'Sessions', name: sessionNameOf(s.id), context: `${selectedProject?.name ?? ''} / ${wsName(s.workspaceId)}` }));
-    const needs = ctx.needsEntries.filter((e) => e.needsInput).map((e): PaletteItem => ({ id: `needs:${e.id}`, group: 'Needs input', name: sessionNameOf(e.id), context: wsName(ctx.order.find((o) => o.id === e.id)?.workspaceId ?? '') }));
-    const workspaceItems = ctx.projectWorkspaces.map((w): PaletteItem => ({ id: `workspace:${w.id}`, group: 'Workspaces', name: w.name, context: selectedProject?.name ?? '' }));
-    const projectItems = projects.map((p): PaletteItem => ({ id: `project:${p.id}`, group: 'Projects', name: p.name, context: '' }));
-    const action = (id: string, name: string, action: ShortcutAction | null, disabled = false, context = ''): PaletteItem => ({
-      id: `action:${id}`,
-      group: 'Actions',
-      name,
-      context: disabled ? 'Select a workspace first' : context,
-      chord: action ? primaryChord(action, platform) : undefined,
-      disabled,
-    });
+    const sessionItems: PaletteItem[] = (tree?.sessions ?? []).map((s) => ({
+      id: `session:${s.session.id}`,
+      group: 'Sessions',
+      name: s.session.name,
+      context: `${s.project.name} / ${s.workspace.name}`,
+    }));
+    const needsItems: PaletteItem[] = (tree?.sessions ?? [])
+      .filter((s) => s.needsInput)
+      .map((s) => ({ id: `needs:${s.session.id}`, group: 'Needs input', name: s.session.name, context: `${s.project.name} / ${s.workspace.name}` }));
+    const workspaceItems: PaletteItem[] = (tree?.workspaces ?? []).map((w) => ({
+      id: `workspace:${w.id}`,
+      group: 'Workspaces',
+      name: w.name,
+      context: tree?.projects.find((p) => p.id === w.projectId)?.name ?? '',
+    }));
+    const projectItems: PaletteItem[] = projects.map((p) => ({ id: `project:${p.id}`, group: 'Projects', name: p.name, context: '' }));
+    const action = (id: string, name: string, disabled = false, context = ''): PaletteItem => {
+      const chordAction = ACTION_CHORD_IDS[id];
+      return {
+        id: `action:${id}`,
+        group: 'Actions',
+        name,
+        context: disabled && context === '' ? 'Select a workspace first' : context,
+        chord: chordAction ? primaryChord(chordAction, platform) : undefined,
+        disabled,
+      };
+    };
     const actions: PaletteItem[] = [
-      action('newSession', 'New session', 'newSession', current === undefined),
-      action('new-dialog', 'New session...', null, current === undefined),
-      action('nextNeedsInput', 'Next session needing input', 'nextNeedsInput'),
-      action('nextSession', 'Next session', 'nextSession', ctx.order.length === 0),
-      action('previousSession', 'Previous session', 'previousSession', ctx.order.length === 0),
-      action('backToCanvas', 'Back to canvas', 'backToCanvas', openSession === null),
-      action('zoomIn', 'Zoom in', 'zoomIn', openSession !== null),
-      action('zoomOut', 'Zoom out', 'zoomOut', openSession !== null),
-      action('zoomReset', 'Reset zoom to 100%', 'zoomReset', openSession !== null),
-      action('settings', 'Settings', 'settings'),
-      action('shortcutList', 'Keyboard shortcuts', 'shortcutList'),
+      action('newSession', 'New session', current === undefined),
+      action('new-dialog', 'New session...', current === undefined),
+      action('nextNeedsInput', 'Next session needing input'),
+      action('nextSession', 'Next session', ctx.order.length === 0 && openSession === null),
+      action('previousSession', 'Previous session', ctx.order.length === 0 && openSession === null),
+      action('backToCanvas', 'Back to canvas', openSession === null),
+      action('zoomIn', 'Zoom in', openSession !== null),
+      action('zoomOut', 'Zoom out', openSession !== null),
+      action('zoomReset', 'Reset zoom to 100%', openSession !== null),
+      action('fitAll', 'Fit all', openSession !== null),
+      action('settings', 'Settings'),
+      action('shortcutList', 'Keyboard shortcuts'),
+      action('quit', 'Quit SE Harness'),
     ];
-    return [...needs, ...sessionItems, ...workspaceItems, ...projectItems, ...actions];
+    return [...needsItems, ...sessionItems, ...workspaceItems, ...projectItems, ...actions];
   }
 
   function runPaletteItem(item: PaletteItem): void {
     setPaletteOpen(false);
-    const [kind, id] = [item.id.slice(0, item.id.indexOf(':')), item.id.slice(item.id.indexOf(':') + 1)];
-    if (kind === 'session' || kind === 'needs') openSessionById(id);
-    else if (kind === 'workspace') {
-      const ws = workspaces.find((w) => w.id === id);
-      if (ws && selectedProject) {
+    const sep = item.id.indexOf(':');
+    const kind = item.id.slice(0, sep);
+    const id = item.id.slice(sep + 1);
+    if (kind === 'session' || kind === 'needs') {
+      const target = paletteTree.data?.sessions.find((s) => s.session.id === id);
+      if (target) showSession(target.session, target.project.id);
+    } else if (kind === 'workspace') {
+      const ws = paletteTree.data?.workspaces.find((w) => w.id === id);
+      if (ws) {
+        setDetailsProjectId(null);
         setOpenSession(null);
         setSelection({ kind: 'workspace', id: ws.id, projectId: ws.projectId });
       }
-    } else if (kind === 'project') setSelection({ kind: 'project', id });
-    else if (kind === 'action' && id === 'new-dialog') {
+    } else if (kind === 'project') {
+      setSelection({ kind: 'project', id });
+    } else if (id === 'new-dialog') {
       const ctx = appContext();
       const ws = ctx.projectWorkspaces.find((w) => w.id === ctx.currentId);
       if (ws) setSessionDialog({ kind: 'new', workspace: ws });
-    } else if (kind === 'action' && id === 'zoomIn') sendZoomKey('=');
-    else if (kind === 'action' && id === 'zoomOut') sendZoomKey('-');
-    else if (kind === 'action' && id === 'zoomReset') sendZoomKey('0');
-    else if (kind === 'action' && id === 'shortcutList') setShortcutsOpen(true);
-    else if (kind === 'action') runAction(id as ShortcutAction);
-  }
-  function sessionNameOf(id: string): string {
-    return Object.values(sessionsByWorkspace).flat().find((s) => s.id === id)?.name ?? id;
+    } else if (id === 'zoomIn') sendZoomKey('=');
+    else if (id === 'zoomOut') sendZoomKey('-');
+    else if (id === 'zoomReset') sendZoomKey('0');
+    else if (id === 'fitAll') window.dispatchEvent(new Event(FIT_ALL_EVENT));
+    else if (id === 'quit') void window.seh.app.requestQuit().catch(() => undefined);
+    else if (id === 'shortcutList') toggleOverlay('shortcutList');
+    else runAction(id as ShortcutAction);
   }
 
   // The last session read and the project it was for.
@@ -656,6 +759,14 @@ export function ProjectsView() {
     if (selection.kind === 'project') return projects.find((p) => p.id === selection.id) ?? projects[0] ?? null;
     return projects.find((p) => p.id === selection.projectId) ?? projects[0] ?? null;
   }, [projects, selection]);
+
+  // The menu's disabled items follow the window (018): an open session, the canvas, a current workspace.
+  const openSessionId = openSession?.id ?? null;
+  const canvasShown = openSession === null && detailsProjectId === null;
+  const hasWorkspaceNow = appContext().currentId !== null;
+  useEffect(() => {
+    void window.seh.app.setMenuState({ sessionOpen: openSessionId !== null, canvas: canvasShown, hasWorkspace: hasWorkspaceNow }).catch(() => undefined);
+  }, [openSessionId, canvasShown, hasWorkspaceNow]);
 
   const profileName = useCallback(
     (id: string): string => profiles.find((p) => p.id === id)?.name ?? 'Unknown harness',
@@ -1143,6 +1254,7 @@ export function ProjectsView() {
           </button>
         </div>
         <NeedsInputButton
+          chord={primaryChord('nextNeedsInput', platform)}
           projects={projects}
           summary={summary}
           source={NEEDS_INPUT_SOURCE}
@@ -1294,7 +1406,7 @@ export function ProjectsView() {
                   onClick={closeOpenView}
                   aria-label="Back to canvas"
                   aria-keyshortcuts="Control+Shift+W Meta+Shift+W"
-                  title="Back to canvas (Cmd/Ctrl+Shift+W)"
+                  title={`Back to canvas (${primaryChord('backToCanvas', platform) ?? ''})`}
                 >
                   <Icon name="back" />
                   <span>Canvas</span>
@@ -1364,6 +1476,7 @@ export function ProjectsView() {
             </div>
           ) : selectedProject && workspaces.length > 0 ? (
             <Canvas
+              currentWorkspaceId={appContext().currentId}
               sessions={sessionsByWorkspace}
               sessionsLoad={sessionsLoad}
               sessionsError={sessionsError}
@@ -1564,7 +1677,26 @@ export function ProjectsView() {
           onSave={(values) => savePosition(dialog.workspace, values)}
         />
       ) : null}
-      {paletteOpen ? <CommandPalette items={buildPaletteItems()} onRun={runPaletteItem} onClose={() => setPaletteOpen(false)} /> : null}
+      {paletteOpen ? (
+        <CommandPalette
+          items={buildPaletteItems()}
+          status={paletteTree.status}
+          onRetry={() => setPaletteReload((n) => n + 1)}
+          onRun={runPaletteItem}
+          onClose={() => setPaletteOpen(false)}
+        />
+      ) : null}
+      {hintVisible && projects.length > 0 && !paletteOpen && !shortcutsOpen ? (
+        <div className="shortcut-hint" role="region" aria-label="Keyboard shortcuts hint">
+          <p>{`${primaryChord('palette', platform) ?? ''} to search and run anything. ${primaryChord('shortcutList', platform) ?? ''} for all shortcuts.`}</p>
+          <button
+            type="button"
+            onClick={() => dismissHint()}
+          >
+            Got it
+          </button>
+        </div>
+      ) : null}
       {shortcutsOpen ? (
         <ShortcutListDialog platform={platform} hasWorkspace={appContext().currentId !== null} onClose={() => setShortcutsOpen(false)} />
       ) : null}

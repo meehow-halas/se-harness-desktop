@@ -7,12 +7,15 @@ import { collectNeedsInput, needsInputCount, needsInputLabel, type NeedsInputEnt
 // The sidebar button for sessions that need input (017): hidden when there are none; with one it opens it at once; with
 // more it opens a list, and choosing a row opens that session, in whatever project it is.
 export function NeedsInputButton({
+  chord,
   projects,
   summary,
   source,
   onOpen,
   onError,
 }: {
+  // The chord of "Next session needing input" (018), shown in the tooltip.
+  chord?: string;
   projects: readonly ProjectDto[];
   summary: StatusSummaryDto | null;
   source: NeedsInputSource;
@@ -48,7 +51,7 @@ export function NeedsInputButton({
 
   return (
     <>
-      <button type="button" className="needs-input" aria-haspopup={count > 1 ? 'menu' : undefined} aria-busy={loading} onClick={(e) => void activate(e.currentTarget)}>
+      <button type="button" className="needs-input" title={chord ? `Next session needing input (${chord})` : undefined} aria-haspopup={count > 1 ? 'menu' : undefined} aria-busy={loading} onClick={(e) => void activate(e.currentTarget)}>
         <Icon name="bell" />
         <span>{needsInputLabel(count)}</span>
       </button>

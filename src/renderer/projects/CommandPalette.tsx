@@ -3,8 +3,15 @@ import { filterPalette, type PaletteItem } from './shortcutTargets';
 
 // Command palette (018): one field, grouped results, Up / Down wrap, Enter runs, Esc closes and focus goes back to
 // where it was (the terminal included).
-export function CommandPalette(props: { items: readonly PaletteItem[]; onRun(item: PaletteItem): void; onClose(): void }) {
-  const { items, onRun, onClose } = props;
+// `status`: while the sessions load, skeleton rows; on failure a message with Retry. Actions stay usable in every state.
+export function CommandPalette(props: {
+  items: readonly PaletteItem[];
+  status: 'loading' | 'ready' | 'error';
+  onRetry(): void;
+  onRun(item: PaletteItem): void;
+  onClose(): void;
+}) {
+  const { items, status, onRetry, onRun, onClose } = props;
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const listId = useId();
@@ -56,7 +63,22 @@ export function CommandPalette(props: { items: readonly PaletteItem[]; onRun(ite
           onKeyDown={onKeyDown}
         />
         <div id={listId} role="listbox" aria-label="Results" className="palette__list">
-          {flat.length === 0 ? <p className="palette__empty">{`No results for "${query}".`}</p> : null}
+          {status === 'loading' ? (
+            <div className="palette__skeleton" role="status" aria-label="Loading results">
+              <span className="palette__skeleton-row" aria-hidden="true" />
+              <span className="palette__skeleton-row" aria-hidden="true" />
+              <span className="palette__skeleton-row" aria-hidden="true" />
+            </div>
+          ) : null}
+          {status === 'error' ? (
+            <p className="palette__empty" role="alert">
+              Some results could not be loaded.{' '}
+              <button type="button" className="palette__retry" onClick={onRetry}>
+                Retry
+              </button>
+            </p>
+          ) : null}
+          {flat.length === 0 && status !== 'loading' ? <p className="palette__empty">{`No results for "${query}".`}</p> : null}
           {sections.map((section) => (
             <div key={section.group} role="group" aria-label={section.group}>
               <div className="palette__group" aria-hidden="true">

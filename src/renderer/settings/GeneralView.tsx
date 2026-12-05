@@ -3,6 +3,7 @@ import { MAX_CHILDREN_KEY, MAX_CHILDREN_MAX, MAX_CHILDREN_MIN, clampMaxChildren 
 import { SCREEN_READER_KEY } from '../terminal/screenReader';
 import { KEEP_AWAKE_KEY, type KeepAwakeState } from '../../shared/lifecycle';
 import { ThemeSetting } from './ThemeSetting';
+import { KeyboardSetting } from './KeyboardSetting';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
 import { MAX_CHILDREN_ERROR, createSerialSaver, planMaxChildrenSave, type MaxChildrenSaveResult } from '../sessions/orchestrationView';
@@ -135,6 +136,7 @@ export function GeneralView() {
     <section aria-labelledby="general-heading" className="settings-page">
       <h2 id="general-heading">General</h2>
       <ThemeSetting />
+      <KeyboardSetting />
       {load.state === 'loading' ? <SkeletonRows count={3} label="Loading settings" /> : null}
       {load.state === 'error' ? (
         <Banner tone="error" role="alert">

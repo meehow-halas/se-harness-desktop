@@ -514,3 +514,71 @@ button.node-menu {
 .shortcut-list__footer {
   margin-top: var(--space-4);
 }
+
+.palette__skeleton {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.palette__skeleton-row {
+  display: block;
+  height: 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-hover);
+}
+
+.palette__retry {
+  font: inherit;
+  text-decoration: underline;
+}
+
+.kbd-setting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.kbd-setting span {
+  flex: 1;
+}
+
+.shortcut-hint {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-4);
+  z-index: 35;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: calc(100vw - var(--space-6));
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--elevation-3), 0 0 0 1px var(--color-border);
+}
+
+.shortcut-hint p {
+  margin: 0;
+}
+
+.tile-numbers {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.tile-number {
+  position: fixed;
+  min-width: 20px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font: var(--text-caption);
+  text-align: center;
+}

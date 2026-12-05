@@ -240,3 +240,43 @@ export function parseMenuCommand(command: string): { action: ShortcutAction; ind
   const index = Number(digit);
   return Number.isInteger(index) && index >= 1 && index <= 9 ? { action, index } : null;
 }
+
+// What the window tells main so the macOS menu can disable items that do nothing now (018).
+export interface MenuStateDto {
+  // An open session view (not the canvas).
+  sessionOpen: boolean;
+  // The canvas is shown (zoom and fit act only here).
+  canvas: boolean;
+  // A current workspace exists (New session and jump act only here).
+  hasWorkspace: boolean;
+}
+
+export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): boolean {
+  switch (action) {
+    case 'newSession':
+    case 'jumpSession':
+      return state.hasWorkspace;
+    case 'nextSession':
+    case 'previousSession':
+      return state.sessionOpen || state.hasWorkspace;
+    case 'backToCanvas':
+    case 'search':
+    case 'focusBar':
+      return state.sessionOpen;
+    case 'zoomIn':
+    case 'zoomOut':
+    case 'zoomReset':
+      return state.canvas;
+    default:
+      return true;
+  }
+}
+
+export function isMenuStateDto(value: unknown): value is MenuStateDto {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.sessionOpen === 'boolean' && typeof v.canvas === 'boolean' && typeof v.hasWorkspace === 'boolean';
+}
+
+// Fit all is the canvas's: the palette asks for it with this window event (018).
+export const FIT_ALL_EVENT = 'seh:fit-all';

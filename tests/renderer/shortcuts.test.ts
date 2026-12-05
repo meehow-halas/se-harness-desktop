@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordsFor, electronAccelerator, matchShortcut, parseMenuCommand, shortcutGroups, type ShortcutKeyLike } from '../../src/shared/shortcuts';
+import { chordsFor, electronAccelerator, isMenuStateDto, matchShortcut, menuItemEnabled, parseMenuCommand, shortcutGroups, type ShortcutKeyLike } from '../../src/shared/shortcuts';
 import { cycleSessionTarget, filterPalette, frameOrder, jumpTarget, nextNeedsInput, type PaletteItem } from '../../src/renderer/projects/shortcutTargets';
 
 const press = (code: string, mods: Partial<Omit<ShortcutKeyLike, 'code'>> = {}): ShortcutKeyLike => ({
@@ -178,5 +178,28 @@ describe('command palette filter', () => {
 
   it('returns no sections when nothing matches', () => {
     expect(filterPalette(items, 'zzz')).toEqual([]);
+  });
+});
+
+describe('macOS menu state (018: disabled items when they do nothing)', () => {
+  const canvas = { sessionOpen: false, canvas: true, hasWorkspace: true };
+  const open = { sessionOpen: true, canvas: false, hasWorkspace: true };
+  const noWorkspace = { sessionOpen: false, canvas: true, hasWorkspace: false };
+
+  it('enables the actions that apply to the state', () => {
+    expect(menuItemEnabled('backToCanvas', canvas)).toBe(false);
+    expect(menuItemEnabled('backToCanvas', open)).toBe(true);
+    expect(menuItemEnabled('zoomIn', open)).toBe(false);
+    expect(menuItemEnabled('zoomIn', canvas)).toBe(true);
+    expect(menuItemEnabled('newSession', noWorkspace)).toBe(false);
+    expect(menuItemEnabled('jumpSession', noWorkspace)).toBe(false);
+    expect(menuItemEnabled('nextSession', canvas)).toBe(true);
+    expect(menuItemEnabled('nextNeedsInput', noWorkspace)).toBe(true);
+  });
+
+  it('accepts only a complete state from the window', () => {
+    expect(isMenuStateDto(canvas)).toBe(true);
+    expect(isMenuStateDto({ sessionOpen: true, canvas: false })).toBe(false);
+    expect(isMenuStateDto(null)).toBe(false);
   });
 });

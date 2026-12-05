@@ -1,6 +1,10 @@
 import { Menu, useMenu } from '../ui/Menu';
+import { platformOf, primaryChord } from '../../shared/shortcuts';
+import { isMacPlatform } from '../terminal/chords';
 
 // Zoom as one control (017): it shows the percentage; its menu holds the zoom actions and stays open while stepping.
+const platform = platformOf(isMacPlatform());
+
 export function ZoomControl({
   zoom,
   min,
@@ -28,9 +32,9 @@ export function ZoomControl({
         menu={menu}
         label="Zoom"
         items={[
-          { key: 'in', label: 'Zoom in', keepOpen: true, disabled: zoom >= max, onSelect: onZoomIn },
-          { key: 'out', label: 'Zoom out', keepOpen: true, disabled: zoom <= min, onSelect: onZoomOut },
-          { key: 'reset', label: 'Reset zoom to 100%', onSelect: onReset },
+          { key: 'in', label: 'Zoom in', detail: primaryChord('zoomIn', platform), keepOpen: true, disabled: zoom >= max, onSelect: onZoomIn },
+          { key: 'out', label: 'Zoom out', detail: primaryChord('zoomOut', platform), keepOpen: true, disabled: zoom <= min, onSelect: onZoomOut },
+          { key: 'reset', label: 'Reset zoom to 100%', detail: primaryChord('zoomReset', platform), onSelect: onReset },
           { key: 'fit', label: 'Fit all', onSelect: onFitAll },
         ]}
       />

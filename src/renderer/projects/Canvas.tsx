@@ -31,6 +31,8 @@ import { LoadError } from './loadStates';
 import { trackPointerFocus } from '../ui/pointerFocus';
 import { Menu, useMenu } from '../ui/Menu';
 import { isMenuKey } from '../ui/menuKeys';
+import { isMacPlatform } from '../terminal/chords';
+import { FIT_ALL_EVENT, platformOf, primaryChord } from '../../shared/shortcuts';
 
 const ROW_STEP = 168;
 
@@ -47,6 +49,8 @@ type Gesture =
 
 export interface CanvasProps {
   workspaces: WorkspaceDto[];
+  // The current workspace (018): its "+" tooltip shows the New session chord; the hold overlay numbers its tiles.
+  currentWorkspaceId: string | null;
   view: CanvasView;
   onViewChange(view: CanvasView): void;
   onGeometry(id: string, geometry: FrameGeometryDto): Promise<void>;
@@ -86,7 +90,7 @@ export interface CanvasProps {
 // Frames of one project: position and size on the 8 px grid, drawn with auto-grown height. Session tiles sit in the
 // frame body (006).
 export function Canvas(props: CanvasProps) {
-  const { workspaces, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, sessionsError = '', onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession, startingIds } = props;
+  const { workspaces, currentWorkspaceId, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, sessions, sessionsLoad, sessionsError = '', onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession, startingIds } = props;
   // The one frame menu (017): which workspace it is for.
   const frameMenu = useMenu();
   const [menuFrame, setMenuFrame] = useState<string | null>(null);
@@ -188,6 +192,65 @@ export function Canvas(props: CanvasProps) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Holding Cmd (macOS) or Ctrl+Shift (Linux) for 400 ms numbers the first nine tiles of the current workspace (018).
+  // Nothing moves; another key, the release or a window blur hides the numbers.
+  const [chips, setChips] = useState<{ n: number; left: number; top: number }[] | null>(null);
+  const currentRef = useRef(currentWorkspaceId);
+  currentRef.current = currentWorkspaceId;
+  useEffect(() => {
+    const isMac = platformOf(isMacPlatform()) === 'mac';
+    const held = (e: KeyboardEvent): boolean => (isMac ? e.metaKey : e.ctrlKey && e.shiftKey);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let showing = false;
+    const hide = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      showing = false;
+      setChips(null);
+    };
+    const show = () => {
+      timer = null;
+      const id = currentRef.current;
+      if (id === null) return;
+      const frame = document.querySelector<HTMLElement>(`[data-frame][data-workspace-id="${CSS.escape(id)}"]`);
+      const tiles = Array.from(frame?.querySelectorAll<HTMLElement>('[data-session-id]') ?? []).slice(0, 9);
+      if (tiles.length === 0) return;
+      showing = true;
+      setChips(
+        tiles.map((tile, i) => {
+          const r = tile.getBoundingClientRect();
+          return { n: i + 1, left: r.left + 6, top: r.top + 6 };
+        }),
+      );
+    };
+    const onDown = (e: KeyboardEvent) => {
+      if (!['Meta', 'Control', 'Shift'].includes(e.key)) {
+        hide();
+        return;
+      }
+      if (held(e) && !showing && timer === null) timer = setTimeout(show, 400);
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (!held(e)) hide();
+    };
+    // Fit all is asked for by the palette (018); the zoom menu calls it directly.
+    const onFit = () => fitAllRef.current();
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', hide);
+    window.addEventListener(FIT_ALL_EVENT, onFit);
+    return () => {
+      hide();
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', hide);
+      window.removeEventListener(FIT_ALL_EVENT, onFit);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const fitAllRef = useRef<() => void>(() => undefined);
+  fitAllRef.current = () => fitAll();
 
   function commitView(next: CanvasView) {
     setLive(null);
@@ -413,6 +476,7 @@ export function Canvas(props: CanvasProps) {
                   else frameRefs.current.delete(w.id);
                 }}
                 data-frame
+                data-workspace-id={w.id}
                 role="group"
                 aria-label={STRINGS.frameLabel(w.name, frameSessions.length)}
                 aria-describedby={costDescId('frame', w.id)}
@@ -452,7 +516,7 @@ export function Canvas(props: CanvasProps) {
                   <button
                     type="button"
                     className="icon-button compact frame-new"
-                    title="New session"
+                    title={w.id === currentWorkspaceId ? `New session (${primaryChord('newSession', platformOf(isMacPlatform())) ?? ''})` : 'New session'}
                     disabled={startingIds.includes(w.id)}
                     aria-busy={startingIds.includes(w.id)}
                     onClick={() => onNewSession(w.id)}
@@ -530,6 +594,15 @@ export function Canvas(props: CanvasProps) {
           })}
         </div>
       </div>
+      {chips ? (
+        <div className="tile-numbers" aria-hidden="true">
+          {chips.map((chip) => (
+            <span key={chip.n} className="tile-number" style={{ left: chip.left, top: chip.top }}>
+              {chip.n}
+            </span>
+          ))}
+        </div>
+      ) : null}
       <ZoomControl
         zoom={shown.zoom}
         min={50}

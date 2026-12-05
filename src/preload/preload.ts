@@ -62,6 +62,8 @@ const api: SehApi = {
       return () => ipcRenderer.removeListener(IPC.appStartupReportChanged, wrapped);
     },
     takeOpenRequest: () => ipcRenderer.invoke(IPC.appTakeOpenRequest),
+    setMenuState: (state: unknown) => ipcRenderer.invoke(IPC.appMenuState, state),
+    requestQuit: () => ipcRenderer.invoke(IPC.appQuit),
     onMenuCommand: (listener: (command: string) => void) => {
       const wrapped = (_e: unknown, command: string): void => listener(command);
       ipcRenderer.on(IPC.appMenuCommand, wrapped);

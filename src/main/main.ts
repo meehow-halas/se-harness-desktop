@@ -78,7 +78,8 @@ import { NotificationDelivery } from './notify/delivery';
 import { Notifier } from './notify/notifier';
 import { openRequestFor } from './notify/openRequest';
 import { glyphBitmap, GLYPH_SCALE } from './notify/trayIcons';
-import { installAppMenu } from './appMenu';
+import { installAppMenu, setMenuState } from './appMenu';
+import { isMenuStateDto } from '../shared/shortcuts';
 import { onModelChange, trayMenu, trayModel, type TrayModel } from './notify/trayModel';
 import { showMainWindow } from './singleInstance';
 
@@ -575,6 +576,10 @@ async function bootstrap(): Promise<void> {
   });
   registerClipboardIpc(ipcMain, clipboard);
   ipcMain.handle(IPC.appAccessibilityEnabled, () => app.accessibilitySupportEnabled);
+  ipcMain.handle(IPC.appQuit, () => app.quit());
+  ipcMain.handle(IPC.appMenuState, (_event, state: unknown) => {
+    if (isMenuStateDto(state)) setMenuState(state);
+  });
   ipcMain.handle(IPC.appKeepAwakeState, () => keepAwake.state());
   ipcMain.handle(IPC.sessionStatusList, () => statusStore.all());
   ipcMain.handle(IPC.shellOpenExternal, async (_e, url: unknown) => {

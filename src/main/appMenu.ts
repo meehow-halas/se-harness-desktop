@@ -1,13 +1,19 @@
 import { BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron';
 import { IPC } from '../shared/api';
-import { electronAccelerator, menuCommandFor, type ShortcutAction } from '../shared/shortcuts';
+import { electronAccelerator, menuCommandFor, menuItemEnabled, type MenuStateDto, type ShortcutAction } from '../shared/shortcuts';
 
 // The app menu (018). macOS: the menu lists the shortcuts; a click sends the same command the shortcut sends. No Reload
-// and no page zoom (zoom is the canvas's). Linux: no menu bar at all, so its Ctrl chords reach the terminal.
-export function appMenuTemplate(send: (command: string) => void): MenuItemConstructorOptions[] {
+// and no page zoom (zoom is the canvas's). Items that do nothing now are disabled (the window reports its state).
+// Linux: no menu bar at all, so its Ctrl chords reach the terminal.
+const ALL_ENABLED: MenuStateDto = { sessionOpen: false, canvas: true, hasWorkspace: false };
+let menuState: MenuStateDto = ALL_ENABLED;
+let sendCommand: ((command: string) => void) | null = null;
+
+export function appMenuTemplate(send: (command: string) => void, state: MenuStateDto = ALL_ENABLED): MenuItemConstructorOptions[] {
   const item = (label: string, action: ShortcutAction, index?: number): MenuItemConstructorOptions => ({
     label,
     accelerator: electronAccelerator(action, 'mac', index),
+    enabled: menuItemEnabled(action, state),
     click: () => send(menuCommandFor(action, index)),
   });
   const jump = Array.from({ length: 9 }, (_, i) => item(`Session ${i + 1}`, 'jumpSession', i + 1));
@@ -73,9 +79,20 @@ export function installAppMenu(isMac: boolean): void {
     Menu.setApplicationMenu(null);
     return;
   }
-  const send = (command: string): void => {
+  sendCommand = (command: string): void => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
     win?.webContents.send(IPC.appMenuCommand, command);
   };
-  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(send)));
+  rebuild();
+}
+
+// The window reports what is applicable now; the menu is rebuilt with those items enabled.
+export function setMenuState(state: MenuStateDto): void {
+  menuState = state;
+  rebuild();
+}
+
+function rebuild(): void {
+  if (sendCommand === null) return;
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(sendCommand, menuState)));
 }

@@ -1,3 +1,4 @@
+import type { MenuStateDto } from './shortcuts';
 // Shared between main, preload and renderer. Channel names and the bridge shape live here only.
 
 import type { NotificationStateDto, OpenRequestDto, TestNotificationResultDto } from './notifications';
@@ -86,6 +87,8 @@ export const IPC = {
   appTakeOpenRequest: 'app:take-open-request',
   // A macOS menu item (018): main sends the command; the window runs the same action as the shortcut.
   appMenuCommand: 'app:menu-command',
+  appMenuState: 'app:menu-state',
+  appQuit: 'app:quit',
   notificationsState: 'notifications:state',
   notificationsStateChanged: 'notifications:state-changed',
   notificationsTest: 'notifications:test',
@@ -280,6 +283,9 @@ export interface AppApi {
   takeOpenRequest(): Promise<OpenRequestDto | null>;
   // Menu commands (018), see shared/shortcuts.ts menuCommandFor.
   onMenuCommand(listener: (command: string) => void): () => void;
+  setMenuState(state: MenuStateDto): Promise<void>;
+  // Quit SE Harness through the existing quit flow (007).
+  requestQuit(): Promise<void>;
 }
 
 // Settings > Notifications (012).
