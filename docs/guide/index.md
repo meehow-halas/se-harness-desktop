@@ -14,6 +14,7 @@ Detailed documentation for se-harness-desktop. The [README](../../README.md) has
 - [Notifications](notifications.md)
 - [Session archive](session-archive.md)
 - [Orchestration](orchestration.md)
+- [Working with SE Harness](se-harness.md) — agent skills, fanout.
 - [Keyboard shortcuts](keyboard-shortcuts.md)
 - [Settings](settings.md)
 - [Troubleshooting](troubleshooting.md)

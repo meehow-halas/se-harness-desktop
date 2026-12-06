@@ -49,7 +49,7 @@ describe('project IPC', () => {
       id: string;
     };
 
-    expect(() => call(IPC.workspaceSetGeometry, b.id, { x: 500, y: 0, width: 784, height: 224 })).toThrow(
+    expect(() => call(IPC.workspaceSetGeometry, b.id, { x: 200, y: 0, width: 784, height: 224 })).toThrow(
       'Beta cannot move there: overlaps Alpha.',
     );
     expect(() => call(IPC.workspaceSetGeometry, a.id, { x: 0, y: 0, width: 200, height: 224 })).toThrow(
@@ -63,13 +63,13 @@ describe('project IPC', () => {
     const { call, store } = harness();
     const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
     call(IPC.workspaceCreate, project.id, { name: 'Alpha', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 0 });
-    expect(() => call(IPC.workspaceCreate, project.id, { name: 'Gamma', harnessProfileId: 'p-claude', directory: null }, { x: 400, y: 0 })).toThrow(
+    expect(() => call(IPC.workspaceCreate, project.id, { name: 'Gamma', harnessProfileId: 'p-claude', directory: null }, { x: 200, y: 0 })).toThrow(
       'Gamma cannot move there: overlaps Alpha.',
     );
     expect(store.listWorkspaces(project.id).map((w) => w.name)).toEqual(['Alpha']);
   });
 
-  it('places a new frame at the given spot, with the default 3-column size', () => {
+  it('places a new frame at the given spot, with the default one-column size', () => {
     const { call } = harness();
     const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
     const created = call(IPC.workspaceCreate, project.id, { name: 'W', harnessProfileId: 'p-claude', directory: null }, { x: 808, y: 240 }) as {
@@ -78,7 +78,7 @@ describe('project IPC', () => {
       width: number;
       height: number;
     };
-    expect(created).toMatchObject({ x: 808, y: 240, width: 784, height: 224 });
+    expect(created).toMatchObject({ x: 808, y: 240, width: 272, height: 224 });
   });
 
   it('accepts a spot found from the listed frames even when a frame grew to hold its tiles', () => {
@@ -195,6 +195,10 @@ describe('project IPC frame growth', () => {
     const a = make('Alpha', 0);
     const c = make('Gamma', 480);
     const b = make('Beta', 240);
+    // The growth cases below are written for 3-column frames; the new-frame default is one column now.
+    for (const w of call(IPC.workspaceList, project.id) as Ws[]) {
+      call(IPC.workspaceSetGeometry, w.id, { x: 0, y: w.y, width: 784, height: w.height });
+    }
     const list = () => call(IPC.workspaceList, project.id) as Ws[];
     const geometry = (rows: Ws[]) => Object.fromEntries(rows.map((w) => [w.id, [w.y, w.height]]));
     return { tiles, call, store, project, a, b, c, list, geometry };

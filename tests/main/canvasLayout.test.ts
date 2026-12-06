@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   GAP,
+  NEW_FRAME_COLUMNS,
   columnsFor,
   clampZoom,
   dropPosition,
@@ -24,8 +25,9 @@ import {
 const frame = (id: string, x: number, y: number, width: number, height: number): Frame => ({ id, x, y, width, height });
 
 describe('frame sizes at 100%', () => {
-  it('3 columns is 784 px wide and 1 row is 224 px high (the new-frame default)', () => {
-    expect(frameWidthForColumns(3)).toBe(784);
+  it('1 column is 272 px wide and 1 row is 224 px high (the new-frame default, one tile)', () => {
+    expect(frameWidthForColumns(NEW_FRAME_COLUMNS)).toBe(272);
+    expect(frameWidthForColumns(NEW_FRAME_COLUMNS)).toBe(2 * 8 + 240 + 16);
     expect(frameHeightForRows(1)).toBe(224);
   });
 
