@@ -1,4 +1,4 @@
-# se-harness-desktop
+# SE Harness Desktop
 
 Desktop app (Electron) for running several AI agent sessions in parallel. Organize work into projects and workspaces; each session is a terminal running one harness (omp, Claude Code, or Cursor Agent). Sessions keep running in the background, and the app shows each session's status and cost.
 
@@ -33,6 +33,7 @@ Step-by-step: [Getting started](docs/guide/getting-started.md).
 - [Notifications](docs/guide/notifications.md) — desktop notifications, badge, tray icon.
 - [Session archive](docs/guide/session-archive.md) — archive and restore sessions.
 - [Orchestration](docs/guide/orchestration.md) — agents that start child sessions.
+- [Working with SE Harness](docs/guide/se-harness.md) — SE Harness skills and fanout ([SE Harness](https://github.com/meehow-halas/se-harness)).
 - [Keyboard shortcuts](docs/guide/keyboard-shortcuts.md) — shortcuts and command palette.
 - [Settings](docs/guide/settings.md) — general, harnesses, notifications, prices, theme.
 - [Troubleshooting](docs/guide/troubleshooting.md).
