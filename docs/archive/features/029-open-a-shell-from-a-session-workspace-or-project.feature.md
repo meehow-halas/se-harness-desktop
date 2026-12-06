@@ -1,7 +1,7 @@
 ---
 id: 029-open-a-shell-from-a-session-workspace-or-project
 title: Open a shell from a session, workspace or project
-status: implemented
+status: done
 type: feature
 depends: []
 relates: [028-permanently-delete-an-archived-workspace]
