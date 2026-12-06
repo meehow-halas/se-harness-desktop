@@ -18,6 +18,9 @@ import { staleById, statusById } from '../status/snapshot';
 import { ANNOUNCE_BATCH_MS, announcementFor, type StatusNotice } from '../status/announce';
 import { claimedHeight, collapsedFrameHeight, columnsFor, findClusterPosition, findFreePosition, frameWidthForColumns, effectiveHeight, fitLayout, frameHeightForRows, minFrameHeight, NEW_FRAME_COLUMNS, overlaps, snap, workspaceFrame } from '../../shared/canvasLayout';
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
+import { ShellPanel } from '../shells/ShellPanel';
+import type { ShellScopeDto } from '../../shared/api';
+import { hasShellDirectory, type ShellDirectoryRows } from '../shells/shellDirectory';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
 import { FIT_ALL_EVENT, matchShortcut, parseMenuCommand, platformOf, primaryChord, type ShortcutAction } from '../../shared/shortcuts';
@@ -379,6 +382,8 @@ export function ProjectsView() {
   }
   const [thumbnails, setThumbnails] = useState<Record<string, string | null>>({});
   const [openSession, setOpenSession] = useState<SessionDto | null>(null);
+  // The in-app shell shown now (029): docked under a session, or full-body for a workspace or project.
+  const [shellView, setShellView] = useState<{ scope: ShellScopeDto; name: string } | null>(null);
   // Opening a session unmounts the canvas; a focus request left from before must not be replayed on return (020).
   useClearFocusRequestOnOpen(openSession?.id ?? null, setFocusRequest);
   // Screen reader mode (006 D11): the OS report or the Settings > General toggle. Off if neither can be read.
@@ -420,6 +425,31 @@ export function ProjectsView() {
     if (openNow?.status === 'lost') backButton.current?.focus();
   }, [openNow?.id, openNow?.status]);
 
+  // What the shell entries can see of directories (029 D5). A row not loaded yet does not disable its entry.
+  function shellRows(): ShellDirectoryRows {
+    const tree = paletteTree.data;
+    return {
+      projects,
+      workspaces: [...(tree?.workspaces ?? []), ...workspaces],
+      sessions: Object.values(sessionsByWorkspace).flat(),
+    };
+  }
+
+  function shellOk(scope: ShellScopeDto): boolean {
+    return hasShellDirectory(scope, shellRows());
+  }
+
+  function openShell(scope: ShellScopeDto, name: string) {
+    if (!shellOk(scope)) return;
+    setShellView({ scope, name });
+    setAnnouncement(`${STRINGS.shell.title} opened: ${name}`);
+  }
+
+  function hideShell() {
+    setShellView(null);
+    setAnnouncement(`${STRINGS.shell.title} hidden`);
+  }
+
   function onTileAction(session: SessionDto, action: SessionTileAction) {
     if (action === 'sendNow') {
       // Send now (016 D6): on failure the toast says why and the pending indicator stays (it is still queued).
@@ -436,6 +466,9 @@ export function ProjectsView() {
     } else if (action === 'search') {
       setOpenSession(session);
       setHistoryOpen(true);
+    } else if (action === 'shell') {
+      setOpenSession(session);
+      openShell({ kind: 'session', id: session.id }, session.name);
     } else if (action === 'rename') setSessionDialog({ kind: 'rename', session });
     else if (action === 'delete') setSessionDialog({ kind: 'delete', session });
     else setSessionDialog({ kind: 'end', session });
@@ -446,6 +479,8 @@ export function ProjectsView() {
     const returnTo = openSession?.id ?? null;
     setOpenSession(null);
     setHistoryOpen(false);
+    // A session's shell belongs to its open view: it is hidden with it (the shell keeps running).
+    if (shellView?.scope.kind === 'session') setShellView(null);
     setAnnouncement('Back on canvas');
     // Focus returns to the tile the session was opened from (006 D15); the canvas re-renders first, so wait a frame.
     if (returnTo !== null) {
@@ -578,7 +613,23 @@ export function ProjectsView() {
       if (openSession) setHistoryOpen(true);
     } else if (action === 'focusBar') {
       if (openSession) backButton.current?.focus();
+    } else if (action === 'toggleShell') {
+      toggleSessionShell();
     }
+  }
+
+  // Session view (029 D4): with the session's shell shown, the shortcut moves focus between the session terminal and the
+  // shell terminal; with no shell shown, it opens the shell (which takes focus on attach).
+  function toggleSessionShell(): void {
+    if (openSession === null) return;
+    const shownHere = shellView?.scope.kind === 'session' && shellView.scope.id === openSession.id;
+    if (!shownHere) {
+      openShell({ kind: 'session', id: openSession.id }, openSession.name);
+      return;
+    }
+    const inShell = !!document.activeElement?.closest('.shell-panel');
+    if (inShell) terminalRef.current?.focus();
+    else document.querySelector<HTMLElement>('.shell-panel__terminal .xterm-helper-textarea')?.focus();
   }
   // Zoom keys belong to the canvas (Canvas.tsx listens itself); the palette and the menu re-send them as a key press.
   function sendZoomKey(key: '=' | '-' | '0'): void {
@@ -641,6 +692,23 @@ export function ProjectsView() {
   useEffect(() => window.seh.app.onMenuCommand((command) => menuRef.current(command)), []);
 
   // Command palette items (018): needs input, sessions, workspaces and projects of every project, and actions.
+  // The object "Open shell" acts on (029 D3): the open session, else the current workspace, else the selected project.
+  // The first of: the open session, the current workspace, the selected project; only when it has a directory.
+  function currentShellTarget(): { scope: ShellScopeDto; name: string } | null {
+    const ctx = appContext();
+    const candidate: { scope: ShellScopeDto; name: string } | null =
+      openSession !== null
+        ? { scope: { kind: 'session', id: openSession.id }, name: openSession.name }
+        : (() => {
+            const current = ctx.projectWorkspaces.find((w) => w.id === ctx.currentId);
+            if (current) return { scope: { kind: 'workspace', id: current.id }, name: current.name };
+            if (selectedProject) return { scope: { kind: 'project', id: selectedProject.id }, name: selectedProject.name };
+            return null;
+          })();
+    return candidate !== null && shellOk(candidate.scope) ? candidate : null;
+  }
+
+  // Command palette items (018).
   function buildPaletteItems(): PaletteItem[] {
     const ctx = appContext();
     const tree = paletteTree.data;
@@ -679,6 +747,7 @@ export function ProjectsView() {
       action('nextSession', 'Next session', ctx.order.length === 0 && openSession === null),
       action('previousSession', 'Previous session', ctx.order.length === 0 && openSession === null),
       action('backToCanvas', 'Back to canvas', openSession === null),
+      ...(currentShellTarget() !== null ? [action('openShell', STRINGS.shell.open)] : []),
       action('zoomIn', 'Zoom in', openSession !== null),
       action('zoomOut', 'Zoom out', openSession !== null),
       action('zoomReset', 'Reset zoom to 100%', openSession !== null),
@@ -692,6 +761,11 @@ export function ProjectsView() {
 
   function runPaletteItem(item: PaletteItem): void {
     setPaletteOpen(false);
+    if (item.id === 'action:openShell') {
+      const shell = currentShellTarget();
+      if (shell !== null) openShell(shell.scope, shell.name);
+      return;
+    }
     const sep = item.id.indexOf(':');
     const kind = item.id.slice(0, sep);
     const id = item.id.slice(sep + 1);
@@ -1241,6 +1315,7 @@ export function ProjectsView() {
     if (action === 'newWorkspace') setDialog({ kind: 'newWorkspace', project });
     else if (action === 'edit') setDialog({ kind: 'editProject', project });
     else if (action === 'details') openDetails(project.id);
+    else if (action === 'shell') openShell({ kind: 'project', id: project.id }, project.name);
     else if (action === 'archive') void openArchiveProject(project);
     else setDialog({ kind: 'deleteProject', project });
   }
@@ -1265,6 +1340,10 @@ export function ProjectsView() {
     if (ws.projectId !== workspacesFor) {
       selectWorkspace(ws);
       setPendingMenu({ project, workspace: ws, action });
+      return;
+    }
+    if (action === 'shell') {
+      openShell({ kind: 'workspace', id: ws.id }, ws.name);
       return;
     }
     if (action === 'newSession') setSessionDialog({ kind: 'new', workspace: ws });
@@ -1520,7 +1599,7 @@ export function ProjectsView() {
                       describedBy={treeStatusDescId('project', project.id)}
                       count={liveSummary(summary?.projects[project.id]).total}
                       countText={liveSummary(summary?.projects[project.id]).text}
-                      menuItems={projectMenuItems((action) => onProjectMenu(project, action))}
+                      menuItems={projectMenuItems((action) => onProjectMenu(project, action), !shellOk({ kind: 'project', id: project.id }))}
                       onFocus={() => setTreeFocus(key)}
                       onActivate={() => {
                         setSelection({ kind: 'project', id: project.id });
@@ -1566,7 +1645,7 @@ export function ProjectsView() {
                                 describedBy={treeStatusDescId('workspace', ws.id)}
                                 count={liveSummary(summary?.workspaces[ws.id]).total}
                                 countText={liveSummary(summary?.workspaces[ws.id]).text}
-                                menuItems={workspaceMenuItems((action) => onWorkspaceMenu(project, ws, action, 'tree'))}
+                                menuItems={workspaceMenuItems((action) => onWorkspaceMenu(project, ws, action, 'tree'), !shellOk({ kind: 'workspace', id: ws.id }))}
                                 onFocus={() => setTreeFocus(wkey)}
                                 onActivate={() => selectWorkspace(ws)}
                               >
@@ -1665,6 +1744,29 @@ export function ProjectsView() {
                 <SessionStatusBadge view={sessionStatusView(openNow, liveStatus[openNow.id])} />
                 <span className="open-view__spacer" />
                 <CostValue className="open-view__cost" agg={valueFor(costs, 'sessions', openNow.id)} error={costError} descId={costDescId('open-view', openNow.id)} />
+                {(() => {
+                  // Open shell / Hide shell (029 D3, D5): pressed while this session's shell is shown.
+                  const shellScope: ShellScopeDto = { kind: 'session', id: openNow.id };
+                  const pressed = shellView?.scope.kind === 'session' && shellView.scope.id === openNow.id;
+                  const enabled = shellOk(shellScope);
+                  const label = pressed ? STRINGS.shell.hide : STRINGS.shell.open;
+                  return (
+                    <Button
+                      type="button"
+                      className="icon-button compact open-view__shell"
+                      aria-label={label}
+                      aria-pressed={pressed}
+                      aria-disabled={!enabled}
+                      title={enabled ? label : STRINGS.shell.noDirectory}
+                      onPress={() => {
+                        if (pressed) hideShell();
+                        else if (enabled) openShell(shellScope, openNow.name);
+                      }}
+                    >
+                      <Icon name="terminal" />
+                    </Button>
+                  );
+                })()}
                 <Button
                   type="button"
                   className="icon-button compact open-view__menu"
@@ -1683,6 +1785,7 @@ export function ProjectsView() {
                     openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0),
                     (action) => onTileAction(openNow, action),
                     { search: primaryChord('search', platform) },
+                    !shellOk({ kind: 'session', id: openNow.id }),
                   )}
                 />
               </div>
@@ -1713,6 +1816,20 @@ export function ProjectsView() {
                     harnessName={profileName(openNow.harnessProfileId)}
                   />
                 )}
+                {shellView?.scope.kind === 'session' && shellView.scope.id === openNow.id ? (
+                  <ShellPanel
+                    scope={shellView.scope}
+                    name={openNow.name}
+                    docked
+                    hideLabel={STRINGS.shell.hide}
+                    screenReaderMode={screenReaderMode}
+                    // Hide returns focus to the session terminal (029 D4).
+                    onHide={() => {
+                      hideShell();
+                      requestAnimationFrame(() => terminalRef.current?.focus());
+                    }}
+                  />
+                ) : null}
                 {historyOpen && openNow.status !== 'lost' ? (
                   <HistorySearchPanel
                     key={openSession.id}
@@ -1726,6 +1843,15 @@ export function ProjectsView() {
                 ) : null}
               </div>
             </div>
+          ) : shellView !== null && shellView.scope.kind !== 'session' ? (
+            <ShellPanel
+              scope={shellView.scope}
+              name={shellView.name}
+              docked={false}
+              hideLabel={STRINGS.shell.back}
+              screenReaderMode={screenReaderMode}
+              onHide={hideShell}
+            />
           ) : selectedProject && workspaces.length > 0 ? (
             <Canvas
               currentWorkspaceId={appContext().currentId}
@@ -1753,6 +1879,7 @@ export function ProjectsView() {
               view={currentView}
               onViewChange={setView}
               onGeometry={saveGeometry}
+              shellDisabled={(id) => !shellOk({ kind: 'workspace', id })}
               onFrameAction={(id, action) => {
                 const ws = workspaces.find((w) => w.id === id);
                 if (ws && selectedProject) onWorkspaceMenu(selectedProject, ws, action, 'frame');

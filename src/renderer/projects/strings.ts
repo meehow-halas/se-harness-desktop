@@ -47,4 +47,18 @@ export const STRINGS = {
     failed: (reason: string): string => `Could not delete the workspace. ${reason}. Nothing was removed.`,
     deleted: (name: string): string => `Workspace "${name}" deleted permanently.`,
   },
+  shell: {
+    open: 'Open shell',
+    hide: 'Hide shell',
+    back: 'Back',
+    title: 'Shell',
+    region: (name: string): string => `Shell: ${name}`,
+    exited: 'Shell exited',
+    startNew: 'Start new shell',
+    noDirectory: 'No directory set',
+    starting: 'Starting shell…',
+    tryAgain: 'Try again',
+    failed: (reason: string): string => `Can't start a shell. ${reason}`,
+    resize: 'Resize shell',
+  },
 } as const;

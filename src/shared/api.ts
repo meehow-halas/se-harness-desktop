@@ -36,6 +36,13 @@ export const IPC = {
   sessionResize: 'sessions:resize',
   sessionClose: 'sessions:close',
   sessionEvent: 'sessions:event',
+  shellsOpen: 'shells:open',
+  shellsState: 'shells:state',
+  shellsInput: 'shells:input',
+  shellsResize: 'shells:resize',
+  shellsClose: 'shells:close',
+  shellsEnd: 'shells:end',
+  shellsEvent: 'shells:event',
   sessionStatus: 'sessions:status',
   sessionStatusList: 'sessions:status-list',
   sessionList: 'sessions:list',
@@ -262,6 +269,33 @@ export interface SehApi {
   app: AppApi;
   notifications: NotificationsApi;
   shell: ShellApi;
+  openShells: OpenShellsApi;
+}
+
+// In-app shell (029): the scope whose shell this is. The shell key the renderer uses is `<kind>:<id>`.
+export type ShellScopeKind = 'session' | 'workspace' | 'project';
+export interface ShellScopeDto {
+  kind: ShellScopeKind;
+  id: string;
+}
+export type ShellStateDto = 'absent' | 'running' | 'exited';
+export interface ShellStartDto {
+  key: string;
+  reused: boolean;
+  cwd: string;
+}
+export type ShellAttachEvent =
+  | { kind: 'data'; key: string; data: string }
+  | { kind: 'exit'; key: string; exitCode: number };
+
+export interface OpenShellsApi {
+  open(scope: ShellScopeDto, cols: number, rows: number): Promise<ShellStartDto>;
+  state(scope: ShellScopeDto): Promise<ShellStateDto | null>;
+  input(key: string, data: string): void;
+  resize(key: string, cols: number, rows: number): void;
+  close(key: string): Promise<void>;
+  end(scope: ShellScopeDto): Promise<void>;
+  onEvent(listener: (event: ShellAttachEvent) => void): () => void;
 }
 
 // Opens a link in the system browser. Only http and https links are opened (006 D9, Cmd/Ctrl+click in the terminal).
@@ -331,6 +365,8 @@ export interface OrchestrationViewDto {
 
 export interface SessionDto {
   id: string;
+  // The session's own directory (029 shells use it); null: the workspace's, else the project's.
+  directory?: string | null;
   workspaceId: string;
   harnessProfileId: string;
   name: string;

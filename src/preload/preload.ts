@@ -8,6 +8,8 @@ import {
   type ProjectInputDto,
   type SehApi,
   type SessionAttachEvent,
+  type ShellAttachEvent,
+  type ShellScopeDto,
   type SessionStartDto,
   type SessionHookStatusDto,
   type SessionThumbnailEvent,
@@ -113,6 +115,19 @@ const api: SehApi = {
     summary: () => ipcRenderer.invoke(IPC.statusSummary),
     setVisibility: (sessionId: string | null, windowFocused: boolean) =>
       ipcRenderer.invoke(IPC.sessionsVisibility, { sessionId, windowFocused }),
+  },
+  openShells: {
+    open: (scope: ShellScopeDto, cols: number, rows: number) => ipcRenderer.invoke(IPC.shellsOpen, scope, cols, rows),
+    state: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.shellsState, scope),
+    input: (key: string, data: string) => ipcRenderer.send(IPC.shellsInput, key, data),
+    resize: (key: string, cols: number, rows: number) => ipcRenderer.send(IPC.shellsResize, key, cols, rows),
+    close: (key: string) => ipcRenderer.invoke(IPC.shellsClose, key),
+    end: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.shellsEnd, scope),
+    onEvent: (listener: (event: ShellAttachEvent) => void) => {
+      const wrapped = (_event: IpcRendererEvent, payload: ShellAttachEvent): void => listener(payload);
+      ipcRenderer.on(IPC.shellsEvent, wrapped);
+      return () => ipcRenderer.removeListener(IPC.shellsEvent, wrapped);
+    },
   },
   sessions: {
     list: (workspaceId: string) => ipcRenderer.invoke(IPC.sessionList, workspaceId),

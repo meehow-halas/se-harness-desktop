@@ -8,6 +8,12 @@
 - 028-permanently-delete-an-archived-workspace (2026-12-06): Permanently delete an archived workspace: trash button, confirm dialog, main-process hard delete (0.6.0)
 - 027-public-release-workflow-and-pre-public-repository-audit (2026-12-06): Added tag-triggered release workflow publishing installers and checksums to GitHub Releases, CODEOWNERS, and release/pre-public audit docs.
 
+## [0.7.0] - 2026-12-06
+
+### Added
+
+- 029-open-a-shell-from-a-session-workspace-or-project: "Open shell" opens an in-app login shell in the directory of a session, workspace or project (session, else workspace, else project). One shell per object, kept in the app's tmux server; it ends with the archive or delete of its object and with "End sessions" on quit, and survives "Leave sessions in background". Shells are not sessions: no status, cost, notification or sehd entry. Cmd/Ctrl+Shift+T switches focus between a session's terminal and its shell (opens the shell when none is shown).
+
 ## [0.6.0] - 2026-12-06
 
 ### Added

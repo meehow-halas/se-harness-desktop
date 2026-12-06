@@ -41,6 +41,7 @@ export function toSessionDto(session: Session): SessionDto {
   return {
     id: session.id,
     workspaceId: session.workspaceId,
+    directory: session.directory,
     harnessProfileId: session.harnessProfileId,
     name: session.name,
     status,

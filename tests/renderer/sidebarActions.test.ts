@@ -86,9 +86,9 @@ describe('quick start (017)', () => {
 
 describe('object menus (017)', () => {
   it('the open view drops Open, and Search history for a lost session', () => {
-    expect(openViewActionsFor('running', 1)).toEqual(['sendNow', 'search', 'rename', 'end', 'delete']);
-    expect(openViewActionsFor('exited')).toEqual(['search', 'rename', 'delete']);
-    expect(openViewActionsFor('lost')).toEqual(['rename', 'delete']);
+    expect(openViewActionsFor('running', 1)).toEqual(['sendNow', 'search', 'shell', 'rename', 'end', 'delete']);
+    expect(openViewActionsFor('exited')).toEqual(['search', 'shell', 'rename', 'delete']);
+    expect(openViewActionsFor('lost')).toEqual(['shell', 'rename', 'delete']);
   });
 
   it('every menu ends with the one destructive item after a separator, and each item runs its own action', () => {
@@ -101,7 +101,7 @@ describe('object menus (017)', () => {
       items.forEach((i) => i.onSelect());
       expect(ran).toEqual(items.map((i) => i.key));
     }
-    expect(workspaceMenuItems(run).map((i) => i.label)).toEqual(['New session…', 'Edit…', 'Position and size…', 'Delete workspace…']);
-    expect(projectMenuItems(run).map((i) => i.label)).toEqual(['New workspace', 'Edit…', 'Project details', 'Archive project…', 'Delete project…']);
+    expect(workspaceMenuItems(run).map((i) => i.label)).toEqual(['New session…', 'Open shell', 'Edit…', 'Position and size…', 'Delete workspace…']);
+    expect(projectMenuItems(run).map((i) => i.label)).toEqual(['New workspace', 'Edit…', 'Project details', 'Open shell', 'Archive project…', 'Delete project…']);
   });
 });

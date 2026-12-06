@@ -15,6 +15,7 @@ export type ShortcutAction =
   | 'settings'
   | 'search'
   | 'focusBar'
+  | 'toggleShell'
   | 'zoomIn'
   | 'zoomOut'
   | 'zoomReset';
@@ -46,6 +47,7 @@ export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
   { action: 'settings', code: 'Comma', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'search', code: 'KeyF', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'either', linux: 'yes' } },
   { action: 'focusBar', code: 'KeyB', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
+  { action: 'toggleShell', code: 'KeyT', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   { action: 'zoomIn', code: 'Equal', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomOut', code: 'Minus', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomReset', code: 'Digit0', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
@@ -178,6 +180,7 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
       rows: [
         row('Search in terminal', chordsFor('search', platform)),
         row('Focus session bar', chordsFor('focusBar', platform)),
+        row('Switch between session and shell', chordsFor('toggleShell', platform)),
         row('Copy', [copy]),
         row('Paste', [paste]),
       ],
@@ -214,7 +217,7 @@ export function menuCommandFor(action: ShortcutAction): string {
 export function parseMenuCommand(command: string): { action: ShortcutAction } | null {
   const known: readonly ShortcutAction[] = [
     'shortcutList', 'palette', 'newSession', 'backToCanvas', 'nextSession', 'previousSession',
-    'nextNeedsInput', 'settings', 'search', 'focusBar', 'zoomIn', 'zoomOut', 'zoomReset',
+    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'zoomIn', 'zoomOut', 'zoomReset',
   ];
   const action = known.find((k) => k === command);
   return action === undefined ? null : { action };
@@ -240,6 +243,7 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
     case 'backToCanvas':
     case 'search':
     case 'focusBar':
+    case 'toggleShell':
       return state.sessionOpen;
     case 'zoomIn':
     case 'zoomOut':

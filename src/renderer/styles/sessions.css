@@ -1139,3 +1139,66 @@ button.archive-restore {
   font: var(--text-caption);
   max-width: 60ch;
 }
+
+/* In-app shell (029, D1, D2): the bar and the panel under a session terminal, or full-body for a workspace or project. */
+.shell-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.shell-panel--docked {
+  flex: 0 0 35%;
+  border-top: 1px solid var(--border, currentColor);
+}
+
+.shell-panel--full {
+  flex: 1;
+  height: 100%;
+}
+
+.shell-panel__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control-h-sm);
+  padding: 4px 8px;
+}
+
+.shell-panel__title {
+  font-weight: var(--weight-strong);
+}
+
+.shell-panel__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-panel__spacer {
+  flex: 1;
+}
+
+.shell-panel__terminal {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Splitter between the session terminal and the docked shell (029 D1, D10): a 24px target, a visible focus ring. */
+.shell-splitter {
+  height: var(--control-h-sm);
+  flex: 0 0 auto;
+  cursor: row-resize;
+  border-top: 1px solid var(--border, currentColor);
+}
+
+.shell-splitter:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.shell-panel__starting {
+  padding: 4px 8px;
+}
