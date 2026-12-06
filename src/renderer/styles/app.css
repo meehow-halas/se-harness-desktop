@@ -230,9 +230,10 @@ button.tree-item:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px; /* fixed slot: rows line up whatever the count's digits */
+  /* Fits the digits; the slot keeps a 22 px minimum so a one-digit row still lines up with a two-digit one. */
+  min-width: 22px;
   height: 20px;
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-1);
   border-radius: var(--radius-pill);
   background: var(--color-neutral-bg);
   color: var(--color-muted);
@@ -244,6 +245,13 @@ button.tree-item:focus-visible {
 .tree-count-chip:empty {
   background: none;
   padding: 0;
+}
+
+/* The status badge beside a row: an icon and, when counted, a number; no wider than its content. */
+.tree-status__visual .status-badge {
+  min-width: 22px;
+  justify-content: center;
+  padding: 0 var(--space-1);
 }
 
 /* The "..." button keeps its space; it shows on hover, focus, selection and while its menu is open. */

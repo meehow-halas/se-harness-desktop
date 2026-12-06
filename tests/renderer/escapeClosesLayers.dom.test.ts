@@ -2,7 +2,7 @@
 import { createElement, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Modal } from '../../src/renderer/projects/dialogs';
+import { Modal } from '../../src/renderer/ui/Dialog';
 import { CommandPalette } from '../../src/renderer/projects/CommandPalette';
 
 // Esc closes the topmost dialog and the palette even when focus is not inside them (on the body).

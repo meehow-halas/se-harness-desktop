@@ -72,14 +72,17 @@ async function press(key: string): Promise<void> {
 }
 
 describe('sidebar Search button (022)', () => {
-  it('shows the palette chord of each platform in its tooltip', () => {
+  it('shows the palette chord of each platform in its tooltip', async () => {
     for (const platform of ['mac', 'linux'] as const) {
       act(() => {
         root = root ?? createRoot(container);
         root.render(createElement(SidebarSearchButton, { chord: primaryChord('palette', platform), onOpen: vi.fn() }));
       });
       const expected = platform === 'mac' ? 'Search (⌘K)' : 'Search (Ctrl+Shift+K)';
-      expect(button().title).toBe(expected);
+      // The tooltip is a React Aria Tooltip, shown on keyboard focus (026 D10).
+      button().focus();
+      await act(async () => undefined);
+      expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe(expected);
       expect(container.querySelector('.tree-search__tip')?.textContent).toBe(expected);
     }
   });

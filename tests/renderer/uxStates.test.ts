@@ -1,4 +1,6 @@
-import { createElement } from 'react';
+// @vitest-environment jsdom
+import { createElement, act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../../src/renderer/projects/Canvas';
@@ -26,11 +28,23 @@ describe('view states (017)', () => {
     skeleton(html(createElement(StoredOutputViewer, { session, onBack: noop })), 'Loading output…');
     skeleton(html(createElement(PanelBody, { state: { ...initialPanelState, status: 'loading' }, onRetry: noop, onJump: noop })), 'Searching…');
     skeleton(html(createElement(ShippedLine, { state: { state: 'loading' }, onRetry: noop })), 'Loading shipped price…');
+  });
+
+  // The dialog renders in a portal (026 D5): its loading text is read from the document body.
+  it('loading: the project delete dialog counts its sessions as a skeleton', async () => {
     const project = { id: 'p', name: 'P' } as ProjectDto;
-    // The dialog reads the focused element while rendering; there is no DOM here.
-    vi.stubGlobal('document', { activeElement: null });
-    skeleton(html(createElement(DeleteProjectDialog, { project, onDeleted: noop, onClose: noop })), 'Counting…');
-    vi.unstubAllGlobals();
+    // The counts never arrive here, so the dialog stays in its loading state.
+    (window as unknown as { seh: unknown }).seh = { projects: { deleteCounts: () => new Promise(() => undefined) } };
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(createElement(DeleteProjectDialog, { project, onDeleted: noop, onClose: noop }));
+    });
+    skeleton(document.body.innerHTML, 'Counting…');
+    await act(async () => root.unmount());
+    container.remove();
+    delete (window as unknown as { seh?: unknown }).seh;
   });
 
   it('empty: no session selected is a centred sentence', () => {

@@ -5,6 +5,14 @@
   column-gap: var(--space-3);
 }
 
+/* Every label keeps room for two lines and sits on the bottom of that room, so the controls of one row line up and a
+   one-line label stays next to its control. */
+.price-form-grid .field > label {
+  display: flex;
+  align-items: flex-end;
+  min-height: 2lh;
+}
+
 /* Power status line is secondary text, set off from the help text above it (024 A13). */
 .power-status {
   margin: var(--space-3) 0 0;
@@ -125,7 +133,8 @@
   border-radius: var(--radius-card);
 }
 
-.harness-row:hover {
+.harness-row:has(.harness-row__name:hover:not(:disabled)),
+.harness-row:has(.harness-row__name:focus-visible) {
   background: var(--color-hover);
 }
 
@@ -136,9 +145,12 @@ button.harness-row__name {
   font-weight: var(--weight-strong);
 }
 
+/* One hover per row: the row carries the fill (above); the name button itself stays clear. */
 button.harness-row__name:hover:not(:disabled),
 :root[data-theme='dark'] button.harness-row__name:hover:not(:disabled) {
   filter: none;
+  background: transparent;
+  box-shadow: none;
 }
 
 /* The name button covers the whole row: a click anywhere on it edits. */

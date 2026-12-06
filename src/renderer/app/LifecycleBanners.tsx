@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import type { StartupReportDto } from '../../shared/lifecycle';
-import { Banner } from '../ui/Banner';
-import { useToastPause, useToastTarget } from '../ui/ToastRegion';
+import { useToasts } from '../ui/Toasts';
+import { Button } from '../ui/Button';
 
 export function restoredText(restored: number, ended: number): string {
   const first = `Restored ${restored} ${restored === 1 ? 'session' : 'sessions'}.`;
@@ -16,6 +15,7 @@ export const RESTORED_NOTICE_MS = 8000;
 export function LifecycleBanners() {
   const [report, setReport] = useState<StartupReportDto | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const toasts = useToasts();
 
   useEffect(() => {
     let active = true;
@@ -35,15 +35,8 @@ export function LifecycleBanners() {
     };
   }, []);
 
-  const restored = report?.restored != null;
-  // The restored notice leaves on its own unless the pointer or focus is on it (020 D7).
-  const pause = useToastPause(Boolean(report?.restored || report?.unreachable));
-  const target = useToastTarget();
-  useEffect(() => {
-    if (!restored || pause.paused) return;
-    const timer = window.setTimeout(() => void window.seh.app.dismissStartupReport(), RESTORED_NOTICE_MS);
-    return () => window.clearTimeout(timer);
-  }, [restored, pause.paused]);
+  const unreachable = report?.unreachable ?? null;
+  const restored = report?.restored ?? null;
 
   function retry() {
     setRetrying(true);
@@ -53,26 +46,30 @@ export function LifecycleBanners() {
       .finally(() => setRetrying(false));
   }
 
-  if (!target) return null;
-  return createPortal(
-    <div role="status" className="toast-stack" {...pause.bind}>
-      {report?.unreachable ? (
-        <Banner className="toast" role="alert">
-          <span>{`Could not check background sessions. ${report.unreachable}`}</span>{' '}
-          <button type="button" onClick={retry} disabled={retrying} aria-busy={retrying}>
-            {retrying ? 'Checking…' : 'Retry'}
-          </button>
-        </Banner>
-      ) : null}
-      {report?.restored ? (
-        <Banner className="toast">
-          <span>{restoredText(report.restored.restored, report.restored.ended)}</span>{' '}
-          <button type="button" onClick={() => void window.seh.app.dismissStartupReport()}>
-            Dismiss
-          </button>
-        </Banner>
-      ) : null}
-    </div>,
-    target,
-  );
+  // The check failed: a toast with Retry until the check succeeds (it shows "Checking…" while the retry runs).
+  useEffect(() => {
+    if (unreachable === null) return;
+    const key = toasts.add({ text: `Could not check background sessions. ${unreachable}`, retry, retryLabel: retrying ? 'Checking…' : undefined });
+    return () => toasts.close(key);
+    // retry is recreated each render; the toast is replaced when the failure text or the retry state changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unreachable, retrying]);
+
+  // The restore notice is information only: it leaves on its own (8 s), and the startup report is dismissed with it.
+  useEffect(() => {
+    if (restored === null) return;
+    const key = toasts.add(
+      { text: restoredText(restored.restored, restored.ended), dismiss: { label: 'Dismiss', run: () => void window.seh.app.dismissStartupReport() } },
+      { timeoutMs: RESTORED_NOTICE_MS },
+    );
+    const timer = window.setTimeout(() => void window.seh.app.dismissStartupReport(), RESTORED_NOTICE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      toasts.close(key);
+    };
+    // The notice is keyed by its numbers; a new report with the same numbers keeps the current notice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored?.restored, restored?.ended]);
+
+  return null;
 }

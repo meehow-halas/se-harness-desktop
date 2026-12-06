@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from 'react';
-import { Modal } from '../projects/dialogs';
+import { Modal } from '../ui/Dialog';
 import { APP_NAME } from '../status/CursorHooksConsentDialog';
 import type { QuitChoice, QuitRequest, QuitResult } from '../../shared/lifecycle';
 import { Banner } from '../ui/Banner';
+import { Button } from '../ui/Button';
 
 type Failure = { failed: number; total: number; reason: string };
 
@@ -68,29 +69,29 @@ export function QuitDialog() {
       {failure !== null ? (
         <Banner tone="error" role="alert">
           <p>{`Could not end ${failure.failed} of ${failure.total} sessions. ${failure.reason}`}</p>
-          <button type="button" onClick={() => choose('endAll')} disabled={busy !== null}>
+          <Button type="button" onPress={() => choose('endAll')} isDisabled={busy !== null}>
             Try again
-          </button>
+          </Button>
         </Banner>
       ) : null}
       {progress !== null ? <p role="status">{progress}</p> : null}
       <div className="dialog-actions">
-        <button className="dialog-cancel" type="button" onClick={cancel} disabled={busy !== null}>
+        <Button className="dialog-cancel" type="button" onPress={cancel} isDisabled={busy !== null}>
           Cancel
-        </button>
-        <button type="button" className="destructive" onClick={() => choose('endAll')} disabled={busy !== null}>
+        </Button>
+        <Button type="button" className="destructive" onPress={() => choose('endAll')} isDisabled={busy !== null}>
           End all sessions
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           className="primary"
-          data-initial-focus
-          onClick={() => choose('leave')}
-          disabled={busy !== null}
+          autoFocus
+          onPress={() => choose('leave')}
+          isDisabled={busy !== null}
           aria-busy={busy !== null}
         >
           Leave sessions in background
-        </button>
+        </Button>
       </div>
     </Modal>
   );

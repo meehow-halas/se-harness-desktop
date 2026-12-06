@@ -37,7 +37,8 @@ describe('tree node status slot (011 aggregation)', () => {
   });
 
   it('tells statuses apart by the icon shape, not only the colour', () => {
-    const shapeOf = (markup: string) => /<path d="([^"]*)"/.exec(markup)?.[1];
+    // The icon's name (026: lucide glyphs replace the hand-drawn paths; the name is what tells the shapes apart).
+    const shapeOf = (markup: string) => /data-icon="([^"]*)"/.exec(markup)?.[1];
     const idle = shapeOf(render(aggregate({ idle: 1 }, 'idle', 0, '1 idle')));
     const exited = shapeOf(render(aggregate({ exited: 1 }, 'exited', 0, '1 exited')));
     expect(idle).toBeDefined();

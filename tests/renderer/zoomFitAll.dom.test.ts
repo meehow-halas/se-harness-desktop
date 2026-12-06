@@ -34,7 +34,9 @@ describe('zoom toolbar Fit all (025)', () => {
     const buttons = [...container.querySelectorAll<HTMLButtonElement>('.zoom-toolbar > button')];
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Fit all', 'Zoom 100%']);
     const fit = buttons[0];
-    expect(fit?.title).toBe('Fit all');
+    fit?.focus();
+    await act(async () => undefined);
+    expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe('Fit all');
     expect(fit?.classList.contains('icon-button')).toBe(true);
     fit?.focus();
     await act(async () => {

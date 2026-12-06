@@ -2,9 +2,16 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
+### Added
+
+- default-harness (2026-12-06): One harness profile is the default (Settings > Harnesses > Set as default, shown as Default); a new project starts with it. Existing installs get Claude Code as the default. Database migration 13 adds the flag.
+
 ### Changed
 
 - 025-ux-quick-wins-palette-status-counts-empty-states (2026-12-06): UX quick wins: palette, status counts, empty states, Esc closes layers, history search debounce, light theme retune
+- 026-headless-ui-library-for-controls-dialogs-tables-and-icons (2026-12-06): Controls, dialogs, menus, tables, tabs, toasts and icons use React Aria Components and lucide-react through one set of wrappers in src/renderer/ui; state styling follows React Aria's data attributes; keyboard and screen-reader behaviour of menus, tabs, tables and segmented controls follows React Aria; icon glyphs changed to lucide shapes
 
 ## [0.4.0] - 2026-12-06
 

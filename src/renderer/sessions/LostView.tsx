@@ -2,6 +2,7 @@ import type { SessionDto } from '../../shared/api';
 import { sessionStatusView } from '../status/sessionStatus';
 import { Preview } from './SessionTile';
 import '../styles/sessions.css';
+import { Button } from '../ui/Button';
 
 // The last stored screen, shown larger than a tile (006 D15).
 const LOST_SCREEN_LINES = 24;
@@ -25,9 +26,9 @@ export function LostView({ session, lastScreen, onOpenDetails }: { session: Sess
       )}
       <p className="lost-view__history">Its history is in project details.</p>
       {onOpenDetails ? (
-        <button type="button" className="primary" onClick={onOpenDetails}>
+        <Button type="button" className="primary" onPress={onOpenDetails}>
           Open project details
-        </button>
+        </Button>
       ) : null}
     </div>
   );

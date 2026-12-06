@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { endedBannerText, menuActionsFor, nextMenuIndex } from '../../src/renderer/sessions/SessionTile';
+import { endedBannerText, menuActionsFor } from '../../src/renderer/sessions/SessionTile';
+import { nextMenuIndex } from '../../src/renderer/ui/menuKeys';
 import { sessionStatusView } from '../../src/renderer/status/sessionStatus';
 import type { SessionDto } from '../../src/shared/api';
 

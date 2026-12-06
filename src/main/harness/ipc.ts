@@ -20,6 +20,7 @@ export function toDto({ profile, status }: ProfileWithStatus): HarnessProfileDto
     provider: profile.provider,
     resolvedPath: profile.resolvedPath,
     detectedVersion: profile.detectedVersion,
+    isDefault: profile.isDefault,
     status,
   };
 }
@@ -53,5 +54,8 @@ export function registerHarnessIpc(ipc: IpcHandleTarget, harness: HarnessService
     harness.remove(String(id), typeof replacementId === 'string' ? replacementId : undefined);
   });
   ipc.handle(IPC.harnessRestore, async () => (await harness.restoreBuiltIns()).map(toDto));
+  ipc.handle(IPC.harnessSetDefault, (_e, id) => {
+    harness.setDefault(String(id));
+  });
   ipc.handle(IPC.harnessTmux, () => harness.tmuxGuard());
 }

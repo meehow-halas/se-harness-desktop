@@ -40,6 +40,7 @@ import { Menu, useMenu } from '../ui/Menu';
 import { isMenuKey } from '../ui/menuKeys';
 import { isMacPlatform } from '../terminal/chords';
 import { FIT_ALL_EVENT, platformOf, primaryChord } from '../../shared/shortcuts';
+import { Button } from '../ui/Button';
 
 
 type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
@@ -508,16 +509,16 @@ export function Canvas(props: CanvasProps) {
                 }}
               >
                 <div className="frame-header" onPointerDown={(e) => startFrameGesture(e, w.id, 'move')}>
-                  <button
+                  <Button
                     type="button"
                     className="icon-button compact frame-collapse"
                     aria-expanded={!isCollapsed}
                     aria-label={STRINGS.frameTiles}
                     title={isCollapsed ? STRINGS.expandFrame : STRINGS.collapseFrame}
-                    onClick={() => toggleCollapsed(w)}
+                    onPress={() => toggleCollapsed(w)}
                   >
                     <Icon name={isCollapsed ? 'chevron-right' : 'chevron-down'} />
-                  </button>
+                  </Button>
                   <span className="frame-name" title={w.name}>
                     {w.name}
                   </span>
@@ -538,32 +539,32 @@ export function Canvas(props: CanvasProps) {
                     })()}
                   </span>
                   <CostValue className="frame-cost-slot" blankWhenNone agg={valueFor(costs, 'workspaces', w.id)} error={costError} descId={costDescId('frame', w.id)} />
-                  <button
+                  <Button
                     type="button"
                     className="icon-button compact frame-new"
                     title={w.id === currentWorkspaceId ? withChord('New session', primaryChord('newSession', platformOf(isMacPlatform()))) : 'New session'}
-                    disabled={startingIds.includes(w.id)}
+                    isDisabled={startingIds.includes(w.id)}
                     aria-busy={startingIds.includes(w.id)}
-                    onClick={() => onNewSession(w.id)}
+                    onPress={() => onNewSession(w.id)}
                   >
                     <Icon name={startingIds.includes(w.id) ? 'spinner' : 'plus'} className={startingIds.includes(w.id) ? 'spinner' : undefined} />
                     <span className="visually-hidden">New session</span>
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     className="icon-button compact frame-menu"
                     aria-label="Workspace actions"
                     title="Workspace actions"
                     aria-haspopup="menu"
                     aria-expanded={frameMenu.isOpen && menuFrame === w.id}
-                    onClick={(e) => {
+                    onPress={(e) => {
                       // A second click closes the menu; a press on another frame's button closes it first (outside click).
                       setMenuFrame(w.id);
-                      frameMenu.toggleFrom(e.currentTarget);
+                      frameMenu.toggleFrom((e.target as HTMLElement));
                     }}
                   >
                     <Icon name="more" />
-                  </button>
+                  </Button>
                 </div>
                 {isCollapsed ? null : (
                 <div className="frame-body">
@@ -577,16 +578,16 @@ export function Canvas(props: CanvasProps) {
                     <div className="tile-placeholder">
                       <Icon name="terminal" className="tile-placeholder__icon" />
                       <span>No sessions yet</span>
-                      <button
+                      <Button
                         type="button"
                         className="primary compact"
-                        disabled={startingIds.includes(w.id)}
+                        isDisabled={startingIds.includes(w.id)}
                         aria-busy={startingIds.includes(w.id)}
-                        onClick={() => onNewSession(w.id)}
+                        onPress={() => onNewSession(w.id)}
                       >
                         {startingIds.includes(w.id) ? <Icon name="spinner" className="spinner" /> : null}
                         New session
-                      </button>
+                      </Button>
                     </div>
                   ) : (
                     <div className="tile-grid">

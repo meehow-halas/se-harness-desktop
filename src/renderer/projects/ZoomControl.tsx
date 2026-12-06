@@ -2,6 +2,7 @@ import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { platformOf, primaryChord } from '../../shared/shortcuts';
 import { isMacPlatform } from '../terminal/chords';
+import { Button } from '../ui/Button';
 
 // Zoom as one control (017): it shows the percentage; its menu holds the zoom actions and stays open while stepping.
 const platform = platformOf(isMacPlatform());
@@ -27,12 +28,12 @@ export function ZoomControl({
   return (
     <div className="zoom-toolbar" role="toolbar" aria-label="Zoom">
       {/* Fit all as a button (025 B3): the same action as the menu item, which stays. Left of the zoom button. */}
-      <button type="button" className="icon-button zoom-toolbar__fit" aria-label="Fit all" title="Fit all" onClick={onFitAll}>
+      <Button type="button" className="icon-button zoom-toolbar__fit" aria-label="Fit all" title="Fit all" onPress={onFitAll}>
         <Icon name="fit" />
-      </button>
-      <button type="button" aria-label={`Zoom ${zoom}%`} title="Zoom" aria-haspopup="menu" aria-expanded={menu.isOpen} onClick={(e) => menu.toggleFrom(e.currentTarget)}>
+      </Button>
+      <Button type="button" aria-label={`Zoom ${zoom}%`} title="Zoom" aria-haspopup="menu" aria-expanded={menu.isOpen} onPress={(e) => menu.toggleFrom((e.target as HTMLElement))}>
         {zoom}%
-      </button>
+      </Button>
       <Menu
         menu={menu}
         label="Zoom"

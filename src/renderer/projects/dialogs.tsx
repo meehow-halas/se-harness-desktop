@@ -1,95 +1,12 @@
-import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { HarnessProfileDto, ProjectDto, WorkspaceDto } from '../../shared/api';
 import { selectableHarnesses } from '../harnessChoices';
 import { STRINGS } from './strings';
 import { Banner } from '../ui/Banner';
-import { DialogClose } from '../ui/DialogClose';
-import { Select } from '../ui/Select';
-
-// Modal shell: focus moves in, Tab stays inside, Esc cancels, focus returns to the opener on close.
-// `busy`: a request is in flight; Escape does not close the dialog then (the result must land in it).
-export function Modal(props: { title: string; onClose(): void; busy?: boolean; describedBy?: string; wide?: boolean; output?: boolean; children: ReactNode }) {
-  const { title, onClose, busy = false, describedBy, wide = false, output = false, children } = props;
-  const titleId = useId();
-  const panelRef = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
-
-  useEffect(() => {
-    const panel = panelRef.current;
-    // With no field or button inside (the shortcut list), the panel takes focus, so Esc reaches it (018).
-    (panel?.querySelector<HTMLElement>('[data-initial-focus]') ?? panel?.querySelector<HTMLElement>('input, select, textarea, button:not(.dialog-close)') ?? panel)?.focus();
-    const returnTo = opener.current;
-    return () => returnTo?.focus?.();
-  }, []);
-
-  // Esc closes the topmost dialog wherever the focus is (it used to need focus inside the panel, so it was lost
-  // when focus sat on the body or in the terminal behind the backdrop). Capture on the window runs before the terminal
-  // and the page. An open menu inside the dialog takes its own Escape first.
-  useEffect(() => {
-    const onEscape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      const dialogs = document.querySelectorAll('[aria-modal="true"]');
-      if (dialogs[dialogs.length - 1] !== panelRef.current) return;
-      if (document.querySelector('[role="menu"]') !== null) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (!busy) onClose();
-    };
-    window.addEventListener('keydown', onEscape, true);
-    return () => window.removeEventListener('keydown', onEscape, true);
-  }, [busy, onClose]);
-
-  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (e.key !== 'Tab' || !panelRef.current) return;
-    const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>('input, select, textarea, button:not([disabled])'));
-    if (items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
-
-  return (
-    <div className="modal-backdrop">
-      <div ref={panelRef} role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy} className={output ? 'modal modal--output' : wide ? 'modal modal--wide' : 'modal'} onKeyDown={onKeyDown}>
-        <DialogClose onClick={onClose} disabled={busy} />
-        <h2 id={titleId}>{title}</h2>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-// A field with its own error, linked with aria-describedby.
-// `chevron`: a text input with a datalist keeps its free text; the app's chevron replaces the platform arrow (as on selects).
-export function Field(props: { id: string; label: string; error?: string | null; hint?: string; chevron?: boolean; children: ReactNode }) {
-  const hintId = `${props.id}-hint`;
-  const errorId = `${props.id}-error`;
-  const describedBy = [props.error ? errorId : null, props.hint ? hintId : null].filter(Boolean).join(' ') || undefined;
-  // The control is the single child element; it gets aria-describedby so the error and hint are read with it, and aria-invalid while it has an error.
-  const control = isValidElement(props.children) ? cloneElement(props.children, { 'aria-describedby': describedBy, ...(props.error ? { 'aria-invalid': true } : {}) } as Record<string, unknown>) : props.children;
-  return (
-    <div className="field">
-      <label htmlFor={props.id}>{props.label}</label>
-      {props.chevron ? <span className="select">{control}</span> : control}
-      {props.hint ? (
-        <p id={hintId} className="field-hint">
-          {props.hint}
-        </p>
-      ) : null}
-      {props.error ? (
-        <p id={errorId} className="field-error" role="alert">
-          {props.error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
+import { Button } from '../ui/Button';
+import { Icon } from '../ui/Icon';
+import { Modal } from '../ui/Dialog';
+import { Select, TextField } from '../ui/Forms';
 
 // Directory: read-only, chosen with the native dialog only (004 Directory selection).
 export function DirectoryField(props: { id: string; value: string | null; onChange(p: string | null): void; hint?: string }) {
@@ -98,47 +15,40 @@ export function DirectoryField(props: { id: string; value: string | null; onChan
     if (picked) props.onChange(picked);
   }
   return (
-    <Field id={props.id} label="Working directory" hint={props.hint}>
-      <div className="directory-row">
-        <input
-          id={props.id}
-          readOnly
-          value={props.value ?? ''}
-          placeholder="None"
-          aria-describedby={props.hint ? `${props.id}-hint` : undefined}
-        />
-        <button type="button" onClick={() => void browse()}>
-          Browse…
-        </button>
-        {props.value ? (
-          <button type="button" onClick={() => props.onChange(null)}>
-            Clear
-          </button>
-        ) : null}
-      </div>
-    </Field>
+    <div className="directory-field">
+      <TextField
+        id={props.id}
+        label="Working directory"
+        value={props.value ?? ''}
+        placeholder="None"
+        readOnly
+        hint={props.hint}
+        suffix={
+          <>
+            {props.value ? (
+              <Button iconOnly compact aria-label="Clear working directory" title="Clear" onPress={() => props.onChange(null)}>
+                <Icon name="close" />
+              </Button>
+            ) : null}
+            <Button iconOnly compact aria-label="Browse for a working directory" title="Browse…" onPress={() => void browse()}>
+              <Icon name="folder" />
+            </Button>
+          </>
+        }
+      />
+    </div>
   );
 }
 
 function HarnessSelect(props: { id: string; value: string; profiles: HarnessProfileDto[]; onChange(id: string): void }) {
-  return (
-    <Field id={props.id} label="Harness">
-      <Select
-        id={props.id}
-        value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
-      >
-        <option value="">Choose a harness</option>
-        {selectableHarnesses(props.profiles, props.value).map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-            {p.status.level === 'unavailable' ? ' (unavailable)' : ''}
-            {p.status.level === 'warning' ? ' (warning)' : ''}
-          </option>
-        ))}
-      </Select>
-    </Field>
-  );
+  const options = [
+    { id: '', label: 'Choose a harness' },
+    ...selectableHarnesses(props.profiles, props.value).map((p) => ({
+      id: p.id,
+      label: `${p.name}${p.status.level === 'unavailable' ? ' (unavailable)' : ''}${p.status.level === 'warning' ? ' (warning)' : ''}`,
+    })),
+  ];
+  return <Select id={props.id} label="Harness" selectedKey={props.value} onSelectionChange={props.onChange} options={options} />;
 }
 
 // 010 D5: Status off for this folder (the user declined Cursor status tracking). "Set up…" clears the decline
@@ -178,9 +88,9 @@ function CursorStatusBanner(props: { directory: string; onSetUp(): Promise<void>
     <>
       <Banner role="status">
         Status tracking for Cursor is off in this folder.{' '}
-        <button type="button" disabled={busy} onClick={() => void setUp()}>
+        <Button type="button" isDisabled={busy} onPress={() => void setUp()}>
           Set up…
-        </button>
+        </Button>
       </Banner>
       {error ? (
         <Banner tone="error" role="alert">
@@ -203,7 +113,8 @@ interface ProjectDialogProps {
 
 export function ProjectDialog(props: ProjectDialogProps) {
   const [name, setName] = useState(props.project?.name ?? '');
-  const [harness, setHarness] = useState(props.project?.harnessProfileId ?? '');
+  // A new project starts with the default harness (one profile is the default).
+  const [harness, setHarness] = useState(props.project?.harnessProfileId ?? props.profiles.find((p) => p.isDefault)?.id ?? '');
   const [directory, setDirectory] = useState<string | null>(props.project?.directory ?? null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -232,9 +143,7 @@ export function ProjectDialog(props: ProjectDialogProps) {
             {STRINGS.noHarness}
           </Banner>
         ) : null}
-        <Field id="project-name" label="Name">
-          <input id="project-name" value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
+        <TextField id="project-name" label="Name" value={name} onChange={setName} autoFocus />
         <HarnessSelect id="project-harness" value={harness} profiles={props.profiles} onChange={setHarness} />
         {props.project ? <p className="field-hint">{STRINGS.harnessSoon}</p> : null}
         <DirectoryField id="project-directory" value={directory} onChange={setDirectory} />
@@ -247,12 +156,12 @@ export function ProjectDialog(props: ProjectDialogProps) {
           </Banner>
         ) : null}
         <div className="dialog-actions">
-          <button className="dialog-cancel" type="button" onClick={props.onClose}>
+          <Button className="dialog-cancel" type="button" onPress={props.onClose}>
             Cancel
-          </button>
-          <button className="primary" type="submit" disabled={!canSave}>
+          </Button>
+          <Button className="primary" type="submit" isDisabled={!canSave}>
             {saving ? 'Saving…' : 'Save'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
@@ -296,9 +205,7 @@ export function WorkspaceDialog(props: WorkspaceDialogProps) {
   return (
     <Modal title={props.workspace ? 'Edit workspace' : 'New workspace'} onClose={props.onClose}>
       <form onSubmit={(e) => void submit(e)} noValidate>
-        <Field id="workspace-name" label="Name">
-          <input id="workspace-name" value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
+        <TextField id="workspace-name" label="Name" value={name} onChange={setName} autoFocus />
         <HarnessSelect id="workspace-harness" value={harness} profiles={props.profiles} onChange={setHarness} />
         {props.workspace ? <p className="field-hint">{STRINGS.harnessSoon}</p> : null}
         <DirectoryField
@@ -316,12 +223,12 @@ export function WorkspaceDialog(props: WorkspaceDialogProps) {
           </Banner>
         ) : null}
         <div className="dialog-actions">
-          <button className="dialog-cancel" type="button" onClick={props.onClose}>
+          <Button className="dialog-cancel" type="button" onPress={props.onClose}>
             Cancel
-          </button>
-          <button className="primary" type="submit" disabled={!canSave}>
+          </Button>
+          <Button className="primary" type="submit" isDisabled={!canSave}>
             {saving ? 'Saving…' : 'Save'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
@@ -372,30 +279,22 @@ export function PositionDialog(props: {
   return (
     <Modal title={`Position and size: ${props.name}`} onClose={props.onClose}>
       <form onSubmit={(e) => void submit(e)} noValidate>
-        <Field id="pos-x" label="X" error={errors.x}>
-          <input id="pos-x" inputMode="numeric" value={x} onChange={(e) => setX(e.target.value)} aria-invalid={errors.x ? true : undefined} />
-        </Field>
-        <Field id="pos-y" label="Y" error={errors.y}>
-          <input id="pos-y" inputMode="numeric" value={y} onChange={(e) => setY(e.target.value)} aria-invalid={errors.y ? true : undefined} />
-        </Field>
-        <Field id="pos-columns" label="Columns" error={errors.columns}>
-          <input id="pos-columns" inputMode="numeric" value={columns} onChange={(e) => setColumns(e.target.value)} aria-invalid={errors.columns ? true : undefined} />
-        </Field>
-        <Field id="pos-height" label="Height (px)" error={errors.height}>
-          <input id="pos-height" inputMode="numeric" value={height} onChange={(e) => setHeight(e.target.value)} aria-invalid={errors.height ? true : undefined} />
-        </Field>
+        <TextField id="pos-x" label="X" inputMode="numeric" value={x} onChange={setX} error={errors.x} autoFocus />
+        <TextField id="pos-y" label="Y" inputMode="numeric" value={y} onChange={setY} error={errors.y} />
+        <TextField id="pos-columns" label="Columns" inputMode="numeric" value={columns} onChange={setColumns} error={errors.columns} />
+        <TextField id="pos-height" label="Height (px)" inputMode="numeric" value={height} onChange={setHeight} error={errors.height} />
         {error ? (
           <Banner tone="error" role="alert">
             {error}
           </Banner>
         ) : null}
         <div className="dialog-actions">
-          <button className="dialog-cancel" type="button" onClick={props.onClose}>
+          <Button className="dialog-cancel" type="button" onPress={props.onClose}>
             Cancel
-          </button>
-          <button className="primary" type="submit" disabled={saving || hasErrors}>
+          </Button>
+          <Button className="primary" type="submit" isDisabled={saving || hasErrors}>
             {saving ? 'Saving…' : 'Save'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

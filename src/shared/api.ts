@@ -21,6 +21,7 @@ export const IPC = {
   harnessSave: 'harness:save',
   harnessRemove: 'harness:remove',
   harnessRestore: 'harness:restore',
+  harnessSetDefault: 'harness:set-default',
   harnessTmux: 'harness:tmux',
   projectList: 'projects:list',
   projectCreate: 'projects:create',
@@ -436,6 +437,8 @@ export interface HarnessProfileDto {
   provider: string | null;
   resolvedPath: string | null;
   detectedVersion: string | null;
+  // The profile a new project starts with (exactly one profile has it).
+  isDefault: boolean;
   status: HarnessStatusDto;
 }
 
@@ -461,6 +464,7 @@ export interface HarnessApi {
   save(input: HarnessProfileInput): Promise<HarnessProfileDto>;
   remove(id: string, replacementId?: string): Promise<void>;
   restoreBuiltIns(): Promise<HarnessProfileDto[]>;
+  setDefault(id: string): Promise<void>;
   tmux(): Promise<TmuxStatusDto>;
 }
 

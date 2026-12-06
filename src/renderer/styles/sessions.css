@@ -945,8 +945,8 @@ button.archive-row[aria-current='true'] {
 .archive-toolbar {
   display: flex;
   flex-wrap: wrap;
-  /* The heading and the field text share one baseline (024); labels stay above their fields. */
-  align-items: last baseline;
+  /* Both filter fields start at the same top edge, so their labels and controls line up (026 review). */
+  align-items: flex-start;
   gap: var(--space-3);
   margin-bottom: var(--space-3);
 }
@@ -968,33 +968,44 @@ button.archive-row[aria-current='true'] {
   min-width: 180px;
 }
 
+/* The select is a field too: its label sits above its trigger like the search field's label does. */
+.archive-toolbar__field.select {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .archive-group {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
 }
 
 /* Hover or keyboard focus on the toggle fills the whole group row, behind Restore too (024). */
-.archive-group-row:has(.archive-group__toggle:hover),
-.archive-group-row:has(.archive-group__toggle:focus-visible) {
-  background: var(--color-hover);
-}
-
 .archive-group__toggle {
   display: inline-flex;
   flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
   flex-wrap: wrap;
-  /* One line or several, the text sits in the middle of the button. */
+  /* One line or several, the text sits in the middle of the button; the chevron is centred on the line. */
   align-content: center;
-  align-items: baseline;
+  align-items: center;
+  justify-content: flex-start;
   gap: var(--space-2);
   min-height: var(--control-h-md);
   padding: var(--space-1) var(--control-pad-md);
   border: 0;
+  border-radius: var(--radius-control);
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.archive-group__toggle[data-hovered]:not([data-disabled]) {
+  background: var(--color-hover);
 }
 
 .archive-group__summary {
@@ -1044,10 +1055,7 @@ button.archive-row[aria-current='true'] {
 /* Restore and Delete permanently buttons of the archive (019 review): one size, room around the label, no wrap. */
 button.archive-restore {
   flex: none;
-  min-height: var(--control-h-md);
-  padding: 0 var(--space-3);
   margin-left: var(--space-2);
-  white-space: nowrap;
 }
 
 .archived-projects__row {
@@ -1066,7 +1074,9 @@ button.archive-restore {
   box-shadow: var(--shadow-pressed);
 }
 
-.project-details__tabs button[role='tab'] {
+.project-details__tabs [role='tab'] {
+  display: inline-flex;
+  align-items: center;
   min-height: var(--control-h-md);
   padding: 0 var(--control-pad-md);
   border: 0;
@@ -1079,22 +1089,22 @@ button.archive-restore {
   box-shadow: none;
 }
 
-.project-details__tabs button[role='tab']:hover:not(:disabled) {
+.project-details__tabs [role='tab'][data-hovered]:not([data-disabled]) {
   background: var(--color-hover-strong);
   color: var(--color-fg);
   box-shadow: none;
 }
 
-.project-details__tabs button[role='tab'][aria-selected='true'],
-.project-details__tabs button[role='tab'][aria-selected='true']:hover:not(:disabled),
-.project-details__tabs button[role='tab'][aria-selected='true']:active:not(:disabled) {
+.project-details__tabs [role='tab'][aria-selected='true'],
+.project-details__tabs [role='tab'][aria-selected='true'][data-hovered]:not([data-disabled]),
+.project-details__tabs [role='tab'][aria-selected='true'][data-pressed]:not([data-disabled]) {
   background: var(--gradient-selected);
   color: var(--color-fg);
   font-weight: var(--weight-strong);
   box-shadow: var(--selection-tab);
 }
 
-.project-details__tabs button[role='tab']:focus-visible {
+.project-details__tabs [role='tab'][data-focus-visible] {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
 }

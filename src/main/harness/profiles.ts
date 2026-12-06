@@ -18,9 +18,11 @@ export interface HarnessProfile {
   provider: string | null;
   resolvedPath: string | null;
   detectedVersion: string | null;
+  // The profile a new project starts with. Exactly one profile is the default (ProfileStore.setDefault).
+  isDefault: boolean;
 }
 
-export type ProfileInput = Omit<HarnessProfile, 'resolvedPath' | 'detectedVersion' | 'builtIn'> & {
+export type ProfileInput = Omit<HarnessProfile, 'resolvedPath' | 'detectedVersion' | 'builtIn' | 'isDefault'> & {
   builtIn?: BuiltInKind | null;
 };
 
@@ -102,6 +104,7 @@ interface Row {
   provider: string | null;
   resolved_path: string | null;
   detected_version: string | null;
+  is_default: number;
 }
 
 function fromRow(row: Row): HarnessProfile {
@@ -121,6 +124,7 @@ function fromRow(row: Row): HarnessProfile {
     provider: row.provider,
     resolvedPath: row.resolved_path,
     detectedVersion: row.detected_version,
+    isDefault: row.is_default === 1,
   };
 }
 
@@ -206,5 +210,24 @@ export class ProfileStore {
       this.references.reassign(id, replacementId);
     }
     this.db.prepare('DELETE FROM harness_profiles WHERE id = ?').run(id);
+    this.ensureDefault();
+  }
+
+  // Makes one profile the default; the previous default is cleared in the same transaction.
+  setDefault(id: string): void {
+    if (this.get(id) === null) throw new Error('The default must be an existing profile.');
+    this.db.transaction(() => {
+      this.db.prepare('UPDATE harness_profiles SET is_default = 0 WHERE is_default = 1').run();
+      this.db.prepare('UPDATE harness_profiles SET is_default = 1 WHERE id = ?').run(id);
+    })();
+  }
+
+  // When no profile is the default (none was set, or the default was removed), Claude Code is, or else the first profile.
+  ensureDefault(): void {
+    const has = this.db.prepare('SELECT 1 FROM harness_profiles WHERE is_default = 1').get();
+    if (has !== undefined) return;
+    const claude = this.get(builtInId('claude-code'));
+    const first = claude ?? this.list()[0];
+    if (first) this.setDefault(first.id);
   }
 }

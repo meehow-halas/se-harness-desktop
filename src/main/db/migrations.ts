@@ -211,4 +211,14 @@ export const migrations: readonly Migration[] = [
     // so no name changes retroactively.
     up: `ALTER TABLE sessions ADD COLUMN name_source TEXT NOT NULL DEFAULT 'user' CHECK (name_source IN ('default', 'auto', 'user'));`,
   },
+  {
+    version: 13,
+    name: 'default harness profile',
+    // The harness a new project starts with. At most one profile has is_default = 1 (the partial unique index). Existing
+    // and new installs get Claude Code as the default from the built-in seed (ProfileStore.ensureDefault).
+    up: `
+      ALTER TABLE harness_profiles ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1));
+      CREATE UNIQUE INDEX harness_profiles_one_default ON harness_profiles(is_default) WHERE is_default = 1;
+    `,
+  },
 ];

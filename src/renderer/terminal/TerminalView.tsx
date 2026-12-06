@@ -11,6 +11,7 @@ import { followTheme, terminalLook, terminalTheme } from './terminalTheme';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
 import { Icon } from '../ui/Icon';
+import { Button } from '../ui/Button';
 import { hasVisibleText } from './visibleText';
 
 // Typed input goes to the harness only while the session runs: not after its exit, not in a read-only (ended) view.
@@ -332,12 +333,12 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
           <div role="alert" className="terminal-view__error">
             <p>{error}</p>
             <div className="terminal-view__error-actions">
-              <button type="button" onClick={() => onBack()}>
+              <Button type="button" onPress={() => onBack()}>
                 Back to canvas
-              </button>
-              <button type="button" className="primary" onClick={() => setAttempt((n) => n + 1)}>
+              </Button>
+              <Button type="button" className="primary" onPress={() => setAttempt((n) => n + 1)}>
                 Retry
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -352,17 +353,17 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
           {escHintShown ? (
             <Banner className="terminal-view__hint">
               <p>{`Press ${isMacPlatform() ? 'Cmd' : 'Ctrl'}+Shift+B to reach the toolbar`}</p>
-              <button type="button" onClick={dismissEscHint}>
+              <Button type="button" onPress={dismissEscHint}>
                 Got it
-              </button>
+              </Button>
             </Banner>
           ) : null}
           {hintShown ? (
             <Banner className="terminal-view__hint">
               <p>{copyHintText(isMacPlatform())}</p>
-              <button type="button" onClick={dismissHint}>
+              <Button type="button" onPress={dismissHint}>
                 Got it
-              </button>
+              </Button>
             </Banner>
           ) : null}
         </div>

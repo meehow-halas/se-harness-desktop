@@ -3,6 +3,7 @@ import { App } from './App';
 import { applySystemTheme } from './theme';
 import './styles/tokens.css';
 import './styles/base.css';
+import './styles/controls.css';
 import './styles/app.css';
 import './styles/settings.css';
 

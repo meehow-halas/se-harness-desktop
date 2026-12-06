@@ -316,7 +316,7 @@ describe('shadows and gradients in style sheets', () => {
   });
 
   it('gradient tokens are used only on the elements requirement 11 lists', () => {
-    const allowed = /^(button\.(primary|destructive)(:(hover|active):not\(:disabled\))?|\.segmented__item input:checked \+ span|\.project-details__tabs button\[role='tab'\]\[aria-selected='true'\].*|(\.frame-selected > )?\.frame-header|\.tree-pane|\.pane-splitter|\.settings-sidebar|\.menu|\.modal, dialog)$/;
+    const allowed = /^(button\.(primary|destructive)(:(hover|active):not\(:disabled\))?|\.segmented__item\[data-selected\]|\.project-details__tabs \[role='tab'\]\[aria-selected='true'\].*|(\.frame-selected > )?\.frame-header|\.tree-pane|\.pane-splitter|\.settings-sidebar|\.menu|\.modal, dialog)$/;
     const used = rules.filter(({ body }) => body.includes('var(--gradient-'));
     expect(used.length).toBeGreaterThan(0);
     expect(used.map((r) => r.selector).filter((selector) => !allowed.test(selector))).toEqual([]);

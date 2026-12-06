@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
-import { Modal } from '../projects/dialogs';
+import { Modal } from '../ui/Dialog';
+import { Button } from '../ui/Button';
 
 // The one-time dialog on the first window close (007). The main process holds that close back and asks here.
 export function CloseHintDialog() {
@@ -13,12 +14,12 @@ export function CloseHintDialog() {
     <Modal title="Sessions keep running" onClose={() => setOpen(false)} describedBy={textId}>
       <p id={textId}>Closing the window does not stop your sessions. The app stays in the dock. To stop the app, use Quit in the app menu.</p>
       <div className="dialog-actions">
-        <button className="dialog-cancel" type="button" onClick={() => setOpen(false)}>
+        <Button className="dialog-cancel" type="button" onPress={() => setOpen(false)}>
           Cancel
-        </button>
-        <button type="button" className="primary" data-initial-focus onClick={() => void window.seh.app.closeWindow()}>
+        </Button>
+        <Button type="button" className="primary" autoFocus onPress={() => void window.seh.app.closeWindow()}>
           Close window
-        </button>
+        </Button>
       </div>
     </Modal>
   );

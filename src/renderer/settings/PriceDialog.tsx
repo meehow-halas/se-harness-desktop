@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import type { PriceOverrideDto, ShippedPriceDto } from '../../shared/api';
-import { Field, Modal } from '../projects/dialogs';
+import { Modal } from '../ui/Dialog';
+import { ComboBox, TextField } from '../ui/Forms';
 import {
   formForModel,
   formFromPrice,
@@ -13,6 +14,7 @@ import {
 } from './priceForm';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
+import { Button } from '../ui/Button';
 
 // The price dialog (015 D13, D14): Set price, or Edit (Update) when an override exists for the same provider and model.
 // Saving reprices the records that had no price, in one operation with the override (013 save action).
@@ -49,9 +51,9 @@ export function ShippedLine({ state, onRetry }: { state: ShipState; onRetry(): v
     return (
       <Banner tone="error" role="alert">
         <p>{`Could not load the shipped price. ${state.reason}`}</p>
-        <button type="button" onClick={onRetry}>
+        <Button type="button" onPress={onRetry}>
           Retry
-        </button>
+        </Button>
       </Banner>
     );
   }
@@ -127,8 +129,6 @@ export function PriceDialog({ start, suggestions, onClose, onSaved }: PriceDialo
     }
   }
 
-  const listId = `${ids}-providers`;
-  const modelListId = `${ids}-models`;
   const providers = [...new Set(suggestions.map((s) => s.provider))];
   const models = [...new Set(suggestions.map((s) => s.model))];
 
@@ -137,53 +137,39 @@ export function PriceDialog({ start, suggestions, onClose, onSaved }: PriceDialo
       <form onSubmit={(e) => void save(e)} noValidate>
         {/* 024 A18: two columns, read left to right and top to bottom, so the dialog fits 1000 x 640 without scrolling. */}
         <div className="price-form-grid">
-          <Field id={`${ids}-provider`} label="Provider" error={shownError('provider')} chevron>
-            <input
-              id={`${ids}-provider`}
-              list={listId}
-              readOnly={isEdit}
-              value={form.provider}
-              data-initial-focus
-              onChange={(e) => setField('provider', e.target.value)}
-              onBlur={() => blur('provider')}
-            />
-          </Field>
-          <datalist id={listId}>
-            {providers.map((p) => (
-              <option key={p} value={p} />
-            ))}
-          </datalist>
-          <Field id={`${ids}-model`} label="Model" error={shownError('model')} chevron>
-            <input
-              id={`${ids}-model`}
-              list={modelListId}
-              readOnly={isEdit}
-              value={form.model}
-              onChange={(e) => setField('model', e.target.value)}
-              onBlur={() => blur('model')}
-            />
-          </Field>
-          <datalist id={modelListId}>
-            {models.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
+          <ComboBox
+            id={`${ids}-provider`}
+            label="Provider"
+            inputValue={form.provider}
+            onInputChange={(value) => setField('provider', value)}
+            onBlur={() => blur('provider')}
+            options={providers.map((p) => ({ id: p, label: p }))}
+            error={shownError('provider')}
+            readOnly={isEdit}
+            autoFocus
+          />
+          <ComboBox
+            id={`${ids}-model`}
+            label="Model"
+            inputValue={form.model}
+            onInputChange={(value) => setField('model', value)}
+            onBlur={() => blur('model')}
+            options={models.map((m) => ({ id: m, label: m }))}
+            error={shownError('model')}
+            readOnly={isEdit}
+          />
           {PRICE_FIELDS.map((key) => (
-            <Field
+            <TextField
               key={key}
               id={`${ids}-${key}`}
               label={PRICE_LABELS[key]}
+              value={form[key]}
+              inputMode="decimal"
+              onChange={(value) => setField(key, value)}
+              onBlur={() => blur(key)}
               error={shownError(key)}
               hint={key === 'cacheWrite5m' ? CACHE_5M_HINT : undefined}
-            >
-              <input
-                id={`${ids}-${key}`}
-                inputMode="decimal"
-                value={form[key]}
-                onChange={(e) => setField(key, e.target.value)}
-                onBlur={() => blur(key)}
-              />
-            </Field>
+            />
           ))}
         </div>
         <ShippedLine state={shipped} onRetry={() => setShipAttempt((n) => n + 1)} />
@@ -191,18 +177,18 @@ export function PriceDialog({ start, suggestions, onClose, onSaved }: PriceDialo
         {saveError !== null ? (
           <Banner tone="error" role="alert">
             <p>{`Could not save the price. ${saveError}. Nothing was changed.`}</p>
-            <button type="submit" className="primary" disabled={saving}>
+            <Button type="submit" className="primary" isDisabled={saving}>
               Try again
-            </button>
+            </Button>
           </Banner>
         ) : null}
         <div className="modal-actions">
-          <button className="dialog-cancel" type="button" onClick={onClose} disabled={saving}>
+          <Button className="dialog-cancel" type="button" onPress={onClose} isDisabled={saving}>
             Cancel
-          </button>
-          <button type="submit" className="primary" disabled={!checked.ok || saving} aria-busy={saving}>
+          </Button>
+          <Button type="submit" className="primary" isDisabled={!checked.ok || saving} aria-busy={saving}>
             {saving ? 'Saving…' : isEdit ? 'Update' : 'Save price'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

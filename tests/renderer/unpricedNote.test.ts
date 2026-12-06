@@ -1,29 +1,39 @@
-import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+// @vitest-environment jsdom
+import { createElement, act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, describe, expect, it } from 'vitest';
 import { UnpricedNote } from '../../src/renderer/projects/CostSection';
 
-function buttonOf(node: ReactNode): ReactElement<{ onClick: () => void }> {
-  const children = isValidElement<{ children?: ReactNode }>(node) ? [node.props.children].flat() : [];
-  const found = children.find((c) => isValidElement(c) && c.type === 'button');
-  if (!found) throw new Error('no button');
-  return found as ReactElement<{ onClick: () => void }>;
+// The note is read and operated in the DOM: the count text, and a button that opens the Prices section.
+let container: HTMLDivElement | null = null;
+
+afterEach(() => {
+  container?.remove();
+  container = null;
+});
+
+async function render(records: number): Promise<HTMLElement> {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(createElement(UnpricedNote, { records }));
+  });
+  return container;
 }
 
 describe('records without a price under the cost summary (015 D10)', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('says how many, with a button to Settings > Prices', () => {
-    expect(renderToStaticMarkup(createElement(UnpricedNote, { records: 1 }))).toContain('1 record has no price.');
-    const markup = renderToStaticMarkup(createElement(UnpricedNote, { records: 7 }));
-    expect(markup).toContain('7 records have no price.');
-    expect(markup).toMatch(/<button type="button">Settings &gt; Prices<\/button>/);
+  it('says how many, with a button to Settings > Prices', async () => {
+    expect((await render(1)).textContent).toContain('1 record has no price.');
+    expect((await render(7)).textContent).toContain('7 records have no price.');
+    expect(container?.querySelector('button')?.textContent).toBe('Settings > Prices');
   });
 
-  it('opens the Prices section', () => {
-    const location = { hash: '#projects' };
-    vi.stubGlobal('window', { location });
-    buttonOf(UnpricedNote({ records: 2 })).props.onClick();
-    expect(location.hash).toBe('#settings/prices');
+  it('opens the Prices section', async () => {
+    window.location.hash = '#projects';
+    await render(2);
+    const button = container?.querySelector<HTMLButtonElement>('button');
+    await act(async () => button?.click());
+    expect(window.location.hash).toBe('#settings/prices');
   });
 });

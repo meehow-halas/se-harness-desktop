@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { createMenuClaim, menuKeyAction, placeMenu, type Box } from './menuKeys';
+import { Menu as AriaMenu, MenuItem as AriaMenuItem, Popover, Separator } from 'react-aria-components';
 
-// One menu behaviour for every object (017): focus on the first item; Up, Down, Home, End; Esc or an outside click
-// closes and returns focus; one menu open at a time. It is drawn on the page body, so no pane or frame clips it.
+// One menu for every object (017, 026 D7): React Aria Menu inside a Popover. Opened from a button, from the
+// keyboard (focus goes to the first enabled item), from the context-menu key or a right-click (anchored at a point).
+// The popover is portalled to the body, so no pane or frame clips it; one menu is open at a time; Esc and an outside
+// click close it and return focus to the object that opened it.
 
 export interface MenuItem {
   key: string;
@@ -23,6 +25,13 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
+export interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 export interface MenuAnchor {
   box: Box;
   align: 'start' | 'end';
@@ -31,8 +40,6 @@ export interface MenuAnchor {
   // The "..." button: a click on it is its own toggle, not an outside click.
   toggle: HTMLElement | null;
 }
-
-const claimMenu = createMenuClaim();
 
 export function useMenu() {
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
@@ -77,116 +84,72 @@ export function useMenu() {
 export type MenuState = ReturnType<typeof useMenu>;
 
 export function Menu({ menu, label, items, header }: { menu: MenuState; label: string; items: readonly MenuItem[]; header?: ReactNode }) {
-  if (menu.anchor === null) return null;
-  return <OpenMenu anchor={menu.anchor} close={menu.close} label={label} items={items} header={header} />;
-}
+  const { anchor, close } = menu;
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  if (anchor === null) return null;
+  const { box } = anchor;
+  const ownerRef = anchor.toggle;
 
-function OpenMenu({
-  anchor,
-  close,
-  label,
-  items,
-  header,
-}: {
-  anchor: MenuAnchor;
-  close(restoreFocus?: boolean): void;
-  label: string;
-  items: readonly MenuItem[];
-  header?: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const itemsIn = (): HTMLElement[] => Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-
-  // Placed before the first paint, then focus goes to the first item.
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const place = placeMenu(anchor.box, { width: el.offsetWidth, height: el.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, anchor.align);
-    el.style.left = `${place.left}px`;
-    el.style.top = `${place.top}px`;
-    itemsIn()[0]?.focus();
-  }, [anchor]);
-
-  useEffect(() => {
-    const release = claimMenu(() => close(false));
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (ref.current?.contains(target) || anchor.toggle?.contains(target)) return;
-      close(false);
-      // Focus returns unless the click itself put it on another control.
-      requestAnimationFrame(() => {
-        if (document.activeElement === null || document.activeElement === document.body) anchor.returnTo?.focus();
-      });
-    };
-    const onResize = () => close(true);
-    window.addEventListener('pointerdown', onPointerDown, true);
-    window.addEventListener('resize', onResize);
-    return () => {
-      release();
-      window.removeEventListener('pointerdown', onPointerDown, true);
-      window.removeEventListener('resize', onResize);
-    };
-  }, [anchor, close]);
-
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    // The menu is a child of its object in the React tree: its keys must not move the tree or the frame.
-    e.stopPropagation();
-    const list = itemsIn();
-    const action = menuKeyAction(
-      e.key,
-      list.findIndex((el) => el === document.activeElement),
-      list.length,
-    );
-    if (action === null) return;
-    if (action.kind === 'close') {
-      if (action.preventDefault) e.preventDefault();
-      close(true);
-      return;
-    }
-    e.preventDefault();
-    list[action.index].focus();
-  }
-
-  return createPortal(
-    <div
-      ref={ref}
-      className="menu"
-      onKeyDown={onKeyDown}
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-    >
-      {header}
-      <div role="menu" aria-label={label} className="menu__items">
-        {items.map((item) => (
-          <div key={item.key} role="none">
-            {item.separatorBefore ? <hr className="menu__separator" /> : null}
-            <button
-              type="button"
-              role="menuitem"
-              aria-label={item.ariaLabel}
-              tabIndex={-1}
-              className={['menu__item', item.danger && 'menu__item--danger', item.shortcut && 'menu__item--shortcut'].filter(Boolean).join(' ')}
-              // A disabled item stays focusable, so the keyboard never loses its place in an open menu.
-              aria-disabled={item.disabled || undefined}
-              onClick={() => {
-                if (item.disabled) return;
-                // Focus returns to the object before the choice runs, so a dialog it opens restores it on close.
-                if (!item.keepOpen) close(true);
-                item.onSelect();
-              }}
-            >
-              <span>{item.label}</span>
-              {item.detail ? <span className="menu__detail">{item.detail}</span> : null}
-              {item.shortcut ? <span className="menu__detail">{item.shortcut}</span> : null}
-            </button>
-          </div>
-        ))}
-      </div>
-    </div>,
+  // The anchor is a zero-size box at the point or over the button: the popover positions itself against it.
+  const anchorEl = createPortal(
+    <span
+      ref={anchorRef}
+      aria-hidden="true"
+      className="menu-anchor"
+      style={{ position: 'fixed', left: box.left, top: box.top, width: Math.max(0, box.right - box.left), height: Math.max(0, box.bottom - box.top), pointerEvents: 'none' }}
+    />,
     document.body,
+  );
+
+  return (
+    <>
+      {anchorEl}
+      <Popover
+        triggerRef={anchorRef}
+        isOpen
+        placement={anchor.align === 'end' ? 'bottom end' : 'bottom start'}
+        className="menu"
+        // An outside click on the opener is its own toggle (the button's onPress closes it).
+        shouldCloseOnInteractOutside={(element) => !(ownerRef?.contains(element) ?? false)}
+        onOpenChange={(open) => {
+          if (!open) close(false);
+        }}
+      >
+        {header}
+        <AriaMenu
+          aria-label={label}
+          className="menu__items"
+          autoFocus="first"
+          onAction={(key) => {
+            const item = items.find((candidate) => candidate.key === key);
+            if (!item || item.disabled) return;
+            // Focus returns to the object before the choice runs, so a dialog it opens restores it on close.
+            if (!item.keepOpen) close(true);
+            item.onSelect();
+          }}
+        >
+          {items.map((item) => (
+            <Fragment key={item.key}>
+              {item.separatorBefore ? <Separator className="menu__separator" /> : null}
+              <AriaMenuItem
+                id={item.key}
+                textValue={item.label}
+                aria-label={item.ariaLabel}
+                isDisabled={item.disabled}
+                className={({ isFocused, isDisabled }) =>
+                  ['menu__item', item.danger ? 'menu__item--danger' : null, item.shortcut ? 'menu__item--shortcut' : null, isFocused ? 'is-focused' : null, isDisabled ? 'is-disabled' : null]
+                    .filter(Boolean)
+                    .join(' ')
+                }
+              >
+                <span>{item.label}</span>
+                {item.detail ? <span className="menu__detail">{item.detail}</span> : null}
+                {item.shortcut ? <span className="menu__detail">{item.shortcut}</span> : null}
+              </AriaMenuItem>
+            </Fragment>
+          ))}
+        </AriaMenu>
+      </Popover>
+    </>
   );
 }

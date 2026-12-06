@@ -1,0 +1,254 @@
+import type { KeyboardEvent, ReactNode, Ref, RefObject } from 'react';
+import {
+  Checkbox as AriaCheckbox,
+  ComboBox as AriaComboBox,
+  FieldError,
+  Input,
+  Label,
+  ListBox,
+  ListBoxItem,
+  NumberField as AriaNumberField,
+  Popover,
+  SearchField as AriaSearchField,
+  Select as AriaSelect,
+  SelectValue,
+  Text,
+  TextArea,
+  TextField as AriaTextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  type Key,
+} from 'react-aria-components';
+import { Icon } from './Icon';
+import { Button } from './Button';
+import { UI_STRINGS } from './strings';
+
+// Form wrappers (026 D9, D10, D11): label, description (hint) and error are linked to the control by React Aria
+// (label for, aria-describedby, aria-invalid). Error text is shown below the field with the invalid token.
+
+export interface FieldShellProps {
+  label: string;
+  hint?: string;
+  error?: string | null;
+  // Hides the label visually but keeps it as the accessible name.
+  hideLabel?: boolean;
+  className?: string;
+}
+
+// Plain text field: value and onChange are controlled.
+export function TextField(props: FieldShellProps & { id: string; value: string; onChange?(value: string): void; inputMode?: 'numeric' | 'decimal' | 'text'; readOnly?: boolean; placeholder?: string; autoFocus?: boolean; onBlur?(): void; inputRef?: Ref<HTMLInputElement>; autoComplete?: string; inputClassName?: string; // Icon buttons drawn inside the field, at its end (for example Browse for a folder).
+  suffix?: ReactNode }) {
+  const { id, value, onChange, label, hint, error, hideLabel, className, inputMode, placeholder, readOnly, autoFocus, onBlur, inputRef, autoComplete, inputClassName, suffix } = props;
+  const input = <Input ref={inputRef} className={inputClassName} inputMode={inputMode} placeholder={placeholder} autoComplete={autoComplete} />;
+  return (
+    <AriaTextField id={id} value={value} onChange={onChange} onBlur={onBlur} isInvalid={Boolean(error)} isReadOnly={readOnly} autoFocus={autoFocus} className={['field', className].filter(Boolean).join(' ')}>
+      <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
+      {suffix ? <div className="field__control">{input}{suffix}</div> : input}
+      {hint ? <Text slot="description" className="field-hint">{hint}</Text> : null}
+      {error ? <FieldError className="field-error">{error}</FieldError> : null}
+    </AriaTextField>
+  );
+}
+
+// A multi-line text field.
+export function TextAreaField(props: FieldShellProps & { id: string; value: string; onChange(value: string): void; rows?: number }) {
+  const { id, value, onChange, label, hint, error, hideLabel, className, rows } = props;
+  return (
+    <AriaTextField id={id} value={value} onChange={onChange} isInvalid={Boolean(error)} className={['field', className].filter(Boolean).join(' ')}>
+      <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
+      <TextArea rows={rows} />
+      {hint ? <Text slot="description" className="field-hint">{hint}</Text> : null}
+      {error ? <FieldError className="field-error">{error}</FieldError> : null}
+    </AriaTextField>
+  );
+}
+
+// A number field: rejects values outside min and max with the caller's message (`error` is set by the caller
+// from the same range), increments by step with Arrow Up / Down. No spin buttons (026 D9).
+export function NumberField(props: FieldShellProps & { id: string; value: number | null; onChange(value: number | null): void; minValue?: number; maxValue?: number; step?: number; onBlur?(): void; onEnter?(): void }) {
+  const { id, value, onChange, label, hint, error, hideLabel, className, minValue, maxValue, step, onBlur, onEnter } = props;
+  return (
+    <AriaNumberField
+      id={id}
+      value={value ?? Number.NaN}
+      onChange={(next) => onChange(Number.isNaN(next) ? null : next)}
+      minValue={minValue}
+      maxValue={maxValue}
+      step={step}
+      onBlur={onBlur}
+      isInvalid={Boolean(error)}
+      className={['field', className].filter(Boolean).join(' ')}
+    >
+      <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
+      <Input inputMode="numeric" onKeyDown={(e) => { if (e.key === 'Enter') onEnter?.(); }} />
+      {hint ? <Text slot="description" className="field-hint">{hint}</Text> : null}
+      {error ? <FieldError className="field-error">{error}</FieldError> : null}
+    </AriaNumberField>
+  );
+}
+
+export interface SelectOption {
+  id: string;
+  label: string;
+  disabled?: boolean;
+}
+
+// A select with the app's chevron at md padding (023 R23). The list opens in a popover as wide as the field.
+export function Select(props: FieldShellProps & { id: string; selectedKey: string | null; onSelectionChange(key: string): void; options: readonly SelectOption[]; placeholder?: string; disabled?: boolean }) {
+  const { id, selectedKey, onSelectionChange, options, label, hint, error, hideLabel, className, placeholder, disabled } = props;
+  return (
+    <AriaSelect
+      id={id}
+      selectedKey={selectedKey}
+      onSelectionChange={(key: Key | null) => {
+        if (key !== null) onSelectionChange(String(key));
+      }}
+      isInvalid={Boolean(error)}
+      isDisabled={disabled}
+      placeholder={placeholder}
+      className={['field', 'select', className].filter(Boolean).join(' ')}
+    >
+      <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
+      <Button className="select__trigger">
+        <SelectValue className="select__value" />
+        <Icon name="chevron-down" className="select__chevron" />
+      </Button>
+      {hint ? <Text slot="description" className="field-hint">{hint}</Text> : null}
+      {error ? <FieldError className="field-error">{error}</FieldError> : null}
+      <Popover className="list-popover" placement="bottom start">
+        <ListBox className="list-box">
+          {options.map((option) => (
+            <ListBoxItem key={option.id} id={option.id} textValue={option.label} isDisabled={option.disabled} className="list-item">
+              {option.label}
+            </ListBoxItem>
+          ))}
+        </ListBox>
+      </Popover>
+    </AriaSelect>
+  );
+}
+
+// A free-text field with suggestions. Typed text that matches no suggestion is kept (allowsCustomValue).
+export function ComboBox(props: FieldShellProps & { id: string; inputValue: string; onInputChange(value: string): void; onBlur?(): void; options: readonly SelectOption[]; onSelectSuggestion?(id: string): void; readOnly?: boolean; autoFocus?: boolean }) {
+  const { id, inputValue, onInputChange, options, label, hint, error, hideLabel, className, onSelectSuggestion, onBlur, readOnly, autoFocus } = props;
+  return (
+    <AriaComboBox
+      id={id}
+      inputValue={inputValue}
+      onInputChange={onInputChange}
+      allowsCustomValue
+      menuTrigger="focus"
+      isReadOnly={readOnly}
+      autoFocus={autoFocus}
+      onBlur={onBlur}
+      isInvalid={Boolean(error)}
+      onSelectionChange={(key: Key | null) => {
+        if (key !== null) onSelectSuggestion?.(String(key));
+      }}
+      className={['field', 'combobox', className].filter(Boolean).join(' ')}
+    >
+      <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
+      <div className="combobox__row">
+        <Input />
+        <Button iconOnly className="combobox__trigger" aria-label={UI_STRINGS.showSuggestions(label)}>
+          <Icon name="chevron-down" />
+        </Button>
+      </div>
+      {hint ? <Text slot="description" className="field-hint">{hint}</Text> : null}
+      {error ? <FieldError className="field-error">{error}</FieldError> : null}
+      <Popover className="list-popover" placement="bottom start">
+        <ListBox className="list-box" items={options.map((o) => ({ ...o }))}>
+          {(option: SelectOption) => (
+            <ListBoxItem id={option.id} textValue={option.label} isDisabled={option.disabled} className="list-item">
+              {option.label}
+            </ListBoxItem>
+          )}
+        </ListBox>
+      </Popover>
+    </AriaComboBox>
+  );
+}
+
+// A checkbox or on/off setting (026 requirement 1: a checkbox stays a checkbox).
+export function Checkbox(props: { isSelected: boolean; onChange(value: boolean): void; children: ReactNode; isDisabled?: boolean; className?: string; describedBy?: string; inputRef?: RefObject<HTMLInputElement | null> }) {
+  return (
+    <AriaCheckbox isSelected={props.isSelected} onChange={props.onChange} isDisabled={props.isDisabled} inputRef={props.inputRef} aria-describedby={props.describedBy} className={['checkbox', props.className].filter(Boolean).join(' ')}>
+      {({ isSelected }) => (
+        <>
+          <div className="checkbox__box" aria-hidden="true">
+            {isSelected ? <Icon name="check" /> : null}
+          </div>
+          {props.children}
+        </>
+      )}
+    </AriaCheckbox>
+  );
+}
+
+// The segmented control (theme setting, 026 D9): single selection, arrows move between items, no empty selection.
+export function SegmentedControl<T extends string>(props: {
+  label: string;
+  value: T;
+  onChange(value: T): void;
+  items: readonly { id: T; label: string }[];
+  isDisabled?: boolean;
+  className?: string;
+  describedBy?: string;
+}) {
+  return (
+    <ToggleButtonGroup
+      aria-describedby={props.describedBy}
+      aria-label={props.label}
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={[props.value]}
+      isDisabled={props.isDisabled}
+      onSelectionChange={(keys) => {
+        const next = [...keys][0];
+        if (next !== undefined) props.onChange(String(next) as T);
+      }}
+      className={['segmented', props.className].filter(Boolean).join(' ')}
+    >
+      {props.items.map((item) => (
+        <ToggleButton key={item.id} id={item.id} className="segmented__item">
+          {item.label}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
+}
+
+// A search field: the label is visible, the clear button comes from React Aria.
+export function SearchField(props: FieldShellProps & { id: string; value?: string; defaultValue?: string; onChange?(value: string): void; placeholder?: string; inputRef?: Ref<HTMLInputElement>; describedBy?: string }) {
+  const { id, value, defaultValue, onChange, label, hint, className, placeholder, inputRef, describedBy } = props;
+  return (
+    <AriaSearchField id={id} value={value} defaultValue={defaultValue} onChange={onChange} className={['field', 'search-field', className].filter(Boolean).join(' ')}>
+      <Label>{label}</Label>
+      <Input ref={inputRef} placeholder={placeholder} aria-describedby={describedBy} />
+      {hint ? <Text slot="description" className="field-hint">{hint}</Text> : null}
+    </AriaSearchField>
+  );
+}
+
+// The command palette's query (026 deviation, logged): a combobox whose list and active row the palette draws itself
+// (its keys and aria-activedescendant are its own). React Aria's TextField cannot carry the combobox role, so this one
+// wrapper keeps the native input inside ui/, the only place raw controls may live.
+export function PaletteInput(props: { label: string; value: string; onChange(value: string): void; onKeyDown(e: KeyboardEvent<HTMLInputElement>): void; placeholder: string; listId: string; activeId?: string; autoFocus?: boolean }) {
+  const { label, value, onChange, onKeyDown, placeholder, listId, activeId, autoFocus } = props;
+  return (
+    <input
+      className="palette__field"
+      type="text"
+      role="combobox"
+      aria-label={label}
+      aria-expanded="true"
+      aria-controls={listId}
+      aria-activedescendant={activeId}
+      placeholder={placeholder}
+      autoFocus={autoFocus}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={onKeyDown}
+    />
+  );
+}

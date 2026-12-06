@@ -1,0 +1,343 @@
+/* Shared control wrappers (026): React Aria exposes state as data-* attributes; these rules style those states.
+   Tokens only; no colour literals. */
+
+/* Field triggers (select, combobox) take the field look of base.css. */
+.select__trigger,
+.combobox__row input {
+  min-height: var(--control-h-md);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font: var(--text-body);
+}
+
+.select__trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: 0 var(--control-pad-md);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.select__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select__chevron {
+  flex: none;
+  color: var(--color-muted);
+}
+
+.select[data-hovered] .select__trigger,
+.select__trigger[data-hovered] {
+  background: var(--color-hover-strong);
+}
+
+.select__trigger[data-focus-visible],
+.combobox__row:has(input:focus-visible) {
+  border-radius: var(--radius-control);
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* The ring is drawn by the whole field (the row), not by the text input alone. */
+.combobox__row input:not([type='checkbox']):not([type='radio']):focus-visible {
+  outline: none;
+  border-color: var(--color-border-strong);
+}
+
+.select__trigger[data-disabled] {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.field[data-invalid] .select__trigger,
+.field[data-invalid] .combobox__row input {
+  border-color: var(--color-error);
+}
+
+/* Combobox: the input and its disclosure button share one field. */
+.combobox__row {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+}
+
+.combobox__row input:not([type='checkbox']):not([type='radio']) {
+  flex: 1;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.tabs__list {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+
+.combobox__trigger {
+  flex: none;
+  width: var(--control-h-md);
+  min-height: var(--control-h-md);
+  margin: 0;
+  border: 1px solid var(--color-border-strong);
+  border-left: 0;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  box-shadow: none;
+}
+
+.combobox__trigger[data-hovered] {
+  background: var(--color-hover-strong);
+  color: var(--color-fg);
+}
+
+.combobox__trigger[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Popups from select and combobox: the list sits above the dialog's content. */
+.list-popover {
+  z-index: 70;
+  /* At least as wide as its field (React Aria sets --trigger-width); wider when the longest option needs it, never off screen. */
+  min-width: var(--trigger-width);
+  max-width: calc(100vw - var(--space-4));
+  max-height: 280px;
+  overflow: auto;
+  padding: var(--space-1);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--elevation-overlay);
+}
+
+.list-box {
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+
+.list-item {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h-md);
+  padding: 0 var(--control-pad-md);
+  border-radius: var(--radius-control);
+  color: var(--color-fg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.list-item[data-focused],
+.list-item[data-hovered] {
+  background: var(--color-hover);
+}
+
+.list-item[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.list-item[data-selected] {
+  background: var(--color-selected);
+  font-weight: var(--weight-strong);
+}
+
+.list-item[data-disabled] {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+/* Checkbox: a native input inside a label; the box is drawn by the wrapper (026 requirement 1). */
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
+  color: var(--color-fg);
+  cursor: pointer;
+}
+
+.checkbox[data-disabled] {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.checkbox__box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--color-fg);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 4px;
+  background: var(--color-surface);
+}
+
+.checkbox__box .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.checkbox[data-hovered] .checkbox__box {
+  background: var(--color-hover-strong);
+}
+
+.checkbox[data-selected] .checkbox__box {
+  background: var(--color-selected);
+  border-color: var(--color-accent);
+}
+
+.checkbox[data-focus-visible] .checkbox__box {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.checkbox[data-invalid] .checkbox__box {
+  border-color: var(--color-error);
+}
+
+/* Search field: the clear button sits in the field, and the label stays visible. */
+.search-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Tabs: a React Aria tablist. Selected and hovered states come from data-* (sessions.css holds the segmented look). */
+.tabs__panel[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Data tables: a grid with sortable headers. The sort chevron turns when ascending. */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.data-table__column {
+  padding: 0 var(--space-3);
+  color: var(--color-muted);
+  text-align: start;
+  font-weight: var(--weight-strong);
+  cursor: default;
+}
+
+.data-table__column--end,
+.data-table__cell--end {
+  text-align: end;
+}
+
+.data-table__column[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.data-table__column[data-allows-sorting] {
+  cursor: pointer;
+}
+
+.data-table__sort {
+  display: inline-block;
+  margin-inline-start: var(--space-1);
+  vertical-align: middle;
+  transition: transform var(--motion);
+}
+
+.data-table__sort--asc {
+  transform: rotate(180deg);
+}
+
+.data-table__cell {
+  padding: var(--space-1) var(--space-3);
+}
+
+.data-table__row[data-hovered] {
+  background: var(--color-hover);
+}
+
+.data-table__row[data-selected] {
+  background: var(--color-selected-row);
+}
+
+.data-table__row[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.data-table__empty {
+  padding: var(--space-4) var(--space-3);
+  color: var(--color-muted);
+  text-align: center;
+}
+
+/* Tooltip: React Aria shows it on hover and keyboard focus. */
+.tooltip {
+  z-index: 80;
+  max-width: 320px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font: var(--text-caption, var(--text-body));
+  box-shadow: var(--elevation-overlay);
+  pointer-events: none;
+}
+
+/* Link-styled button: reads as a link, keeps the button's keyboard behaviour. */
+.link-button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  text-decoration: underline;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.link-button[data-hovered] {
+  color: var(--color-accent-hover);
+}
+
+.link-button[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Toast text: the message takes the free width. */
+.toast__text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Buttons: state from data-* (React Aria), focus ring only for keyboard focus (026 D2). */
+button[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+button[data-pressed]:not([data-disabled]) {
+  box-shadow: var(--shadow-pressed);
+}
+
+/* Focus rings that sit inside a clipped container (a tab track, an accordion row) are drawn inside the control. */
+[role='tab'][data-focus-visible],
+.archive-group__toggle[data-focus-visible] {
+  outline-offset: -2px;
+}
