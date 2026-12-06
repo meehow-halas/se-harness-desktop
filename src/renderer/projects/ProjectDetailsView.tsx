@@ -25,6 +25,8 @@ import { TabPanelBox, Tabs } from '../ui/Tabs';
 import { sessionStatusView } from '../status/sessionStatus';
 import { ARCHIVE_STATUS_LABELS } from './archiveFilter';
 import { Button } from '../ui/Button';
+import { DeleteArchivedWorkspaceDialog } from '../sessions/SessionDialogs';
+import { STRINGS } from './strings';
 
 // Project details (014): the top bar, the cost region reserved for 015, and the Archive section with the stored
 // output viewer beside it (two columns above 720 px, stacked below).
@@ -83,6 +85,9 @@ export function ProjectDetailsView({
 }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [restoring, setRestoring] = useState<Record<string, { busy: boolean; error: string | null }>>({});
+  // Permanent delete of an archived workspace (028): the group whose dialog is open, and the status text after success.
+  const [deleteTarget, setDeleteTarget] = useState<ArchiveListGroupDto | null>(null);
+  const [deletedNotice, setDeletedNotice] = useState('');
   // The archive row whose stored output is shown (014): null shows the viewer's "Select a session" state.
   const [viewing, setViewing] = useState<ArchiveListSessionDto | null>(null);
   const [tab, setTab] = useState<DetailsTab>('overview');
@@ -178,6 +183,9 @@ export function ProjectDetailsView({
 
   return (
     <section className="project-details" aria-label={`Project details: ${project.name}`}>
+      <p role="status" className="visually-hidden">
+        {deletedNotice}
+      </p>
       <header className="project-details__bar">
         <div className="project-details__nav">
           <Button type="button" className="ghost compact" onPress={onBack}>
@@ -287,6 +295,19 @@ export function ProjectDetailsView({
                   </Button>
                 </div>
               ) : null}
+              {deleteTarget !== null ? (
+                <DeleteArchivedWorkspaceDialog
+                  workspace={{ id: deleteTarget.workspaceId, name: deleteTarget.workspaceName }}
+                  onDeleted={() => {
+                    setDeletedNotice(STRINGS.deleteWorkspace.deleted(deleteTarget.workspaceName));
+                    setDeleteTarget(null);
+                    // The deleted group is gone: focus goes to this page's heading, then the list reloads.
+                    heading.current?.focus();
+                    refresh();
+                  }}
+                  onClose={() => setDeleteTarget(null)}
+                />
+              ) : null}
               {views.map(({ group: g, matching }) => {
                 const open = (expanded ?? []).includes(g.workspaceId);
                 const panelId = `archive-panel-${g.workspaceId}`;
@@ -328,6 +349,20 @@ export function ProjectDetailsView({
                           aria-busy={restoreState?.busy === true}
                         >
                           <Icon name="restore" />
+                        </Button>
+                      ) : null}
+                      {g.workspaceArchived ? (
+                        <Button
+                          iconOnly
+                          compact
+                          type="button"
+                          className="archive-restore destructive"
+                          aria-label={STRINGS.deleteWorkspace.triggerLabel(g.workspaceName)}
+                          title={STRINGS.deleteWorkspace.trigger}
+                          onPress={() => setDeleteTarget(g)}
+                          isDisabled={restoreState?.busy === true}
+                        >
+                          <Icon name="trash" />
                         </Button>
                       ) : null}
                     </div>

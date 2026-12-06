@@ -6,6 +6,7 @@ import type { Session } from '../sessions/sessionStore';
 import { archiveList } from './archiveList';
 import { archiveProjectTree, listArchivedProjects, restoreProject, restoreWorkspace } from './archiveRestore';
 import { hardDeleteProject, projectCounts } from './hardDelete';
+import { hardDeleteWorkspace, workspaceCounts } from './workspaceHardDelete';
 import type { ProjectStore } from './projectStore';
 
 // Workspace soft delete, project archive/restore (019) and project hard delete over IPC (014). Sessions are stopped
@@ -21,6 +22,8 @@ export interface ProjectArchiveDeps {
   now(): string;
   // Drops a session's status-summary state once its row is removed with the project (011).
   forgetSession?(sessionId: string): void;
+  // Tells the renderer that sessions and costs changed (028: the workspace's rows and usage are gone).
+  changed?(): void;
 }
 
 // The folders whose .cursor/hooks.json may hold the app's entries: the directory of every Cursor workspace or Cursor
@@ -113,5 +116,16 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
     // The rows go with the project, so their unread marks go too (011). Running ones were soft-deleted above.
     for (const w of deps.projects.listAllWorkspaces(projectId)) for (const s of deps.sessionsOf(w.id)) deps.forgetSession?.(s.id);
     return { ...hardDeleteProject(deps.db, projectId), cursorDirectories };
+  });
+
+  // Workspace (hard, 028): only an archived workspace with no running session; refusals remove nothing. The ids are
+  // read before the rows go, so their per-session state is dropped only after the delete succeeded.
+  ipc.handle(IPC.workspaceDeleteCounts, (_e, id: unknown) => workspaceCounts(deps.db, requireId(id, 'workspace')));
+  ipc.handle(IPC.workspaceDeleteHard, (_e, id: unknown) => {
+    const workspaceId = requireId(id, 'workspace');
+    const { counts, sessionIds } = hardDeleteWorkspace(deps.db, workspaceId);
+    for (const sessionId of sessionIds) deps.forgetSession?.(sessionId);
+    deps.changed?.();
+    return counts;
   });
 }

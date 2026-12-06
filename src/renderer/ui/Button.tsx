@@ -1,4 +1,4 @@
-import type { AriaRole, FocusEvent, KeyboardEvent, Ref } from 'react';
+import { useEffect, useRef, type AriaRole, type FocusEvent, type KeyboardEvent, type Ref } from 'react';
 import { Button as AriaButton, type ButtonProps as AriaButtonProps } from 'react-aria-components';
 import { Tooltip } from './Tooltip';
 
@@ -15,6 +15,8 @@ interface BaseProps extends Omit<AriaButtonProps, 'className' | 'children' | 'on
   role?: AriaRole;
   'aria-expanded'?: boolean;
   'aria-selected'?: boolean;
+  // React Aria drops aria-busy, so it is set on the element after render (see Button below).
+  'aria-busy'?: boolean;
   onFocus?(e: FocusEvent<HTMLButtonElement>): void;
   onKeyDown?(e: KeyboardEvent<HTMLButtonElement>): void;
   [dataAttr: `data-${string}`]: string | undefined;
@@ -33,12 +35,31 @@ const VARIANT_CLASS: Record<Variant, string | undefined> = {
   link: 'link-button',
 };
 
-export function Button({ ref, variant = 'default', compact = false, iconOnly = false, className, title, ...rest }: ButtonProps) {
+function assignRef(ref: Ref<HTMLButtonElement> | undefined, element: HTMLButtonElement | null): void {
+  if (typeof ref === 'function') ref(element);
+  else if (ref) ref.current = element;
+}
+
+export function Button({ ref, variant = 'default', compact = false, iconOnly = false, className, title, 'aria-busy': ariaBusy, ...rest }: ButtonProps) {
   const classes = [iconOnly ? 'icon-button' : null, compact ? 'compact' : null, VARIANT_CLASS[variant] ?? null, className ?? null]
     .filter(Boolean)
     .join(' ');
+  // React Aria does not forward aria-busy to the DOM, so the element gets it here after each render.
+  const element = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (ariaBusy !== undefined) element.current?.setAttribute('aria-busy', String(ariaBusy));
+  }, [ariaBusy]);
   // The iconOnly/aria-label pairing is checked by the ButtonProps union above; the rest is the React Aria Button's own props.
-  const button = <AriaButton {...(rest as AriaButtonProps)} ref={ref} className={classes || undefined} />;
+  const button = (
+    <AriaButton
+      {...(rest as AriaButtonProps)}
+      ref={(el: HTMLButtonElement | null) => {
+        element.current = el;
+        assignRef(ref, el);
+      }}
+      className={classes || undefined}
+    />
+  );
   // A `title` is the control's tooltip (026 D10, requirement 14): React Aria Tooltip, on hover and keyboard focus.
   if (!title) return button;
   return <Tooltip text={title}>{button}</Tooltip>;

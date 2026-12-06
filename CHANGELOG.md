@@ -4,7 +4,14 @@
 
 ### Changed
 
+- 028-permanently-delete-an-archived-workspace (2026-12-06): Permanently delete an archived workspace: trash button, confirm dialog, main-process hard delete (0.6.0)
 - 027-public-release-workflow-and-pre-public-repository-audit (2026-12-06): Added tag-triggered release workflow publishing installers and checksums to GitHub Releases, CODEOWNERS, and release/pre-public audit docs.
+
+## [0.6.0] - 2026-12-06
+
+### Added
+
+- 028-permanently-delete-an-archived-workspace: "Delete permanently…" on an archived workspace in the project Archive list. A confirmation shows its session counts; on confirm the workspace, its sessions, stored output, thumbnails, turns, links and cost history are removed from the app database. Files on disk are not touched.
 
 ## [0.5.0] - 2026-12-06
 

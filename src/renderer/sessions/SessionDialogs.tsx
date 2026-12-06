@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { HarnessProfileDto, ProjectDeleteResultDto, SessionDto, WorkspaceDto } from '../../shared/api';
+import type {
+  HarnessProfileDto,
+  ProjectDeleteResultDto,
+  SessionDto,
+  WorkspaceDeleteCountsDto,
+  WorkspaceDto,
+} from '../../shared/api';
+import { STRINGS } from '../projects/strings';
 import { defaultNewSessionHarness, selectableHarnesses } from '../harnessChoices';
 import { DirectoryField } from '../projects/dialogs';
 import { Modal } from '../ui/Dialog';
@@ -369,6 +376,84 @@ export function DeleteProjectDialog({
           </Button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+// Permanent delete of an archived workspace (028): counts, then a confirmation without a name field. The first step
+// (archive) already happened, so this is the second deliberate step. Cancel has the initial focus.
+export function DeleteArchivedWorkspaceDialog({
+  workspace,
+  onDeleted,
+  onClose,
+}: {
+  workspace: { id: string; name: string };
+  onDeleted(result: WorkspaceDeleteCountsDto): void;
+  onClose(): void;
+}) {
+  const [counts, setCounts] = useState<WorkspaceDeleteCountsDto | null>(null);
+  const [countError, setCountError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
+
+  const loadCounts = useCallback(() => {
+    setCountError(null);
+    window.seh.projects.workspaceDeleteCounts(workspace.id).then(setCounts, (err: unknown) => setCountError(reasonOf(err)));
+  }, [workspace.id]);
+  useEffect(() => loadCounts(), [loadCounts]);
+
+  async function remove() {
+    if (deleting || counts === null) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      onDeleted(await window.seh.projects.deleteWorkspace(workspace.id));
+    } catch (err) {
+      setError(STRINGS.deleteWorkspace.failed(reasonOf(err)));
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <Modal title={STRINGS.deleteWorkspace.title(workspace.name)} onClose={onClose} busy={deleting}>
+      {countError !== null ? (
+        <Banner tone="error" role="alert">
+          <p>{`${STRINGS.deleteWorkspace.countError} ${countError}`}</p>
+          <Button type="button" onPress={loadCounts}>
+            {STRINGS.retry}
+          </Button>
+        </Banner>
+      ) : counts === null ? (
+        <SkeletonRows count={1} label={STRINGS.deleteWorkspace.workspaceData} status={STRINGS.deleteWorkspace.counting} />
+      ) : (
+        <p>{STRINGS.deleteWorkspace.body(counts.sessions, counts.archived)}</p>
+      )}
+      {error !== null ? (
+        <Banner tone="error" role="alert">
+          <p>{error}</p>
+        </Banner>
+      ) : null}
+      <div className="dialog-actions">
+        <Button className="dialog-cancel" type="button" ref={cancel} onPress={onClose} isDisabled={deleting}>
+          {STRINGS.deleteWorkspace.cancel}
+        </Button>
+        <Button
+          className="destructive"
+          type="button"
+          onPress={() => void remove()}
+          isDisabled={counts === null || countError !== null || deleting}
+          aria-busy={deleting}
+        >
+          {deleting
+            ? STRINGS.deleteWorkspace.deleting
+            : error !== null
+              ? STRINGS.deleteWorkspace.tryAgain
+              : STRINGS.deleteWorkspace.confirm}
+        </Button>
+      </div>
     </Modal>
   );
 }

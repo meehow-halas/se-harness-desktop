@@ -50,6 +50,9 @@ export const IPC = {
   projectArchive: 'projects:archive',
   projectRestore: 'projects:restore',
   workspaceRestore: 'workspaces:restore',
+  // Permanent delete of an archived workspace (028): counts, then the delete.
+  workspaceDeleteCounts: 'workspaces:delete-counts',
+  workspaceDeleteHard: 'workspaces:delete-hard',
   projectArchivedList: 'projects:archived-list',
   sessionStoredOutput: 'sessions:stored-output',
   sessionRename: 'sessions:rename',
@@ -520,6 +523,9 @@ export interface ProjectsApi {
   // Hard delete (014): counts for the confirmation, then the delete with the typed name.
   deleteCounts(projectId: string): Promise<ProjectDeleteCountsDto>;
   deleteProject(projectId: string, typedName: string): Promise<ProjectDeleteResultDto>;
+  // Permanent delete of an archived workspace (028): counts for the confirmation, then the delete.
+  workspaceDeleteCounts(workspaceId: string): Promise<WorkspaceDeleteCountsDto>;
+  deleteWorkspace(workspaceId: string): Promise<WorkspaceDeleteCountsDto>;
   archiveList(projectId: string): Promise<ArchiveListGroupDto[]>;
   storedOutput(sessionId: string): Promise<StoredOutputDto | null>;
   // Archive and restore (019). Archive stops running sessions first; restore never starts a process.
@@ -527,6 +533,12 @@ export interface ProjectsApi {
   archivedList(): Promise<ArchivedProjectDto[]>;
   restoreProject(projectId: string): Promise<RestoreResultDto>;
   restoreWorkspace(workspaceId: string): Promise<RestoreResultDto>;
+}
+
+// Permanent delete of an archived workspace (028): its sessions and archived sessions (the counts removed).
+export interface WorkspaceDeleteCountsDto {
+  sessions: number;
+  archived: number;
 }
 
 // Archived projects list (019): newest archive first. Counts are those archived together with the project.

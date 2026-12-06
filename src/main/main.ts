@@ -407,6 +407,10 @@ async function bootstrap(): Promise<void> {
     profileBuiltIn: (profileId) => profiles.get(profileId)?.builtIn ?? null,
     now: () => new Date().toISOString(),
     forgetSession: (id) => summary?.forget(id),
+    changed: () => {
+      mainWindow?.webContents.send(IPC.sessionsChanged);
+      mainWindow?.webContents.send(IPC.usageChanged);
+    },
   });
   registerStoredOutputIpc(ipcMain, sessionOutput);
   // The `sehd` commands (016) over the status socket: the caller is the token's session.

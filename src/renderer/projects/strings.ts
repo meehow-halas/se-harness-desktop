@@ -30,4 +30,21 @@ export const STRINGS = {
   loading: 'Loading projects…',
   noHarness: 'Add a harness profile in Settings > Harnesses before creating a project.',
   harnessSoon: 'Applies to new workspaces and sessions only. Existing ones keep their harness.',
+  // Permanent delete of an archived workspace (028).
+  deleteWorkspace: {
+    trigger: 'Delete permanently…',
+    triggerLabel: (name: string): string => `Delete workspace ${name} permanently`,
+    title: (name: string): string => `Delete workspace "${name}" permanently?`,
+    body: (sessions: number, archived: number): string =>
+      `This permanently removes the workspace, ${sessions} sessions (${archived} archived), their stored output and all cost history. This cannot be undone. The directory on disk is not touched.`,
+    counting: 'Counting…',
+    workspaceData: 'Workspace data',
+    cancel: 'Cancel',
+    countError: 'Could not read the workspace data.',
+    confirm: 'Delete workspace permanently',
+    deleting: 'Deleting…',
+    tryAgain: 'Try again',
+    failed: (reason: string): string => `Could not delete the workspace. ${reason}. Nothing was removed.`,
+    deleted: (name: string): string => `Workspace "${name}" deleted permanently.`,
+  },
 } as const;

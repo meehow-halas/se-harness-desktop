@@ -36,6 +36,7 @@ function setup(options: { failStop?: boolean } = {}) {
     ({ id, name: id, workspaceId: 'w1', harnessProfileId: 'h', tmuxName: `seh-${id}`, status, deletedAt: null }) as Session;
   const sessions = [sessionRow('s1', 'running'), sessionRow('s2', 'exited')];
   const log: string[] = [];
+  const forgotten: string[] = [];
   const projects = new ProjectStore(db, () => NOW);
   const deps: ProjectArchiveDeps = {
     db,
@@ -54,10 +55,11 @@ function setup(options: { failStop?: boolean } = {}) {
     },
     profileBuiltIn: () => null,
     now: () => NOW,
+    forgetSession: (id) => void forgotten.push(id),
   };
   const fake = fakeIpc();
   registerProjectArchiveIpc(fake.target, deps);
-  return { db, log, call: (channel: string, ...args: unknown[]) => fake.call(channel, ...args) };
+  return { db, log, forgotten, call: (channel: string, ...args: unknown[]) => fake.call(channel, ...args) };
 }
 
 const stamp = (db: Database.Database, table: 'projects' | 'workspaces' | 'sessions', id: string): string | null =>
@@ -113,6 +115,28 @@ describe('restore and the archived list over IPC (019)', () => {
 
     await expect(call(IPC.workspaceRestore, 'w1')).resolves.toMatchObject({ status: 'restored', workspaces: 1 });
     expect(stamp(db, 'workspaces', 'w1')).toBeNull();
+  });
+});
+
+describe('permanent delete of an archived workspace (028) over IPC', () => {
+  it('counts the sessions, then deletes the archived workspace and forgets its sessions', async () => {
+    const { db, call, forgotten } = setup();
+    await call(IPC.workspaceArchive, 'w1');
+    // The fixture's soft delete stub neither stamps nor ends sessions; the real archive flow does both, so do it here.
+    db.prepare("UPDATE sessions SET deleted_at = ?, status = 'exited' WHERE workspace_id = 'w1'").run(NOW);
+
+    await expect(call(IPC.workspaceDeleteCounts, 'w1')).resolves.toEqual({ sessions: 2, archived: 2 });
+    await expect(call(IPC.workspaceDeleteHard, 'w1')).resolves.toEqual({ sessions: 2, archived: 2 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM workspaces WHERE id = ?').get('w1')).toEqual({ n: 0 });
+    expect(forgotten.sort()).toEqual(['s1', 's2']);
+  });
+
+  it('refuses a live workspace and removes nothing; forgets no session', async () => {
+    const { db, call, forgotten } = setup();
+
+    await expect(call(IPC.workspaceDeleteHard, 'w1')).rejects.toThrow('not archived');
+    expect(db.prepare('SELECT COUNT(*) AS n FROM workspaces WHERE id = ?').get('w1')).toEqual({ n: 1 });
+    expect(forgotten).toEqual([]);
   });
 });
 
