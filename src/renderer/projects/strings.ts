@@ -60,5 +60,6 @@ export const STRINGS = {
     tryAgain: 'Try again',
     failed: (reason: string): string => `Can't start a shell. ${reason}`,
     resize: 'Resize shell',
+    splitView: 'Split view',
   },
 } as const;

@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_LAYOUT,
+  displayedMode,
+  displayedWidthPct,
+  enteredLayout,
+  keyWidthPct,
+  layoutKey,
+  parseLayout,
+  pointerWidthPct,
+  shellWidthClamped,
+  widthBounds,
+} from '../../src/renderer/shells/sessionLayout';
+
+// Per-session shell layout (029 D1, D4, D13, D14).
+describe('session shell layout', () => {
+  it('keys the stored value by session id', () => {
+    expect(layoutKey('abc')).toBe('session.shellLayout.abc');
+    expect(layoutKey('xyz')).not.toBe(layoutKey('abc'));
+  });
+
+  it('reads a stored object and falls back to the defaults for anything unknown', () => {
+    expect(parseLayout({ mode: 'split', shellWidthPct: 60, shellShown: true })).toEqual({
+      mode: 'split',
+      shellWidthPct: 60,
+      shellShown: true,
+    });
+    expect(parseLayout(undefined)).toEqual(DEFAULT_LAYOUT);
+    expect(parseLayout('split')).toEqual(DEFAULT_LAYOUT);
+    expect(parseLayout({ mode: 'stack', shellWidthPct: 'wide', shellShown: 'yes' })).toEqual(DEFAULT_LAYOUT);
+    expect(parseLayout({ mode: 'split', shellWidthPct: 5, shellShown: false }).shellWidthPct).toBe(25);
+  });
+
+  it('keeps both panes at least 320 px wide', () => {
+    expect(widthBounds(1000)).toEqual({ min: 32, max: 68 });
+    expect(widthBounds(640)).toEqual({ min: 50, max: 50 });
+    expect(widthBounds(600)).toBeNull();
+  });
+
+  it('displays Replace when the body is too narrow for two panes, without changing the stored mode', () => {
+    const split = { mode: 'split' as const, shellWidthPct: 50, shellShown: true };
+    expect(displayedMode(split, 1000)).toBe('split');
+    expect(displayedMode(split, 600)).toBe('replace');
+    expect(split.mode).toBe('split');
+  });
+
+  it('moves a stored width into the allowed range for the current body', () => {
+    expect(displayedWidthPct({ mode: 'split', shellWidthPct: 75, shellShown: true }, 640)).toBe(50);
+    expect(displayedWidthPct({ mode: 'split', shellWidthPct: 30, shellShown: true }, 1000)).toBe(32);
+  });
+
+  it('shows the session terminal on entry in Replace, whatever visibility is stored; Split keeps it', () => {
+    expect(enteredLayout({ mode: 'replace', shellWidthPct: 50, shellShown: true }).shellShown).toBe(false);
+    expect(enteredLayout({ mode: 'split', shellWidthPct: 50, shellShown: true }).shellShown).toBe(true);
+  });
+});
+
+describe('splitter width (029 D10, D14)', () => {
+  it('clamps a drag or key value to 25–75 % and the 320 px minimum', () => {
+    // 1200 px body: 320 px is 26.67 %, so the 320 px minimum is the binding limit at both ends.
+    expect(shellWidthClamped(10, 1200)).toBeCloseTo(26.67, 2);
+    expect(shellWidthClamped(90, 1200)).toBeCloseTo(73.33, 2);
+    expect(shellWidthClamped(40, 1200)).toBe(40);
+    // 800 px body: the 320 px minimum for each pane gives 40–60 %.
+    expect(shellWidthClamped(70, 800)).toBe(60);
+    expect(shellWidthClamped(10, 800)).toBe(40);
+  });
+
+  it('falls back to the plain 25–75 % clamp when the body cannot hold two panes', () => {
+    expect(shellWidthClamped(90, 500)).toBe(75);
+    expect(shellWidthClamped(-3, 500)).toBe(25);
+  });
+
+  it('reads the shell share from the pointer: the shell sits on the right', () => {
+    expect(pointerWidthPct(800, { right: 1000, width: 1000 })).toBe(20);
+    expect(pointerWidthPct(250, { right: 1000, width: 1000 })).toBe(75);
+  });
+
+  it('steps 5 % per arrow key, Left widening the shell, and ignores other keys', () => {
+    expect(keyWidthPct(50, 'ArrowLeft')).toBe(55);
+    expect(keyWidthPct(50, 'ArrowRight')).toBe(45);
+    expect(keyWidthPct(50, 'Enter')).toBeNull();
+  });
+});

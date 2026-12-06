@@ -19,6 +19,21 @@ import { ANNOUNCE_BATCH_MS, announcementFor, type StatusNotice } from '../status
 import { claimedHeight, collapsedFrameHeight, columnsFor, findClusterPosition, findFreePosition, frameWidthForColumns, effectiveHeight, fitLayout, frameHeightForRows, minFrameHeight, NEW_FRAME_COLUMNS, overlaps, snap, workspaceFrame } from '../../shared/canvasLayout';
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { ShellPanel } from '../shells/ShellPanel';
+import { SidePane } from '../shells/SidePane';
+import {
+  displayedMode,
+  displayedWidthPct,
+  enteredLayout,
+  keyWidthPct,
+  layoutJson,
+  layoutKey,
+  parseLayout,
+  pointerWidthPct,
+  DEFAULT_LAYOUT,
+  shellWidthClamped,
+  widthBounds,
+  type SessionLayout,
+} from '../shells/sessionLayout';
 import type { ShellScopeDto } from '../../shared/api';
 import { hasShellDirectory, type ShellDirectoryRows } from '../shells/shellDirectory';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
@@ -186,6 +201,10 @@ function asStringArray(value: unknown): string[] {
 function reasonOf(err: unknown): string {
   return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err);
 }
+
+// Focus that shows the ring though it was moved by script (the close chord): the last input was the keyboard.
+const FOCUS_RETRY_FRAMES = 10;
+const KEYBOARD_FOCUS: FocusOptions & { focusVisible: boolean } = { focusVisible: true };
 
 export function ProjectsView() {
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -384,6 +403,15 @@ export function ProjectsView() {
   const [openSession, setOpenSession] = useState<SessionDto | null>(null);
   // The in-app shell shown now (029): docked under a session, or full-body for a workspace or project.
   const [shellView, setShellView] = useState<{ scope: ShellScopeDto; name: string } | null>(null);
+  // The open session's layout (029 D13): loaded when the session view opens; null until then.
+  const [layoutState, setLayoutState] = useState<{ sessionId: string; value: SessionLayout } | null>(null);
+  // A session whose shell was asked for before its layout loaded: shown once the layout is read.
+  const pendingShowRef = useRef<string | null>(null);
+  // The body's width (for the 320 px rule) and the splitter's drag value while a drag is running.
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const bodyObserver = useRef<ResizeObserver | null>(null);
+  const [bodyPx, setBodyPx] = useState(0);
+  const [dragPct, setDragPct] = useState<number | null>(null);
   // Opening a session unmounts the canvas; a focus request left from before must not be replayed on return (020).
   useClearFocusRequestOnOpen(openSession?.id ?? null, setFocusRequest);
   // Screen reader mode (006 D11): the OS report or the Settings > General toggle. Off if neither can be read.
@@ -439,15 +467,155 @@ export function ProjectsView() {
     return hasShellDirectory(scope, shellRows());
   }
 
+  // The session's layout as it is shown now, or null while it loads (or no session is open).
+  const sessionLayoutNow: SessionLayout | null =
+    openSession !== null && layoutState?.sessionId === openSession.id ? layoutState.value : null;
+
+  // Loads the layout of the session view that opens (D4, D13). Replace always starts on the session terminal.
+  useEffect(() => {
+    const id = openSession?.id ?? null;
+    if (id === null) {
+      setLayoutState(null);
+      return;
+    }
+    let active = true;
+    window.seh.settings.get(layoutKey(id)).then(
+      (stored) => {
+        if (!active) return;
+        const saved = parseLayout(stored);
+        const base = enteredLayout(saved);
+        const value = pendingShowRef.current === id ? { ...base, shellShown: true } : base;
+        if (pendingShowRef.current === id) pendingShowRef.current = null;
+        setLayoutState({ sessionId: id, value });
+        // Write back only when entering changed the stored value (D13).
+        if (JSON.stringify(layoutJson(value)) !== JSON.stringify(layoutJson(saved))) {
+          void window.seh.settings.set(layoutKey(id), layoutJson(value));
+        }
+      },
+      () => {
+        if (!active) return;
+        if (pendingShowRef.current === id) pendingShowRef.current = null;
+        setLayoutState({ sessionId: id, value: DEFAULT_LAYOUT });
+      },
+    );
+    return () => {
+      active = false;
+      if (pendingShowRef.current === id) pendingShowRef.current = null;
+    };
+  }, [openSession?.id]);
+
+  // The body's width, read again on every resize (the 320 px rule and the splitter's percentages).
+  const setBodyRef = useCallback((el: HTMLDivElement | null) => {
+    bodyRef.current = el;
+    bodyObserver.current?.disconnect();
+    bodyObserver.current = null;
+    if (el === null) return;
+    setBodyPx(el.getBoundingClientRect().width);
+    const observer = new ResizeObserver((entries) => setBodyPx(entries[0]?.contentRect.width ?? 0));
+    observer.observe(el);
+    bodyObserver.current = observer;
+  }, []);
+
+  function updateSessionLayout(patch: Partial<SessionLayout>): void {
+    if (openSession === null || sessionLayoutNow === null) return;
+    const id = openSession.id;
+    const next: SessionLayout = { ...sessionLayoutNow, ...patch };
+    setLayoutState({ sessionId: id, value: next });
+    // Write only a change: the same value is already stored (D13).
+    if (JSON.stringify(layoutJson(next)) === JSON.stringify(layoutJson(sessionLayoutNow))) return;
+    window.seh.settings.set(layoutKey(id), layoutJson(next)).catch((err: unknown) => {
+      toasts.show({ text: `Could not save the shell layout. ${reasonOf(err)}`, retry: null });
+    });
+  }
+
+  // Shows the shell of the open session (D4). Focus goes to the shell terminal (it takes focus on attach).
+  function showSessionShell(): void {
+    updateSessionLayout({ shellShown: true });
+    setAnnouncement(`${STRINGS.shell.title} shown`);
+  }
+
+  // Hides the session's shell; the process keeps running. Focus returns to the session terminal (D4).
+  function hideSessionShell(): void {
+    updateSessionLayout({ shellShown: false });
+    setAnnouncement(`${STRINGS.shell.title} hidden`);
+    requestAnimationFrame(() => terminalRef.current?.focus());
+  }
+
+  function focusShellTerminal(): void {
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.side-pane .xterm-helper-textarea')?.focus());
+  }
+
   function openShell(scope: ShellScopeDto, name: string) {
     if (!shellOk(scope)) return;
+    if (scope.kind === 'session') {
+      if (openSession?.id === scope.id && sessionLayoutNow !== null) showSessionShell();
+      else pendingShowRef.current = scope.id;
+      focusShellTerminal();
+      setAnnouncement(`${STRINGS.shell.title} opened: ${name}`);
+      return;
+    }
     setShellView({ scope, name });
     setAnnouncement(`${STRINGS.shell.title} opened: ${name}`);
   }
 
   function hideShell() {
     setShellView(null);
+    if (openSession !== null) {
+      hideSessionShell();
+      return;
+    }
     setAnnouncement(`${STRINGS.shell.title} hidden`);
+  }
+
+  // Replace ↔ Split (D12): the shell stays shown and gets focus.
+  function toggleSplitLayout(): void {
+    if (sessionLayoutNow === null) return;
+    const shownSplit = displayedMode(sessionLayoutNow, bodyPx) === 'split';
+    updateSessionLayout({ mode: shownSplit ? 'replace' : 'split' });
+    focusShellTerminal();
+  }
+
+  // Width of the shell pane in Split, kept inside the 25–75 % range and the 320 px minimum (D14).
+  function setShellWidth(pct: number, save: boolean): void {
+    const value = shellWidthClamped(pct, bodyPx);
+    if (save) {
+      setDragPct(null);
+      updateSessionLayout({ shellWidthPct: value });
+    } else {
+      setDragPct(value);
+    }
+  }
+
+  function onSplitterPointerDown(e: React.PointerEvent<HTMLDivElement>): void {
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function onSplitterPointerMove(e: React.PointerEvent<HTMLDivElement>): void {
+    const body = bodyRef.current;
+    if (body === null || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const rect = body.getBoundingClientRect();
+    setShellWidth(pointerWidthPct(e.clientX, rect), false);
+  }
+
+  function onSplitterPointerUp(e: React.PointerEvent<HTMLDivElement>): void {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    e.currentTarget.releasePointerCapture(e.pointerId);
+    if (dragPct !== null) setShellWidth(dragPct, true);
+  }
+
+  // A cancelled drag (lost pointer, system gesture) drops the unsaved width: the stored one applies again.
+  function onSplitterPointerCancel(e: React.PointerEvent<HTMLDivElement>): void {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    setDragPct(null);
+  }
+
+  // Arrow keys (D10): Left widens the shell, Right narrows it; each press is saved.
+  function onSplitterKey(e: React.KeyboardEvent<HTMLDivElement>): void {
+    if (sessionLayoutNow === null) return;
+    const next = keyWidthPct(displayedWidthPct(sessionLayoutNow, bodyPx), e.key);
+    if (next === null) return;
+    e.preventDefault();
+    setShellWidth(next, true);
   }
 
   function onTileAction(session: SessionDto, action: SessionTileAction) {
@@ -475,18 +643,26 @@ export function ProjectsView() {
   }
 
   // Leaving the open view also closes the history panel: it belongs to one session's view.
-  function closeOpenView() {
+  // The canvas may not have the tile in focus-ready state on the first frame after the view unmounts: retry a few frames
+  // until the tile button is the active element.
+  function focusTileWhenReady(sessionId: string, byKeyboard: boolean, framesLeft: number): void {
+    requestAnimationFrame(() => {
+      const tile = document.querySelector<HTMLButtonElement>(`[data-session-id="${CSS.escape(sessionId)}"] .session-tile__open`);
+      tile?.focus(byKeyboard ? KEYBOARD_FOCUS : undefined);
+      if (tile !== null && document.activeElement === tile) return;
+      if (framesLeft > 0) focusTileWhenReady(sessionId, byKeyboard, framesLeft - 1);
+    });
+  }
+  // byKeyboard: the chord returns focus to the tile with a focus ring; a click does not (focusVisible, Chromium 109+).
+  function closeOpenView(byKeyboard = false) {
     const returnTo = openSession?.id ?? null;
     setOpenSession(null);
     setHistoryOpen(false);
     // A session's shell belongs to its open view: it is hidden with it (the shell keeps running).
-    if (shellView?.scope.kind === 'session') setShellView(null);
     setAnnouncement('Back on canvas');
     // Focus returns to the tile the session was opened from (006 D15); the canvas re-renders first, so wait a frame.
     if (returnTo !== null) {
-      requestAnimationFrame(() => {
-        document.querySelector<HTMLButtonElement>(`[data-session-id="${CSS.escape(returnTo)}"] .session-tile__open`)?.focus();
-      });
+      focusTileWhenReady(returnTo, byKeyboard, FOCUS_RETRY_FRAMES);
     }
   }
 
@@ -583,7 +759,11 @@ export function ProjectsView() {
       const ws = ctx.projectWorkspaces.find((w) => w.id === ctx.currentId);
       if (ws) void quickStart(ws);
     } else if (action === 'backToCanvas') {
-      if (openSession) closeOpenView();
+      // With focus in a shown shell, the chord hides that shell only (029 D4); otherwise it leaves the session view.
+      if (!openSession) return;
+      const shellFocused = !!document.activeElement?.closest('.side-pane');
+      if (shellFocused && sessionLayoutNow?.shellShown === true) hideSessionShell();
+      else closeOpenView(true);
     } else if (action === 'nextSession' || action === 'previousSession') {
       const target = cycleSessionTarget({
         order: ctx.order,
@@ -622,14 +802,18 @@ export function ProjectsView() {
   // shell terminal; with no shell shown, it opens the shell (which takes focus on attach).
   function toggleSessionShell(): void {
     if (openSession === null) return;
-    const shownHere = shellView?.scope.kind === 'session' && shellView.scope.id === openSession.id;
-    if (!shownHere) {
-      openShell({ kind: 'session', id: openSession.id }, openSession.name);
+    if (sessionLayoutNow === null) {
+      pendingShowRef.current = openSession.id;
       return;
     }
-    const inShell = !!document.activeElement?.closest('.shell-panel');
-    if (inShell) terminalRef.current?.focus();
-    else document.querySelector<HTMLElement>('.shell-panel__terminal .xterm-helper-textarea')?.focus();
+    if (sessionLayoutNow.shellShown) {
+      const inShell = !!document.activeElement?.closest('.side-pane');
+      if (inShell) hideSessionShell();
+      else focusShellTerminal();
+      return;
+    }
+    showSessionShell();
+    focusShellTerminal();
   }
   // Zoom keys belong to the canvas (Canvas.tsx listens itself); the palette and the menu re-send them as a key press.
   function sendZoomKey(key: '=' | '-' | '0'): void {
@@ -1731,7 +1915,7 @@ export function ProjectsView() {
                   ref={backButton}
                   type="button"
                   className="ghost compact"
-                  onPress={closeOpenView}
+                  onPress={() => closeOpenView()}
                   aria-label="Back to canvas"
                   aria-keyshortcuts="Control+Shift+W Meta+Shift+W"
                   title={withChord('Back to canvas', primaryChord('backToCanvas', platform))}
@@ -1747,7 +1931,7 @@ export function ProjectsView() {
                 {(() => {
                   // Open shell / Hide shell (029 D3, D5): pressed while this session's shell is shown.
                   const shellScope: ShellScopeDto = { kind: 'session', id: openNow.id };
-                  const pressed = shellView?.scope.kind === 'session' && shellView.scope.id === openNow.id;
+                  const pressed = sessionLayoutNow?.shellShown === true;
                   const enabled = shellOk(shellScope);
                   const label = pressed ? STRINGS.shell.hide : STRINGS.shell.open;
                   return (
@@ -1794,42 +1978,78 @@ export function ProjectsView() {
                   {endedBannerText(openNow)}
                 </p>
               ) : null}
-              <div className="open-view__body">
-                {openNow.status === 'lost' ? (
-                  <LostView
-                    session={openNow}
-                    lastScreen={thumbnails[openSession.id] ?? null}
-                    onOpenDetails={() => openDetails(selectedProject?.id ?? openNow.workspaceId, openNow.id)}
-                  />
-                ) : (
-                  <TerminalView
-                    ref={terminalRef}
-                    key={openSession.id}
-                    sessionId={openSession.id}
-                    name={openSession.name}
-                    screenReaderMode={screenReaderMode}
-                    readOnly={openNow.status !== 'running'}
-                    onBack={closeOpenView}
-                    onFocusBar={() => backButton.current?.focus()}
-                    onSearch={() => setHistoryOpen(true)}
-                    starting={openNow.status === 'running' && (liveStatus[openNow.id] === undefined || liveStatus[openNow.id] === 'starting')}
-                    harnessName={profileName(openNow.harnessProfileId)}
-                  />
-                )}
-                {shellView?.scope.kind === 'session' && shellView.scope.id === openNow.id ? (
-                  <ShellPanel
-                    scope={shellView.scope}
-                    name={openNow.name}
-                    docked
-                    hideLabel={STRINGS.shell.hide}
-                    screenReaderMode={screenReaderMode}
-                    // Hide returns focus to the session terminal (029 D4).
-                    onHide={() => {
-                      hideShell();
-                      requestAnimationFrame(() => terminalRef.current?.focus());
-                    }}
-                  />
-                ) : null}
+              {(() => {
+                // Replace: one view at a time, the other kept mounted (its process and scrollback stay). Split: side by side.
+                const shown = sessionLayoutNow?.shellShown === true;
+                const mode = sessionLayoutNow ? displayedMode(sessionLayoutNow, bodyPx) : 'replace';
+                const split = shown && mode === 'split';
+                const widthPct = sessionLayoutNow ? (dragPct ?? displayedWidthPct(sessionLayoutNow, bodyPx)) : 50;
+                const sessionHidden = shown && mode === 'replace';
+                return (
+                  <div
+                    ref={setBodyRef}
+                    className={['open-view__body', split ? 'open-view__body--split' : null].filter(Boolean).join(' ')}
+                  >
+                    <div className={['open-view__session', sessionHidden ? 'is-hidden' : null].filter(Boolean).join(' ')}>
+                      {openNow.status === 'lost' ? (
+                        <LostView
+                          session={openNow}
+                          lastScreen={thumbnails[openSession.id] ?? null}
+                          onOpenDetails={() => openDetails(selectedProject?.id ?? openNow.workspaceId, openNow.id)}
+                        />
+                      ) : (
+                        <TerminalView
+                          ref={terminalRef}
+                          key={openSession.id}
+                          sessionId={openSession.id}
+                          name={openSession.name}
+                          screenReaderMode={screenReaderMode}
+                          readOnly={openNow.status !== 'running'}
+                          onBack={() => closeOpenView()}
+                          onFocusBar={() => backButton.current?.focus()}
+                          onSearch={() => setHistoryOpen(true)}
+                          starting={openNow.status === 'running' && (liveStatus[openNow.id] === undefined || liveStatus[openNow.id] === 'starting')}
+                          harnessName={profileName(openNow.harnessProfileId)}
+                        />
+                      )}
+                    </div>
+                    {shown ? (
+                      <>
+                        {split ? (
+                          <div
+                            className="open-view__splitter"
+                            role="separator"
+                            aria-orientation="vertical"
+                            aria-label={STRINGS.shell.resize}
+                            aria-valuemin={Math.round(widthBounds(bodyPx)?.min ?? 25)}
+                            aria-valuemax={Math.round(widthBounds(bodyPx)?.max ?? 75)}
+                            aria-valuenow={Math.round(widthPct)}
+                            tabIndex={0}
+                            onPointerDown={onSplitterPointerDown}
+                            onPointerMove={onSplitterPointerMove}
+                            onPointerUp={onSplitterPointerUp}
+                            onPointerCancel={onSplitterPointerCancel}
+                            onKeyDown={onSplitterKey}
+                          />
+                        ) : null}
+                        <SidePane
+                          kind="shell"
+                          name={openNow.name}
+                          hideLabel={STRINGS.shell.hide}
+                          split={{ pressed: sessionLayoutNow !== null && displayedMode(sessionLayoutNow, bodyPx) === 'split', onToggle: toggleSplitLayout }}
+                          className={split ? 'side-pane--split' : 'side-pane--full'}
+                          style={split ? { flexBasis: `${widthPct}%` } : undefined}
+                          onHide={hideSessionShell}
+                        >
+                          <ShellPanel
+                            scope={{ kind: 'session', id: openNow.id }}
+                            name={openNow.name}
+                            screenReaderMode={screenReaderMode}
+                            onHide={hideSessionShell}
+                          />
+                        </SidePane>
+                      </>
+                    ) : null}
                 {historyOpen && openNow.status !== 'lost' ? (
                   <HistorySearchPanel
                     key={openSession.id}
@@ -1841,17 +2061,14 @@ export function ProjectsView() {
                     onJumped={() => terminalRef.current?.focus()}
                   />
                 ) : null}
-              </div>
+                  </div>
+                );
+              })()}
             </div>
           ) : shellView !== null && shellView.scope.kind !== 'session' ? (
-            <ShellPanel
-              scope={shellView.scope}
-              name={shellView.name}
-              docked={false}
-              hideLabel={STRINGS.shell.back}
-              screenReaderMode={screenReaderMode}
-              onHide={hideShell}
-            />
+            <SidePane kind="shell" name={shellView.name} hideLabel={STRINGS.shell.back} className="side-pane--full" onHide={hideShell}>
+              <ShellPanel scope={shellView.scope} name={shellView.name} screenReaderMode={screenReaderMode} onHide={hideShell} />
+            </SidePane>
           ) : selectedProject && workspaces.length > 0 ? (
             <Canvas
               currentWorkspaceId={appContext().currentId}

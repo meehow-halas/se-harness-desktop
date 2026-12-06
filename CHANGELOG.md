@@ -12,7 +12,7 @@
 
 ### Added
 
-- 029-open-a-shell-from-a-session-workspace-or-project: "Open shell" opens an in-app login shell in the directory of a session, workspace or project (session, else workspace, else project). One shell per object, kept in the app's tmux server; it ends with the archive or delete of its object and with "End sessions" on quit, and survives "Leave sessions in background". Shells are not sessions: no status, cost, notification or sehd entry. Cmd/Ctrl+Shift+T switches focus between a session's terminal and its shell (opens the shell when none is shown).
+- 029-open-a-shell-from-a-session-workspace-or-project: "Open shell" opens an in-app login shell in the directory of a session, workspace or project (session, else workspace, else project). One shell per object, kept in the app's tmux server; it ends with the archive or delete of its object and with "End sessions" on quit, and survives "Leave sessions in background". Shells are not sessions: no status, cost, notification or sehd entry. The shell shows in the open session either full-size (Replace, Cmd/Ctrl+Shift+T switches between session and shell) or beside the session terminal (Split, resizable 25–75 %, "Split view" toggle); layout, width and visibility are remembered per session.
 
 ## [0.6.0] - 2026-12-06
 

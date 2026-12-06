@@ -170,6 +170,7 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
       rows: [
         row('New session', chordsFor('newSession', platform)),
         row('Back to canvas', chordsFor('backToCanvas', platform)),
+        row('Hide shell (when the shell has focus)', chordsFor('backToCanvas', platform)),
         row('Next session', chordsFor('nextSession', platform)),
         row('Previous session', chordsFor('previousSession', platform)),
         row('Next session needing input', chordsFor('nextNeedsInput', platform)),
