@@ -33,7 +33,7 @@ export function ShortcutListDialog(props: { platform: ShortcutPlatform; hasWorks
           </section>
         ))}
       </div>
-      <p className="shortcut-list__footer">In a terminal, Esc and Ctrl+C always go to the harness.</p>
+      <p className="shortcut-list__footer">{`In a terminal, Esc and ${platform === 'mac' ? '⌃C' : 'Ctrl+C'} always go to the harness.`}</p>
     </Modal>
   );
 }

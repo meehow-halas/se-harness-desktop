@@ -5,6 +5,7 @@ import { priceDialogStart } from './priceDialogStart';
 import { saveToastText } from './priceForm';
 import { RowMenu } from '../ui/RowMenu';
 import { Banner } from '../ui/Banner';
+import { EmptyState } from '../ui/EmptyState';
 import { SkeletonRows } from '../ui/Skeleton';
 
 // Settings > Prices (015 D12, D14; 013 Q5, Q7). Two lists: the models that have records without a price, and the
@@ -135,7 +136,7 @@ export function PricesView() {
         {load.state === 'loading' ? (
           <SkeletonRows count={1} label="Loading models" status="Loading models…" />
         ) : null}
-        {data !== null && data.unpriced.length === 0 ? <div className="empty-state empty-state--start"><p>Every model in your history has a price.</p></div> : null}
+        {data !== null && data.unpriced.length === 0 ? <EmptyState icon="check-circle" text="Every model in your history has a price." /> : null}
         {data !== null && data.unpriced.length > 0 ? (
           <ul className="price-rows">
             {data.unpriced.map((p) => (
@@ -155,7 +156,7 @@ export function PricesView() {
         {load.state === 'loading' ? (
           <SkeletonRows count={1} label="Loading your prices" status="Loading your prices…" />
         ) : null}
-        {data !== null && data.overrides.length === 0 ? <div className="empty-state empty-state--start"><p>No custom prices yet.</p></div> : null}
+        {data !== null && data.overrides.length === 0 ? <EmptyState icon="info" text="No custom prices yet." /> : null}
         {data !== null && data.overrides.length > 0 ? (
           <div className="cost-table-wrap">
           <table className="price-table">

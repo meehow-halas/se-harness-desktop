@@ -1,4 +1,7 @@
 import { useEffect, useReducer, useRef, type FormEvent, type KeyboardEvent } from 'react';
+
+// The search runs this long after the last keystroke (Enter runs it at once).
+export const SEARCH_DEBOUNCE_MS = 300;
 import { HISTORY_RESULT_CAP, type HistorySearchDto } from '../../shared/api';
 import { nextMenuIndex } from './SessionTile';
 import { Banner } from '../ui/Banner';
@@ -158,10 +161,22 @@ export function HistorySearchPanel({ sessionId, onClose, onJumped }: HistorySear
   const list = useRef<HTMLUListElement>(null);
   // Each search takes a number; only the newest one may change the panel (an older answer arriving late is dropped).
   const gate = useRef(searchGate()).current;
+  // The pending debounced search (null when none is waiting).
+  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     queryRef.current?.focus();
+    return () => {
+      if (debounce.current !== null) clearTimeout(debounce.current);
+    };
   }, []);
+
+  function cancelDebounce() {
+    if (debounce.current !== null) {
+      clearTimeout(debounce.current);
+      debounce.current = null;
+    }
+  }
 
   async function run(text: string) {
     const mine = gate.next();
@@ -190,6 +205,7 @@ export function HistorySearchPanel({ sessionId, onClose, onJumped }: HistorySear
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    cancelDebounce();
     void run(queryText.current);
   }
 
@@ -244,6 +260,13 @@ export function HistorySearchPanel({ sessionId, onClose, onJumped }: HistorySear
           defaultValue=""
           onChange={(e) => {
             queryText.current = e.target.value;
+            // Searching follows the typing: one search after the query has been still for 300 ms.
+            cancelDebounce();
+            const text = e.target.value;
+            debounce.current = setTimeout(() => {
+              debounce.current = null;
+              void run(text);
+            }, SEARCH_DEBOUNCE_MS);
           }}
           aria-describedby="history-status"
         />

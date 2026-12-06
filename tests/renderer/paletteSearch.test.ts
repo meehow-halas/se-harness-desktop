@@ -73,10 +73,11 @@ describe('palette option name (022)', () => {
   });
 
   it('the final status of an archived session reads as ended', () => {
-    expect(archivedStatusLabel('killed')).toBe('Killed');
-    expect(archivedStatusLabel('lost')).toBe('Lost');
-    expect(archivedStatusLabel('exited')).toBe('Exited');
+    expect(archivedStatusLabel({ status: 'killed', exitCode: null })).toBe('Killed');
+    expect(archivedStatusLabel({ status: 'lost', exitCode: null })).toBe('Lost');
+    expect(archivedStatusLabel({ status: 'exited', exitCode: 3 })).toBe('Exited (3)');
+    expect(archivedStatusLabel({ status: 'exited', exitCode: null })).toBe('Exited (?)');
     // A running row should never be archived; it does not claim an end it did not have.
-    expect(archivedStatusLabel('running')).toBe('Unknown');
+    expect(archivedStatusLabel({ status: 'running', exitCode: null })).toBe('Unknown');
   });
 });

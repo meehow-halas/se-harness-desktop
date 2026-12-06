@@ -16,7 +16,7 @@ export function parseThemeChoice(value: unknown): ThemeChoice {
 }
 
 export const THEME_COLOURS: Readonly<Record<ResolvedTheme, { canvas: string; termBg: string; termFg: string }>> = {
-  light: { canvas: '#fffbeb', termBg: '#fffbeb', termFg: '#1f1f1f' },
+  light: { canvas: '#f6f9fc', termBg: '#f6f9fc', termFg: '#1c2530' },
   dark: { canvas: '#21222c', termBg: '#282a36', termFg: '#f8f8f2' },
 };
 

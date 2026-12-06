@@ -529,6 +529,11 @@ button.node-menu {
   background: transparent;
 }
 
+/* 025: the Fit all icon button is a square 32 px target, not a text button. */
+.zoom-toolbar .zoom-toolbar__fit {
+  min-width: var(--control-h-md);
+}
+
 .viewport-banner {
   position: absolute;
   top: var(--space-3);
@@ -572,6 +577,7 @@ button.node-menu {
 }
 
 .palette {
+  position: relative;
   width: 560px;
   max-width: calc(100vw - var(--space-6));
   max-height: min(70vh, 100%);
@@ -598,6 +604,37 @@ button.node-menu {
 .palette__list {
   overflow-y: auto;
   padding: 0 var(--space-2) var(--space-2);
+}
+
+/* 025: the shadow sits over the bottom of the list and never takes a pointer event. */
+.palette__shadow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 12px;
+  pointer-events: none;
+  box-shadow: var(--shadow-scroll);
+}
+
+@media (forced-colors: active) {
+  .palette__shadow {
+    height: 1px;
+    box-shadow: none;
+    background: CanvasText;
+  }
+}
+
+.palette__subgroup {
+  padding: var(--space-2) var(--space-2) 0;
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.palette__count {
+  margin-left: auto;
+  color: var(--color-muted);
+  font: var(--text-caption);
 }
 
 .palette__group,

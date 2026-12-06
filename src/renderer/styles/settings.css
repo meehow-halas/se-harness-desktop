@@ -82,8 +82,9 @@
   max-width: none;
 }
 
-/* 024 A16: the cards of Settings > Prices share one width; only the text around them is capped. */
-.settings-content--wide > section > :not(.card--wide, .card) {
+/* 024 A16: the cards of Settings > Prices share one width; only the text around them is capped.
+   A dialog's backdrop (025) is fixed to the window, so it is left out of the cap. */
+.settings-content--wide > section > :not(.card--wide, .card, .modal-backdrop) {
   max-width: 720px;
 }
 

@@ -20,16 +20,17 @@ import {
   type ArchiveStatusFilter,
 } from './archiveFilter';
 import { Select } from '../ui/Select';
+import { sessionStatusView } from '../status/sessionStatus';
+import { ARCHIVE_STATUS_LABELS } from './archiveFilter';
 
 // Project details (014): the top bar, the cost region reserved for 015, and the Archive section with the stored
 // output viewer beside it (two columns above 720 px, stacked below).
 
-// The state part of an archive row's status text (exit code, killed, lost). The date is shown separately.
-export function archiveStatusText(s: Pick<ArchiveListSessionDto, 'status' | 'exitCode'>): string {
-  if (s.status === 'running') return 'Running';
-  if (s.status === 'exited') return `exited (${s.exitCode ?? '?'})`;
-  if (s.status === 'killed') return 'killed';
-  return 'lost';
+// The status text of an archive row (025): the one ended status (Exited (<code>), Killed, Lost). A running row shows its
+// live label when one is given; an archived row stored as running has no known end, so it shows Unknown.
+export function archiveStatusText(s: Pick<ArchiveListSessionDto, 'status' | 'exitCode' | 'archived'>, liveLabel?: string): string {
+  if (s.status === 'running') return s.archived || liveLabel === undefined ? 'Unknown' : liveLabel;
+  return sessionStatusView(s).label;
 }
 
 // The date of a row: the deletion for an archived session, the end for an ended one.
@@ -283,7 +284,7 @@ export function ProjectDetailsView({
             <Select id={statusId} value={status} onChange={(e) => setStatus(e.target.value as ArchiveStatusFilter)}>
               {ARCHIVE_STATUS_FILTERS.map((f) => (
                 <option key={f} value={f}>
-                  {f === 'all' ? 'All statuses' : f}
+                  {ARCHIVE_STATUS_LABELS[f]}
                 </option>
               ))}
             </Select>

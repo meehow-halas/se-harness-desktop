@@ -13,7 +13,8 @@ import type {
   WorkspaceDto,
 } from '../../shared/api';
 import type { OpenRequestDto } from '../../shared/notifications';
-import { StatusBadge } from '../status/StatusBadge';
+import { SessionStatusBadge } from '../status/StatusBadge';
+import { sessionStatusView } from '../status/sessionStatus';
 import { staleById, statusById } from '../status/snapshot';
 import { ANNOUNCE_BATCH_MS, announcementFor, type StatusNotice } from '../status/announce';
 import { claimedHeight, collapsedFrameHeight, columnsFor, findClusterPosition, findFreePosition, frameWidthForColumns, effectiveHeight, fitLayout, frameHeightForRows, minFrameHeight, NEW_FRAME_COLUMNS, overlaps, snap, workspaceFrame } from '../../shared/canvasLayout';
@@ -27,7 +28,7 @@ import { SidebarSearchButton } from './SidebarSearchButton';
 import { loadArchived, loadTree, paletteSessionItems, paletteTarget, type ArchivedTreeSession, type TreeData } from './appTree';
 import { takeOverlayRequest } from './overlayRequest';
 import { ShortcutListDialog } from './ShortcutListDialog';
-import { endedBannerText, lifecycleText, type SessionTileAction } from '../sessions/SessionTile';
+import { endedBannerText, type SessionTileAction } from '../sessions/SessionTile';
 import { pendingNotices, sendFailedText } from '../sessions/orchestrationView';
 import { LostView } from '../sessions/LostView';
 import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
@@ -39,7 +40,7 @@ import { Canvas } from './Canvas';
 import { CostValue, costDescId } from '../cost/CostValue';
 import { withChord } from '../ui/shortcutHint';
 import { formatCost } from '../cost/costFormat';
-import { TreeStatus, treeStatusDescId } from '../status/TreeStatus';
+import { TreeStatus, liveSummary, treeStatusDescId } from '../status/TreeStatus';
 import { useCostSummaries, valueFor } from '../cost/useCostSummary';
 import { CursorHooksConsentDialog } from '../status/CursorHooksConsentDialog';
 import { centreOn, DEFAULT_VIEW, visibleWorld, type CanvasView } from './canvasView';
@@ -137,7 +138,6 @@ const NO_WORKSPACE_STATUS: Record<string, StatusAggregateDto> = {};
 // The status slot (011) and the cost slot (015) of a tree node.
 function TreeSlots(props: {
   node: string;
-  sessionCount: number | null;
   agg: StatusAggregateDto | undefined;
   loading: boolean;
   statusDescId: string;
@@ -149,7 +149,6 @@ function TreeSlots(props: {
   return (
     <TreeStatus
       node={props.node}
-      sessionCount={props.sessionCount}
       agg={props.agg}
       loading={props.loading}
       descId={props.statusDescId}
@@ -659,6 +658,7 @@ export function ProjectsView() {
       liveStatus,
       staleIds,
       unreadIds: summary?.unread ?? NO_UNREAD,
+      activityAt,
     });
     const workspaceItems: PaletteItem[] = (tree?.workspaces ?? []).map((w) => ({
       id: `workspace:${w.id}`,
@@ -749,6 +749,8 @@ export function ProjectsView() {
   const { costs, error: costError } = useCostSummaries(projects.map((p) => p.id));
   // The last hook status per session (011): tiles and the open view show it; a session with none is Unknown.
   const [liveStatus, setLiveStatus] = useState<Record<string, string>>({});
+  // When the renderer last saw a status or thumbnail change of each session (025 recency for the palette).
+  const [activityAt, setActivityAt] = useState<Record<string, number>>({});
   const [statusError, setStatusError] = useState(false);
   // Sessions whose last status came with "may be out of date" (009/010 idle rule, 011 D4).
   const [staleIds, setStaleIds] = useState<Record<string, boolean>>({});
@@ -780,6 +782,7 @@ export function ProjectsView() {
     );
     const off = window.seh.sessions.onHookStatus((change) => {
       setLiveStatus((prev) => ({ ...prev, [change.sessionId]: change.status }));
+      setActivityAt((prev) => ({ ...prev, [change.sessionId]: Date.now() }));
       setStaleIds((prev) => (prev[change.sessionId] === (change.annotation !== null) ? prev : { ...prev, [change.sessionId]: change.annotation !== null }));
       refresh();
     });
@@ -897,7 +900,14 @@ export function ProjectsView() {
     };
   }, [sessionsByWorkspace, openSession]);
 
-  useEffect(() => window.seh.sessions.onThumbnail((event) => setThumbnails((prev) => ({ ...prev, [event.sessionId]: event.text }))), []);
+  useEffect(
+    () =>
+      window.seh.sessions.onThumbnail((event) => {
+        setThumbnails((prev) => ({ ...prev, [event.sessionId]: event.text }));
+        setActivityAt((prev) => ({ ...prev, [event.sessionId]: Date.now() }));
+      }),
+    [],
+  );
   // A session ended or was lost in main (exit, reconciliation): reload the lists so its tile and open view update.
   useEffect(() => window.seh.sessions.onChanged(() => setSessionsReload((n) => n + 1)), []);
 
@@ -1514,6 +1524,8 @@ export function ProjectsView() {
                       expanded={isOpen}
                       tabbable={(treeFocus ?? visibleNodes[0]?.key) === key}
                       describedBy={treeStatusDescId('project', project.id)}
+                      count={liveSummary(summary?.projects[project.id]).total}
+                      countText={liveSummary(summary?.projects[project.id]).text}
                       menuItems={projectMenuItems((action) => onProjectMenu(project, action))}
                       onFocus={() => setTreeFocus(key)}
                       onActivate={() => {
@@ -1524,7 +1536,6 @@ export function ProjectsView() {
                       {project.directoryMissing ? <DirectoryWarning /> : null}
                       <TreeSlots
                         node={`Project ${project.name}`}
-                        sessionCount={null}
                         agg={summary?.projects[project.id]}
                         loading={summary === null}
                         statusDescId={treeStatusDescId('project', project.id)}
@@ -1559,7 +1570,8 @@ export function ProjectsView() {
                                 selected={wSelected}
                                 tabbable={(treeFocus ?? visibleNodes[0]?.key) === wkey}
                                 describedBy={treeStatusDescId('workspace', ws.id)}
-                                count={(sessionsByWorkspace[ws.id] ?? knownSessions[ws.id])?.length}
+                                count={liveSummary(summary?.workspaces[ws.id]).total}
+                                countText={liveSummary(summary?.workspaces[ws.id]).text}
                                 menuItems={workspaceMenuItems((action) => onWorkspaceMenu(project, ws, action, 'tree'))}
                                 onFocus={() => setTreeFocus(wkey)}
                                 onActivate={() => selectWorkspace(ws)}
@@ -1567,7 +1579,6 @@ export function ProjectsView() {
                                 {ws.directoryMissing ? <DirectoryWarning /> : null}
                                 <TreeSlots
                                   node={`Workspace ${ws.name}`}
-                                  sessionCount={(sessionsByWorkspace[ws.id] ?? knownSessions[ws.id])?.length ?? null}
                                   agg={summary?.workspaces[ws.id]}
                                   loading={summary === null}
                                   statusDescId={treeStatusDescId('workspace', ws.id)}
@@ -1657,8 +1668,7 @@ export function ProjectsView() {
                 </button>
                 <span className="open-view__name">{openNow.name}</span>
                 <span className="open-view__harness">{profileName(openNow.harnessProfileId)}</span>
-                <StatusBadge status={openNow.status === 'running' ? (liveStatus[openNow.id] ?? 'unknown') : 'exited'} />
-                <span className="open-view__status">{lifecycleText(openNow)}</span>
+                <SessionStatusBadge view={sessionStatusView(openNow, liveStatus[openNow.id])} />
                 <span className="open-view__spacer" />
                 <CostValue className="open-view__cost" agg={valueFor(costs, 'sessions', openNow.id)} error={costError} descId={costDescId('open-view', openNow.id)} />
                 <button
@@ -1705,6 +1715,8 @@ export function ProjectsView() {
                     onBack={closeOpenView}
                     onFocusBar={() => backButton.current?.focus()}
                     onSearch={() => setHistoryOpen(true)}
+                    starting={openNow.status === 'running' && (liveStatus[openNow.id] === undefined || liveStatus[openNow.id] === 'starting')}
+                    harnessName={profileName(openNow.harnessProfileId)}
                   />
                 )}
                 {historyOpen && openNow.status !== 'lost' ? (

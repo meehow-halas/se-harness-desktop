@@ -7,6 +7,7 @@ import { PriceDialog, type PriceDialogStart } from '../settings/PriceDialog';
 import { priceDialogStart } from '../settings/priceDialogStart';
 import { saveToastText } from '../settings/priceForm';
 import { Banner } from '../ui/Banner';
+import { EmptyState } from '../ui/EmptyState';
 import { pageOf } from './archiveFilter';
 
 // Project details "Cost" section (015 D7, D8, D9, D15): summary, legend, "Include archived" (off on every open), and the
@@ -74,6 +75,7 @@ export function CostSection({ projectId }: { projectId: string }) {
   const [priceFor, setPriceFor] = useState<PriceDialogStart | null>(null);
   const latest = useRef(0);
   // The filter as the live refresh sees it, so a push refetches with the current setting.
+  const archivedRef = useRef<HTMLInputElement | null>(null);
   const includeRef = useRef(includeArchived);
   useEffect(() => {
     includeRef.current = includeArchived;
@@ -148,12 +150,18 @@ export function CostSection({ projectId }: { projectId: string }) {
   const data = view.data;
   const total = data?.total;
   const loading = data === null && view.error === null;
+  // Only archived data: the empty state offers "Show archived costs" (025), which checks Include archived and focuses it.
+  const archivedOnly = data !== null && data.rows.length === 0 && !includeArchived && view.archivedRows === true;
   const emptyMessage =
     data !== null && data.rows.length === 0
-      ? !includeArchived && view.archivedRows === true
+      ? archivedOnly
         ? 'No cost data in active sessions. Turn on Include archived to see archived items.'
         : 'No cost data yet. Usage appears here after a session finishes a model turn.'
       : null;
+  function showArchivedCosts() {
+    toggleArchived(true);
+    archivedRef.current?.focus();
+  }
 
   return (
     <section aria-labelledby="cost-heading" className="project-details__cost-section">
@@ -161,7 +169,7 @@ export function CostSection({ projectId }: { projectId: string }) {
       <div className="cost-heading-row">
         <h2 id="cost-heading">Cost</h2>
         <label className="cost-filter">
-          <input type="checkbox" checked={includeArchived} onChange={(e) => toggleArchived(e.target.checked)} />
+          <input ref={archivedRef} type="checkbox" checked={includeArchived} onChange={(e) => toggleArchived(e.target.checked)} />
           <span>Include archived</span>
         </label>
       </div>
@@ -201,9 +209,17 @@ export function CostSection({ projectId }: { projectId: string }) {
         </Banner>
       ) : null}
       {emptyMessage !== null ? (
-        <div className="empty-state empty-state--start">
-          <p>{emptyMessage}</p>
-        </div>
+        <EmptyState
+          icon={archivedOnly ? 'archive' : 'info'}
+          text={emptyMessage}
+          action={
+            archivedOnly ? (
+              <button type="button" onClick={showArchivedCosts}>
+                Show archived costs
+              </button>
+            ) : undefined
+          }
+        />
       ) : null}
 
       {data !== null && data.rows.length > 0 && total !== undefined ? (

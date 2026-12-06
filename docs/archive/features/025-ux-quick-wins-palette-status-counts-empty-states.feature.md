@@ -1,7 +1,7 @@
 ---
 id: 025-ux-quick-wins-palette-status-counts-empty-states
 title: "UX quick wins: command palette, one session status, sidebar counts, start and empty states, Fit all"
-status: todo
+status: done
 type: feature
 depends: [024-layout-alignment-and-visual-hierarchy]
 relates: [023-visual-polish-and-component-consistency, 022-global-search-in-the-command-palette, 011-status-display-aggregation-and-unread, 020-canvas-and-sidebar-ux-fixes, 006-terminal-view-and-session-actions]
@@ -35,7 +35,15 @@ The UI/UX audit of 2026-12-05 found problems that layout and colour (023, 024) c
    - Empty states of Archived projects, Settings > Prices, Costs and an empty workspace frame each show an icon, one sentence saying what will appear there, and the one action that leads there when one exists (for example New session in an empty frame). These views keep their existing texts as the sentence where they already have one.
 5. "Fit all" as a visible button (audit B3, button only): an icon button with the accessible name "Fit all" sits in the canvas zoom toolbar next to the zoom button. It does what the zoom menu's "Fit all" does; the menu item stays. No new shortcut.
 6. Everything else stays as it is: data, IPC, status detection, costs and the remaining audit ideas (see Out of scope).
-7. Visual look follows 023 and layout follows 024; new elements use their tokens, control sizes and layout rules.
+7. Visual look follows 023 and layout follows 024; new elements use their tokens, control sizes and layout rules. The one change to 023's tokens is the light theme retune in requirement 8.
+8. Fixes found during testing and verification (2026-12-06), in the scope of this task:
+   - History search runs while the user types, 300 ms after the query stops changing, and still on Enter; Enter cancels the pending delayed search, so one query runs once.
+   - Esc closes the topmost dialog and the command palette wherever focus is (body, terminal behind the backdrop, a button), not only in a form field. A dialog leaves Esc to an open menu inside it, and does not close while busy.
+   - The shortcut list footer names the terminal interrupt key per platform: "⌃C" on macOS, "Ctrl+C" elsewhere.
+   - The light theme palette uses whites, greys and light blues instead of ecru and butter tones; the main process colours that mirror the canvas and terminal tokens follow the same values. The 023 contrast pairs still hold.
+   - Hover in the light theme is clearly visible: `--color-hover` #d6e4f2, `--color-hover-strong` #c5d8ec.
+   - Settings > Prices: the Set price dialog backdrop covers the whole window (a width cap meant for page content no longer applies to it).
+   - Set price dialog: Provider and Model show the app's chevron used by the filter selects, in place of the platform arrow, and stay free-text inputs with their suggestion list.
 
 ## Acceptance criteria
 
@@ -50,6 +58,13 @@ The UI/UX audit of 2026-12-05 found problems that layout and colour (023, 024) c
 - The zoom toolbar has a "Fit all" icon button next to the zoom button with the same effect as the menu item. The menu item still exists. The button has a tooltip and meets the 24 x 24 px target.
 - New and changed elements meet 023's control sizes and colours and 024's layout rules, in light and dark. Before / after screenshots of the palette, a tile and the open session bar in each status, the sidebar, each empty state and the zoom toolbar are saved under `docs/feature-log/025-screenshots/` and linked from the log.
 - Existing tests pass. Tests that pin texts or counts changed by this task are updated to the new contract, never weakened.
+- History search: typing a query runs the search once, 300 ms after the last keystroke, with no Enter; Enter runs it at once and no second search follows from the pending delay; further typing within 300 ms starts no search for the earlier text.
+- Esc closes the open dialog or command palette when focus is on the body, in the terminal behind it, or on a button, as well as in a field. With a menu open inside a dialog, Esc closes only the menu. A busy dialog stays open on Esc. With two dialogs open, Esc closes only the top one.
+- The shortcut list footer reads "⌃C" on macOS and "Ctrl+C" on other platforms.
+- The light theme has no ecru or butter surfaces: canvas, surfaces and borders are white, grey or light blue, and the main process canvas and terminal colours equal their tokens. The contrast tests in `tests/renderer/tokens.test.ts` pass unchanged in what they assert.
+- In the light theme `--color-hover` is #d6e4f2 and `--color-hover-strong` is #c5d8ec, and a hovered row or button is visibly distinct from its surface.
+- Settings > Prices, Set price: the dialog backdrop covers the full window width and height, at any window size.
+- Set price: Provider and Model show the same chevron as the filter selects and no platform arrow; typing any text still works and the suggestion list still opens.
 - UX: ended sessions read "Exited (<code>)", "Killed" or "Lost" in tile, open bar, palette and archive; each of these has its tooltip sentence, and the lost view shows the Lost sentence as visible text.
 - UX: an ended tile has no lifecycle text in its footer or placeholder, and its accessible name contains the badge's status.
 - UX: Archive status filter options start with a capital letter.
@@ -63,9 +78,11 @@ The UI/UX audit of 2026-12-05 found problems that layout and colour (023, 024) c
 
 ## Architectural decisions
 
-- Renderer-only change: data from the main process (sessions with `createdAt` / `endedAt`, live status and thumbnail events, costs) already carries what these views need. `SessionDto` has no last-activity field, so recency is what the renderer observes during the run (status and thumbnail events), with `createdAt` as fallback; no new IPC, setting, dependency or stored field.
+- Renderer-only change, apart from the mirrored light theme colours in `src/shared/theme.ts` (requirement 8): data from the main process (sessions with `createdAt` / `endedAt`, live status and thumbnail events, costs) already carries what these views need. `SessionDto` has no last-activity field, so recency is what the renderer observes during the run (status and thumbnail events), with `createdAt` as fallback; no new IPC, setting, dependency or stored field.
 - One status function decides what a session shows, and every view calls it. Views do not combine lifecycle and live status on their own.
 - The starting text is a view state of the terminal view, not output written to the PTY or tmux.
+- Esc for dialogs and the palette is a capture listener on the window, so it runs before the terminal and the page whatever has focus; the topmost modal only acts, and an open menu keeps its own Esc.
+- The light retune keeps `tokens.css` as the source; `src/shared/theme.ts` only mirrors the canvas and terminal values the main process needs (tmux window style), so those values change with it and nothing else in `src/shared/` does. No IPC or stored data changes.
 - Depends on 024 (which depends on 023): it touches the same views and stylesheets and builds on their tokens and layout. It starts after 024 is done.
 
 ## UX/UI decisions

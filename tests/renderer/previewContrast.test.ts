@@ -74,7 +74,7 @@ describe('minimum contrast of preview text (023)', () => {
   });
 
   it('keeps the hue of an adjusted colour', () => {
-    const adjusted = colourOf(readableColour('#ffe0e0', '#fffbeb', false));
+    const adjusted = colourOf(readableColour('#ffe0e0', '#f6f9fc', false));
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(adjusted.slice(i, i + 2), 16));
     expect(r).toBeGreaterThan(g);
     expect(Math.abs(g - b)).toBeLessThanOrEqual(2);

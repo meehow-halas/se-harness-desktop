@@ -252,6 +252,22 @@ button.session-tile__open:focus-visible {
   font: var(--text-caption);
 }
 
+/* The starting text (025): centred over the terminal, muted, never takes pointer events or focus. */
+.terminal-view__starting {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-muted);
+  font: var(--text-caption);
+  pointer-events: none;
+}
+
 .terminal-view__connecting .skeleton-list {
   width: 240px;
 }
@@ -292,6 +308,11 @@ button.session-tile__open:focus-visible {
   overflow: auto;
   padding: var(--space-5);
   background: var(--color-canvas);
+}
+
+.lost-view__reason {
+  margin: 0;
+  color: var(--color-muted);
 }
 
 .lost-view__screen {

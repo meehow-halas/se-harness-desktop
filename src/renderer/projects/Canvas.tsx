@@ -575,6 +575,7 @@ export function Canvas(props: CanvasProps) {
                     <LoadError text="Could not load sessions." reason={sessionsError} onRetry={onRetrySessions} />
                   ) : frameSessions.length === 0 ? (
                     <div className="tile-placeholder">
+                      <Icon name="terminal" className="tile-placeholder__icon" />
                       <span>No sessions yet</span>
                       <button
                         type="button"

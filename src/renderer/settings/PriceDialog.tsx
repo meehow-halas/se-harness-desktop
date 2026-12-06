@@ -137,7 +137,7 @@ export function PriceDialog({ start, suggestions, onClose, onSaved }: PriceDialo
       <form onSubmit={(e) => void save(e)} noValidate>
         {/* 024 A18: two columns, read left to right and top to bottom, so the dialog fits 1000 x 640 without scrolling. */}
         <div className="price-form-grid">
-          <Field id={`${ids}-provider`} label="Provider" error={shownError('provider')}>
+          <Field id={`${ids}-provider`} label="Provider" error={shownError('provider')} chevron>
             <input
               id={`${ids}-provider`}
               list={listId}
@@ -153,7 +153,7 @@ export function PriceDialog({ start, suggestions, onClose, onSaved }: PriceDialo
               <option key={p} value={p} />
             ))}
           </datalist>
-          <Field id={`${ids}-model`} label="Model" error={shownError('model')}>
+          <Field id={`${ids}-model`} label="Model" error={shownError('model')} chevron>
             <input
               id={`${ids}-model`}
               list={modelListId}

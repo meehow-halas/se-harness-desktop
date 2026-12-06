@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 025-ux-quick-wins-palette-status-counts-empty-states (2026-12-06): UX quick wins: palette, status counts, empty states, Esc closes layers, history search debounce, light theme retune
+
 ## [0.4.0] - 2026-12-06
 
 ### Changed

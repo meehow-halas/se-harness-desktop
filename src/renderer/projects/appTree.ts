@@ -1,5 +1,6 @@
 import type { ArchiveListGroupDto, ArchiveListSessionDto, ProjectDto, SessionDto, WorkspaceDto } from '../../shared/api';
 import { isDisplayStatus, type DisplayStatus } from '../status/display';
+import { sessionStatusView } from '../status/sessionStatus';
 import type { PaletteItem } from './shortcutTargets';
 import { frameOrder } from './shortcutTargets';
 
@@ -57,13 +58,11 @@ export function sessionDisplayStatus(session: Pick<SessionDto, 'status'>, hookSt
   return hookStatus !== undefined && isDisplayStatus(hookStatus) ? hookStatus : 'unknown';
 }
 
-// The final status of an archived session (022), as its neutral palette badge shows it.
-export function archivedStatusLabel(status: ArchiveListSessionDto['status']): string {
-  if (status === 'killed') return 'Killed';
-  if (status === 'lost') return 'Lost';
-  if (status === 'exited') return 'Exited';
+// The final status of an archived session (022, 025): the one ended status, as its neutral palette badge shows it.
+export function archivedStatusLabel(session: Pick<ArchiveListSessionDto, 'status' | 'exitCode'>): string {
   // A running row should not be archived; its end is not known, so it does not claim one.
-  return 'Unknown';
+  if (session.status === 'running') return 'Unknown';
+  return sessionStatusView(session).label;
 }
 
 // An archived session (014) for the palette (022), with the place it belonged to.
@@ -100,6 +99,8 @@ export function paletteSessionItems(input: {
   liveStatus: Readonly<Record<string, string>>;
   staleIds: Readonly<Record<string, boolean>>;
   unreadIds: readonly string[];
+  // When the renderer last saw each session change (ms); sessions it has not seen fall back to their creation time.
+  activityAt?: Readonly<Record<string, number>>;
 }): PaletteItem[] {
   const unread = new Set(input.unreadIds);
   const sessions = input.tree?.sessions ?? [];
@@ -109,7 +110,11 @@ export function paletteSessionItems(input: {
     name: s.session.name,
     context: `${s.project.name} / ${s.workspace.name}`,
     status: sessionDisplayStatus(s.session, input.liveStatus[s.session.id], input.staleIds[s.session.id] === true),
+    // An ended session shows its one ended status (025), the same words as its tile and open bar.
+    endedView: s.session.status === 'running' ? undefined : sessionStatusView(s.session),
     unread: unread.has(s.session.id),
+    sessionId: s.session.id,
+    recency: input.activityAt?.[s.session.id] ?? Date.parse(s.session.createdAt),
   });
   const archived = input.archived.map(
     (a): PaletteItem => ({
@@ -117,7 +122,7 @@ export function paletteSessionItems(input: {
       group: 'Archived sessions',
       name: a.session.name,
       context: `${a.project.name} / ${a.workspaceName}`,
-      finalStatus: archivedStatusLabel(a.session.status),
+      finalStatus: archivedStatusLabel(a.session),
     }),
   );
   return [...sessions.filter((s) => s.needsInput).map((s) => row(s, 'needs', 'Needs input')), ...sessions.map((s) => row(s, 'session', 'Sessions')), ...archived];

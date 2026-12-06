@@ -1,4 +1,5 @@
 import type { SessionDto } from '../../shared/api';
+import { sessionStatusView } from '../status/sessionStatus';
 import { Preview } from './SessionTile';
 import '../styles/sessions.css';
 
@@ -13,6 +14,8 @@ export function LostView({ session, lastScreen, onOpenDetails }: { session: Sess
       <p role="status" className="lost-view__message">
         This session ended and has no live terminal.
       </p>
+      {/* The one sentence of the Lost status (025): the same text as its badge tooltip. */}
+      <p className="lost-view__reason">{sessionStatusView({ status: 'lost', exitCode: null }).tooltip}</p>
       {lastScreen !== null ? (
         <div className="lost-view__screen">
           <Preview text={lastScreen} lines={LOST_SCREEN_LINES} />

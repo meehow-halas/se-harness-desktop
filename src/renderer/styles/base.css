@@ -326,6 +326,17 @@ textarea {
   opacity: 0.6;
 }
 
+/* A text input with a datalist (Settings > Prices): the same padding and chevron; the platform's list arrow is hidden. */
+.select > input {
+  flex: 1;
+  min-width: 0;
+  padding-right: calc(var(--control-pad-md) + var(--icon-sm) + var(--space-2));
+}
+
+.select > input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
 textarea {
   height: auto;
   /* Four lines of body text, plus the padding and the outline (border-box). */
@@ -818,6 +829,15 @@ dialog h3,
 .empty-state__actions {
   display: flex;
   gap: var(--space-2);
+}
+
+/* 025: the decorative icon of an empty state, 24 px, muted (the sentence carries the meaning). */
+.empty-state__icon,
+.tile-placeholder__icon {
+  flex: none;
+  width: var(--icon-empty);
+  height: var(--icon-empty);
+  color: var(--color-muted);
 }
 
 .skeleton-list {

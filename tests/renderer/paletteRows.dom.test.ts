@@ -63,12 +63,12 @@ describe('palette rows (022)', () => {
     expect(other?.querySelector('.unread-dot')).toBeNull();
   });
 
-  it('a workspace row has no badge and no own accessible name', async () => {
+  it('a workspace row has no badge and its accessible name keeps its context (025)', async () => {
     await renderPalette();
     await type('gateway');
     const row = option('api gateway');
     expect(row?.querySelector('.status-badge, .badge')).toBeNull();
-    expect(row?.hasAttribute('aria-label')).toBe(false);
+    expect(row?.getAttribute('aria-label')).toBe('api gateway, Shop');
   });
 
   it('an archived row sits in the last group with its final status as a neutral badge', async () => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ArchivedProjectDto, RestoreResultDto } from '../../shared/api';
 import { DeleteProjectDialog } from '../sessions/SessionDialogs';
 import { Banner } from '../ui/Banner';
+import { EmptyState } from '../ui/EmptyState';
 import { Icon } from '../ui/Icon';
 import { SkeletonRows } from '../ui/Skeleton';
 import { shortDateTime } from './ProjectDetailsView';
@@ -85,9 +86,7 @@ export function ArchivedProjectsView({
           </Banner>
         ) : null}
         {load.state === 'ready' && load.projects.length === 0 ? (
-          <div className="empty-state empty-state--start">
-            <p>No archived projects. Projects you archive appear here.</p>
-          </div>
+          <EmptyState icon="archive" text="No archived projects. Projects you archive appear here." />
         ) : null}
         {load.state === 'ready' && load.projects.length > 0 ? (
           <ul className="archived-projects__list">

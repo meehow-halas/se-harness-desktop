@@ -8,10 +8,13 @@ const row = (over: Partial<ArchiveListSessionDto>): ArchiveListSessionDto => ({
 
 describe('archive row status text (014)', () => {
   it('shows the exit or end state without the date', () => {
-    expect(archiveStatusText(row({ status: 'exited', exitCode: 7 }))).toBe('exited (7)');
-    expect(archiveStatusText(row({ status: 'exited', exitCode: null }))).toBe('exited (?)');
-    expect(archiveStatusText(row({ status: 'killed' }))).toBe('killed');
-    expect(archiveStatusText(row({ status: 'lost' }))).toBe('lost');
+    expect(archiveStatusText(row({ status: 'exited', exitCode: 7 }))).toBe('Exited (7)');
+    expect(archiveStatusText(row({ status: 'exited', exitCode: null }))).toBe('Exited (?)');
+    expect(archiveStatusText(row({ status: 'killed' }))).toBe('Killed');
+    expect(archiveStatusText(row({ status: 'lost' }))).toBe('Lost');
+    // A running row takes its live label; an archived one stored as running has no known end.
+    expect(archiveStatusText(row({ status: 'running' }), 'Working')).toBe('Working');
+    expect(archiveStatusText(row({ status: 'running', archived: true }), 'Working')).toBe('Unknown');
   });
 
   it('an archived row is dated by its deletion, an ended one by its end', () => {
