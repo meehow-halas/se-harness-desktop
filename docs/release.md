@@ -5,16 +5,34 @@ Installers are published as GitHub Releases by `.github/workflows/release.yml`. 
 ## Release steps
 
 1. Merge `dev` into `main` through a PR (per `CLAUDE.md`).
-2. Fetch the merge commit and tags, then tag it with the version from `package.json`:
+2. Check out `main` and pull it, then run a dry run of the release script:
+
+   ```bash
+   git checkout main
+   git pull --ff-only origin main
+   node scripts/release-tag.mjs --dry-run
+   ```
+
+   The dry run prints the version, tag and commit. It changes nothing. A `BLOCKED:` line says what to fix before tagging.
+
+3. Run it for real. It asks you to confirm, then creates and pushes `v<version>` and follows the `release` workflow run until it ends:
+
+   ```bash
+   node scripts/release-tag.mjs
+   ```
+
+   Or, from Claude Code, use the `/release` skill (it does the dry run first and asks before pushing).
+
+4. The tag push starts the `release` workflow. It fails before any build if the tag is not `v` + `package.json` `version`.
+5. When the run finishes, the script lists the release assets. Check the Releases page. While the major version is `0`, the release is marked prerelease.
+
+Manual fallback (if the script is not available):
 
    ```bash
    git fetch origin --tags
    git tag v<version> <merge-commit-sha-on-main>
    git push origin v<version>
    ```
-
-3. The tag push starts the `release` workflow. It fails before any build if the tag is not `v` + `package.json` `version`.
-4. Check the run and the Releases page. While the major version is `0`, the release is marked prerelease.
 
 To rebuild a tag that has no release yet, run the `release` workflow manually (`workflow_dispatch`) with the tag name. If the tag already has a release, the workflow fails rather than overwrite it. Delete that release by hand first, then rerun.
 
