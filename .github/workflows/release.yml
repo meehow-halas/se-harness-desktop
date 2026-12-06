@@ -1,0 +1,174 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and release, for example v0.5.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check tag
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          persist-credentials: false
+
+      - name: Tag must equal v + package.json version
+        id: tag
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then TAG="$INPUT_TAG"; else TAG="$REF_NAME"; fi
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::tag $TAG does not equal v$VERSION from package.json"
+            exit 1
+          fi
+          case "$VERSION" in
+            0.*) PRE=true ;;
+            *) PRE=false ;;
+          esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRE" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build (${{ matrix.name }})
+    needs: check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            os: macos-latest
+          - name: linux-x64
+            os: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.check.outputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Linux runtime dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libfuse2 tmux
+
+      - name: Install macOS runtime dependencies
+        if: runner.os == 'macOS'
+        run: brew install tmux
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Electron binary downloaded
+        run: npm run check:electron-dist
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build packed app (macOS, dmg, no publish)
+        if: runner.os == 'macOS'
+        run: npm run dist:mac:dmg -- --publish never
+
+      - name: Build packages (Linux AppImage and deb, no publish)
+        if: runner.os == 'Linux'
+        run: npm run dist:linux -- --publish never
+
+      - name: spawn-helper is executable (macOS)
+        if: runner.os == 'macOS'
+        run: npm run check:packaged -- "release/mac-arm64/SE Harness.app/Contents/Resources/app.asar.unpacked"
+
+      - name: spawn-helper is executable (Linux)
+        if: runner.os == 'Linux'
+        run: npm run check:packaged -- "release/linux-unpacked/resources/app.asar.unpacked"
+
+      - name: Packed app runs a PTY (macOS)
+        if: runner.os == 'macOS'
+        run: npm run smoke:packaged -- "release/mac-arm64/SE Harness.app/Contents/MacOS/SE Harness"
+
+      - name: Packed app runs a PTY (Linux, from the packed directory)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run smoke:packaged -- release/linux-unpacked/se-harness --no-sandbox
+
+      - name: Install the deb and run a PTY from it (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./release/*.deb
+          xvfb-run -a npm run smoke:packaged -- "/opt/SE Harness/se-harness" --no-sandbox
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            release/*.dmg
+            release/*.AppImage
+            release/*.deb
+
+  release:
+    name: create GitHub release
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.check.outputs.tag }}
+      PRERELEASE: ${{ needs.check.outputs.prerelease }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: assets
+
+      - name: Rename to GitHub asset names and write SHA256SUMS.txt
+        working-directory: assets
+        run: |
+          for f in ./*; do
+            n="${f// /.}"
+            if [ "$f" != "$n" ]; then mv -- "$f" "$n"; fi
+          done
+          for pattern in '*-arm64.dmg' '*.AppImage' '*_amd64.deb'; do
+            count=$(find . -maxdepth 1 -name "$pattern" | wc -l)
+            if [ "$count" -ne 1 ]; then
+              echo "::error::expected exactly one $pattern, found $count"
+              exit 1
+            fi
+          done
+          sha256sum -- *.dmg *.AppImage *.deb > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create release (fails if it already exists)
+        working-directory: assets
+        run: |
+          PRE_ARGS=()
+          if [ "$PRERELEASE" = "true" ]; then PRE_ARGS=(--prerelease); fi
+          gh release create "$TAG" \
+            --verify-tag \
+            --title "$TAG" \
+            --notes "Built by the release workflow. Unsigned, see docs/install.md." \
+            "${PRE_ARGS[@]}" \
+            -- SHA256SUMS.txt *.dmg *.AppImage *.deb
