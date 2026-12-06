@@ -13,7 +13,7 @@ ui: true
 
 ## Abstract
 
-The views of the app pile data and text up with no order: headings, values and notes have the same weight, columns do not line up with their headers, action buttons float away from the row they act on, the project title sits right next to the Back button, and select chevrons touch the field border. This task gives every view one layout system (spacing rhythm, alignment lines, heading levels, emphasis of the key value) so the eye finds what matters first. Elements may be moved and regrouped within their own view; functions, texts and accessible names stay. For software engineers who scan cost, archive and settings data during the day. It builds on the palette, depth and control system of 023.
+The views of the app pile data and text up with no order: headings, values and notes have the same weight, columns do not line up with their headers, action buttons float away from the row they act on, and the project title sits right next to the Back button. This task gives every view one layout system (spacing rhythm, alignment lines, heading levels, emphasis of the key value) so the eye finds what matters first. Elements may be moved and regrouped within their own view; functions, texts and accessible names stay. For software engineers who scan cost, archive and settings data during the day. It builds on the palette, depth and control system of 023.
 
 ## Requirements
 
@@ -31,7 +31,7 @@ The views of the app pile data and text up with no order: headings, values and n
    - every cell of a row sits on one baseline, including cells that hold a button (such as the session name in Archive).
 8. Row actions (Restore, Delete permanently, Set price…, row menus) are vertically centred on the row or heading they act on and sit in one aligned column at the row end.
 9. Archive: the section heading and the search and status fields sit on one line with a shared baseline (fields keep their labels); each workspace group shows its name, summary and deleted date once (the date is not repeated in every session row of an archived workspace, while the Date column keeps the value its row needs); the hover and focus fill of a group toggle covers the whole row width.
-10. Select fields draw their chevron inside the field padding: the same chevron, size and distance from the right edge in every select, both themes, not touching the border; the chevron uses a token colour and the field keeps its native keyboard behaviour.
+10. Select chevron: done in 023 (R23). Not in this task.
 11. The same review and rules apply to every view, not only Costs and Archive: sidebar tree, canvas toolbar and zoom control, tiles and frame headers, open session bar, project details Overview, archived projects page, Settings (General, Harnesses, Prices, Notifications, Keyboard, Theme), dialogs, command palette, lost session view, history search, stored output viewer, banners and toasts.
 12. The canvas grid, colours, depth and control sizes from 023 are not changed here.
 13. The result is checked in the running app: the Implementer saves before / after screenshots of every view in requirement 11, in light and dark, under `docs/feature-log/024-screenshots/` and links them from the log; the Reviewer compares them against this spec.
@@ -65,7 +65,6 @@ The views of the app pile data and text up with no order: headings, values and n
 - In the Archive table every cell of a row has the same text baseline (within 1 px), the Cost dash aligns with the Cost header, and an archived workspace's session rows do not repeat the workspace deleted date.
 - Each Restore / Delete permanently button is vertically centred (within 1 px) on its row or group heading, and these buttons share one right edge.
 - The Archive heading and the two filter fields share one baseline line; a group toggle's hover fill spans the full row width.
-- In every select the chevron's right edge is the md control padding (12 px) from the field's right border, the chevron does not touch the border, and all selects show the same chevron in both themes; Arrow keys and type-ahead still work.
 - Page and section gaps in every view come from `--space-*` (or control) tokens; a style-sheet scan finds no literal margin, padding or gap value outside `tokens.css` other than 0 and 1 px.
 - No change to grid, palette, depth or control size tokens from 023.
 - Before / after screenshots of every view in requirement 11, light and dark, are saved under `docs/feature-log/024-screenshots/` and linked from the log.
@@ -78,7 +77,6 @@ The views of the app pile data and text up with no order: headings, values and n
 - UX: Archive tables of two expanded workspaces have the same column edges within 1 px; selecting a session does not move its name.
 - UX: a session row deleted together with its workspace shows "deleted" without a visible date, and its accessible text still contains the date.
 - UX: hovering or keyboard-focusing a group toggle fills the whole group row, including behind Restore.
-- UX: every `select` has no native arrow, shows the CSS chevron in `--color-muted` with its right edge 12 px from the field's right border, opens with a click on the chevron, and long values do not run under it.
 - UX: in Settings > Prices the remove confirmation is a full-width row under its price, Cancel has focus, and column widths of the header do not change when it opens within 1 px.
 - UX: at 1000 x 640 and 1280 x 800 no view scrolls horizontally as a whole; a wider table scrolls in its own region and no focus ring is clipped.
 - UX: in every menu the label block of each item is vertically centred in the item within 1 px, for one-line and two-line items. (A8)
@@ -104,13 +102,13 @@ The views of the app pile data and text up with no order: headings, values and n
 
 - Plain CSS with the existing tokens; no layout library, CSS framework or new dependency. New tokens only for heading levels or layout gaps if the scale lacks them, each defined in `tokens.css`.
 - Structure changes in `.tsx` are limited to moving or wrapping existing elements inside the same component (for example a header line for Back, a summary block in Costs, an actions column in Archive). No new component behaviour, state or data.
-- The select chevron is drawn by CSS from a token colour (no image asset, no custom listbox), so native select behaviour and accessibility stay.
+- The select chevron is done in 023 (CSS, `ui/Select.tsx`); this task does not change it.
 - Runs after 023 (`depends`): it uses 023's palette, depth and control scale and must not reopen them.
 - Scope comes from the user's review of the Costs and Archive screenshots and the defects confirmed in source and recorded in the 023 log (2026-12-05, user feedback row); the same rules are applied to every view.
 
 ## UX/UI decisions
 
-Facts: default window 1000 x 640; headings share one 15 px style (`base.css`); the native select chevron ignores field padding; Set price… sits after the value inside the Cost cell and pushes the number off the column edge.
+Facts: default window 1000 x 640; headings share one 15 px style (`base.css`); Set price… sits after the value inside the Cost cell and pushes the number off the column edge.
 
 **Type and headings**
 
@@ -148,14 +146,14 @@ Facts: default window 1000 x 640; headings share one 15 px style (`base.css`); t
 
 **Archive**
 - Toolbar: h2 left, search and status at the right end; the heading shares the baseline of the field text; labels stay above fields. When narrow, both fields wrap together below the heading.
-- Group row, at least `--control-h-lg`: fixed 16 px chevron slot, name in h3 style, then "(archived workspace)", deleted date and summary as muted captions `--space-3` apart. Restore at the row end, centred. Hovering or keyboard-focusing the toggle fills the whole row; the focus ring stays on the toggle.
+- Group row (023 R22 already did vertical centring, row padding and the heading margin leak; do not repeat): at least `--control-h-lg`: fixed 16 px chevron slot, name in h3 style, then "(archived workspace)", deleted date and summary as muted captions `--space-3` apart. Restore at the row end, centred. Hovering or keyboard-focusing the toggle fills the whole row; the focus ring stays on the toggle.
 - Group row to its table `--space-1`; after an open table `--space-4`; between closed groups `--space-2`.
 - All group tables use the same column widths, so columns line up between workspaces. Long names wrap.
 - The session name button's label sits on the column edge and row baseline; its fill extends into the cell padding; the selected marker sits in the padding and does not shift the name.
 - A session row whose deletion date and time, as displayed, equal its archived workspace's shows "deleted" only; the date stays as visually hidden text and in the existing tooltip. Any other row shows its label and date.
 
 **Select**
-- Native `select` with `appearance: none` in a wrapper that draws one chevron with CSS borders (no gradient, no image) in `--color-muted`, pointer events off, vertically centred, right edge `--control-pad-md` from the field's right border. Right padding of the field is `--control-pad-md` + `--icon-sm` + `--space-2`, so text never runs under it. Same in all selects; dimmed when disabled; visible under forced colours; native popup and keyboard unchanged.
+- Done in 023 (R23, `src/renderer/ui/Select.tsx`); not part of this task. Chevron and padding stay as 023 left them.
 
 **Other views**
 - Overview: three facts with caption labels and `--text-metric` values on one line each; the cost sentence is a muted caption under its value.
