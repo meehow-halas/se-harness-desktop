@@ -25,3 +25,4 @@ User ma szukać workspace i sesji niezależnie od tego, który projekt jest aktu
 ## History
 - 2026-11-30: created
 - 2026-12-01: context moved from the removed project-workspace-tree-sidebar to 004/006; archive question added
+- 2026-12-06: delivered by 022 (global search in the command palette, done): workspaces and sessions of all projects, frame centred, lost-session view, archived sessions, status words, sidebar Search button. Archived.
