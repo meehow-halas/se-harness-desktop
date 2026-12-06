@@ -1,7 +1,7 @@
 ---
 id: 028-permanently-delete-an-archived-workspace
 title: Permanently delete an archived workspace
-status: todo
+status: done
 type: feature
 depends: []
 relates: [014-session-archive, 019-archive-and-restore-projects-and-workspaces, 015-cost-presentation]
