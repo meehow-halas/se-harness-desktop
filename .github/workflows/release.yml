@@ -169,6 +169,6 @@ jobs:
           gh release create "$TAG" \
             --verify-tag \
             --title "$TAG" \
-            --notes "Built by the release workflow. Unsigned, see docs/install.md." \
+            --notes "Built by the release workflow. Unsigned, see docs/guide/install.md." \
             "${PRE_ARGS[@]}" \
             -- SHA256SUMS.txt *.dmg *.AppImage *.deb
