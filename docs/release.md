@@ -25,9 +25,11 @@ A tag that already has a release fails the run. It never overwrites assets. Dele
 GitHub replaces spaces with dots in asset names. The workflow renames the files to these names before writing `SHA256SUMS.txt`:
 
 - `SE.Harness-<version>-arm64.dmg`
-- the AppImage: electron-builder names it and the workflow uses the name as written (`*.AppImage`); read the exact name from the release page after the first test-tag run, then record it here
-- `se-harness_<version>_amd64.deb`
+- `SE.Harness-<version>.AppImage`
+- `se-harness-desktop_<version>_amd64.deb`
 - `SHA256SUMS.txt`
+
+The names above were seen on the `v0.5.0` test release.
 
 Check a download with `sha256sum -c SHA256SUMS.txt` (Linux) or `shasum -a 256 -c SHA256SUMS.txt` (macOS).
 

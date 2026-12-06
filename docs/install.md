@@ -18,7 +18,7 @@ Download installers from the [GitHub Releases page](https://github.com/meehow-ha
 ## Linux (x64)
 
 - AppImage: download the `.AppImage` file from the release, then `chmod +x <file>.AppImage` and run it.
-- deb: `sudo apt install ./se-harness_<version>_amd64.deb`.
+- deb: `sudo apt install ./se-harness-desktop_<version>_amd64.deb`.
 
 Sessions need tmux 3.4 or newer on `PATH`. Ubuntu 24.04 ships a suitable version; check with `tmux -V`.
 
