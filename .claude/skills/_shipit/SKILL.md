@@ -1,6 +1,6 @@
 ---
 name: _shipit
-description: Run many specced tasks in parallel, one session per task, each /_runit with auto-merge; a dependent task starts after its dependency is merged. Use when the user runs /_shipit.
+description: Run many specced tasks in parallel, one session per task, each /_runit with auto-merge; a dependent task starts after its dependency is merged. Use when the user wants several or all specced tasks implemented and merged at once, even without naming the skill; also when the user runs /_shipit.
 ---
 
 # /_shipit
@@ -9,7 +9,7 @@ Fan-out run for **specced** tasks. For each task the parent starts one session t
 
 Missing spec or prompt: `shipit` never runs Architect. Use `/_planit <KEY>`. A specced task with `ui: true`, the Designer enabled, and no **UX/UI decisions** section is not blocked here: its `/_runit` child starts at the first missing stage, the Designer (the parent never runs it).
 
-Read `harness.config.json` at run time. Do not guess `agents.baseBranch`, status strings, tracker maps, content language, or the product line. Do not invent CLI commands.
+Orchestration: follow `.seh/references/orchestration.md` (R1–R10, X1–X4). The rules below add to it. Do not invent CLI commands.
 
 Stops (not questions) are one line:
 
@@ -17,35 +17,11 @@ Stops (not questions) are one line:
 BLOCKED: <what stopped> — <what the user or another skill must do>
 ```
 
-Shape: `.seh/references/BLOCKED.md`. If a `.seh/scripts/` helper refuses, copy its `BLOCKED:` line, stop that path, and do not work around it with raw `git` or `gh`.
+Shape: `.seh/references/BLOCKED.md`. X3 applies to helper refusals.
 
 ## Guard
 
-Before any work. Compare `.seh/VERSION` and `seh.generatedFrom` after trimming whitespace.
-
-1. If `.seh/` or `.seh/VERSION` is missing:
-
-```text
-BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then /_setit-se
-```
-
-2. If `harness.config.json` is missing:
-
-```text
-BLOCKED: setup is incomplete — run /_setit-se
-```
-
-3. If `.seh/VERSION` does not match `seh.generatedFrom` in `harness.config.json`:
-
-```text
-BLOCKED: generated files do not match the installed templates — run /_setit-se
-```
-
-If a live agent the children need is missing from **this host's** `agentsDir` in `.seh/references/hosts.json` (`architect.md`, `implementer.md`, `reviewer.md`):
-
-```text
-BLOCKED: live agents are missing — run /_setit-se
-```
+Before any work, R8 applies (`.seh/references/orchestration.md`): the four checks in that order; the first failing check stops the run.
 
 Git disabled (`agents.baseBranch` empty or `null`): there are no PRs to merge.
 
@@ -61,11 +37,21 @@ BLOCKED: /_shipit needs worktree, commit, push and pr enabled — change them in
 
 An explicit user request does not satisfy this requirement. A disabled tracker action or git operation is off automatically only: a child does it on the user's explicit request made in that child's session (agent files, `--user-request`). The parent never adds `--user-request` and adds no line to the child prompt for it.
 
+## Workspace
+
+Only in a workspace root (R10). Keys are `<project>/<key>` and may span projects; the rules below hold per project, with that project's config, and scripts take `--project <name>` (`fanout-plan` takes qualified keys instead). Differences:
+
+- **Guard:** select the keys first. Every project with a key in the run must pass the guard and have git with all four operations; the `BLOCKED:` line names the project. A project without a key needs neither.
+- **Key selection** without keys: every `todo` task with spec and prompt of **all** projects. A project whose tracker has `status` ON needs keys: `BLOCKED: /_shipit needs keys for project <name> — name the keys`.
+- **`depends`:** cross-project edges are `--depends p1/K1:p2/K2`. A dependency outside the invocation is judged in its own project: **Resolve** as written, with that `--project`; with a target, `--target` only when that project has a key in the run. When that project has git or the `pr` operation off, there is no pull request to read: judge it with `.seh/scripts/dep-state <project>/<key>` without `--target` (`satisfied: yes`).
+- **Target branch:** the same name in every project with a key (a generated one must be free in all of them, section 7); `start-target` once per such project, before any session. A final pull request, when asked, is one per such project.
+- **Go-ahead:** show each project's base branch. Record base and target commits per project (`git -C <dir> rev-parse origin/<base>`).
+- **Run report:** one in `docs/run-reports/` of **each** project with a key, covering its tasks and naming the cross-project edges; commits and branches in it are that project's. The end report lists every report path.
+- Children start in the root with the qualified key (`.seh/references/session-fanout.md`, section 7).
+
 ## Mode
 
-From **intent**, as for `/_runit`. If the user asked, in any language, for the work to be done on its own without questions (for example "don't ask me", "autonomous"), `autonomous`. If the user named `critical` or asked to be asked only about critical decisions, `critical`. Otherwise `interactive`. The same `Mode:` goes to every child. In any mode the merge happens after acceptance (interactive: after the user accepts in that child's session; `critical` / `autonomous`: a clean Reviewer run is acceptance).
-
-Reply in the language of the user's latest message, every message. Pass that language to children as `Conversation language: <name>` (a German message gives `German`).
+R1 and R2 apply, as for `/_runit`. The same `Mode:` goes to every child. In any mode the merge happens after acceptance (interactive: after the user accepts in that child's session; `critical` / `autonomous`: a clean Reviewer run is acceptance).
 
 ## Target branch
 
@@ -98,7 +84,7 @@ Per key, each part from its store, as `/_runit` resolves one key (spec, prompt, 
 - No spec or prompt (in its store; repo files: worktree copy when a seh worktree exists for the task, else the launch checkout): `BLOCKED: run /_planit <KEY> first`. That key is not started; dependents are `blocked`.
 - Target in the log (row `target: <branch>` (on a tracker: the entry whose note starts `target:`, or that row in an older entry), read where the log lives). With a launch target: another logged branch is `BLOCKED: <KEY> targets <logged> — rerun with that branch or without a branch`; no row and status past `todo` is `BLOCKED: <KEY> has work started without a target — rerun without a branch`. With no launch target, a key that has a row is `BLOCKED: <KEY> targets <logged> — rerun /_shipit naming that branch`. Such a key is not started.
 - Status `done` and `pr-state` is `open`: `BLOCKED: <KEY> is done but its PR is not merged — merge it, then rerun /_shipit`. Not started; dependents wait.
-- Status `in progress` / `implemented` / `in review`: started before. On the desktop host check `list_sessions`: a live session for the key → `--running`; none → the run was interrupted: plan the key as any other (not in `--running`); its new child resumes at the first missing stage and reuses the spec and worktree. On `manual` hosts → `--running` (see *Manual hosts*).
+- Status `in progress` / `implemented` / `in review`: started before. On the desktop host check `list_sessions`; with sehd (`.seh/scripts/session-spawn detect` prints `spawn: sehd`) run `.seh/scripts/session-spawn list --name <KEY>`: a live session for the key (sehd: `phase` `running` or `waiting`) → `--running`; none → the run was interrupted: plan the key as any other (not in `--running`); its new child resumes at the first missing stage and reuses the spec and worktree. On `manual` hosts → `--running` (see *Manual hosts*).
 - `depends` between keys in this invocation: pass `--depends KEY:DEP`. The same key list is used for `--keys`.
 - `depends` on a key **outside** the invocation: satisfied when `pr-state <DEP>` (with a target `--target <branch>`) shows it finished (pass it in `--done`; it is not in `--keys`). Without a target only: for a dependency whose status lives on the tracker (bound with `status` ON, or a tracker key no local spec holds: read with `get`): satisfied when its tracker status equals `agents.tracker.statuses.blocker`. Otherwise that key is `blocked`.
 
@@ -120,7 +106,8 @@ Record the run start time, and `git rev-parse origin/<base>` (base commit before
 
 Follow `.seh/references/session-fanout.md` (sections *Start sessions* and *Per-skill placement*, row `shipit`) with these specifics:
 
-- `sessionSpawn` is `start_session` (Claude Code desktop app): one `start_session` per `ready` key, `title` `shipit <KEY>`.
+- `.seh/scripts/session-spawn detect` prints `spawn: sehd` (seh-desktop): one `.seh/scripts/session-spawn start --name <KEY> --prompt <the lines below, joined with newlines>` per `ready` key (section *sehd* of the reference). No `background`, no `wake_when_done`. A refusal on the first start: print the *Manual hosts* blocks with the reason and stop; after a start: start no more, report the rest as `queued` and plan them again on the next wake.
+- `detect` prints `spawn: host` and `sessionSpawn` is `start_session` (Claude Code desktop app): one `start_session` per `ready` key, `title` `shipit <KEY>`.
 - The child prompt is **exactly these five lines**, in this order, and nothing else; only with a target, a sixth line `Target branch: <branch>` follows them:
 
 ```text
@@ -133,12 +120,12 @@ Auto-merge: yes
 
 - No `Worktree:` line. The parent does not run `start-task`: the child's Architect and Designer (if ever) use the launch checkout and the Implementer / Reviewer create the worktree.
 - Context goes in `background` (at least 80 characters: the run goal, the sibling keys, the `depends` edges, that done means merged into the base branch, or into the target).
-- `wake_when_done: true`. Record each session's start time and link.
+- `wake_when_done: true` (`start_session` only; with sehd end the turn after the starts: the `[sehd] <name> (<id>) is idle…` message is the wake). Record each session's start time and link (sehd: `<name> (<id>)`).
 - Do not start `waiting`, `blocked` or `queued` keys.
 
 ## Wake
 
-When woken, read `list_sessions` / `get_session` for every started key.
+When woken (sehd: by a `[sehd] <name> (<id>) is idle…` message), read `list_sessions` / `get_session` for every started key; with sehd `session-spawn list --name <KEY>` or `session-spawn get <id>`: `phase: finished` is a session that ended, `failed` ended without success (no merged PR: the *Anything else* rule below), `waiting` is waiting on the user (still running), `running` goes to `--running`; a final `BLOCKED:` is in `last_reply:` of `get`.
 
 1. A session that ended: run `.seh/scripts/pr-state <KEY>` (with a target add `--target <branch>`).
    - Finished (*Resolve*) → the key is finished: add it to `--done`. Record `merged_at:` and `merge_commit:`.
@@ -153,7 +140,7 @@ A child's `BLOCKED:` or `Q<n>` does not stop siblings.
 
 ## Manual hosts
 
-`sessionSpawn` is `manual` (Codex, Cursor, OpenCode): print one command block per `ready` key, then stop:
+`detect` prints `spawn: host` and `sessionSpawn` is `manual` (Codex, Cursor, OpenCode, OMP), or `session-spawn start` refused the first key of the wave (print its reason with the blocks): print one command block per `ready` key, then stop:
 
 ````text
 /_runit <KEY>
@@ -206,7 +193,7 @@ Then: `Run report: docs/run-reports/<file>`. In `autonomous` mode the report ask
 
 ## Rules
 
-- Children never spawn children. A session whose prompt has `Fan-out child: yes` runs exactly its one key in place (`/_runit`); it never runs this procedure and never calls `start_session`. Subagents inside a child are allowed.
+- Children never spawn children. A session whose prompt has `Fan-out child: yes` runs exactly its one key in place (`/_runit`); it never runs this procedure and never calls `start_session` or `session-spawn start`. Subagents inside a child are allowed.
 - The parent never merges and never does a child's work (no specs, no implementation, no review, no `start-task`, no `merge-pr`).
 - `Auto-merge: yes` goes only into the child prompt of this skill. It is never added for `/_doit`, `/_checkit` or a user-launched `/_runit`.
 - Run only `/_runit` children. Never start another skill's session, for example `planit` for a missing spec.

@@ -1,15 +1,17 @@
 ---
 name: _scopeit
-description: Creates or updates the project PRD (purpose, users, scope, non-goals). Use when the user runs /_scopeit. Does not write harness.config.json.
+description: Creates or updates the project PRD (purpose, users, scope, non-goals). Use when the user wants the product's purpose, scope or non-goals defined or revised, even without naming the skill; also when the user runs /_scopeit. Does not write harness.config.json.
 ---
 
 # /_scopeit
 
-Create the project PRD, or update the one that exists. The PRD path comes from `agents.docs` in `harness.config.json`. This skill writes the PRD file only.
+Create the project PRD, or update the one that exists. The PRD path comes from `agents.docs` in the config. This skill writes the PRD file only.
 
-Read `harness.config.json` at run time. Do not guess `agents.contentLanguage`, `agents.docs`, or the product line. Do not invent CLI commands. Do not commit.
+Read the config at run time through `.seh/scripts/config` (X4 in `.seh/references/orchestration.md`). Do not guess `agents.contentLanguage`, `agents.docs`, or the product line. Do not invent CLI commands. Do not commit.
 
-Ask **one question at a time**. Wait for the answer. Do not dump a questionnaire. Reply in the language of the user's latest message. Write the PRD in `agents.contentLanguage` (`conversation` = the conversation language); the template headings may stay in English.
+Plain language: X5 in `.seh/references/orchestration.md` applies to everything you tell or ask the user.
+
+Ask **one question at a time**. Wait for the answer. Do not dump a questionnaire. Reply language: R1 in `.seh/references/orchestration.md`. Write the PRD in `agents.contentLanguage` (`conversation` = the conversation language); the template headings may stay in English.
 
 Stops (not questions) are one line:
 
@@ -22,6 +24,8 @@ Shape: `.seh/references/BLOCKED.md`.
 ## Guard
 
 Before any work. Check in the order below; the first failing check stops the run. Compare `.seh/VERSION` and `seh.generatedFrom` after trimming whitespace.
+
+In a workspace root (`seh.workspace.json` here) select the project first and run the guard for it: R10 in `.seh/references/orchestration.md`. The PRD, `agents.docs` and the repo you read are that project's; one project per call. Called from `/_setit-se`, the project is the one it names.
 
 1. If `.seh/` or `.seh/VERSION` is missing:
 
@@ -64,10 +68,10 @@ A section that reads `TBD — not stated by the user` is no constraint. Agents t
 1. Read the repo (README, manifests, docs). Use it only to form proposals.
 2. Ask, one question per message, in this order: **purpose**, **users**, **scope**. Each carries a proposal from the repo, labelled as such (for example `Proposal from README: …`), and this helper: `Enter or ok = accept, otherwise type a correction.` Propose only what the README, a manifest or the docs state about it; otherwise ask without a proposal. Only accepted or typed text becomes a stated fact in the PRD. Do not invent facts the repo does not show.
 3. **Non-goals**: ask directly, what must not be built. Never propose one. No answer, or `none` → `None stated`.
-4. `skip`, `enough`, `wystarczy`, or the same intent at any question → stop the interview and go to the write. Unanswered sections are `TBD — not stated by the user`. Do not write non-goals the user did not state. After the write, skip steps 6 and 7 (no deepening and no `/_planit` question); finish with one line that `/_scopeit` fills the PRD in.
+4. `skip`, `enough`, `wystarczy`, or the same intent at any question → stop the interview and go to the write. Unanswered sections are `TBD — not stated by the user`. Do not write non-goals the user did not state. After the write, skip steps 6 and 7 (no deepening and no `/_planit` question); finish with one line that `/_scopeit` can fill in the rest of the product description later.
 5. Write the PRD from `.seh/references/prd-template.md` into the PRD path (`docs/prd.md`), content in `agents.contentLanguage`. The title is `# <project name> — PRD`, the name from the README's first heading, else `name` in the manifest, else the directory name. The markers `TBD — not stated by the user` and `None stated` stay in English exactly as in the template, because agents match them literally. The file is **always** written, also when every section is `TBD`.
-6. One question: deepen the PRD now or later (success metrics, constraints, key flows, glossary, open questions). Now → one question per section; `skip` leaves that section `TBD`; write the file after each answer. Later → one line: `/_scopeit` fills the PRD in.
-7. Only when the file did not exist before this run: one question — start `/_planit` for the first spec? Yes → hand over to `/_planit` (this skill does not do the Architect's work). No → one line that `/_planit` can be run later.
+6. One question: add more detail to the product description (PRD) now or later (how success is measured, limits, main user journeys, list of terms, open questions). Now → one question per section; `skip` leaves that section `TBD`; write the file after each answer. Later → one line: `/_scopeit` can fill in the rest later.
+7. Only when the file did not exist before this run: one question — start `/_planit` to describe the first task (its spec)? Yes → hand over to `/_planit` (this skill does not do the Architect's work). No → one line that `/_planit` can be run later.
 
 ## Update
 
@@ -75,7 +79,7 @@ A section that reads `TBD — not stated by the user` is no constraint. Agents t
 - Show the affected section before and after, **one change per message**. Write only after the user accepts. Never rewrite the whole file or sections the change does not touch.
 - A PRD that does not use the template headings (not made by seh): keep its structure. Put new content in the closest matching section, or, after acceptance, in a new section with a template heading.
 - No argument and `TBD` sections exist: propose filling them (one question, recommendation first). No `TBD` sections: ask what to change.
-- When the purpose changed: finish with one line that `product` in `harness.config.json` may be out of date, and that `/_setit-se` changes it.
+- When the purpose changed: finish with one line that the one-sentence product description in the project settings (`product` in `harness.config.json`) may be out of date, and that `/_setit-se` changes it.
 
 ## Called from setit-se
 

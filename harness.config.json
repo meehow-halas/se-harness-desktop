@@ -1,6 +1,6 @@
 {
   "seh": {
-    "generatedFrom": "2.7.0",
+    "generatedFrom": "3.0.0",
     "generatedPrefix": "_"
   },
   "product": "Electron desktop app for running several AI agent sessions in parallel",
@@ -25,7 +25,8 @@
           "claude-code": "opus",
           "cursor": "cursor-grok-4.6-medium",
           "opencode": "anthropic/claude-opus-5-5",
-          "codex": "gpt-6-sol"
+          "codex": "gpt-6-sol",
+          "omp": "anthropic/claude-opus-5-5"
         }
       },
       "implementer": {
@@ -33,7 +34,8 @@
           "claude-code": "sonnet",
           "cursor": "cursor-grok-4.6-medium",
           "opencode": "anthropic/claude-sonnet-5-5",
-          "codex": "gpt-6.1-sol"
+          "codex": "gpt-6.1-sol",
+          "omp": "anthropic/claude-sonnet-5-5"
         }
       },
       "designer": {
@@ -41,7 +43,8 @@
           "claude-code": "sonnet",
           "cursor": "cursor-grok-4.6-medium",
           "opencode": "anthropic/claude-sonnet-5-5",
-          "codex": "gpt-6.1-sol"
+          "codex": "gpt-6.1-sol",
+          "omp": "anthropic/claude-sonnet-5-5"
         }
       },
       "consultant": {
@@ -49,7 +52,8 @@
           "claude-code": "haiku",
           "cursor": "composer-2.5",
           "opencode": "anthropic/claude-haiku-5-5",
-          "codex": "gpt-6-luna"
+          "codex": "gpt-6-luna",
+          "omp": "anthropic/claude-haiku-5-5"
         }
       },
       "reviewer": {
@@ -57,7 +61,8 @@
           "claude-code": "sonnet",
           "cursor": "cursor-grok-4.6-medium",
           "opencode": "anthropic/claude-sonnet-5-5",
-          "codex": "gpt-6.1-sol"
+          "codex": "gpt-6.1-sol",
+          "omp": "anthropic/claude-sonnet-5-5"
         }
       }
     },
@@ -73,6 +78,13 @@
       "commit": false,
       "push": false,
       "pr": false
-    }
+    },
+    "harnesses": [
+      "claude-code",
+      "cursor",
+      "opencode",
+      "codex",
+      "omp"
+    ]
   }
 }
