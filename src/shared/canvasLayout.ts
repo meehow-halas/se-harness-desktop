@@ -10,7 +10,7 @@ export const SNAP = 8;
 export const ZOOM_MIN = 25;
 export const ZOOM_MAX = 150;
 export const ZOOM_STEP = 10;
-export const NEW_FRAME_COLUMNS = 3;
+export const NEW_FRAME_COLUMNS = 1;
 
 export interface Rect {
   x: number;
