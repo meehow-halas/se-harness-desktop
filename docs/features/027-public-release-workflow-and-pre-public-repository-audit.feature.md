@@ -1,7 +1,7 @@
 ---
 id: 027-public-release-workflow-and-pre-public-repository-audit
 title: Public release workflow and pre-public repository audit
-status: todo
+status: implemented
 type: feature
 depends: []
 relates: []
