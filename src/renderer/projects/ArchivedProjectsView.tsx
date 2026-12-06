@@ -20,13 +20,11 @@ type RowState = { busy: boolean; error: string | null };
 
 export function ArchivedProjectsView({
   refreshKey,
-  onBack,
   onRestored,
   onToast,
 }: {
   // Changes when an archive or restore happens elsewhere, so an open page reloads.
   refreshKey: number;
-  onBack(): void;
   // A restore finished with a result: the parent shows the toast and reloads the tree.
   onRestored(project: { id: string; name: string }, result: Exclude<RestoreResultDto, { status: 'not-archived' }>): void;
   onToast(text: string): void;
@@ -70,13 +68,11 @@ export function ArchivedProjectsView({
   return (
     <section className="project-details archived-projects" aria-label="Archived projects">
       <header className="project-details__bar">
-        <button type="button" className="ghost compact" onClick={onBack}>
-          <Icon name="back" />
-          Back to canvas
-        </button>
-        <h1 ref={heading} tabIndex={-1} className="project-details__name">
-          Archived projects
-        </h1>
+        <div className="project-details__title-row">
+          <h1 ref={heading} tabIndex={-1} className="project-details__name">
+            Archived projects
+          </h1>
+        </div>
       </header>
       <div className="archived-projects__body">
         {load.state === 'loading' ? <SkeletonRows count={3} label="Loading archived projects" /> : null}
@@ -89,7 +85,7 @@ export function ArchivedProjectsView({
           </Banner>
         ) : null}
         {load.state === 'ready' && load.projects.length === 0 ? (
-          <div className="empty-state">
+          <div className="empty-state empty-state--start">
             <p>No archived projects. Projects you archive appear here.</p>
           </div>
         ) : null}

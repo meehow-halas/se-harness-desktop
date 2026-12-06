@@ -154,7 +154,7 @@ export function GeneralView() {
               <input type="checkbox" checked={load.keepAwakeOn} onChange={(e) => onKeepAwake(e.target.checked)} /> Keep the system awake while agents are working
             </label>
             <p className="help">Prevents the system from sleeping when idle while any session is working. Does not prevent sleep when you close the lid.</p>
-            <p role="status">{keepAwakeStatusText(load.keepAwakeOn, load.keepAwakeState)}</p>
+            <p role="status" className="power-status">{keepAwakeStatusText(load.keepAwakeOn, load.keepAwakeState)}</p>
           </section>
 
           <section aria-labelledby="orchestration-heading" className="card">
@@ -163,6 +163,7 @@ export function GeneralView() {
               <label htmlFor="max-children">Max child sessions per orchestrator</label>
               <input
                 id="max-children"
+                className="max-children-field"
                 type="number"
                 inputMode="numeric"
                 min={MAX_CHILDREN_MIN}

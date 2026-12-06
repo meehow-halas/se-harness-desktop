@@ -410,10 +410,13 @@ button.session-tile__open:focus-visible {
   font: var(--text-caption);
 }
 
+/* 024 A1: the unread dot takes its own reserved space at the left, so the status pill keeps its x with or without it. */
 .tree-status__visual {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  padding-left: calc(var(--space-2) + var(--space-1));
 }
 
 /* Frame header status slot (011): up to 176 px; the counters truncate, the cost slot stays where it is. */
@@ -422,7 +425,6 @@ button.session-tile__open:focus-visible {
   flex: 0 1 auto;
   align-items: center;
   gap: var(--space-2);
-  max-width: 176px;
   min-width: 0;
   overflow: hidden;
 }
@@ -532,9 +534,26 @@ button.session-tile__open:focus-visible {
 
 .project-details__bar {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.project-details__nav {
+  display: flex;
+  align-items: center;
+}
+
+/* 024: the Back icon sits on the content edge, like the title below it (the button's own padding is taken back). */
+.project-details__nav > button {
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.project-details__title-row {
+  display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin-bottom: var(--space-3);
+  min-width: 0;
 }
 
 .project-details__name {
@@ -554,21 +573,42 @@ button.session-tile__open:focus-visible {
   padding: var(--space-2) 0;
 }
 
+/* Cost summary (024): label, then the key value, then the token sentence on its own line. */
+.cost-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-4);
+}
+
+.cost-summary__label {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
 .cost-summary__value {
-  font: var(--text-page);
+  color: var(--color-fg);
+  font: var(--text-metric);
   font-variant-numeric: tabular-nums;
 }
 
-.cost-summary > span {
+.cost-summary__tokens {
   color: var(--color-muted);
+  font: var(--text-body);
 }
 
-.cost-summary > .cost-summary__value {
-  color: var(--color-fg);
+/* Notes group (024): unpriced note and legend are secondary and sit 4 px apart. */
+.cost-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-5);
 }
 
 .cost-summary__unpriced,
 .cost-legend {
+  margin: 0;
   color: var(--color-muted);
   font: var(--text-caption);
 }
@@ -582,6 +622,19 @@ button.session-tile__open:focus-visible {
 .cost-summary__unpriced button:hover:not(:disabled),
 .cost-summary__unpriced button:active:not(:disabled) {
   color: var(--color-fg);
+}
+
+/* 024: heading on the left, the "Include archived" filter at the right end of the same line. */
+.cost-heading-row {
+  display: flex;
+  align-items: last baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.cost-heading-row > h2 {
+  margin: 0;
 }
 
 .cost-filter {
@@ -619,6 +672,14 @@ button.session-tile__open:focus-visible {
   border-bottom: 1px solid var(--color-border);
   text-align: right;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* One header style for every column (024): caption size, weight 600, muted. */
+.cost-table thead th {
+  color: var(--color-muted);
+  font: var(--text-caption);
+  font-weight: var(--weight-strong);
 }
 
 .cost-table th[scope='row'],
@@ -628,9 +689,30 @@ button.session-tile__open:focus-visible {
   text-align: left;
 }
 
+/* A sort button fills its header cell with no padding of its own, so its label shares the column edge. */
 .cost-table thead button {
+  width: 100%;
   min-height: var(--control-h-sm);
   min-width: 24px;
+  padding: 0;
+  text-align: inherit;
+  font: inherit;
+  color: inherit;
+  justify-content: flex-end;
+}
+
+/* Text columns (first and last) start their labels on the column edge; numeric columns end them there (024). */
+.cost-table thead th:first-child button,
+.cost-table thead th:last-child button {
+  justify-content: flex-start;
+}
+
+/* 024: Source text on the left, Set price… at the right end of the row, centred on the row. */
+.cost-source-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .cost-table .cost-indent {
@@ -795,6 +877,11 @@ button.archive-row[aria-current='true'] {
   overflow: auto;
 }
 
+/* 024 A7: the empty state of this page starts on the title's edge, not on the body's inner padding. */
+.archived-projects__body > .empty-state--start {
+  margin-left: calc(-1 * var(--space-3));
+}
+
 .archived-projects__list {
   display: grid;
   gap: var(--space-2);
@@ -837,7 +924,8 @@ button.archive-row[aria-current='true'] {
 .archive-toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  /* The heading and the field text share one baseline (024); labels stay above their fields. */
+  align-items: last baseline;
   gap: var(--space-3);
   margin-bottom: var(--space-3);
 }
@@ -863,8 +951,16 @@ button.archive-row[aria-current='true'] {
   margin: 0;
 }
 
+/* Hover or keyboard focus on the toggle fills the whole group row, behind Restore too (024). */
+.archive-group-row:has(.archive-group__toggle:hover),
+.archive-group-row:has(.archive-group__toggle:focus-visible) {
+  background: var(--color-hover);
+}
+
 .archive-group__toggle {
   display: inline-flex;
+  flex: 1 1 auto;
+  min-width: 0;
   flex-wrap: wrap;
   /* One line or several, the text sits in the middle of the button. */
   align-content: center;
@@ -902,6 +998,8 @@ button.archive-row[aria-current='true'] {
   background: var(--color-canvas);
   color: var(--color-muted);
   font: var(--text-caption);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
   text-align: left;
   border-bottom: 1px solid var(--color-border);
 }

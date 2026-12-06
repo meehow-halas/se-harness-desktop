@@ -14,14 +14,14 @@ describe('archived projects page (019)', () => {
     const html = renderToStaticMarkup(
       createElement(ArchivedProjectsView, {
         refreshKey: 0,
-        onBack: () => undefined,
         onRestored: () => undefined,
         onToast: () => undefined,
       }),
     );
     expect(html).toContain('<h1');
     expect(html).toContain('Archived projects');
-    expect(html).toContain('Back to canvas');
+    // Back lives in the projects sidebar while the archive is open (Settings-style), not in the page.
+    expect(html).not.toContain('Back to canvas');
     expect(html).toContain('Loading archived projects');
   });
 });

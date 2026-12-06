@@ -157,22 +157,30 @@ export function CostSection({ projectId }: { projectId: string }) {
 
   return (
     <section aria-labelledby="cost-heading" className="project-details__cost-section">
-      <h2 id="cost-heading">Cost</h2>
+      {/* 024: the filter sits at the right end of the heading line, as the Archive filters do. */}
+      <div className="cost-heading-row">
+        <h2 id="cost-heading">Cost</h2>
+        <label className="cost-filter">
+          <input type="checkbox" checked={includeArchived} onChange={(e) => toggleArchived(e.target.checked)} />
+          <span>Include archived</span>
+        </label>
+      </div>
       {total !== undefined ? (
-        <p className="cost-summary">
-          <span>Total </span>
+        <div className="cost-summary">
+          <span className="cost-summary__label">Total</span>
           <CostValue className="cost-summary__value" agg={total} />
-          <span> · {fullTokenSentence(total)}</span>
-        </p>
+          <span className="cost-summary__tokens">
+            <span className="visually-hidden"> · </span>
+            {fullTokenSentence(total)}
+          </span>
+        </div>
       ) : null}
-      {total !== undefined && total.unpricedRecords > 0 ? (
-        <UnpricedNote records={total.unpricedRecords} />
-      ) : null}
-      <p className="cost-legend">{COST_LEGEND}</p>
-      <label className="cost-filter">
-        <input type="checkbox" checked={includeArchived} onChange={(e) => toggleArchived(e.target.checked)} />
-        <span>Include archived</span>
-      </label>
+      <div className="cost-notes">
+        {total !== undefined && total.unpricedRecords > 0 ? (
+          <UnpricedNote records={total.unpricedRecords} />
+        ) : null}
+        <p className="cost-legend">{COST_LEGEND}</p>
+      </div>
       <p key={announcement.n} className="visually-hidden" aria-live="polite">
         {announcement.text}
       </p>
@@ -193,7 +201,7 @@ export function CostSection({ projectId }: { projectId: string }) {
         </Banner>
       ) : null}
       {emptyMessage !== null ? (
-        <div className="empty-state">
+        <div className="empty-state empty-state--start">
           <p>{emptyMessage}</p>
         </div>
       ) : null}
@@ -229,15 +237,20 @@ export function CostSection({ projectId }: { projectId: string }) {
                     <td>{fullCount(cacheTokens(a))}</td>
                     <td>
                       <CostValue className="cost-cell" agg={a} />
-                      {!isWorkspace
-                        ? a.unpricedModels.map((m) => (
-                            <button key={`${m.provider}/${m.model}`} type="button" className="ghost compact cost-set-price" onClick={() => void openPrice(m)}>
-                              Set price…<span className="visually-hidden"> for {m.model} on {r.name}</span>
-                            </button>
-                          ))
-                        : null}
                     </td>
-                    <td>{sourceOf(a)}</td>
+                    {/* 024: Set price… sits in the row's last cell, at its right end, centred on the row. */}
+                    <td>
+                      <div className="cost-source-cell">
+                        <span>{sourceOf(a)}</span>
+                        {!isWorkspace
+                          ? a.unpricedModels.map((m) => (
+                              <button key={`${m.provider}/${m.model}`} type="button" className="ghost compact cost-set-price" onClick={() => void openPrice(m)}>
+                                Set price…<span className="visually-hidden"> for {m.model} on {r.name}</span>
+                              </button>
+                            ))
+                          : null}
+                      </div>
+                    </td>
                   </tr>
                 );
               })}

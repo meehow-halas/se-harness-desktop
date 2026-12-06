@@ -11,6 +11,7 @@ Give every view one layout system: spacing rhythm, alignment lines, distinct hea
 3. Costs and Archive (the user's examples): summary block, grouped notes, table header alignment and overflow, baselines, row action column, toolbar baseline, single deleted date, full-width group hover.
 4. Every other view from requirement 11 against the same rules, including the audit items of requirement 14 (A1-A18: tree slots, sidebar bottom links, collapsed frame header, frame status width, Costs at 1000 x 640, Archive chevron, empty states, menu items, dialog close, palette edge, Settings General / Notifications / Prices, banners and toasts, price dialog); per-view checklist of elements, texts, names and Tab order.
 5. Scan test for literal spacing outside `tokens.css`; after screenshots; link both sets from the log.
+6. Test fixes of requirement 15 (T1-T6). Already implemented in the working tree during the user's in-app test (log "user feedback" rows of 2026-12-06): verify against the T1-T6 criteria, do not re-implement. Settings-style archive sidebar and page without Back (T1), filters at the right end of the heading line (T2), toast action nowrap with archive icon (T3), sidebar archive icon (T4), collapsed frame header pinned to the top at `--row-h` with states on the header (T5), drop preview kept until the save returns (T6). Refresh the affected screenshots.
 
 ## New dependencies
 
@@ -32,7 +33,8 @@ None. No layout library or CSS framework.
 
 - Element set, texts, accessible names, roles, ARIA (including `aria-sort` on the cost table), keyboard shortcuts and behaviour; no element moves to another view.
 - 023's palette, depth, gradient, grid and control size tokens.
-- Canvas gestures, layout code, tile size and regions, frame header height; A3 centres the collapsed header with CSS only, `src/shared/canvasLayout.ts` constants stay.
+- Canvas gestures, layout code, tile size and regions, frame header height; A3 / T5 pin the collapsed header to the frame top at `--row-h` with CSS only, `src/shared/canvasLayout.ts` constants stay.
 - A2 and A6 are the only variant / glyph changes allowed (spec requirement 1); no other control changes variant.
 - Data, IPC, main process and `src/shared/`.
+- T1-T6 exceptions (spec requirement 15) are the only deviations from the lines above: T1 moves the archive page's Back into the sidebar, T3 / T4 add the archive icon, T5 replaces the A3 centring, T6 changes `onPointerUp` in `src/renderer/projects/Canvas.tsx` only (keep the preview until the save returns; gesture math and layout code stay). Code references: `src/renderer/projects/ProjectsView.tsx` (archive sidebar, toast action `icon`), `src/renderer/projects/ArchivedProjectsView.tsx`, `src/renderer/projects/CostSection.tsx` (`cost-heading-row`), `src/renderer/styles/app.css` (`.frame.frame-collapsed`), `src/renderer/styles/base.css` (`.toast`), `src/renderer/styles/sessions.css`.
 - Version bump: shipped path `src/` changes; follow CHANGELOG.md / CLAUDE.md Versioning (extend the unreleased entry if one exists; propose a higher level only with approval).

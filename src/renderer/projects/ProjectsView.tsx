@@ -56,7 +56,7 @@ import { Banner } from '../ui/Banner';
 import { LoadError, PendingWorkspaces, sessionsState, type SessionsRead } from './loadStates';
 import { expandedAfterClick, treeError, treeWorkspaces } from './treeModel';
 import { SkeletonRows } from '../ui/Skeleton';
-import { Icon } from '../ui/Icon';
+import { Icon, type IconName } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { liveCollapsedIds, useClearFocusRequestOnOpen, type FocusRequest } from './viewState';
 
@@ -205,7 +205,7 @@ export function ProjectsView() {
   const startingRef = useRef(new Set<string>());
   const [announcement, setAnnouncement] = useState('');
   // Short confirmation or error with an optional Retry (004 States: toast on save success or failure).
-  const [toast, setToast] = useState<{ text: string; retry: (() => void) | null; action?: { label: string; run: () => void }; sticky?: boolean } | null>(null);
+  const [toast, setToast] = useState<{ text: string; retry: (() => void) | null; action?: { label: string; run: () => void; icon?: IconName }; sticky?: boolean } | null>(null);
   // Auto-dismiss pauses while the pointer or focus is on the toast (020 D7).
   const toastPause = useToastPause(toast !== null);
   const toastTarget = useToastTarget();
@@ -300,7 +300,7 @@ export function ProjectsView() {
     setToast({
       text: `Project "${project.name}" moved to the archive (${result.workspaces} workspaces, ${result.sessions} sessions). You can restore it from Archived projects.`,
       retry: null,
-      action: { label: 'Open Archived projects', run: openArchived },
+      action: { label: 'Open Archived projects', run: openArchived, icon: 'archive' },
     });
   }
   // After a restore (019) focus goes to the restored tree node once it is rendered. Gives up after 3 s (for example when
@@ -1415,6 +1415,7 @@ export function ProjectsView() {
       onClick={openArchived}
       aria-label={archivedCount > 0 ? `Archived projects, ${archivedCount}` : 'Archived projects'}
     >
+      <Icon name="archive" />
       <span>Archived projects</span>
       {archivedCount > 0 ? (
         <span className="tree-badge" aria-hidden="true">
@@ -1461,6 +1462,15 @@ export function ProjectsView() {
 
   return (
     <div className="projects-layout" style={{ gridTemplateColumns: `${treeWidth}px 6px 1fr` }}>
+      {/* 024 (Settings-style archive): while the archive page is open, the sidebar only holds Back to projects. */}
+      {archivedOpen ? (
+        <aside className="tree-pane archive-sidebar" aria-label="Archived projects navigation">
+          <button type="button" className="settings-link" onClick={closeArchived}>
+            <Icon name="back" />
+            <span>Back to projects</span>
+          </button>
+        </aside>
+      ) : (
       <aside className="tree-pane" aria-label="Projects">
         <div className="tree-header">
           <h2>Projects</h2>
@@ -1579,6 +1589,7 @@ export function ProjectsView() {
         {archivedLink}
         {settingsLink}
       </aside>
+      )}
       <div className="pane-splitter" role="separator" aria-orientation="vertical" aria-label="Resize tree" tabIndex={-1} onPointerDown={onResizeTree} />
       <section className="viewport-pane" aria-label="Viewport">
         {noProjects || !selectedProject ? (
@@ -1604,7 +1615,6 @@ export function ProjectsView() {
           {archivedOpen ? (
             <ArchivedProjectsView
               refreshKey={archiveVersion}
-              onBack={closeArchived}
               onRestored={onProjectRestored}
               onToast={(text) => setToast({ text, retry: null })}
             />
@@ -1781,6 +1791,7 @@ export function ProjectsView() {
                   run?.();
                 }}
               >
+                {toast.action.icon ? <Icon name={toast.action.icon} /> : null}
                 {toast.action.label}
               </button>
             ) : null}

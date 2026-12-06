@@ -1,3 +1,22 @@
+/* Price dialog (024 A18): the fields in two columns, row by row; the grid keeps the gap of a field to the next. */
+.price-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-3);
+}
+
+/* Power status line is secondary text, set off from the help text above it (024 A13). */
+.power-status {
+  margin: var(--space-3) 0 0;
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+/* Max child sessions is a short number field (024 A11): at most 120 px, on the label edge. */
+.max-children-field {
+  width: 120px;
+}
+
 /* Settings (017): the same shell as the projects screen; groups of settings are cards in the frame tone. */
 .settings-layout {
   display: grid;
@@ -63,7 +82,8 @@
   max-width: none;
 }
 
-.settings-content--wide > section > :not(.card--wide) {
+/* 024 A16: the cards of Settings > Prices share one width; only the text around them is capped. */
+.settings-content--wide > section > :not(.card--wide, .card) {
   max-width: 720px;
 }
 

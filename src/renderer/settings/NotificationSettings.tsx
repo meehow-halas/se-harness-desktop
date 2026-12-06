@@ -140,8 +140,6 @@ export function NotificationSettings() {
             </Banner>
           ) : null}
           <p role="status">{loading ? '' : allOffText(values)}</p>
-          </div>
-          <div className="card">
           <button type="button" onClick={sendTest} disabled={loading || testing} aria-busy={testing}>
             Send test notification
           </button>

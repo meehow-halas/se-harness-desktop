@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
+### Changed
+
+- 024-layout-alignment-and-visual-hierarchy (2026-12-06): Layout, alignment and visual hierarchy: heading tokens, page header, Costs summary, data tables, Archive, Settings, sidebar archive mode, collapsed frame header, drop preview
+
 ## [0.3.0] - 2026-12-05
 
 ### Changed

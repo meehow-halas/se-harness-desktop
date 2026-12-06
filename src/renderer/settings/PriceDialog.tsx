@@ -133,56 +133,59 @@ export function PriceDialog({ start, suggestions, onClose, onSaved }: PriceDialo
   const models = [...new Set(suggestions.map((s) => s.model))];
 
   return (
-    <Modal title={isEdit ? 'Edit price' : 'Set price'} onClose={onClose} busy={saving}>
+    <Modal title={isEdit ? 'Edit price' : 'Set price'} onClose={onClose} busy={saving} wide>
       <form onSubmit={(e) => void save(e)} noValidate>
-        <Field id={`${ids}-provider`} label="Provider" error={shownError('provider')}>
-          <input
-            id={`${ids}-provider`}
-            list={listId}
-            readOnly={isEdit}
-            value={form.provider}
-            data-initial-focus
-            onChange={(e) => setField('provider', e.target.value)}
-            onBlur={() => blur('provider')}
-          />
-        </Field>
-        <datalist id={listId}>
-          {providers.map((p) => (
-            <option key={p} value={p} />
-          ))}
-        </datalist>
-        <Field id={`${ids}-model`} label="Model" error={shownError('model')}>
-          <input
-            id={`${ids}-model`}
-            list={modelListId}
-            readOnly={isEdit}
-            value={form.model}
-            onChange={(e) => setField('model', e.target.value)}
-            onBlur={() => blur('model')}
-          />
-        </Field>
-        <datalist id={modelListId}>
-          {models.map((m) => (
-            <option key={m} value={m} />
-          ))}
-        </datalist>
-        {PRICE_FIELDS.map((key) => (
-          <Field
-            key={key}
-            id={`${ids}-${key}`}
-            label={PRICE_LABELS[key]}
-            error={shownError(key)}
-            hint={key === 'cacheWrite5m' ? CACHE_5M_HINT : undefined}
-          >
+        {/* 024 A18: two columns, read left to right and top to bottom, so the dialog fits 1000 x 640 without scrolling. */}
+        <div className="price-form-grid">
+          <Field id={`${ids}-provider`} label="Provider" error={shownError('provider')}>
             <input
-              id={`${ids}-${key}`}
-              inputMode="decimal"
-              value={form[key]}
-              onChange={(e) => setField(key, e.target.value)}
-              onBlur={() => blur(key)}
+              id={`${ids}-provider`}
+              list={listId}
+              readOnly={isEdit}
+              value={form.provider}
+              data-initial-focus
+              onChange={(e) => setField('provider', e.target.value)}
+              onBlur={() => blur('provider')}
             />
           </Field>
-        ))}
+          <datalist id={listId}>
+            {providers.map((p) => (
+              <option key={p} value={p} />
+            ))}
+          </datalist>
+          <Field id={`${ids}-model`} label="Model" error={shownError('model')}>
+            <input
+              id={`${ids}-model`}
+              list={modelListId}
+              readOnly={isEdit}
+              value={form.model}
+              onChange={(e) => setField('model', e.target.value)}
+              onBlur={() => blur('model')}
+            />
+          </Field>
+          <datalist id={modelListId}>
+            {models.map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
+          {PRICE_FIELDS.map((key) => (
+            <Field
+              key={key}
+              id={`${ids}-${key}`}
+              label={PRICE_LABELS[key]}
+              error={shownError(key)}
+              hint={key === 'cacheWrite5m' ? CACHE_5M_HINT : undefined}
+            >
+              <input
+                id={`${ids}-${key}`}
+                inputMode="decimal"
+                value={form[key]}
+                onChange={(e) => setField(key, e.target.value)}
+                onBlur={() => blur(key)}
+              />
+            </Field>
+          ))}
+        </div>
         <ShippedLine state={shipped} onRetry={() => setShipAttempt((n) => n + 1)} />
         <p className="field-hint">{FIXED_NOTE}</p>
         {saveError !== null ? (
