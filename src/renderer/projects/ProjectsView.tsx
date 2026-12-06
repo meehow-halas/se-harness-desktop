@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { useToastPause, useToastTarget } from '../ui/ToastRegion';
+import { useToasts } from '../ui/Toasts';
 import type {
   CursorHooksOfferDto,
   FrameGeometryDto,
@@ -13,7 +12,8 @@ import type {
   WorkspaceDto,
 } from '../../shared/api';
 import type { OpenRequestDto } from '../../shared/notifications';
-import { StatusBadge } from '../status/StatusBadge';
+import { SessionStatusBadge } from '../status/StatusBadge';
+import { sessionStatusView } from '../status/sessionStatus';
 import { staleById, statusById } from '../status/snapshot';
 import { ANNOUNCE_BATCH_MS, announcementFor, type StatusNotice } from '../status/announce';
 import { claimedHeight, collapsedFrameHeight, columnsFor, findClusterPosition, findFreePosition, frameWidthForColumns, effectiveHeight, fitLayout, frameHeightForRows, minFrameHeight, NEW_FRAME_COLUMNS, overlaps, snap, workspaceFrame } from '../../shared/canvasLayout';
@@ -27,7 +27,7 @@ import { SidebarSearchButton } from './SidebarSearchButton';
 import { loadArchived, loadTree, paletteSessionItems, paletteTarget, type ArchivedTreeSession, type TreeData } from './appTree';
 import { takeOverlayRequest } from './overlayRequest';
 import { ShortcutListDialog } from './ShortcutListDialog';
-import { endedBannerText, lifecycleText, type SessionTileAction } from '../sessions/SessionTile';
+import { endedBannerText, type SessionTileAction } from '../sessions/SessionTile';
 import { pendingNotices, sendFailedText } from '../sessions/orchestrationView';
 import { LostView } from '../sessions/LostView';
 import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
@@ -39,7 +39,7 @@ import { Canvas } from './Canvas';
 import { CostValue, costDescId } from '../cost/CostValue';
 import { withChord } from '../ui/shortcutHint';
 import { formatCost } from '../cost/costFormat';
-import { TreeStatus, treeStatusDescId } from '../status/TreeStatus';
+import { TreeStatus, liveSummary, treeStatusDescId } from '../status/TreeStatus';
 import { useCostSummaries, valueFor } from '../cost/useCostSummary';
 import { CursorHooksConsentDialog } from '../status/CursorHooksConsentDialog';
 import { centreOn, DEFAULT_VIEW, visibleWorld, type CanvasView } from './canvasView';
@@ -56,9 +56,10 @@ import { Banner } from '../ui/Banner';
 import { LoadError, PendingWorkspaces, sessionsState, type SessionsRead } from './loadStates';
 import { expandedAfterClick, treeError, treeWorkspaces } from './treeModel';
 import { SkeletonRows } from '../ui/Skeleton';
-import { Icon } from '../ui/Icon';
+import { Icon, type IconName } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { liveCollapsedIds, useClearFocusRequestOnOpen, type FocusRequest } from './viewState';
+import { Button } from '../ui/Button';
 
 // Persisted UI state keys (001 ui_state): selection, expansion, tree width, per-project canvas view.
 const KEY_SELECTED = 'projects.selected';
@@ -137,7 +138,6 @@ const NO_WORKSPACE_STATUS: Record<string, StatusAggregateDto> = {};
 // The status slot (011) and the cost slot (015) of a tree node.
 function TreeSlots(props: {
   node: string;
-  sessionCount: number | null;
   agg: StatusAggregateDto | undefined;
   loading: boolean;
   statusDescId: string;
@@ -149,7 +149,6 @@ function TreeSlots(props: {
   return (
     <TreeStatus
       node={props.node}
-      sessionCount={props.sessionCount}
       agg={props.agg}
       loading={props.loading}
       descId={props.statusDescId}
@@ -204,16 +203,9 @@ export function ProjectsView() {
   const [startingIds, setStartingIds] = useState<string[]>([]);
   const startingRef = useRef(new Set<string>());
   const [announcement, setAnnouncement] = useState('');
-  // Short confirmation or error with an optional Retry (004 States: toast on save success or failure).
-  const [toast, setToast] = useState<{ text: string; retry: (() => void) | null; action?: { label: string; run: () => void }; sticky?: boolean } | null>(null);
-  // Auto-dismiss pauses while the pointer or focus is on the toast (020 D7).
-  const toastPause = useToastPause(toast !== null);
-  const toastTarget = useToastTarget();
-  useEffect(() => {
-    if (!toast || toast.retry || toast.sticky || toastPause.paused) return;
-    const timer = window.setTimeout(() => setToast(null), 4000);
-    return () => window.clearTimeout(timer);
-  }, [toast, toastPause.paused]);
+  // Short confirmation or error with an optional Retry (004 States: toast on save success or failure). The toast region
+  // is the app's one ToastProvider (026): timeouts and pause on hover or focus are React Aria's.
+  const toasts = useToasts();
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   // Project whose workspace list is loaded; a restored workspace selection waits for it.
   const [workspacesFor, setWorkspacesFor] = useState<string | null>(null);
@@ -297,10 +289,10 @@ export function ProjectsView() {
     setArchiveVersion((n) => n + 1);
     setSessionsReload((n) => n + 1);
     setAnnouncement(`"${project.name}" moved to the archive`);
-    setToast({
+    toasts.show({
       text: `Project "${project.name}" moved to the archive (${result.workspaces} workspaces, ${result.sessions} sessions). You can restore it from Archived projects.`,
       retry: null,
-      action: { label: 'Open Archived projects', run: openArchived },
+      action: { label: 'Open Archived projects', run: openArchived, icon: 'archive' },
     });
   }
   // After a restore (019) focus goes to the restored tree node once it is rendered. Gives up after 3 s (for example when
@@ -328,7 +320,7 @@ export function ProjectsView() {
     void window.seh.projects.list().then(setProjects, () => undefined);
     setSessionsReload((n) => n + 1);
     setAnnouncement(`"${project.name}" restored`);
-    setToast({
+    toasts.show({
       text: `"${project.name}" restored with ${result.workspaces} workspaces and ${result.sessions} sessions${result.moved.length > 0 ? '. It was moved because its place was taken.' : ''}`,
       retry: null,
       action: {
@@ -347,7 +339,7 @@ export function ProjectsView() {
     setWorkspacesReload((n) => n + 1);
     setSessionsReload((n) => n + 1);
     setAnnouncement(`"${restored.name}" restored`);
-    setToast({
+    toasts.show({
       text: `"${restored.name}" restored with ${restored.sessions} sessions${restored.moved ? '. It was moved because its place was taken.' : ''}`,
       retry: null,
       action: {
@@ -436,7 +428,7 @@ export function ProjectsView() {
         .sendNow(session.id)
         .catch((err: unknown) => {
           const reason = err instanceof Error ? err.message : 'Try again.';
-          setToast({ text: sendFailedText(session.name, reason), retry: null });
+          toasts.show({ text: sendFailedText(session.name, reason), retry: null });
         });
     } else if (action === 'open') {
       setOpenSession(session);
@@ -571,13 +563,13 @@ export function ProjectsView() {
         (tree) => {
           const result = nextNeedsInput({ entries: tree.sessions.map((s) => ({ id: s.session.id, needsInput: s.needsInput })), openSessionId: openId });
           if (result.kind === 'message') {
-            setToast({ text: result.text, retry: null });
+            toasts.show({ text: result.text, retry: null });
             return;
           }
           const target = tree.sessions.find((s) => s.session.id === result.sessionId);
           if (target) showSession(target.session, target.project.id);
         },
-        () => setToast({ text: 'Could not read the sessions that need input.', retry: null }),
+        () => toasts.show({ text: 'Could not read the sessions that need input.', retry: null }),
       );
     } else if (action === 'settings') {
       window.location.hash = '#settings';
@@ -659,6 +651,7 @@ export function ProjectsView() {
       liveStatus,
       staleIds,
       unreadIds: summary?.unread ?? NO_UNREAD,
+      activityAt,
     });
     const workspaceItems: PaletteItem[] = (tree?.workspaces ?? []).map((w) => ({
       id: `workspace:${w.id}`,
@@ -749,6 +742,8 @@ export function ProjectsView() {
   const { costs, error: costError } = useCostSummaries(projects.map((p) => p.id));
   // The last hook status per session (011): tiles and the open view show it; a session with none is Unknown.
   const [liveStatus, setLiveStatus] = useState<Record<string, string>>({});
+  // When the renderer last saw a status or thumbnail change of each session (025 recency for the palette).
+  const [activityAt, setActivityAt] = useState<Record<string, number>>({});
   const [statusError, setStatusError] = useState(false);
   // Sessions whose last status came with "may be out of date" (009/010 idle rule, 011 D4).
   const [staleIds, setStaleIds] = useState<Record<string, boolean>>({});
@@ -780,6 +775,7 @@ export function ProjectsView() {
     );
     const off = window.seh.sessions.onHookStatus((change) => {
       setLiveStatus((prev) => ({ ...prev, [change.sessionId]: change.status }));
+      setActivityAt((prev) => ({ ...prev, [change.sessionId]: Date.now() }));
       setStaleIds((prev) => (prev[change.sessionId] === (change.annotation !== null) ? prev : { ...prev, [change.sessionId]: change.annotation !== null }));
       refresh();
     });
@@ -897,7 +893,14 @@ export function ProjectsView() {
     };
   }, [sessionsByWorkspace, openSession]);
 
-  useEffect(() => window.seh.sessions.onThumbnail((event) => setThumbnails((prev) => ({ ...prev, [event.sessionId]: event.text }))), []);
+  useEffect(
+    () =>
+      window.seh.sessions.onThumbnail((event) => {
+        setThumbnails((prev) => ({ ...prev, [event.sessionId]: event.text }));
+        setActivityAt((prev) => ({ ...prev, [event.sessionId]: Date.now() }));
+      }),
+    [],
+  );
   // A session ended or was lost in main (exit, reconciliation): reload the lists so its tile and open view update.
   useEffect(() => window.seh.sessions.onChanged(() => setSessionsReload((n) => n + 1)), []);
 
@@ -955,7 +958,7 @@ export function ProjectsView() {
         : null;
     if (request.kind !== 'session' || !session) {
       setOpenSession(null);
-      if (request.kind !== 'canvas') setToast({ text: STRINGS.sessionGone, retry: null });
+      if (request.kind !== 'canvas') toasts.show({ text: STRINGS.sessionGone, retry: null });
       return;
     }
     setSelection({ kind: 'workspace', id: request.workspaceId, projectId: request.projectId });
@@ -1124,7 +1127,7 @@ export function ProjectsView() {
     setView(centreOn(currentView, rect, size));
     setFocusRequest({ id: created.id, nonce: nextFocusNonce() });
     setAnnouncement(`${created.name} created`);
-    setToast({ text: 'Workspace saved', retry: null });
+    toasts.show({ text: 'Workspace saved', retry: null });
     setDialog(null);
   }
 
@@ -1135,7 +1138,7 @@ export function ProjectsView() {
     setProjects((list) => (editing ? list.map((p) => (p.id === saved.id ? saved : p)) : [...list, saved]));
     setSelection({ kind: 'project', id: saved.id });
     setAnnouncement('Project saved');
-    setToast({ text: 'Project saved', retry: null });
+    toasts.show({ text: 'Project saved', retry: null });
     setDialog(null);
     await offerCursorHooks(saved.harnessProfileId, saved.directory, saved.name);
   }
@@ -1163,7 +1166,7 @@ export function ProjectsView() {
       const saved = await window.seh.projects.updateWorkspace(workspace.id, input);
       setWorkspaces((list) => list.map((w) => (w.id === saved.id ? saved : w)));
       setAnnouncement('Workspace saved');
-      setToast({ text: 'Workspace saved', retry: null });
+      toasts.show({ text: 'Workspace saved', retry: null });
       setDialog(null);
       await offerCursorHooks(saved.harnessProfileId, saved.directory, project.name);
       return;
@@ -1221,7 +1224,7 @@ export function ProjectsView() {
       setAnnouncement(`Terminal opened: ${session.name}`);
     } catch (err) {
       const reason = reasonOf(err);
-      setToast({
+      toasts.show({
         text: `Could not start the session. ${reason}`,
         retry: null,
         sticky: true,
@@ -1250,7 +1253,7 @@ export function ProjectsView() {
       const lists = await Promise.all(projectWorkspaces.map((w) => window.seh.sessions.list(w.id)));
       runningNames = lists.flat().filter((s) => s.status === 'running').map((s) => s.name);
     } catch (err) {
-      setToast({ text: `Could not read the sessions of "${project.name}". ${reasonOf(err)}`, retry: null });
+      toasts.show({ text: `Could not read the sessions of "${project.name}". ${reasonOf(err)}`, retry: null });
       return;
     }
     setDialog({ kind: 'archiveProject', project, runningNames });
@@ -1333,7 +1336,7 @@ export function ProjectsView() {
         if (!cancelled) setWorkspaces(list);
       },
       (err: unknown) => {
-        if (!cancelled) setToast({ text: `${STRINGS.layoutNotSaved} ${reasonOf(err)}`, retry: () => setWorkspacesReload((n) => n + 1) });
+        if (!cancelled) toasts.show({ text: `${STRINGS.layoutNotSaved} ${reasonOf(err)}`, retry: () => setWorkspacesReload((n) => n + 1) });
       },
     );
     return () => {
@@ -1409,19 +1412,20 @@ export function ProjectsView() {
   );
   // Archived projects (019): the entry opens the archive page; the count shows when there are archived projects.
   const archivedLink = (
-    <button
+    <Button
       type="button"
       className="tree-settings"
-      onClick={openArchived}
+      onPress={openArchived}
       aria-label={archivedCount > 0 ? `Archived projects, ${archivedCount}` : 'Archived projects'}
     >
+      <Icon name="archive" />
       <span>Archived projects</span>
       {archivedCount > 0 ? (
         <span className="tree-badge" aria-hidden="true">
           {archivedCount}
         </span>
       ) : null}
-    </button>
+    </Button>
   );
 
   if (loadState === 'loading') {
@@ -1461,6 +1465,15 @@ export function ProjectsView() {
 
   return (
     <div className="projects-layout" style={{ gridTemplateColumns: `${treeWidth}px 6px 1fr` }}>
+      {/* 024 (Settings-style archive): while the archive page is open, the sidebar only holds Back to projects. */}
+      {archivedOpen ? (
+        <aside className="tree-pane archive-sidebar" aria-label="Archived projects navigation">
+          <Button type="button" className="settings-link" onPress={closeArchived}>
+            <Icon name="back" />
+            <span>Back to projects</span>
+          </Button>
+        </aside>
+      ) : (
       <aside className="tree-pane" aria-label="Projects">
         <div className="tree-header">
           <h2>Projects</h2>
@@ -1473,9 +1486,9 @@ export function ProjectsView() {
                 setPaletteOpen(true);
               }}
             />
-            <button type="button" className="icon-button compact" aria-label={STRINGS.newProject} title={STRINGS.newProject} onClick={() => setDialog({ kind: 'newProject' })}>
+            <Button type="button" className="icon-button compact" aria-label={STRINGS.newProject} title={STRINGS.newProject} onPress={() => setDialog({ kind: 'newProject' })}>
               <Icon name="plus" />
-            </button>
+            </Button>
           </div>
         </div>
         <NeedsInputButton
@@ -1484,7 +1497,7 @@ export function ProjectsView() {
           summary={summary}
           source={NEEDS_INPUT_SOURCE}
           onOpen={(entry) => void showRequested({ kind: 'session', sessionId: entry.sessionId, workspaceId: entry.workspaceId, projectId: entry.projectId })}
-          onError={(text) => setToast({ text, retry: null })}
+          onError={(text) => toasts.show({ text, retry: null })}
         />
         <div className="tree-scroll">
           {noProjects ? null : (
@@ -1504,6 +1517,8 @@ export function ProjectsView() {
                       expanded={isOpen}
                       tabbable={(treeFocus ?? visibleNodes[0]?.key) === key}
                       describedBy={treeStatusDescId('project', project.id)}
+                      count={liveSummary(summary?.projects[project.id]).total}
+                      countText={liveSummary(summary?.projects[project.id]).text}
                       menuItems={projectMenuItems((action) => onProjectMenu(project, action))}
                       onFocus={() => setTreeFocus(key)}
                       onActivate={() => {
@@ -1514,7 +1529,6 @@ export function ProjectsView() {
                       {project.directoryMissing ? <DirectoryWarning /> : null}
                       <TreeSlots
                         node={`Project ${project.name}`}
-                        sessionCount={null}
                         agg={summary?.projects[project.id]}
                         loading={summary === null}
                         statusDescId={treeStatusDescId('project', project.id)}
@@ -1549,7 +1563,8 @@ export function ProjectsView() {
                                 selected={wSelected}
                                 tabbable={(treeFocus ?? visibleNodes[0]?.key) === wkey}
                                 describedBy={treeStatusDescId('workspace', ws.id)}
-                                count={(sessionsByWorkspace[ws.id] ?? knownSessions[ws.id])?.length}
+                                count={liveSummary(summary?.workspaces[ws.id]).total}
+                                countText={liveSummary(summary?.workspaces[ws.id]).text}
                                 menuItems={workspaceMenuItems((action) => onWorkspaceMenu(project, ws, action, 'tree'))}
                                 onFocus={() => setTreeFocus(wkey)}
                                 onActivate={() => selectWorkspace(ws)}
@@ -1557,7 +1572,6 @@ export function ProjectsView() {
                                 {ws.directoryMissing ? <DirectoryWarning /> : null}
                                 <TreeSlots
                                   node={`Workspace ${ws.name}`}
-                                  sessionCount={(sessionsByWorkspace[ws.id] ?? knownSessions[ws.id])?.length ?? null}
                                   agg={summary?.workspaces[ws.id]}
                                   loading={summary === null}
                                   statusDescId={treeStatusDescId('workspace', ws.id)}
@@ -1579,14 +1593,15 @@ export function ProjectsView() {
         {archivedLink}
         {settingsLink}
       </aside>
+      )}
       <div className="pane-splitter" role="separator" aria-orientation="vertical" aria-label="Resize tree" tabIndex={-1} onPointerDown={onResizeTree} />
       <section className="viewport-pane" aria-label="Viewport">
         {noProjects || !selectedProject ? (
           <div className="empty-state centred-card">
             <p>{STRINGS.noProjects}</p>
-            <button type="button" className="primary" onClick={() => setDialog({ kind: 'newProject' })}>
+            <Button type="button" className="primary" onPress={() => setDialog({ kind: 'newProject' })}>
               {STRINGS.newProject}
-            </button>
+            </Button>
           </div>
         ) : workspacesFor !== selectedProject.id ? (
           detailsProject || openSession ? null : (
@@ -1595,18 +1610,17 @@ export function ProjectsView() {
         ) : workspaces.length === 0 ? (
           <div className="empty-state centred-card">
             <p>{STRINGS.noWorkspaces}</p>
-            <button type="button" className="primary" onClick={() => setDialog({ kind: 'newWorkspace', project: selectedProject })}>
+            <Button type="button" className="primary" onPress={() => setDialog({ kind: 'newWorkspace', project: selectedProject })}>
               {STRINGS.newWorkspace}
-            </button>
+            </Button>
           </div>
         ) : null}
         <div className="canvas-host" ref={hostRef}>
           {archivedOpen ? (
             <ArchivedProjectsView
               refreshKey={archiveVersion}
-              onBack={closeArchived}
               onRestored={onProjectRestored}
-              onToast={(text) => setToast({ text, retry: null })}
+              onToast={(text) => toasts.show({ text, retry: null })}
             />
           ) : null}
           {detailsProject && !archivedOpen ? (
@@ -1617,7 +1631,7 @@ export function ProjectsView() {
               onBack={closeDetails}
               onAction={(action) => onProjectMenu(detailsProject, action)}
               onWorkspaceRestored={(restored) => onWorkspaceRestored(detailsProject.id, restored)}
-              onToast={(text) => setToast({ text, retry: null })}
+              onToast={(text) => toasts.show({ text, retry: null })}
             />
           ) : null}
           {openSession && openNow ? (
@@ -1633,35 +1647,34 @@ export function ProjectsView() {
                 }}
               >
                 {/* A lost session has no terminal: focus starts on Back to canvas (006 D15). */}
-                <button
+                <Button
                   ref={backButton}
                   type="button"
                   className="ghost compact"
-                  onClick={closeOpenView}
+                  onPress={closeOpenView}
                   aria-label="Back to canvas"
                   aria-keyshortcuts="Control+Shift+W Meta+Shift+W"
                   title={withChord('Back to canvas', primaryChord('backToCanvas', platform))}
                 >
                   <Icon name="back" />
                   <span>Canvas</span>
-                </button>
+                </Button>
                 <span className="open-view__name">{openNow.name}</span>
                 <span className="open-view__harness">{profileName(openNow.harnessProfileId)}</span>
-                <StatusBadge status={openNow.status === 'running' ? (liveStatus[openNow.id] ?? 'unknown') : 'exited'} />
-                <span className="open-view__status">{lifecycleText(openNow)}</span>
+                <SessionStatusBadge view={sessionStatusView(openNow, liveStatus[openNow.id])} />
                 <span className="open-view__spacer" />
                 <CostValue className="open-view__cost" agg={valueFor(costs, 'sessions', openNow.id)} error={costError} descId={costDescId('open-view', openNow.id)} />
-                <button
+                <Button
                   type="button"
                   className="icon-button compact open-view__menu"
                   aria-label="Session actions"
                   title="Session actions"
                   aria-haspopup="menu"
                   aria-expanded={openMenu.isOpen}
-                  onClick={(e) => openMenu.toggleFrom(e.currentTarget)}
+                  onPress={(e) => openMenu.toggleFrom((e.target as HTMLElement))}
                 >
                   <Icon name="more" />
-                </button>
+                </Button>
                 <Menu
                   menu={openMenu}
                   label="Session actions"
@@ -1695,6 +1708,8 @@ export function ProjectsView() {
                     onBack={closeOpenView}
                     onFocusBar={() => backButton.current?.focus()}
                     onSearch={() => setHistoryOpen(true)}
+                    starting={openNow.status === 'running' && (liveStatus[openNow.id] === undefined || liveStatus[openNow.id] === 'starting')}
+                    harnessName={profileName(openNow.harnessProfileId)}
                   />
                 )}
                 {historyOpen && openNow.status !== 'lost' ? (
@@ -1741,7 +1756,7 @@ export function ProjectsView() {
                 const ws = workspaces.find((w) => w.id === id);
                 if (ws && selectedProject) onWorkspaceMenu(selectedProject, ws, action, 'frame');
               }}
-              onLayoutError={(retry) => setToast({ text: STRINGS.layoutNotSaved, retry })}
+              onLayoutError={(retry) => toasts.show({ text: STRINGS.layoutNotSaved, retry })}
               onAnnounce={setAnnouncement}
               profileName={profileName}
               selectedId={selection?.kind === 'workspace' ? selection.id : null}
@@ -1759,52 +1774,15 @@ export function ProjectsView() {
           // projects grid gives it no row of its own (it is positioned over the canvas, like the toast).
           <Banner className="viewport-banner" role="status">
             <p>Status updates have stopped. The statuses shown may be out of date.</p>
-            <button type="button" onClick={() => setStatusError(false)}>
+            <Button type="button" onPress={() => setStatusError(false)}>
               Dismiss
-            </button>
+            </Button>
           </Banner>
         ) : null}
       </section>
       <div className="visually-hidden" role="status" aria-live="polite">
         {announcement}
       </div>
-      {toast && toastTarget
-        ? createPortal(
-          <div className="toast" role="status" {...toastPause.bind}>
-            <span>{toast.text}</span>
-            {toast.action ? (
-              <button
-                type="button"
-                onClick={() => {
-                  const run = toast.action?.run;
-                  setToast(null);
-                  run?.();
-                }}
-              >
-                {toast.action.label}
-              </button>
-            ) : null}
-            {toast.sticky ? (
-              <button type="button" className="ghost" onClick={() => setToast(null)}>
-                Dismiss
-              </button>
-            ) : null}
-            {toast.retry ? (
-              <button
-                type="button"
-                onClick={() => {
-                  const retry = toast.retry;
-                  setToast(null);
-                  retry?.();
-                }}
-              >
-                {STRINGS.retry}
-              </button>
-            ) : null}
-          </div>,
-          toastTarget,
-        )
-        : null}
 
       {cursorOffer && (cursorOffer.offer.kind === 'plan' || cursorOffer.offer.kind === 'error') ? (
         <CursorHooksConsentDialog
@@ -1812,7 +1790,7 @@ export function ProjectsView() {
           directory={cursorOffer.directory}
           offer={cursorOffer.offer}
           onDone={() => setCursorOffer(null)}
-          onToast={(text) => setToast({ text, retry: null })}
+          onToast={(text) => toasts.show({ text, retry: null })}
           onRetry={() => window.seh.cursorHooks.offer(cursorOffer.directory)}
         />
       ) : null}
@@ -1873,7 +1851,7 @@ export function ProjectsView() {
             else if (target) setDomFocus({ selector: `[data-tree-id="w:${target.id}"]`, nonce: Date.now() });
             else if (selectedProject) setDomFocus({ selector: `[data-tree-id="p:${selectedProject.id}"]`, nonce: Date.now() });
             setAnnouncement(`"${ws.name}" moved to the archive`);
-            setToast({
+            toasts.show({
               text: `"${ws.name}" and its ${dialog.sessionCount} sessions moved to the archive`,
               retry: null,
               action: detailsAction(),
@@ -1903,7 +1881,7 @@ export function ProjectsView() {
             setProjects((list) => list.filter((p) => p.id !== id));
             setSelection(null);
             setAnnouncement(`"${dialog.project.name}" deleted`);
-            setToast({ text: `Project "${dialog.project.name}" deleted`, retry: null });
+            toasts.show({ text: `Project "${dialog.project.name}" deleted`, retry: null });
             setSessionsReload((n) => n + 1);
             void prepareCursorRemovals(result.cursorDirectories);
           }}
@@ -1914,7 +1892,7 @@ export function ProjectsView() {
           item={cursorQueue[0]}
           index={cursorTotal - cursorQueue.length + 1}
           total={cursorTotal}
-          onKept={(path) => setToast({ text: `Project deleted. Status hooks in ${path} were left in place.`, retry: null })}
+          onKept={(path) => toasts.show({ text: `Project deleted. Status hooks in ${path} were left in place.`, retry: null })}
           onDone={() => setCursorQueue((q) => q.slice(1))}
         />
       ) : null}
@@ -1943,12 +1921,12 @@ export function ProjectsView() {
       {hintVisible && projects.length > 0 && !paletteOpen && !shortcutsOpen ? (
         <div className="shortcut-hint" role="region" aria-label="Keyboard shortcuts hint">
           <p>{`${primaryChord('palette', platform) ?? ''} to search and run anything. ${primaryChord('shortcutList', platform) ?? ''} for all shortcuts.`}</p>
-          <button
+          <Button
             type="button"
-            onClick={() => dismissHint()}
+            onPress={() => dismissHint()}
           >
             Got it
-          </button>
+          </Button>
         </div>
       ) : null}
       {shortcutsOpen ? (
@@ -1989,7 +1967,7 @@ export function ProjectsView() {
             setSessionsReload((n) => n + 1);
             setOpenSession((open) => (open?.id === deleted.id ? null : open));
             setAnnouncement(`"${deleted.name}" moved to the archive`);
-            setToast({ text: `"${deleted.name}" moved to the archive`, retry: null, action: detailsAction() });
+            toasts.show({ text: `"${deleted.name}" moved to the archive`, retry: null, action: detailsAction() });
             // Focus (014 rule): the next tile in the frame, else the previous one, else the frame.
             const frame = sessionsByWorkspace[deleted.workspaceId] ?? [];
             const index = frame.findIndex((x) => x.id === deleted.id);

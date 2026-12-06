@@ -8,6 +8,7 @@ describe('open terminal look (017)', () => {
   it('takes every colour and the font from the tokens, at 13 px', () => {
     const look = terminalLook(read);
     expect(look.fontSize).toBe(13);
+    expect(look.minimumContrastRatio).toBe(4.5);
     expect(look.fontFamily).toBe('value of --font-mono');
     const expected: Record<string, string> = {
       background: 'bg', foreground: 'fg', cursor: 'cursor', cursorAccent: 'bg', selectionBackground: 'selection',

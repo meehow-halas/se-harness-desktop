@@ -15,11 +15,14 @@ export function CostValue({
   agg,
   error = false,
   descId,
+  blankWhenNone = false,
 }: {
   className: string;
   agg: CostAggregateDto | null | undefined;
   error?: boolean;
   descId?: string;
+  // Without usage the slot shows nothing instead of the dash; the description stays for assistive technology.
+  blankWhenNone?: boolean;
 }) {
   const cost = formatCost(agg, { error });
   if (cost.state === 'loading') {
@@ -34,7 +37,7 @@ export function CostValue({
     <span className={className} data-cost-state={cost.state}>
       {/* The tooltip sits on the hidden-from-AT text; the description is exposed once, through the visually hidden copy. */}
       <span aria-hidden="true" title={cost.description}>
-        {cost.text}
+        {blankWhenNone && cost.state === 'none' ? '' : cost.text}
       </span>
       <span className="visually-hidden" id={descId}>
         {cost.description}

@@ -4,6 +4,30 @@
 
 ### Changed
 
+- 027-public-release-workflow-and-pre-public-repository-audit (2026-12-06): Added tag-triggered release workflow publishing installers and checksums to GitHub Releases, CODEOWNERS, and release/pre-public audit docs.
+
+## [0.5.0] - 2026-12-06
+
+### Added
+
+- default-harness (2026-12-06): One harness profile is the default (Settings > Harnesses > Set as default, shown as Default); a new project starts with it. Existing installs get Claude Code as the default. Database migration 13 adds the flag.
+
+### Changed
+
+- 025-ux-quick-wins-palette-status-counts-empty-states (2026-12-06): UX quick wins: palette, status counts, empty states, Esc closes layers, history search debounce, light theme retune
+- 026-headless-ui-library-for-controls-dialogs-tables-and-icons (2026-12-06): Controls, dialogs, menus, tables, tabs, toasts and icons use React Aria Components and lucide-react through one set of wrappers in src/renderer/ui; state styling follows React Aria's data attributes; keyboard and screen-reader behaviour of menus, tabs, tables and segmented controls follows React Aria; icon glyphs changed to lucide shapes
+
+## [0.4.0] - 2026-12-06
+
+### Changed
+
+- 024-layout-alignment-and-visual-hierarchy (2026-12-06): Layout, alignment and visual hierarchy: heading tokens, page header, Costs summary, data tables, Archive, Settings, sidebar archive mode, collapsed frame header, drop preview
+
+## [0.3.0] - 2026-12-05
+
+### Changed
+
+- 023-visual-polish-and-component-consistency (2026-12-06): Visual polish: Dracula (dark) and Alucard (light) themes including terminal palettes and minimum terminal text contrast, one control and type scale, unified button and field states, depth and gradients, canvas line grid following pan and zoom; zoom range 25-150%, selection shown by fill only, menu shortcuts on the label line, blank cost slots on canvas frames and tiles without usage, frames close around their tiles on resize and at app start (saved frame geometry is rewritten), 16 px frame padding, aligned archive group row, one select chevron
 - 022-global-search-in-the-command-palette (2026-12-05): Command palette finds workspaces and sessions globally (centres frame, archived sessions, status words, status badges) and a sidebar Search button opens it
 - 020-canvas-and-sidebar-ux-fixes (2026-12-05): Zwijane ramki workspace, stały widok canvas po Settings, chordy w tooltipach, koszt w tooltipie statusu zamiast w sidebarze, toasty w prawym górnym rogu
 - 019-archive-and-restore-projects-and-workspaces (2026-12-05): Archive and restore projects and workspaces: Archived tab with restore, archive dialogs, stored output viewer dialog, cost section updates.

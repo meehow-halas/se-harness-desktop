@@ -40,3 +40,4 @@ dist/
 
 # Packaged app output (electron-builder)
 release/
+!.claude/skills/release/

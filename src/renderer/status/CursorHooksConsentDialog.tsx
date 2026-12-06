@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { CursorHooksApplyDto, CursorHooksOfferDto } from '../../shared/api';
-import { Modal } from '../projects/dialogs';
+import { Modal } from '../ui/Dialog';
 import { HooksDiff } from './HooksDiff';
 import { Banner } from '../ui/Banner';
+import { Button } from '../ui/Button';
 
 // App name used in the consent text (010 D13). One constant, no i18n library.
 export const APP_NAME = 'SE Harness';
@@ -100,17 +101,17 @@ export function CursorHooksConsentDialog(props: CursorHooksConsentDialogProps) {
           </Banner>
         )}
         <div className="dialog-actions">
-          <button type="button" onClick={() => void decline()} disabled={busy}>
+          <Button type="button" onPress={() => void decline()} isDisabled={busy}>
             Don&apos;t set up
-          </button>
+          </Button>
           {offer.kind === 'plan' ? (
-            <button type="button" className="primary" data-initial-focus onClick={() => void add()} disabled={busy} aria-describedby="cursor-hooks-consent-body">
+            <Button type="button" className="primary" autoFocus onPress={() => void add()} isDisabled={busy} aria-describedby="cursor-hooks-consent-body">
               {busyLabel ?? 'Add hooks'}
-            </button>
+            </Button>
           ) : (
-            <button type="button" className="primary" onClick={() => void retry()} disabled={busy}>
+            <Button type="button" className="primary" onPress={() => void retry()} isDisabled={busy}>
               Try again
-            </button>
+            </Button>
           )}
         </div>
       </div>

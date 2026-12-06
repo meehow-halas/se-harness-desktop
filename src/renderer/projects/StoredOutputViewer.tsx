@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ArchiveListSessionDto, StoredOutputDto } from '../../shared/api';
 import { parseAnsi } from '../../shared/ansiRender';
 import { styleOf } from '../sessions/SessionTile';
+import { useTermRead } from '../sessions/useTermRead';
 import { archiveStatusText, shortDateTime } from './ProjectDetailsView';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
+import { Button } from '../ui/Button';
 
 // Stored output of an ended or archived session (014): read-only, with colours. No input reaches the session. The text
 // can be selected and copied. "Back to list" is visible in the narrow layout, where the list is replaced.
@@ -24,6 +26,7 @@ export function StoredOutputViewer({ session, onBack }: { session: ArchiveListSe
 
 function SessionOutput({ session, onBack }: { session: ArchiveListSessionDto; onBack?: () => void }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
+  const read = useTermRead();
 
   const refresh = useCallback(() => {
     setLoad({ state: 'loading' });
@@ -43,9 +46,9 @@ function SessionOutput({ session, onBack }: { session: ArchiveListSessionDto; on
     <section className="stored-viewer" aria-label={`Stored output: ${session.name}`}>
       <header className="stored-viewer__bar">
         {onBack ? (
-          <button type="button" className="stored-viewer__back" onClick={onBack}>
+          <Button type="button" className="stored-viewer__back" onPress={onBack}>
             Back to list
-          </button>
+          </Button>
         ) : null}
         <h3 className="stored-viewer__name">{session.name}</h3>
       </header>
@@ -63,9 +66,9 @@ function SessionOutput({ session, onBack }: { session: ArchiveListSessionDto; on
       {load.state === 'error' ? (
         <Banner tone="error" role="alert">
           <p>{`Could not read the stored output. ${load.reason}`}</p>
-          <button type="button" onClick={refresh}>
+          <Button type="button" onPress={refresh}>
             Retry
-          </button>
+          </Button>
         </Banner>
       ) : null}
       {load.state === 'ready' && load.output === null ? (
@@ -81,7 +84,7 @@ function SessionOutput({ session, onBack }: { session: ArchiveListSessionDto; on
             {lines.map((line, i) => (
               <span key={i} className="stored-output__line">
                 {line.map((span, j) => (
-                  <span key={j} style={styleOf(span)}>
+                  <span key={j} style={styleOf(span, read)}>
                     {span.text}
                   </span>
                 ))}

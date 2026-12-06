@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu, type MenuItem } from '../ui/Menu';
 import { isMenuKey } from '../ui/menuKeys';
+import { Button } from '../ui/Button';
 
 export interface TreeRowProps {
   // "p:<id>" or "w:<id>".
@@ -13,7 +14,9 @@ export interface TreeRowProps {
   expanded?: boolean;
   tabbable: boolean;
   describedBy: string;
+  // Live sessions of the node (025 B6): running plus needing input. Zero hides the chip; countText names what it counts.
   count?: number;
+  countText?: string;
   menuItems: readonly MenuItem[];
   // Directory warning, status slot and cost slot, between the name and the "..." button.
   children: ReactNode;
@@ -40,18 +43,18 @@ export function TreeRow(props: TreeRowProps) {
         menu.openAtPoint(e.clientX, e.clientY, row());
       }}
     >
-      <button
+      <Button
         id={itemId}
         type="button"
         role="treeitem"
         aria-expanded={expanded}
         aria-selected={selected}
-        tabIndex={props.tabbable ? 0 : -1}
+        excludeFromTabOrder={!props.tabbable}
         className="tree-item"
         data-tree-id={nodeKey}
         aria-describedby={props.describedBy}
         onFocus={props.onFocus}
-        onClick={props.onActivate}
+        onPress={props.onActivate}
         onKeyDown={(e) => {
           if (!isMenuKey(e)) return;
           e.preventDefault();
@@ -63,24 +66,24 @@ export function TreeRow(props: TreeRowProps) {
         <span className="tree-name" title={props.title}>
           {name}
         </span>
-      </button>
+      </Button>
       {/* The session count is a chip before the status icon. Every row reserves the slot, so the icons of workspace and
           project rows line up; the row description already names the count. */}
-      <span className="tree-count-chip" aria-hidden="true">
+      <span className="tree-count-chip" aria-hidden="true" title={props.count ? props.countText : undefined}>
         {props.count ? props.count : null}
       </span>
       {props.children}
-      <button
+      <Button
         type="button"
         className="icon-button compact node-menu"
         aria-label={label}
         title={label}
         aria-haspopup="menu"
         aria-expanded={menu.isOpen}
-        onClick={(e) => menu.toggleFrom(e.currentTarget)}
+        onPress={(e) => menu.toggleFrom((e.target as HTMLElement))}
       >
         <Icon name="more" />
-      </button>
+      </Button>
       <Menu menu={menu} label={label} items={menuItems} />
     </div>
   );

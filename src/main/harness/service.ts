@@ -38,6 +38,11 @@ export class HarnessService {
     this.store.remove(id, replacementId);
   }
 
+  // The profile a new project starts with (exactly one).
+  setDefault(id: string): void {
+    this.store.setDefault(id);
+  }
+
   statusOf(profile: HarnessProfile): VersionStatus {
     if (profile.resolvedPath === null) {
       return { level: 'unavailable', reason: 'Command not found on PATH' };
@@ -68,6 +73,7 @@ export class HarnessService {
         await this.resolveAndStore({ id: builtInId(kind), ...BUILT_IN_DEFAULTS[kind] });
       }
     }
+    this.store.ensureDefault();
   }
 
   // Recreates the built-ins with their default values and resolves their paths again.

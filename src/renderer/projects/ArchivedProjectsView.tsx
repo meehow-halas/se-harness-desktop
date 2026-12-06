@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ArchivedProjectDto, RestoreResultDto } from '../../shared/api';
 import { DeleteProjectDialog } from '../sessions/SessionDialogs';
 import { Banner } from '../ui/Banner';
+import { EmptyState } from '../ui/EmptyState';
 import { Icon } from '../ui/Icon';
 import { SkeletonRows } from '../ui/Skeleton';
 import { shortDateTime } from './ProjectDetailsView';
 import { countOf, reasonOf } from './reasonOf';
+import { Button } from '../ui/Button';
 
 // Archived projects (019): a right-viewport page listing every archived project, newest archive first. Each row has
 // "Restore" (no confirmation: reversible) and "Delete permanently…" (the 014 hard delete dialog, unchanged).
@@ -20,13 +22,11 @@ type RowState = { busy: boolean; error: string | null };
 
 export function ArchivedProjectsView({
   refreshKey,
-  onBack,
   onRestored,
   onToast,
 }: {
   // Changes when an archive or restore happens elsewhere, so an open page reloads.
   refreshKey: number;
-  onBack(): void;
   // A restore finished with a result: the parent shows the toast and reloads the tree.
   onRestored(project: { id: string; name: string }, result: Exclude<RestoreResultDto, { status: 'not-archived' }>): void;
   onToast(text: string): void;
@@ -70,28 +70,24 @@ export function ArchivedProjectsView({
   return (
     <section className="project-details archived-projects" aria-label="Archived projects">
       <header className="project-details__bar">
-        <button type="button" className="ghost compact" onClick={onBack}>
-          <Icon name="back" />
-          Back to canvas
-        </button>
-        <h1 ref={heading} tabIndex={-1} className="project-details__name">
-          Archived projects
-        </h1>
+        <div className="project-details__title-row">
+          <h1 ref={heading} tabIndex={-1} className="project-details__name">
+            Archived projects
+          </h1>
+        </div>
       </header>
       <div className="archived-projects__body">
         {load.state === 'loading' ? <SkeletonRows count={3} label="Loading archived projects" /> : null}
         {load.state === 'error' ? (
           <Banner tone="error" role="alert">
             <p>{`Could not load archived projects. ${load.reason}`}</p>
-            <button type="button" onClick={refresh}>
+            <Button type="button" onPress={refresh}>
               Retry
-            </button>
+            </Button>
           </Banner>
         ) : null}
         {load.state === 'ready' && load.projects.length === 0 ? (
-          <div className="empty-state">
-            <p>No archived projects. Projects you archive appear here.</p>
-          </div>
+          <EmptyState icon="archive" text="No archived projects. Projects you archive appear here." />
         ) : null}
         {load.state === 'ready' && load.projects.length > 0 ? (
           <ul className="archived-projects__list">
@@ -104,31 +100,31 @@ export function ArchivedProjectsView({
                     <span className="archive-date" title={p.archivedAt}>{`archived ${shortDateTime(p.archivedAt)}`}</span>
                     <span className="archive-harness">{archivedCountsText(p)}</span>
                   </div>
-                  <button
+                  <Button
                     type="button"
                     className="archive-restore"
                     aria-label={`Restore ${p.name}`}
-                    onClick={() => void restore(p)}
-                    disabled={row.busy}
+                    onPress={() => void restore(p)}
+                    isDisabled={row.busy}
                     aria-busy={row.busy}
                   >
                     {row.busy ? 'Restoring…' : 'Restore'}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     className="destructive archive-restore"
                     aria-label={`Delete permanently ${p.name}`}
-                    onClick={() => setDeleting(p)}
-                    disabled={row.busy}
+                    onPress={() => setDeleting(p)}
+                    isDisabled={row.busy}
                   >
                     Delete permanently…
-                  </button>
+                  </Button>
                   {row.error !== null ? (
                     <Banner tone="error" role="alert">
                       <p>{row.error}</p>
-                      <button type="button" onClick={() => void restore(p)}>
+                      <Button type="button" onPress={() => void restore(p)}>
                         Try again
-                      </button>
+                      </Button>
                     </Banner>
                   ) : null}
                 </li>

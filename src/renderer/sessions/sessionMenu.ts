@@ -37,7 +37,7 @@ export function sessionMenuItems(
   return actions.map((action) => ({
     key: action,
     label: LABEL[action],
-    detail: chords[action],
+    shortcut: chords[action],
     danger: action === 'delete',
     separatorBefore: action === 'delete',
     onSelect: () => run(action),

@@ -19,11 +19,27 @@ body {
   color: var(--color-fg);
 }
 
+/* Heading levels (024): page h1 > section h2 > group h3 > body. A heading inside a flex or grid row has no outer margin. */
 h1,
 h2,
 h3 {
   margin: 0 0 var(--space-3);
+}
+
+h1 {
+  font: var(--text-page);
+}
+
+h2 {
   font: var(--text-title);
+}
+
+h3 {
+  font: var(--text-group);
+}
+
+.project-details__title-row > h1 {
+  margin: 0;
 }
 
 p {
@@ -61,100 +77,203 @@ code,
 
 .icon {
   flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
 }
 
-/* Buttons: secondary by default; primary, ghost, danger by class. */
+/* Buttons (023): one size scale from tokens. Secondary by default; primary, ghost, icon, link and destructive by class.
+   Every state is a token background or colour; hover never uses a filter. Focus-visible is the 2 px accent ring. */
 button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-width: 32px;
-  min-height: 32px;
-  padding: 0 var(--space-3);
+  min-width: var(--control-h-md);
+  min-height: var(--control-h-md);
+  padding: 0 var(--control-pad-md);
   border: 0;
   border-radius: var(--radius-control);
   background: var(--color-hover);
   color: var(--color-fg);
-  font: inherit;
+  font: var(--text-body);
   cursor: pointer;
-  transition: filter var(--motion), background-color var(--motion);
+  box-shadow: var(--shadow-control);
+  transition: background-color var(--motion), color var(--motion), box-shadow var(--motion);
 }
 
 button:hover:not(:disabled) {
-  filter: brightness(0.96);
+  background: var(--color-hover-strong);
+  box-shadow: var(--shadow-control-hover);
 }
 
-:root[data-theme='dark'] button:hover:not(:disabled) {
-  filter: brightness(1.18);
+button:active:not(:disabled) {
+  background: var(--color-selected);
+  box-shadow: var(--shadow-pressed);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 button:disabled {
-  color: var(--color-muted);
+  opacity: 0.45;
   cursor: not-allowed;
+  box-shadow: none;
 }
 
 button.primary {
-  background: var(--color-accent);
+  background: var(--gradient-primary);
   color: var(--color-on-accent);
-  font-weight: 600;
+  font: var(--text-emphasis);
+  box-shadow: var(--shadow-primary);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--gradient-primary-hover);
+  box-shadow: var(--shadow-primary-hover);
+}
+
+button.primary:active:not(:disabled) {
+  background: var(--gradient-primary-active);
+  box-shadow: var(--shadow-pressed);
 }
 
 button.primary:disabled {
   background: var(--color-hover);
   color: var(--color-muted);
+  box-shadow: none;
 }
 
 button.ghost {
   background: transparent;
+  box-shadow: none;
 }
 
 button.ghost:hover:not(:disabled) {
   background: var(--color-hover);
+  box-shadow: none;
 }
 
+button.ghost:active:not(:disabled) {
+  background: var(--color-hover-strong);
+  box-shadow: var(--shadow-pressed);
+}
+
+button.ghost:disabled {
+  background: transparent;
+}
+
+/* sm: the compact size for tile and frame header actions and inline actions. */
 button.compact {
-  min-width: 28px;
-  min-height: 28px;
-  padding: 0 var(--space-2);
+  min-width: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  font: var(--text-caption);
+}
+
+button.compact > .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
 }
 
 button.icon-button {
+  width: var(--control-h-md);
   padding: 0;
   background: transparent;
   color: var(--color-muted);
+  box-shadow: none;
 }
 
-button.icon-button:hover:not(:disabled),
-button.icon-button[aria-expanded='true'] {
+button.icon-button.compact {
+  width: var(--control-h-sm);
+}
+
+button.icon-button:hover:not(:disabled) {
   background: var(--color-hover);
   color: var(--color-fg);
+  box-shadow: none;
+}
+
+button.icon-button[aria-expanded='true'] {
+  background: var(--color-selected);
+  color: var(--color-fg);
+}
+
+button.icon-button:active:not(:disabled) {
+  background: var(--color-hover-strong);
+  box-shadow: var(--shadow-pressed);
+}
+
+button.icon-button:disabled {
+  background: transparent;
 }
 
 button.link {
   min-width: 0;
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   padding: 0;
   background: transparent;
   color: var(--color-accent);
   text-decoration: underline;
+  text-decoration-thickness: 1px;
+  box-shadow: none;
+}
+
+button.link:hover:not(:disabled) {
+  background: transparent;
+  color: var(--color-accent-hover);
+  text-decoration-thickness: 2px;
+  box-shadow: none;
+}
+
+button.link:active:not(:disabled) {
+  background: transparent;
+  color: var(--color-accent-active);
+  text-decoration-thickness: 2px;
+  box-shadow: none;
+}
+
+button.link:disabled {
+  color: var(--color-muted);
 }
 
 button.destructive {
-  background: var(--color-danger-fill);
+  background: var(--gradient-danger);
   color: var(--color-on-danger);
-  font-weight: 600;
+  font: var(--text-emphasis);
+  box-shadow: var(--shadow-danger);
+}
+
+button.destructive:hover:not(:disabled) {
+  background: var(--gradient-danger-hover);
+  box-shadow: var(--shadow-danger-hover);
+}
+
+button.destructive:active:not(:disabled) {
+  background: var(--gradient-danger-active);
+  box-shadow: var(--shadow-pressed);
 }
 
 button.destructive:disabled {
   background: var(--color-hover);
   color: var(--color-muted);
+  box-shadow: none;
 }
 
-/* Fields: surface fill, strong outline, label above, error under the field. */
+/* Buttons that act as rows or surfaces cast no control shadow; they use tone only (023). */
+button:is(.tree-item, .session-tile__open, .archive-row, .harness-row__name, .archive-group__toggle, .history-panel__results button, .cost-table thead button, .zoom-toolbar button, .cost-summary__unpriced button) {
+  --shadow-control: none;
+  --shadow-control-hover: none;
+  --shadow-pressed: none;
+  box-shadow: none;
+}
+
+/* Fields (023): one look for text, search, select and textarea. Rest: surface fill, 1 px strong outline, 6 px radius.
+   Hover mixes the outline towards fg; focus is the 2 px accent ring; disabled is the neutral fill; error is the error outline. */
 input:not([type='checkbox']):not([type='radio']),
 select {
-  height: var(--control-h);
+  height: var(--control-h-md);
 }
 
 /* Search fields otherwise take the platform's own box, which is taller than the text fields beside them. */
@@ -166,19 +285,75 @@ input[type='search'] {
 input:not([type='checkbox']):not([type='radio']),
 select,
 textarea {
-  min-height: var(--control-h);
-  padding: var(--space-1) var(--space-2);
+  min-height: var(--control-h-md);
+  padding: 0 var(--control-pad-md);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-fg);
-  font: inherit;
+  font: var(--text-body);
 }
 
-input:disabled,
+/* The app draws the select chevron in the wrapper, inside the field padding. The popup and keyboard stay native. */
+.select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+/* A text input with a datalist (Settings > Prices): the same padding and chevron; the platform's list arrow is hidden. */
+.select > input {
+  flex: 1;
+  min-width: 0;
+  padding-right: calc(var(--control-pad-md) + var(--icon-sm) + var(--space-2));
+}
+
+.select > input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+textarea {
+  height: auto;
+  /* Four lines of body text, plus the padding and the outline (border-box). */
+  min-height: calc(4lh + 2 * var(--space-2) + 2px);
+  padding: var(--space-2) var(--control-pad-md);
+}
+
+input:not([type='checkbox']):not([type='radio']):hover:not(:disabled),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-fg) 60%, var(--color-border-strong));
+}
+
+input:not([type='checkbox']):not([type='radio']):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-color: var(--color-accent);
+}
+
+/* Error outline: at least the specificity of the hover rule above, so a hovered invalid field stays in error colour. */
+input:not([type='checkbox']):not([type='radio'])[aria-invalid='true']:not(:disabled),
+select[aria-invalid='true']:not(:disabled),
+textarea[aria-invalid='true']:not(:disabled) {
+  border-color: var(--color-error);
+}
+
+input:not([type='checkbox']):not([type='radio']):disabled,
 select:disabled,
 textarea:disabled {
+  background: var(--color-neutral-bg);
+  border-color: var(--color-border);
   color: var(--color-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 input[type='checkbox'],
@@ -198,7 +373,7 @@ fieldset {
 legend {
   padding: 0;
   margin-bottom: var(--space-2);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .field {
@@ -212,7 +387,7 @@ legend {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 24px;
+  min-height: var(--control-h-sm);
 }
 
 .help,
@@ -221,6 +396,11 @@ legend {
   margin: 0 0 var(--space-2);
   color: var(--color-muted);
   font: var(--text-caption);
+}
+
+/* 024 A15: a checkbox's help text sits close under its own checkbox and leaves space before the next one. */
+:is(.check, label:has(> input[type='checkbox'])) + .help {
+  margin: var(--space-1) 0 var(--space-3);
 }
 
 .field-error,
@@ -235,7 +415,8 @@ legend {
   gap: 2px;
   padding: 2px;
   border-radius: var(--radius-card);
-  background: var(--color-hover);
+  background: var(--color-track);
+  box-shadow: var(--shadow-pressed);
 }
 
 .segmented__item {
@@ -243,38 +424,38 @@ legend {
   display: inline-flex;
 }
 
-.segmented__item input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.segmented__item span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.segmented__item {
   min-width: 72px;
-  min-height: 28px;
+  min-height: var(--control-h-md);
   padding: 0 var(--space-3);
+  border: 0;
   border-radius: var(--radius-control);
-  pointer-events: none;
+  background: transparent;
+  color: var(--color-muted);
+  font: var(--text-body);
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color var(--motion), color var(--motion), box-shadow var(--motion);
 }
 
-.segmented__item input:checked + span {
-  background: var(--color-surface);
-  box-shadow: var(--elevation-1), inset 0 0 0 1px var(--color-accent);
-  font-weight: 600;
+.segmented__item[data-hovered]:not([data-disabled]):not([data-selected]) {
+  background: var(--color-hover-strong);
+  color: var(--color-fg);
 }
 
-.segmented__item input:focus-visible + span {
+.segmented__item[data-selected] {
+  background: var(--gradient-selected);
+  color: var(--color-fg);
+  box-shadow: var(--selection-tab);
+  font-weight: var(--weight-strong);
+}
+
+.segmented__item[data-focus-visible] {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
-.segmented-field:disabled .segmented__item {
+.segmented[data-disabled] .segmented__item {
   color: var(--color-muted);
 }
 
@@ -290,9 +471,9 @@ legend {
   overflow: auto;
   padding: var(--space-1);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--gradient-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-2), 0 0 0 1px var(--color-border);
+  box-shadow: var(--elevation-overlay);
   animation: appear var(--motion) ease-out;
 }
 
@@ -302,21 +483,34 @@ legend {
 }
 
 .menu__item {
-  justify-content: flex-start;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
   width: 100%;
-  min-height: 28px;
-  padding: var(--space-1) var(--space-2);
+  min-height: var(--control-h-md);
+  padding: 0 var(--control-pad-md);
+  font: var(--text-body);
   background: transparent;
   text-align: left;
   white-space: nowrap;
 }
 
-.menu__item:hover:not(:disabled),
-.menu__item:focus {
+.menu__item.menu__item--shortcut {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.menu__item[data-hovered]:not([data-disabled]),
+.menu__item[data-focused] {
   background: var(--color-hover);
 }
 
-.menu__item:focus-visible {
+.menu__item[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
   outline-offset: -2px;
 }
 
@@ -324,13 +518,12 @@ legend {
   color: var(--color-error);
 }
 
-.menu__item {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
+.menu__item.menu__item--danger[data-hovered]:not([data-disabled]),
+.menu__item.menu__item--danger[data-focused] {
+  background: var(--color-error-bg);
 }
 
-.menu__item[aria-disabled='true'] {
+.menu__item[data-disabled] {
   color: var(--color-muted);
   cursor: default;
 }
@@ -373,9 +566,9 @@ dialog {
   padding: var(--space-5);
   border: 0;
   border-radius: var(--radius-panel);
-  background: var(--color-surface);
+  background: var(--gradient-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-3), 0 0 0 1px var(--color-border);
+  box-shadow: var(--elevation-modal);
 }
 
 .modal--wide {
@@ -430,15 +623,18 @@ dialog .field label {
   position: relative;
 }
 
+/* 024 A9: the close button is centred on the title's first line (24 px line under the 24 px dialog padding). */
 button.dialog-close {
   position: absolute;
-  top: var(--space-3);
+  top: var(--space-5);
   right: var(--space-3);
 }
 
-/* The title keeps clear of the close button. */
+/* A dialog title is the dialog's top heading whatever its level (024: 18 px), and keeps clear of the close button. */
 .modal h2,
-dialog h3 {
+dialog h3,
+.modal h3 {
+  font: var(--text-title);
   padding-right: var(--space-5);
 }
 
@@ -453,26 +649,50 @@ dialog h3 {
 }
 
 /* A button a dialog focuses by itself shows the ring too (programmatic focus does not always match :focus-visible). */
-.modal button[data-initial-focus]:focus,
 .dialog-actions button:focus {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
-.directory-row {
+.field__control {
   display: flex;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding-right: var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
 }
 
-.directory-row input {
+.field__control > input:not([type='checkbox']):not([type='radio']) {
   flex: 1;
   min-width: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-/* Banners: a tinted strip with an icon, text and actions. */
+.field__control > input:not([type='checkbox']):not([type='radio']):focus-visible {
+  outline: none;
+  border-color: transparent;
+}
+
+/* The field's ring is drawn by the container, not by the input inside it. */
+.field__control:has(input:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.field[data-invalid] .field__control {
+  border-color: var(--color-error);
+}
+
+/* Banners: a tinted strip with an icon, text and actions. 024 A17: icon, text and action share one row; the icon
+   centres on the text line. */
 .banner {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-2);
   margin: var(--space-2) 0;
   padding: var(--space-2) var(--space-3);
@@ -486,7 +706,6 @@ dialog h3 {
 }
 
 .banner > .icon {
-  margin-top: var(--space-1);
   color: var(--color-need);
 }
 
@@ -508,7 +727,7 @@ dialog h3 {
 }
 
 .banner button {
-  min-height: 28px;
+  min-height: var(--control-h-md);
   background: var(--color-surface);
 }
 
@@ -530,13 +749,6 @@ dialog h3 {
   pointer-events: auto;
 }
 
-.toast-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-2);
-}
-
 .toast {
   display: flex;
   align-items: center;
@@ -546,8 +758,22 @@ dialog h3 {
   border-radius: var(--radius-card);
   background: var(--color-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-2), 0 0 0 1px var(--color-border);
+  box-shadow: var(--elevation-overlay);
   animation: appear var(--motion) ease-out;
+}
+
+/* 024 A17: a toast with one message and one action: the message takes the free width, the action stays on one line at the end. */
+.toast > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.toast > button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
 }
 
 /* Cards: grouped settings and stored screens. */
@@ -556,6 +782,7 @@ dialog h3 {
   padding: var(--space-4);
   border-radius: var(--radius-panel);
   background: var(--color-frame);
+  box-shadow: var(--elevation-raised);
 }
 
 .card > :last-child {
@@ -577,9 +804,25 @@ dialog h3 {
   color: var(--color-muted);
 }
 
+/* 024 A7: an empty state of a list or table view starts on the view's content edge; only the centred card keeps centring. */
+.empty-state--start {
+  align-items: flex-start;
+  padding: var(--space-3) 0;
+  text-align: left;
+}
+
 .empty-state__actions {
   display: flex;
   gap: var(--space-2);
+}
+
+/* 025: the decorative icon of an empty state, 24 px, muted (the sentence carries the meaning). */
+.empty-state__icon,
+.tile-placeholder__icon {
+  flex: none;
+  width: var(--icon-empty);
+  height: var(--icon-empty);
+  color: var(--color-muted);
 }
 
 .skeleton-list {
@@ -590,7 +833,7 @@ dialog h3 {
 
 .skeleton-row,
 .archive-skeleton {
-  height: 28px;
+  height: var(--control-h-md);
   margin: var(--space-2) 0;
   border-radius: var(--radius-control);
   background: var(--color-hover);
@@ -636,7 +879,7 @@ dialog h3 {
 .status-badge--maybe_needs_input {
   background: var(--color-need-bg);
   color: var(--color-need);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .status-badge--error,
@@ -668,4 +911,15 @@ dialog h3 {
   height: 8px;
   border-radius: 50%;
   background: var(--color-accent);
+}
+
+/* Forced colours drop shadows and gradients: selection keeps a mark that changes no size or position (023). */
+@media (forced-colors: active) {
+  .frame-selected,
+  [role='tab'][aria-selected='true'],
+  .tree-node.selected,
+  .palette__row--active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }

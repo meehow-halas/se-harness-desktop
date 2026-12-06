@@ -240,3 +240,62 @@ describe('tmux guard', () => {
     expect(guard).toMatchObject({ allowed: false, reason: 'tmux is not installed.' });
   });
 });
+
+describe('default harness (one profile is the default)', () => {
+  it('first start makes Claude Code the default, and only one profile has the flag', async () => {
+    const { svc, store } = service(fakeProbe(INSTALLED.commands, INSTALLED.versions));
+    await svc.seedBuiltIns();
+    const defaults = store.list().filter((p) => p.isDefault);
+    expect(defaults.map((p) => p.id)).toEqual([builtInId('claude-code')]);
+  });
+
+  it('setDefault moves the flag, so the previous default is cleared', async () => {
+    const { svc, store } = service(fakeProbe(INSTALLED.commands, INSTALLED.versions));
+    await svc.seedBuiltIns();
+    svc.setDefault(builtInId('omp'));
+    expect(store.list().filter((p) => p.isDefault).map((p) => p.id)).toEqual([builtInId('omp')]);
+  });
+
+  it('the database refuses a second default, whatever the code does', async () => {
+    const { svc } = service(fakeProbe(INSTALLED.commands, INSTALLED.versions));
+    await svc.seedBuiltIns();
+    expect(() => db.prepare('UPDATE harness_profiles SET is_default = 1 WHERE id = ?').run(builtInId('omp'))).toThrow();
+  });
+
+  it('setDefault refuses an unknown profile and keeps the current default', async () => {
+    const { svc, store } = service(fakeProbe(INSTALLED.commands, INSTALLED.versions));
+    await svc.seedBuiltIns();
+    expect(() => svc.setDefault('no-such-profile')).toThrow();
+    expect(store.list().filter((p) => p.isDefault).map((p) => p.id)).toEqual([builtInId('claude-code')]);
+  });
+
+  it('removing the default leaves Claude Code as the default when it is still there', async () => {
+    const { svc, store } = service(fakeProbe(INSTALLED.commands, INSTALLED.versions));
+    await svc.seedBuiltIns();
+    svc.setDefault(builtInId('omp'));
+    svc.remove(builtInId('omp'));
+    expect(store.list().filter((p) => p.isDefault).map((p) => p.id)).toEqual([builtInId('claude-code')]);
+  });
+
+  it('a new profile is not the default', async () => {
+    const { svc, store } = service(fakeProbe(INSTALLED.commands, INSTALLED.versions));
+    await svc.seedBuiltIns();
+    const created = await svc.resolveAndStore({
+      id: 'custom-1',
+      name: 'Custom',
+      builtIn: null,
+      command: 'custom',
+      args: [],
+      env: {},
+      icon: '',
+      defaultModel: null,
+      modelTemplate: '',
+      promptTemplate: '',
+      statusAdapter: 'hooks',
+      usageAdapter: '',
+      provider: null,
+    });
+    expect(created.profile.isDefault).toBe(false);
+    expect(store.get('custom-1')?.isDefault).toBe(false);
+  });
+});

@@ -17,24 +17,29 @@
   border-radius: var(--radius-card);
   background: var(--color-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-1);
+  box-shadow: var(--elevation-raised);
   transition: box-shadow var(--motion);
 }
 
 .session-tile:hover {
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-lifted);
 }
 
 .session-tile[data-live-status='needs_input'],
 .session-tile[data-live-status='maybe_needs_input'] {
-  box-shadow: var(--elevation-1), 0 0 0 2px var(--color-need);
+  box-shadow: var(--ring-need), var(--elevation-raised);
+}
+
+.session-tile[data-live-status='needs_input']:hover,
+.session-tile[data-live-status='maybe_needs_input']:hover {
+  box-shadow: var(--ring-need), var(--elevation-lifted);
 }
 
 .session-tile__header {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  height: 32px;
+  height: var(--control-h-md);
   padding: 0 var(--space-1) 0 var(--space-2);
 }
 
@@ -44,13 +49,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 button.session-tile__menu-button {
   flex: none;
   min-width: 28px;
-  min-height: 28px;
+  min-height: var(--control-h-md);
   opacity: 0;
 }
 
@@ -119,7 +124,7 @@ button.session-tile__open:focus-visible {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: 24px;
+  height: var(--control-h-sm);
   padding: 0 var(--space-2);
   color: var(--color-muted);
   font: var(--text-caption);
@@ -144,9 +149,12 @@ button.session-tile__open:focus-visible {
   flex: none;
   align-items: center;
   gap: var(--space-3);
-  height: 44px;
+  height: var(--control-h-lg);
   padding: 0 var(--space-2);
   background: var(--color-surface);
+  position: relative;
+  z-index: 1;
+  box-shadow: var(--elevation-raised);
 }
 
 .open-view__harness {
@@ -223,14 +231,14 @@ button.session-tile__open:focus-visible {
   border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-overlay);
   font: var(--text-caption);
 }
 
 .terminal-view__overlays .terminal-view__hint {
   align-self: center;
   margin: 0;
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-overlay);
   pointer-events: auto;
 }
 
@@ -242,6 +250,22 @@ button.session-tile__open:focus-visible {
   margin: 0;
   color: var(--color-muted);
   font: var(--text-caption);
+}
+
+/* The starting text (025): centred over the terminal, muted, never takes pointer events or focus. */
+.terminal-view__starting {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-muted);
+  font: var(--text-caption);
+  pointer-events: none;
 }
 
 .terminal-view__connecting .skeleton-list {
@@ -268,7 +292,7 @@ button.session-tile__open:focus-visible {
   border-radius: var(--radius-panel);
   background: var(--color-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-2), 0 0 0 1px var(--color-border);
+  box-shadow: var(--elevation-overlay);
 }
 
 .terminal-view__error-actions {
@@ -284,6 +308,11 @@ button.session-tile__open:focus-visible {
   overflow: auto;
   padding: var(--space-5);
   background: var(--color-canvas);
+}
+
+.lost-view__reason {
+  margin: 0;
+  color: var(--color-muted);
 }
 
 .lost-view__screen {
@@ -329,7 +358,7 @@ button.session-tile__open:focus-visible {
   overflow: auto;
   background: var(--color-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-overlay);
 }
 
 .history-panel__header {
@@ -388,8 +417,8 @@ button.session-tile__open:focus-visible {
 }
 
 .history-panel__snippet {
+  font: var(--text-caption);
   font-family: var(--font-mono);
-  font-size: 12px;
   white-space: pre-wrap;
   word-break: break-all;
 }
@@ -402,10 +431,13 @@ button.session-tile__open:focus-visible {
   font: var(--text-caption);
 }
 
+/* 024 A1: the unread dot takes its own reserved space at the left, so the status pill keeps its x with or without it. */
 .tree-status__visual {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  padding-left: calc(var(--space-2) + var(--space-1));
 }
 
 /* Frame header status slot (011): up to 176 px; the counters truncate, the cost slot stays where it is. */
@@ -414,7 +446,6 @@ button.session-tile__open:focus-visible {
   flex: 0 1 auto;
   align-items: center;
   gap: var(--space-2);
-  max-width: 176px;
   min-width: 0;
   overflow: hidden;
 }
@@ -485,7 +516,7 @@ button.session-tile__open:focus-visible {
 
 .session-tile__send {
   min-width: 24px;
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   padding: 0 6px;
   font: inherit;
 }
@@ -501,7 +532,7 @@ button.session-tile__open:focus-visible {
   padding: 4px 8px;
   border-radius: var(--radius-control);
   background: var(--color-surface);
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-overlay);
   color: var(--color-fg);
   font: var(--text-caption);
   pointer-events: none;
@@ -524,9 +555,26 @@ button.session-tile__open:focus-visible {
 
 .project-details__bar {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.project-details__nav {
+  display: flex;
+  align-items: center;
+}
+
+/* 024: the Back icon sits on the content edge, like the title below it (the button's own padding is taken back). */
+.project-details__nav > button {
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.project-details__title-row {
+  display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin-bottom: var(--space-3);
+  min-width: 0;
 }
 
 .project-details__name {
@@ -546,36 +594,75 @@ button.session-tile__open:focus-visible {
   padding: var(--space-2) 0;
 }
 
+/* Cost summary (024): label, then the key value, then the token sentence on its own line. */
+.cost-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-4);
+}
+
+.cost-summary__label {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
 .cost-summary__value {
-  font: var(--text-page);
+  color: var(--color-fg);
+  font: var(--text-metric);
   font-variant-numeric: tabular-nums;
 }
 
-.cost-summary > span {
+.cost-summary__tokens {
   color: var(--color-muted);
+  font: var(--text-body);
 }
 
-.cost-summary > .cost-summary__value {
-  color: var(--color-fg);
+/* Notes group (024): unpriced note and legend are secondary and sit 4 px apart. */
+.cost-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-5);
 }
 
 .cost-summary__unpriced,
 .cost-legend {
+  margin: 0;
   color: var(--color-muted);
   font: var(--text-caption);
 }
 
 .cost-summary__unpriced button {
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   background: transparent;
   color: var(--color-accent);
+}
+
+.cost-summary__unpriced button:hover:not(:disabled),
+.cost-summary__unpriced button:active:not(:disabled) {
+  color: var(--color-fg);
+}
+
+/* 024: heading on the left, the "Include archived" filter at the right end of the same line. */
+.cost-heading-row {
+  display: flex;
+  align-items: last baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.cost-heading-row > h2 {
+  margin: 0;
 }
 
 .cost-filter {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 24px;
+  min-height: var(--control-h-sm);
 }
 
 .cost-skeleton,
@@ -606,6 +693,14 @@ button.session-tile__open:focus-visible {
   border-bottom: 1px solid var(--color-border);
   text-align: right;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* One header style for every column (024): caption size, weight 600, muted. */
+.cost-table thead th {
+  color: var(--color-muted);
+  font: var(--text-caption);
+  font-weight: var(--weight-strong);
 }
 
 .cost-table th[scope='row'],
@@ -615,9 +710,30 @@ button.session-tile__open:focus-visible {
   text-align: left;
 }
 
+/* A sort button fills its header cell with no padding of its own, so its label shares the column edge. */
 .cost-table thead button {
-  min-height: 24px;
+  width: 100%;
+  min-height: var(--control-h-sm);
   min-width: 24px;
+  padding: 0;
+  text-align: inherit;
+  font: inherit;
+  color: inherit;
+  justify-content: flex-end;
+}
+
+/* Text columns (first and last) start their labels on the column edge; numeric columns end them there (024). */
+.cost-table thead th:first-child button,
+.cost-table thead th:last-child button {
+  justify-content: flex-start;
+}
+
+/* 024: Source text on the left, Set price… at the right end of the row, centred on the row. */
+.cost-source-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .cost-table .cost-indent {
@@ -625,12 +741,12 @@ button.session-tile__open:focus-visible {
 }
 
 .cost-row--session th[scope='row'] {
-  font-weight: 400;
+  font-weight: var(--weight-regular);
 }
 
 .cost-row--workspace th[scope='row'],
 .cost-total-row th {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .cost-badge {
@@ -648,9 +764,16 @@ button.session-tile__open:focus-visible {
 /* Set price… in the breakdown (015 D8): a native button, at least 24 px. */
 button.cost-set-price {
   min-width: 24px;
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   margin-left: var(--space-2);
+  background: var(--color-surface);
   color: var(--color-accent);
+}
+
+/* Accent text misses AA on the secondary hover and pressed fills, so those states use the foreground colour. */
+button.cost-set-price:hover:not(:disabled),
+button.cost-set-price:active:not(:disabled) {
+  color: var(--color-fg);
 }
 
 /* Archive: the list takes the full width; the stored output opens in a dialog from a row. */
@@ -679,7 +802,7 @@ button.archive-row {
   align-items: baseline;
   gap: var(--space-2);
   min-width: 0;
-  min-height: 32px;
+  min-height: var(--control-h-md);
   padding: var(--space-1) var(--space-2);
   background: transparent;
   text-align: left;
@@ -707,7 +830,7 @@ button.archive-row[aria-current='true'] {
 }
 
 .archive-skeleton {
-  height: 28px;
+  height: var(--control-h-md);
   margin: var(--space-2) 0;
   border-radius: var(--radius-control);
   background: var(--color-hover);
@@ -739,8 +862,8 @@ button.archive-row[aria-current='true'] {
   max-height: 70vh;
   margin: 0;
   overflow: auto;
+  font: var(--text-caption);
   font-family: var(--font-mono);
-  font-size: 12px;
   white-space: pre;
 }
 
@@ -750,8 +873,8 @@ button.archive-row[aria-current='true'] {
   padding: var(--space-2);
   border-radius: var(--radius-card);
   background: var(--color-hover);
+  font: var(--text-caption);
   font-family: var(--font-mono);
-  font-size: 12px;
   white-space: pre;
 }
 
@@ -767,11 +890,17 @@ button.archive-row[aria-current='true'] {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  padding: var(--space-2) 0;
 }
 
 .archived-projects__body {
   padding: var(--space-3);
   overflow: auto;
+}
+
+/* 024 A7: the empty state of this page starts on the title's edge, not on the body's inner padding. */
+.archived-projects__body > .empty-state--start {
+  margin-left: calc(-1 * var(--space-3));
 }
 
 .archived-projects__list {
@@ -807,7 +936,7 @@ button.archive-row[aria-current='true'] {
   border-radius: var(--radius-control);
   background: var(--color-hover);
   color: var(--color-fg);
-  font-size: 12px;
+  font: var(--text-caption);
   text-align: center;
 }
 
@@ -816,7 +945,8 @@ button.archive-row[aria-current='true'] {
 .archive-toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  /* Both filter fields start at the same top edge, so their labels and controls line up (026 review). */
+  align-items: flex-start;
   gap: var(--space-3);
   margin-bottom: var(--space-3);
 }
@@ -838,19 +968,44 @@ button.archive-row[aria-current='true'] {
   min-width: 180px;
 }
 
+/* The select is a field too: its label sits above its trigger like the search field's label does. */
+.archive-toolbar__field.select {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.archive-group {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+/* Hover or keyboard focus on the toggle fills the whole group row, behind Restore too (024). */
 .archive-group__toggle {
   display: inline-flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
   flex-wrap: wrap;
-  align-items: baseline;
+  /* One line or several, the text sits in the middle of the button; the chevron is centred on the line. */
+  align-content: center;
+  align-items: center;
+  justify-content: flex-start;
   gap: var(--space-2);
-  min-height: 28px;
-  padding: 0;
+  min-height: var(--control-h-md);
+  padding: var(--space-1) var(--control-pad-md);
   border: 0;
+  border-radius: var(--radius-control);
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.archive-group__toggle[data-hovered]:not([data-disabled]) {
+  background: var(--color-hover);
 }
 
 .archive-group__summary {
@@ -875,6 +1030,8 @@ button.archive-row[aria-current='true'] {
   background: var(--color-canvas);
   color: var(--color-muted);
   font: var(--text-caption);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
   text-align: left;
   border-bottom: 1px solid var(--color-border);
 }
@@ -887,21 +1044,18 @@ button.archive-row[aria-current='true'] {
 
 .archive-table .archive-row {
   width: 100%;
-  min-height: 28px;
+  min-height: var(--control-h-md);
 }
 
 .archive-more {
   margin-top: var(--space-2);
-  min-height: 28px;
+  min-height: var(--control-h-md);
 }
 
 /* Restore and Delete permanently buttons of the archive (019 review): one size, room around the label, no wrap. */
 button.archive-restore {
   flex: none;
-  min-height: 28px;
-  padding: 0 var(--space-3);
   margin-left: var(--space-2);
-  white-space: nowrap;
 }
 
 .archived-projects__row {
@@ -916,33 +1070,41 @@ button.archive-restore {
   margin: var(--space-2) 0 var(--space-4);
   padding: var(--space-1);
   border-radius: var(--radius-control);
-  background: var(--color-hover);
+  background: var(--color-track);
+  box-shadow: var(--shadow-pressed);
 }
 
 .project-details__tabs [role='tab'] {
-  min-height: 30px;
-  padding: 0 var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h-md);
+  padding: 0 var(--control-pad-md);
   border: 0;
-  border-radius: calc(var(--radius-control) - 2px);
-  background: none;
+  border-radius: var(--radius-control);
+  background: transparent;
   color: var(--color-muted);
-  font: inherit;
-  font-weight: 500;
+  font: var(--text-body);
   white-space: nowrap;
   cursor: pointer;
+  box-shadow: none;
 }
 
-.project-details__tabs [role='tab']:hover {
+.project-details__tabs [role='tab'][data-hovered]:not([data-disabled]) {
+  background: var(--color-hover-strong);
   color: var(--color-fg);
+  box-shadow: none;
 }
 
-.project-details__tabs [role='tab'][aria-selected='true'] {
-  background: var(--color-selected);
-  color: var(--color-accent);
-  font-weight: 600;
+.project-details__tabs [role='tab'][aria-selected='true'],
+.project-details__tabs [role='tab'][aria-selected='true'][data-hovered]:not([data-disabled]),
+.project-details__tabs [role='tab'][aria-selected='true'][data-pressed]:not([data-disabled]) {
+  background: var(--gradient-selected);
+  color: var(--color-fg);
+  font-weight: var(--weight-strong);
+  box-shadow: var(--selection-tab);
 }
 
-.project-details__tabs [role='tab']:focus-visible {
+.project-details__tabs [role='tab'][data-focus-visible] {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
 }
@@ -954,6 +1116,13 @@ button.archive-restore {
   margin: 0;
 }
 
+.project-overview__facts > div {
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-frame);
+  box-shadow: var(--elevation-raised);
+}
+
 .project-overview__facts dt {
   color: var(--color-muted);
   font: var(--text-caption);
@@ -961,7 +1130,7 @@ button.archive-restore {
 
 .project-overview__facts dd {
   margin: var(--space-1) 0 0;
-  font-size: 18px;
+  font: var(--text-title);
 }
 
 .project-overview__cost-note {

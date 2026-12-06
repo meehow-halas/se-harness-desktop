@@ -1,5 +1,6 @@
 // Pure target logic for the keyboard shortcuts and the command palette (018). No React, no IPC.
 import { statusDisplay, type DisplayStatus } from '../status/display';
+import type { SessionStatusView } from '../status/sessionStatus';
 
 export interface FramePos {
   id: string;
@@ -71,7 +72,7 @@ export function nextNeedsInput(input: {
   return { kind: 'message', text: 'No other session needs input' };
 }
 
-export type PaletteGroup = 'Needs input' | 'Sessions' | 'Workspaces' | 'Projects' | 'Actions' | 'Archived sessions';
+export type PaletteGroup = 'Needs input' | 'Recent sessions' | 'Sessions' | 'Workspaces' | 'Projects' | 'Actions' | 'Archived sessions';
 
 export interface PaletteItem {
   id: string;
@@ -88,6 +89,14 @@ export interface PaletteItem {
   unread?: boolean;
   // Archived session rows (022): the final status text, shown as a neutral badge and matched like the status.
   finalStatus?: string;
+  // Live session rows that have ended (025): the one status they show (Exited (<code>), Killed or Lost), matched too.
+  endedView?: SessionStatusView;
+  // Session rows (025): the session id, so a session in Needs input is not repeated in the recent group.
+  sessionId?: string;
+  // Session rows (025): when the renderer last saw the session change (ms); the createdAt time when it has seen none.
+  recency?: number;
+  // The "Show all sessions" row (025): how many sessions it lists. Enter expands the list; it is not a target.
+  moreCount?: number;
 }
 
 export interface PaletteSection {
@@ -106,13 +115,14 @@ function searchText(item: PaletteItem): string {
   if (item.status !== undefined) parts.push(statusDisplay(item.status).label);
   if (item.unread === true) parts.push('unread');
   if (item.finalStatus !== undefined) parts.push(item.finalStatus);
+  if (item.endedView !== undefined) parts.push(item.endedView.label);
   return parts.join(' ').toLowerCase();
 }
 
 // The accessible name of a session row (022): name, place, status and "unread", so status is never colour only.
 // Other rows keep their visible text as their name (undefined).
 export function paletteOptionLabel(item: PaletteItem): string | undefined {
-  const status = item.status !== undefined ? statusDisplay(item.status).label : item.finalStatus;
+  const status = item.endedView?.label ?? (item.status !== undefined ? statusDisplay(item.status).label : item.finalStatus);
   if (status === undefined) return undefined;
   return [item.name, item.context, status, item.unread === true ? 'unread' : null].filter((p) => p !== null && p !== '').join(', ');
 }
@@ -128,9 +138,44 @@ function score(item: PaletteItem, tokens: readonly string[]): number {
 // Empty query: Needs input, Sessions and non-destructive Actions as given. Typing: every word must occur in the name,
 // the context or the status words (022); groups with the best match first, Archived sessions always last; inside a group
 // name-start, then word-start, then other matches.
-export function filterPalette(items: readonly PaletteItem[], query: string): PaletteSection[] {
+// The empty query (025): Needs input, then at most RECENT_LIMIT live sessions (most recent first) under "Recent sessions"
+// with a "Show all sessions" row for the rest, then Workspaces, Projects and Actions. `expanded` replaces that row with
+// the rest under the heading "Sessions": live by recency, then ended newest first.
+export const RECENT_LIMIT = 5;
+
+function emptyQuerySections(items: readonly PaletteItem[], expanded: boolean): PaletteSection[] {
+  const visible = items.filter((i) => !i.destructive && i.group !== ARCHIVED);
+  const needs = visible.filter((i) => i.group === 'Needs input');
+  const waiting = new Set(needs.map((i) => i.sessionId).filter((id): id is string => id !== undefined));
+  const sessions = visible.filter((i) => i.group === 'Sessions' && !(i.sessionId !== undefined && waiting.has(i.sessionId)));
+  const byRecency = (a: PaletteItem, b: PaletteItem): number => (b.recency ?? 0) - (a.recency ?? 0);
+  const live = sessions.filter((i) => i.endedView === undefined).sort(byRecency);
+  const ended = sessions.filter((i) => i.endedView !== undefined).sort(byRecency);
+  const ordered = [...live, ...ended];
+  const recent = ordered.slice(0, RECENT_LIMIT);
+  const rest = ordered.slice(RECENT_LIMIT);
+  const others = (group: PaletteGroup): PaletteItem[] => visible.filter((i) => i.group === group);
+  const sections: PaletteSection[] = [];
+  if (needs.length > 0) sections.push({ group: 'Needs input', items: [...needs] });
+  if (expanded) {
+    const all = [...recent, ...rest];
+    if (all.length > 0) sections.push({ group: 'Sessions', items: all.map((i) => ({ ...i, group: 'Sessions' as const })) });
+  } else {
+    const showAll: PaletteItem[] = rest.length > 0 ? [{ id: 'show-all', group: 'Recent sessions', name: 'Show all sessions', context: '', moreCount: rest.length }] : [];
+    const row = [...recent, ...showAll];
+    if (row.length > 0) sections.push({ group: 'Recent sessions', items: row });
+  }
+  for (const group of ['Workspaces', 'Projects', 'Actions'] as const) {
+    const inGroup = others(group);
+    if (inGroup.length > 0) sections.push({ group, items: inGroup });
+  }
+  return sections;
+}
+
+export function filterPalette(items: readonly PaletteItem[], query: string, expanded = false): PaletteSection[] {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter((t) => t !== '');
-  const candidates = tokens.length === 0 ? items.filter((i) => !i.destructive && i.group !== ARCHIVED) : items;
+  if (tokens.length === 0) return emptyQuerySections(items, expanded);
+  const candidates = items;
   const matching = candidates.filter((item) => {
     const haystack = searchText(item);
     return tokens.every((t) => haystack.includes(t));

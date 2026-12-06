@@ -10,6 +10,9 @@ import { decodeOsc52 } from './osc52';
 import { followTheme, terminalLook, terminalTheme } from './terminalTheme';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
+import { Icon } from '../ui/Icon';
+import { Button } from '../ui/Button';
+import { hasVisibleText } from './visibleText';
 
 // Typed input goes to the harness only while the session runs: not after its exit, not in a read-only (ended) view.
 export function canSendInput(exited: boolean, readOnly: boolean): boolean {
@@ -49,6 +52,9 @@ interface TerminalViewProps {
   onFocusBar(): void;
   // Cmd/Ctrl+Shift+F (006 D9, D17): opens the history search panel.
   onSearch(): void;
+  // A new or starting session (025): "Starting <harness name>…" shows until its first visible output.
+  starting?: boolean;
+  harnessName?: string;
 }
 
 // The open view (006 D6, D8): one attached xterm over the viewport. Size comes from the fit addon; the tmux window
@@ -56,7 +62,7 @@ interface TerminalViewProps {
 // back to the DOM renderer without blocking output or input. Copy comes from tmux (OSC 52) or the xterm selection
 // (Cmd/Ctrl+C); paste is bracketed (term.paste).
 export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(function TerminalView(
-  { sessionId, name, screenReaderMode, readOnly, onBack, onFocusBar, onSearch },
+  { sessionId, name, screenReaderMode, readOnly, onBack, onFocusBar, onSearch, starting = false, harnessName },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -77,6 +83,8 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   const [connecting, setConnecting] = useState(true);
   const [exitCode, setExitCode] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // The first visible character of output has arrived. Once true it stays true for this session (025).
+  const [printed, setPrinted] = useState(false);
   // A new object per message, so a repeated message restarts the timer.
   const [toast, setToast] = useState<{ text: string } | null>(null);
   const [hintShown, setHintShown] = useState(false);
@@ -226,6 +234,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       if (event.sessionId !== sessionId) return;
       if (event.kind === 'data') {
         term.write(event.data);
+        if (hasVisibleText(event.data)) setPrinted(true);
         return;
       }
       exited = true;
@@ -300,6 +309,8 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     });
   }
 
+  // The starting text (025) stays until the first visible character, the process end or an attach error.
+  const showStarting = starting && !printed && exitCode === null && error === null;
   return (
     <section aria-label={`Terminal: ${name}`} aria-busy={connecting} className="terminal-view">
       {exitCode !== null ? (
@@ -307,7 +318,12 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       ) : null}
       <div className="terminal-view__screen">
         <div ref={containerRef} className="terminal-view__xterm" />
-        {connecting && error === null ? (
+        {showStarting ? (
+          <div role="status" className="terminal-view__starting">
+            <Icon name="spinner" className="spinner" />
+            <p>{`Starting ${harnessName ?? 'the agent'}…`}</p>
+          </div>
+        ) : connecting && error === null ? (
           <div className="terminal-view__connecting">
             <SkeletonRows count={3} label="Terminal" status={null} />
             <p>{`Connecting to ${name}…`}</p>
@@ -317,12 +333,12 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
           <div role="alert" className="terminal-view__error">
             <p>{error}</p>
             <div className="terminal-view__error-actions">
-              <button type="button" onClick={() => onBack()}>
+              <Button type="button" onPress={() => onBack()}>
                 Back to canvas
-              </button>
-              <button type="button" className="primary" onClick={() => setAttempt((n) => n + 1)}>
+              </Button>
+              <Button type="button" className="primary" onPress={() => setAttempt((n) => n + 1)}>
                 Retry
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -337,17 +353,17 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
           {escHintShown ? (
             <Banner className="terminal-view__hint">
               <p>{`Press ${isMacPlatform() ? 'Cmd' : 'Ctrl'}+Shift+B to reach the toolbar`}</p>
-              <button type="button" onClick={dismissEscHint}>
+              <Button type="button" onPress={dismissEscHint}>
                 Got it
-              </button>
+              </Button>
             </Banner>
           ) : null}
           {hintShown ? (
             <Banner className="terminal-view__hint">
               <p>{copyHintText(isMacPlatform())}</p>
-              <button type="button" onClick={dismissHint}>
+              <Button type="button" onPress={dismissHint}>
                 Got it
-              </button>
+              </Button>
             </Banner>
           ) : null}
         </div>

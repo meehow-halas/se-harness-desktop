@@ -28,7 +28,7 @@
   min-width: 0;
   min-height: 0;
   padding: var(--space-2);
-  background: var(--color-sidebar);
+  background: var(--gradient-sidebar);
 }
 
 .tree-pane h2 {
@@ -65,7 +65,7 @@
   padding: 4px 8px;
   border-radius: var(--radius-control);
   background: var(--color-surface);
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-overlay);
   color: var(--color-fg);
   font: var(--text-caption);
   white-space: nowrap;
@@ -87,7 +87,7 @@
   flex: none;
   align-items: center;
   gap: var(--space-2);
-  min-height: 32px;
+  min-height: var(--control-h-md);
   padding: 0 var(--space-2);
   border-radius: var(--radius-control);
   color: var(--color-fg);
@@ -98,12 +98,49 @@
   background: var(--color-hover);
 }
 
+/* 024 (Settings-style archive): the sidebar of the archive page holds one Back row, styled like Settings' Back link. */
+button.settings-link {
+  width: 100%;
+  background: transparent;
+  box-shadow: none;
+  font: var(--text-body);
+  text-align: left;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+
+button.settings-link:hover:not(:disabled) {
+  background: var(--color-hover);
+  box-shadow: none;
+}
+
+/* 024 A2: "Archived projects" is a button with the row style of the "Settings" link: no button chrome, left-aligned. */
+button.tree-settings {
+  justify-content: flex-start;
+  background: transparent;
+  box-shadow: none;
+  font: var(--text-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+button.tree-settings:hover:not(:disabled) {
+  background: var(--color-hover);
+  box-shadow: none;
+}
+
 button.needs-input {
   flex: none;
   justify-content: flex-start;
   background: var(--color-need-bg);
   color: var(--color-need);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
+}
+
+/* The need fill stays under hover and press, so the need text keeps its contrast; the shadow shows the state. */
+button.needs-input:hover:not(:disabled),
+button.needs-input:active:not(:disabled) {
+  background: var(--color-need-bg);
 }
 
 [role='tree'],
@@ -125,7 +162,7 @@ button.needs-input {
   justify-content: flex-end;
   align-items: center;
   gap: var(--space-1);
-  min-height: 32px;
+  min-height: var(--control-h-md);
   padding-right: var(--space-1);
   border-radius: var(--radius-control);
 }
@@ -135,7 +172,7 @@ button.needs-input {
 }
 
 .tree-node.selected {
-  background: var(--color-selected);
+  background: var(--color-selected-row);
 }
 
 button.tree-item {
@@ -143,15 +180,23 @@ button.tree-item {
   justify-content: flex-start;
   gap: var(--space-1);
   min-width: 0;
-  min-height: 32px;
+  min-height: var(--control-h-md);
   padding: 0 var(--space-1);
   background: transparent;
   text-align: left;
 }
 
-button.tree-item:hover:not(:disabled),
-:root[data-theme='dark'] button.tree-item:hover:not(:disabled) {
-  filter: none;
+/* The row carries the hover tone and the selection look; the button over it stays clear. */
+button.tree-item:hover:not(:disabled) {
+  background: transparent;
+}
+
+.tree-node:not(.selected) button.tree-item:active:not(:disabled) {
+  background: var(--color-hover-strong);
+}
+
+.tree-node.selected button.tree-item:active:not(:disabled) {
+  background: transparent;
 }
 
 button.tree-item:focus-visible {
@@ -159,7 +204,7 @@ button.tree-item:focus-visible {
 }
 
 .tree-node.selected .tree-item {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .tree-item__chevron {
@@ -185,9 +230,10 @@ button.tree-item:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px; /* fixed slot: rows line up whatever the count's digits */
+  /* Fits the digits; the slot keeps a 22 px minimum so a one-digit row still lines up with a two-digit one. */
+  min-width: 22px;
   height: 20px;
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-1);
   border-radius: var(--radius-pill);
   background: var(--color-neutral-bg);
   color: var(--color-muted);
@@ -201,11 +247,18 @@ button.tree-item:focus-visible {
   padding: 0;
 }
 
+/* The status badge beside a row: an icon and, when counted, a number; no wider than its content. */
+.tree-status__visual .status-badge {
+  min-width: 22px;
+  justify-content: center;
+  padding: 0 var(--space-1);
+}
+
 /* The "..." button keeps its space; it shows on hover, focus, selection and while its menu is open. */
 button.node-menu {
   flex: none;
   min-width: 24px;
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   opacity: 0;
 }
 
@@ -227,19 +280,30 @@ button.node-menu {
   min-width: 40px;
 }
 
+.tree-status__visual > .unread-dot {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
 .dir-warning {
   min-width: 24px;
   color: var(--color-need);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   text-align: center;
 }
 
 /* 6 px to grab; what shows is the hairline against the canvas, which only changes colour. */
 .pane-splitter {
   width: 6px;
+  position: relative;
+  z-index: 1;
   cursor: col-resize;
-  background: var(--color-sidebar);
+  background: var(--gradient-sidebar);
   border-right: 1px solid var(--color-border);
+  /* The sidebar's depth edge, cast over the canvas. */
+  box-shadow: var(--elevation-edge);
 }
 
 .pane-splitter:hover,
@@ -267,14 +331,26 @@ button.node-menu {
   inset: 0;
 }
 
+/* Line grid (023): minor and major lines from the grid tokens. Position and size are set inline from the pan and zoom
+   (canvasView.ts), so lines sit on world multiples of the step. Decorative: no element, no pointer events, hidden under
+   forced colours. */
 .canvas-viewport {
   position: absolute;
   inset: 0;
   overflow: hidden;
   touch-action: none;
   cursor: grab;
+  background-color: var(--color-canvas);
+  background-image: var(--grid-layers);
+  background-repeat: repeat;
   /* A drag pans the canvas or moves a frame; it must not select the text of the tiles under it. */
   user-select: none;
+}
+
+@media (forced-colors: active) {
+  .canvas-viewport {
+    background-image: none;
+  }
 }
 
 .canvas-viewport:focus-visible {
@@ -307,10 +383,24 @@ button.node-menu {
   overflow: visible;
   border-radius: var(--radius-panel);
   background: var(--color-frame);
+  box-shadow: var(--elevation-raised);
+  transition: box-shadow var(--motion);
 }
 
-.frame-selected {
-  box-shadow: 0 0 0 1px var(--color-border-strong);
+.frame:hover {
+  box-shadow: var(--elevation-lifted);
+}
+
+.frame.frame-selected {
+  box-shadow: var(--selection-frame), var(--elevation-raised);
+}
+
+.frame.frame-selected:hover {
+  box-shadow: var(--selection-frame), var(--elevation-lifted);
+}
+
+.frame-selected > .frame-header {
+  background: var(--gradient-frame-header-selected);
 }
 
 .frame-warning {
@@ -334,9 +424,41 @@ button.node-menu {
   flex: none;
   align-items: center;
   gap: var(--space-2);
-  height: 40px;
+  height: var(--row-h);
   padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  background: var(--gradient-frame-header);
+  box-shadow: var(--shadow-header);
   cursor: grab;
+}
+
+/* 024 A3: a collapsed frame is its header only. The header keeps the expanded header's height and text offset; the frame
+   box (fixed by canvasLayout.ts) stays transparent around it, so the header is not taller when collapsed. The frame's own
+   hover and selection rings are cleared here (higher specificity than .frame:hover and .frame.frame-selected) and drawn on the header. */
+.frame.frame-collapsed,
+.frame.frame-collapsed:hover,
+.frame.frame-collapsed.frame-selected,
+.frame.frame-collapsed.frame-selected:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+.frame.frame-collapsed > .frame-header {
+  height: var(--row-h);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-header), var(--elevation-raised);
+}
+
+.frame.frame-collapsed:hover > .frame-header {
+  box-shadow: var(--shadow-header), var(--elevation-lifted);
+}
+
+.frame.frame-collapsed.frame-selected > .frame-header {
+  box-shadow: var(--selection-frame), var(--shadow-header), var(--elevation-raised);
+}
+
+.frame.frame-collapsed.frame-selected:hover > .frame-header {
+  box-shadow: var(--selection-frame), var(--shadow-header), var(--elevation-lifted);
 }
 
 .frame-name {
@@ -366,7 +488,8 @@ button.node-menu {
 .frame-body {
   flex: 1;
   min-height: 0;
-  padding: var(--space-2);
+  /* The tile gap on every side: the frame sizes in canvasLayout leave exactly this much. */
+  padding: var(--space-4);
 }
 
 .tile-placeholder {
@@ -406,12 +529,17 @@ button.node-menu {
   display: flex;
   border-radius: var(--radius-card);
   background: var(--color-surface);
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-lifted);
 }
 
 .zoom-toolbar button {
   min-width: 64px;
   background: transparent;
+}
+
+/* 025: the Fit all icon button is a square 32 px target, not a text button. */
+.zoom-toolbar .zoom-toolbar__fit {
+  min-width: var(--control-h-md);
 }
 
 .viewport-banner {
@@ -429,6 +557,9 @@ button.node-menu {
   top: 50%;
   z-index: 2;
   transform: translate(-50%, -50%);
+  border-radius: var(--radius-card);
+  background: var(--color-frame);
+  box-shadow: var(--elevation-raised);
 }
 
 .skeleton-frame {
@@ -454,6 +585,7 @@ button.node-menu {
 }
 
 .palette {
+  position: relative;
   width: 560px;
   max-width: calc(100vw - var(--space-6));
   max-height: min(70vh, 100%);
@@ -462,13 +594,14 @@ button.node-menu {
   border-radius: var(--radius-panel);
   background: var(--color-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-3), 0 0 0 1px var(--color-border);
+  box-shadow: var(--elevation-overlay);
   overflow: hidden;
 }
 
+/* 024 A10: field text, group labels and row names share one left edge (list 8 px + inner 8 px). */
 .palette__field {
-  margin: var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  margin: var(--space-3) var(--space-2) var(--space-2);
+  padding: var(--space-2);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control);
   background: transparent;
@@ -479,6 +612,37 @@ button.node-menu {
 .palette__list {
   overflow-y: auto;
   padding: 0 var(--space-2) var(--space-2);
+}
+
+/* 025: the shadow sits over the bottom of the list and never takes a pointer event. */
+.palette__shadow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 12px;
+  pointer-events: none;
+  box-shadow: var(--shadow-scroll);
+}
+
+@media (forced-colors: active) {
+  .palette__shadow {
+    height: 1px;
+    box-shadow: none;
+    background: CanvasText;
+  }
+}
+
+.palette__subgroup {
+  padding: var(--space-2) var(--space-2) 0;
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.palette__count {
+  margin-left: auto;
+  color: var(--color-muted);
+  font: var(--text-caption);
 }
 
 .palette__group,
@@ -498,15 +662,15 @@ button.node-menu {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 32px;
+  min-height: var(--control-h-md);
   padding: 0 var(--space-2);
   border-radius: var(--radius-control);
   cursor: default;
 }
 
 .palette__row--active {
-  background: var(--color-selected);
-  font-weight: 600;
+  background: var(--color-selected-row);
+  font-weight: var(--weight-strong);
 }
 
 .palette__icon {
@@ -532,7 +696,7 @@ button.node-menu {
   margin: var(--space-4) 0 var(--space-2);
   font: var(--text-caption);
   color: var(--color-muted);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .shortcut-list__row {
@@ -588,6 +752,15 @@ button.node-menu {
   flex: 1;
 }
 
+/* 024 A12: chords match the shortcut list's font and sit in one right-aligned column. */
+.kbd-setting kbd {
+  flex: none;
+  margin-left: auto;
+  font: var(--text-caption);
+  font-family: var(--font-mono);
+  text-align: right;
+}
+
 .shortcut-hint {
   position: fixed;
   left: 50%;
@@ -602,7 +775,7 @@ button.node-menu {
   border-radius: var(--radius-panel);
   background: var(--color-surface);
   color: var(--color-fg);
-  box-shadow: var(--elevation-3), 0 0 0 1px var(--color-border);
+  box-shadow: var(--elevation-overlay);
 }
 
 .shortcut-hint p {

@@ -9,6 +9,15 @@ export type ArchiveStatusFilter = 'all' | ArchiveListSessionDto['status'];
 
 export const ARCHIVE_STATUS_FILTERS: readonly ArchiveStatusFilter[] = ['all', 'exited', 'killed', 'lost', 'running'];
 
+// The option text of each filter (025): sentence case. Counts in a sentence (archiveSummaryText) stay lower case.
+export const ARCHIVE_STATUS_LABELS: Readonly<Record<ArchiveStatusFilter, string>> = {
+  all: 'All statuses',
+  running: 'Running',
+  exited: 'Exited',
+  killed: 'Killed',
+  lost: 'Lost',
+};
+
 // "12 sessions · 9 exited, 2 killed, 1 lost". Zero counts are left out; an empty group says so.
 export function archiveSummaryText(sessions: readonly Pick<ArchiveListSessionDto, 'status'>[]): string {
   if (sessions.length === 0) return 'no sessions';

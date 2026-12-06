@@ -1,3 +1,4 @@
+import { Button } from './Button';
 import { Icon } from './Icon';
 import { Menu, useMenu, type MenuItem } from './Menu';
 
@@ -6,17 +7,18 @@ export function RowMenu({ label, items }: { label: string; items: readonly MenuI
   const menu = useMenu();
   return (
     <>
-      <button
-        type="button"
-        className="icon-button compact row-menu"
+      <Button
+        iconOnly
+        compact
+        className="row-menu"
         aria-label={label}
         title={label}
         aria-haspopup="menu"
         aria-expanded={menu.isOpen}
-        onClick={(e) => menu.toggleFrom(e.currentTarget)}
+        onPressStart={(e) => menu.toggleFrom(e.target as HTMLElement)}
       >
         <Icon name="more" />
-      </button>
+      </Button>
       <Menu menu={menu} label={label} items={items} />
     </>
   );

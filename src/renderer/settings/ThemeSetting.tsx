@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { THEME_CHOICES, THEME_KEY, parseThemeChoice, type ThemeChoice } from '../../shared/theme';
 import { Banner } from '../ui/Banner';
+import { Button } from '../ui/Button';
+import { SegmentedControl } from '../ui/Forms';
 
 export const THEME_SAVE_ERROR = 'Could not save this setting. Try again.';
 
@@ -10,9 +12,9 @@ export function ThemeReadError({ reason, onRetry }: { reason: string; onRetry():
   return (
     <Banner tone="error" role="alert">
       <p>{`Could not read this setting. ${reason}`}</p>
-      <button type="button" onClick={onRetry}>
+      <Button type="button" onPress={onRetry}>
         Retry
-      </button>
+      </Button>
     </Banner>
   );
 }
@@ -66,17 +68,14 @@ export function ThemeSetting() {
   return (
     <section aria-labelledby="appearance-heading" className="card">
       <h3 id="appearance-heading">Appearance</h3>
-      <fieldset className="segmented-field" disabled={choice === null} aria-describedby={error !== null ? 'theme-help theme-error' : 'theme-help'}>
-        <legend>Theme</legend>
-        <div className="segmented">
-          {THEME_CHOICES.map((value) => (
-            <label key={value} className="segmented__item">
-              <input type="radio" name="theme" value={value} checked={choice === value} onChange={() => pick(value)} />
-              <span>{LABEL[value]}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <SegmentedControl
+        label="Theme"
+        value={choice ?? 'system'}
+        onChange={pick}
+        items={THEME_CHOICES.map((value) => ({ id: value, label: LABEL[value] }))}
+        isDisabled={choice === null}
+        describedBy={error !== null ? 'theme-help theme-error' : 'theme-help'}
+      />
       <p id="theme-help" className="help">
         System follows your computer&apos;s appearance.
       </p>

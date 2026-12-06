@@ -1,4 +1,4 @@
-import { Modal } from './dialogs';
+import { Modal } from '../ui/Dialog';
 import { shortcutGroups, type ShortcutPlatform } from '../../shared/shortcuts';
 
 // Keyboard shortcuts (018): the current platform's notation only; alternatives separated by "or".
@@ -33,7 +33,7 @@ export function ShortcutListDialog(props: { platform: ShortcutPlatform; hasWorks
           </section>
         ))}
       </div>
-      <p className="shortcut-list__footer">In a terminal, Esc and Ctrl+C always go to the harness.</p>
+      <p className="shortcut-list__footer">{`In a terminal, Esc and ${platform === 'mac' ? '⌃C' : 'Ctrl+C'} always go to the harness.`}</p>
     </Modal>
   );
 }

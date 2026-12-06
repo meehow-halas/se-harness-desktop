@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { endedBannerText, lifecycleText, menuActionsFor, nextMenuIndex } from '../../src/renderer/sessions/SessionTile';
+import { endedBannerText, menuActionsFor } from '../../src/renderer/sessions/SessionTile';
+import { nextMenuIndex } from '../../src/renderer/ui/menuKeys';
+import { sessionStatusView } from '../../src/renderer/status/sessionStatus';
 import type { SessionDto } from '../../src/shared/api';
 
-// The footer text is the lifecycle (006 D2). Each status has its own text; an exit shows its code.
+// Each status has one label and one tooltip sentence (025); an exit shows its code.
 const base: SessionDto = {
   id: 's',
   workspaceId: 'w',
@@ -14,15 +16,23 @@ const base: SessionDto = {
   endedAt: null,
 };
 
-describe('lifecycleText', () => {
+describe('the one session status (025)', () => {
   it.each([
-    [{ status: 'running' as const, exitCode: null }, 'Running'],
-    [{ status: 'exited' as const, exitCode: 7 }, 'exited (7)'],
-    [{ status: 'exited' as const, exitCode: null }, 'exited (?)'],
-    [{ status: 'killed' as const, exitCode: null }, 'killed'],
-    [{ status: 'lost' as const, exitCode: null }, 'lost'],
-  ])('%j reads as %s', (change, text) => {
-    expect(lifecycleText({ ...base, ...change })).toBe(text);
+    [{ status: 'exited' as const, exitCode: 7 }, 'Exited (7)', 'The process ended with exit code 7.'],
+    [{ status: 'exited' as const, exitCode: null }, 'Exited (?)', 'The process ended. The exit code is not known.'],
+    [{ status: 'killed' as const, exitCode: null }, 'Killed', 'This session was ended.'],
+    [{ status: 'lost' as const, exitCode: null }, 'Lost', "The app could not reattach to this session's process."],
+  ])('%j reads as %s with its one sentence', (change, label, tooltip) => {
+    const view = sessionStatusView({ ...base, ...change });
+    expect(view.label).toBe(label);
+    expect(view.tooltip).toBe(tooltip);
+    expect(view.ended).toBe(true);
+  });
+
+  it('a running session shows its live status, Unknown before the first one', () => {
+    expect(sessionStatusView(base, 'needs_input').label).toBe('Needs input');
+    expect(sessionStatusView(base, null).label).toBe('Unknown');
+    expect(sessionStatusView(base).ended).toBe(false);
   });
 });
 

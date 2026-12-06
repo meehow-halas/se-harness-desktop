@@ -5,13 +5,29 @@ import { ZOOM_MAX, ZOOM_MIN } from '../../shared/canvasLayout';
 export interface CanvasView {
   panX: number;
   panY: number;
-  zoom: number; // percent, 50..150
+  zoom: number; // percent, ZOOM_MIN..ZOOM_MAX
 }
 
 export const DEFAULT_VIEW: CanvasView = { panX: 0, panY: 0, zoom: 100 };
 
 export function scaleOf(view: CanvasView): number {
   return view.zoom / 100;
+}
+
+// Canvas line grid (023): minor lines every 32 world px (4 x SNAP = 8), every 4th one (128) a major line.
+export const GRID_STEP = 32;
+export const GRID_MAJOR_FACTOR = 4;
+
+// The viewport background at this view, for the four layers of --grid-layers (major x, major y, minor x, minor y):
+// the spacing follows the zoom with no step, and the origin follows the pan, so the lines move with the frames.
+export function gridBackground(view: CanvasView): { backgroundPosition: string; backgroundSize: string } {
+  const minor = GRID_STEP * scaleOf(view);
+  const major = minor * GRID_MAJOR_FACTOR;
+  const tile = (size: number): string => `${size}px ${size}px`;
+  return {
+    backgroundPosition: `${view.panX}px ${view.panY}px`,
+    backgroundSize: [tile(major), tile(major), tile(minor), tile(minor)].join(', '),
+  };
 }
 
 export function screenToWorld(view: CanvasView, point: { x: number; y: number }): { x: number; y: number } {

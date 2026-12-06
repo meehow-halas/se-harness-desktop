@@ -3,7 +3,9 @@ import type { HarnessProfileDto, HarnessProfileInput, TmuxStatusDto } from '../.
 import { Banner } from '../ui/Banner';
 import { RowMenu } from '../ui/RowMenu';
 import { SkeletonRows } from '../ui/Skeleton';
-import { DialogClose } from '../ui/DialogClose';
+import { Button } from '../ui/Button';
+import { Modal } from '../ui/Dialog';
+import { Select, TextAreaField, TextField } from '../ui/Forms';
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; profiles: HarnessProfileDto[] };
 
@@ -56,6 +58,13 @@ export function HarnessesView() {
     void refresh();
   }, [refresh]);
 
+  // Exactly one default: the store moves it, so the list is read again.
+  const setDefault = async (id: string) => {
+    await window.seh.harness.setDefault(id);
+    setNotice('Default harness set.');
+    await refresh();
+  };
+
   const restore = async () => {
     await window.seh.harness.restoreBuiltIns();
     setNotice('Built-in profiles restored.');
@@ -75,9 +84,9 @@ export function HarnessesView() {
 
       {empty ? null : (
         <div className="toolbar">
-          <button type="button" className="primary" onClick={(e) => newProfile(e.currentTarget)}>
+          <Button type="button" className="primary" onPress={(e) => newProfile((e.target as HTMLElement))}>
             New profile
-          </button>
+          </Button>
           <RowMenu label="Harness page actions" items={[{ key: 'restore', label: 'Restore built-in profiles', onSelect: () => void restore() }]} />
         </div>
       )}
@@ -88,21 +97,21 @@ export function HarnessesView() {
       {load.state === 'error' && (
         <Banner tone="error" role="alert">
           <p>Could not load harness profiles: {load.message}. Restart the app or try again.</p>
-          <button type="button" onClick={() => void refresh()}>
+          <Button type="button" onPress={() => void refresh()}>
             Retry
-          </button>
+          </Button>
         </Banner>
       )}
       {empty && (
         <div className="empty-state">
           <p>No harness profiles. Create one, or restore the built-in profiles.</p>
           <div className="empty-state__actions">
-            <button type="button" className="primary" onClick={(e) => newProfile(e.currentTarget)}>
+            <Button type="button" className="primary" onPress={(e) => newProfile((e.target as HTMLElement))}>
               New profile
-            </button>
-            <button type="button" onClick={() => void restore()}>
+            </Button>
+            <Button type="button" onPress={() => void restore()}>
               Restore built-in profiles
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -114,6 +123,7 @@ export function HarnessesView() {
               profile={p}
               onEdit={(opener) => setEditing({ input: toInput(p), opener })}
               onDelete={(opener) => setDeleting({ profile: p, opener })}
+              onSetDefault={() => void setDefault(p.id)}
             />
           ))}
         </ul>
@@ -122,7 +132,6 @@ export function HarnessesView() {
       {editing && (
         <ProfileDialog
           initial={editing.input}
-          opener={editing.opener}
           onClose={(saved) => {
             setEditing(null);
             if (saved) {
@@ -137,7 +146,6 @@ export function HarnessesView() {
         <DeleteDialog
           profile={deleting.profile}
           candidates={load.state === 'ready' ? load.profiles.filter((p) => p.id !== deleting.profile.id) : []}
-          opener={deleting.opener}
           onClose={(deleted) => {
             setDeleting(null);
             if (deleted) void refresh();
@@ -153,19 +161,22 @@ export function HarnessRow({
   profile,
   onEdit,
   onDelete,
+  onSetDefault,
 }: {
   profile: HarnessProfileDto;
   onEdit(opener: HTMLElement): void;
   onDelete(opener: HTMLElement): void;
+  onSetDefault(): void;
 }) {
   // The menu returns focus to its button before the item runs, so that button is the dialog's opener.
   const opener = () => document.activeElement as HTMLElement;
   return (
     <li className={profile.status.level === 'unavailable' ? 'harness-row is-unavailable' : 'harness-row'}>
       {/* The button covers the row, so the full resolved path (003) is its tooltip. */}
-      <button type="button" className="harness-row__name" title={profile.resolvedPath ?? undefined} onClick={(e) => onEdit(e.currentTarget)}>
+      <Button type="button" className="harness-row__name" title={profile.resolvedPath ?? undefined} onPress={(e) => onEdit((e.target as HTMLElement))}>
         {profile.name}
-      </button>
+      </Button>
+      {profile.isDefault && <span className="badge badge-ready harness-row__default">Default</span>}
       <span className="harness-row__command mono">
         {profile.command}
       </span>
@@ -179,6 +190,7 @@ export function HarnessRow({
         label={`Actions for ${profile.name}`}
         items={[
           { key: 'edit', label: 'Edit', ariaLabel: `Edit ${profile.name}`, onSelect: () => onEdit(opener()) },
+          ...(profile.isDefault ? [] : [{ key: 'default', label: 'Set as default', ariaLabel: `Set ${profile.name} as default`, onSelect: onSetDefault }]),
           { key: 'delete', label: 'Delete', ariaLabel: `Delete ${profile.name}`, danger: true, separatorBefore: true, onSelect: () => onDelete(opener()) },
         ]}
       />
@@ -195,40 +207,24 @@ function TmuxBanner({ reason, command }: { reason: string; command: string }) {
       </p>
       <p>
         Update: <code>{command}</code>{' '}
-        <button
+        <Button
           type="button"
-          onClick={() => {
+          onPress={() => {
             void navigator.clipboard.writeText(TMUX_INSTALL).then(() => setCopied(true));
           }}
         >
           {copied ? 'Copied' : 'Copy'}
-        </button>
+        </Button>
       </p>
     </Banner>
   );
 }
 
-function ProfileDialog({
-  initial,
-  opener,
-  onClose,
-}: {
-  initial: HarnessProfileInput;
-  opener: HTMLElement | null;
-  onClose: (saved: boolean) => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
+function ProfileDialog({ initial, onClose }: { initial: HarnessProfileInput; onClose: (saved: boolean) => void }) {
   const [form, setForm] = useState(initial);
   const [argsText, setArgsText] = useState(initial.args.join('\n'));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    ref.current?.showModal();
-    // The first field, not the close button above it.
-    ref.current?.querySelector('input')?.focus();
-    return () => opener?.focus();
-  }, [opener]);
 
   const isOmp = form.builtIn === 'omp';
   const providerMissing = isOmp && (form.provider ?? '').trim() === '';
@@ -249,7 +245,6 @@ function ProfileDialog({
         args: argsText.split('\n').map((s) => s.trim()).filter(Boolean),
         provider: form.provider?.trim() ? form.provider.trim() : null,
       });
-      ref.current?.close();
       onClose(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -258,126 +253,56 @@ function ProfileDialog({
     }
   };
 
+  // Esc and the close button are ignored while the save is in flight (018): the result must land here.
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby="profile-title"
-      // Esc is ignored while the save is in flight, as in the Modal dialogs: its result must land here (018).
-      onCancel={(e) => {
-        if (submitting) e.preventDefault();
-        else onClose(false);
-      }}
-      onClose={() => onClose(false)}
-    >
+    <Modal title={form.id ? 'Edit profile' : 'New profile'} busy={submitting} onClose={() => onClose(false)}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
-        <DialogClose onClick={() => ref.current?.close()} />
-        <h3 id="profile-title">{form.id ? 'Edit profile' : 'New profile'}</h3>
-
-        <label>
-          Name
-          <input value={form.name} onChange={(e) => set('name', e.target.value)} required aria-invalid={nameMissing} />
-        </label>
-        {nameMissing && <p className="field-error">Enter a name.</p>}
-
-        <label>
-          Command
-          <input
-            value={form.command}
-            onChange={(e) => set('command', e.target.value)}
-            required
-            aria-invalid={commandMissing}
-          />
-        </label>
-        {commandMissing && <p className="field-error">Enter a command.</p>}
-
-        <label>
-          Provider
-          <input
-            value={form.provider ?? ''}
-            onChange={(e) => set('provider', e.target.value)}
-            aria-describedby="provider-help provider-error"
-            aria-invalid={providerMissing}
-            required={isOmp}
-          />
-        </label>
-        <p id="provider-help" className="help">
-          Used to price usage when the harness does not report its provider (omp).
-        </p>
-        {providerMissing && (
-          <p id="provider-error" className="field-error">
-            Enter a provider, for example anthropic.
-          </p>
-        )}
-
-        <label>
-          Arguments (one per line)
-          <textarea value={argsText} onChange={(e) => setArgsText(e.target.value)} rows={3} />
-        </label>
-
-        <label>
-          Model argument template
-          <input
-            className="mono"
-            value={form.modelTemplate}
-            onChange={(e) => set('modelTemplate', e.target.value)}
-            aria-describedby="template-help"
-          />
-        </label>
-        <label>
-          Initial prompt argument template
-          <input
-            className="mono"
-            value={form.promptTemplate}
-            onChange={(e) => set('promptTemplate', e.target.value)}
-            aria-describedby="template-help"
-          />
-        </label>
-        <p id="template-help" className="help">
-          {'{model} / {prompt} is replaced by one argument.'}
-        </p>
+        <TextField id="profile-name" label="Name" value={form.name} onChange={(v) => set('name', v)} error={nameMissing ? 'Enter a name.' : null} autoFocus />
+        <TextField id="profile-command" label="Command" value={form.command} onChange={(v) => set('command', v)} error={commandMissing ? 'Enter a command.' : null} />
+        <TextField
+          id="profile-provider"
+          label="Provider"
+          value={form.provider ?? ''}
+          onChange={(v) => set('provider', v)}
+          hint="Used to price usage when the harness does not report its provider (omp)."
+          error={providerMissing ? 'Enter a provider, for example anthropic.' : null}
+        />
+        <TextAreaField id="profile-args" label="Arguments (one per line)" value={argsText} onChange={setArgsText} rows={3} />
+        <TextField id="profile-model-template" label="Model argument template" value={form.modelTemplate} onChange={(v) => set('modelTemplate', v)} inputClassName="mono" hint="{model} / {prompt} is replaced by one argument." />
+        <TextField id="profile-prompt-template" label="Initial prompt argument template" value={form.promptTemplate} onChange={(v) => set('promptTemplate', v)} inputClassName="mono" />
 
         {error && <p role="alert" className="field-error">{error}</p>}
 
         <div className="dialog-actions">
-          <button className="dialog-cancel" type="button" onClick={() => ref.current?.close()}>
+          <Button className="dialog-cancel" type="button" onPress={() => onClose(false)} isDisabled={submitting}>
             Cancel
-          </button>
-          <button type="submit" className="primary" disabled={invalid || submitting}>
+          </Button>
+          <Button type="submit" className="primary" isDisabled={invalid || submitting}>
             Save
-          </button>
+          </Button>
         </div>
       </form>
-    </dialog>
+    </Modal>
   );
 }
 
 function DeleteDialog({
   profile,
   candidates,
-  opener,
   onClose,
 }: {
   profile: HarnessProfileDto;
   candidates: HarnessProfileDto[];
-  opener: HTMLElement | null;
   onClose: (deleted: boolean) => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
   const [replacement, setReplacement] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-
-  useEffect(() => {
-    ref.current?.showModal();
-    cancelRef.current?.focus();
-    return () => opener?.focus();
-  }, [opener]);
 
   // No project or workspace uses a profile yet (004 adds them), so the replacement is optional for now.
   const remove = async () => {
@@ -385,7 +310,6 @@ function DeleteDialog({
     setRemoving(true);
     try {
       await window.seh.harness.remove(profile.id, replacement || undefined);
-      ref.current?.close();
       onClose(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -395,39 +319,24 @@ function DeleteDialog({
   };
 
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby="delete-title"
-      onCancel={(e) => {
-        // Esc waits while the removal is in flight (018).
-        if (removing) e.preventDefault();
-        else onClose(false);
-      }}
-      onClose={() => onClose(false)}
-    >
-      <DialogClose onClick={() => ref.current?.close()} />
-      <h3 id="delete-title">Delete {profile.name}?</h3>
+    <Modal title={`Delete ${profile.name}?`} busy={removing} onClose={() => onClose(false)}>
       <p>Projects and workspaces that use this profile are listed here once they exist. This cannot be undone.</p>
-      <label>
-        Replacement profile
-        <select value={replacement} onChange={(e) => setReplacement(e.target.value)}>
-          <option value="">None</option>
-          {candidates.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        id="delete-replacement"
+        label="Replacement profile"
+        selectedKey={replacement}
+        onSelectionChange={setReplacement}
+        options={[{ id: '', label: 'None' }, ...candidates.map((c) => ({ id: c.id, label: c.name }))]}
+      />
       {error && <p role="alert" className="field-error">{error}</p>}
       <div className="dialog-actions">
-        <button className="dialog-cancel" ref={cancelRef} type="button" onClick={() => ref.current?.close()}>
+        <Button className="dialog-cancel" type="button" autoFocus onPress={() => onClose(false)}>
           Cancel
-        </button>
-        <button type="button" className="destructive" disabled={removing} aria-busy={removing} onClick={() => void remove()}>
+        </Button>
+        <Button type="button" className="destructive" isDisabled={removing} aria-busy={removing} onPress={() => void remove()}>
           Delete
-        </button>
+        </Button>
       </div>
-    </dialog>
+    </Modal>
   );
 }

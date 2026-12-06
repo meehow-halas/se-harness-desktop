@@ -19,7 +19,7 @@ import { ProfileStore } from './harness/profiles';
 import { createProbe, loadTestedCursorVersions } from './harness/probe';
 import { HarnessService } from './harness/service';
 import { registerDirectoryPicker } from './projects/directoryPicker';
-import { registerProjectIpc } from './projects/ipc';
+import { hugStoredFrames, registerProjectIpc } from './projects/ipc';
 import { ProjectStore } from './projects/projectStore';
 import { EventLog } from './sessions/eventLog';
 import { registerClipboardIpc } from './clipboard';
@@ -190,13 +190,11 @@ async function bootstrap(): Promise<void> {
   );
   registerHarnessIpc(ipcMain, harness);
   const tileSessions = new SessionStore(db);
-  registerProjectIpc(
-    ipcMain,
-    projects,
-    (workspaceId) => tileSessions.listForWorkspace(workspaceId).length,
-    // The canvas stores each project's collapsed frames in the UI state; the layout rules need them here too.
-    (projectId) => uiState.get(`canvas.collapsed.${projectId}`, []),
-  );
+  const tileCount = (workspaceId: string): number => tileSessions.listForWorkspace(workspaceId).length;
+  // The canvas stores each project's collapsed frames in the UI state; the layout rules need them here too.
+  const collapsedFrames = (projectId: string): unknown => uiState.get(`canvas.collapsed.${projectId}`, []);
+  hugStoredFrames(projects, tileCount, collapsedFrames);
+  registerProjectIpc(ipcMain, projects, tileCount, collapsedFrames);
   // One settings store for the app's key/value settings (Cursor declines, max child sessions).
   const appSettings = new KeyValueStore(db, 'settings');
   registerCursorHooksIpc(ipcMain, appSettings);

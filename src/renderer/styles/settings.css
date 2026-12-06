@@ -1,3 +1,30 @@
+/* Price dialog (024 A18): the fields in two columns, row by row; the grid keeps the gap of a field to the next. */
+.price-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-3);
+}
+
+/* Every label keeps room for two lines and sits on the bottom of that room, so the controls of one row line up and a
+   one-line label stays next to its control. */
+.price-form-grid .field > label {
+  display: flex;
+  align-items: flex-end;
+  min-height: 2lh;
+}
+
+/* Power status line is secondary text, set off from the help text above it (024 A13). */
+.power-status {
+  margin: var(--space-3) 0 0;
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+/* Max child sessions is a short number field (024 A11): at most 120 px, on the label edge. */
+.max-children-field {
+  width: 120px;
+}
+
 /* Settings (017): the same shell as the projects screen; groups of settings are cards in the frame tone. */
 .settings-layout {
   display: grid;
@@ -12,7 +39,10 @@
   gap: var(--space-2);
   padding: var(--space-2);
   overflow: auto;
-  background: var(--color-sidebar);
+  position: relative;
+  z-index: 1;
+  background: var(--gradient-sidebar);
+  box-shadow: var(--elevation-edge);
 }
 
 .settings-sidebar h1 {
@@ -31,7 +61,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 32px;
+  min-height: var(--control-h-md);
   padding: 0 var(--space-2);
   border-radius: var(--radius-control);
   color: var(--color-fg);
@@ -43,8 +73,8 @@
 }
 
 .settings-link[aria-current='page'] {
-  background: var(--color-selected);
-  font-weight: 600;
+  background: var(--color-selected-row);
+  font-weight: var(--weight-strong);
 }
 
 .settings-content {
@@ -60,7 +90,9 @@
   max-width: none;
 }
 
-.settings-content--wide > section > :not(.card--wide) {
+/* 024 A16: the cards of Settings > Prices share one width; only the text around them is capped.
+   A dialog's backdrop (025) is fixed to the window, so it is left out of the cap. */
+.settings-content--wide > section > :not(.card--wide, .card, .modal-backdrop) {
   max-width: 720px;
 }
 
@@ -86,6 +118,7 @@
   padding: var(--space-2);
   border-radius: var(--radius-panel);
   background: var(--color-frame);
+  box-shadow: var(--elevation-raised);
   list-style: none;
 }
 
@@ -95,12 +128,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-3);
-  min-height: 44px;
+  min-height: var(--control-h-lg);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-card);
 }
 
-.harness-row:hover {
+.harness-row:has(.harness-row__name:hover:not(:disabled)),
+.harness-row:has(.harness-row__name:focus-visible) {
   background: var(--color-hover);
 }
 
@@ -108,12 +142,15 @@ button.harness-row__name {
   justify-content: flex-start;
   padding: 0;
   background: transparent;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
+/* One hover per row: the row carries the fill (above); the name button itself stays clear. */
 button.harness-row__name:hover:not(:disabled),
 :root[data-theme='dark'] button.harness-row__name:hover:not(:disabled) {
   filter: none;
+  background: transparent;
+  box-shadow: none;
 }
 
 /* The name button covers the whole row: a click anywhere on it edits. */
@@ -129,7 +166,7 @@ button.harness-row__name:hover:not(:disabled),
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-muted);
-  font-size: 12px;
+  font: var(--text-caption);
 }
 
 .harness-row__status {
@@ -164,7 +201,7 @@ button.harness-row__name:hover:not(:disabled),
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-height: 40px;
+  min-height: var(--row-h);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -189,5 +226,5 @@ button.harness-row__name:hover:not(:disabled),
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 24px;
+  min-height: var(--control-h-sm);
 }

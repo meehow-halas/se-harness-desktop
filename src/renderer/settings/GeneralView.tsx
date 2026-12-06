@@ -7,6 +7,8 @@ import { KeyboardSetting } from './KeyboardSetting';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
 import { MAX_CHILDREN_ERROR, createSerialSaver, planMaxChildrenSave, type MaxChildrenSaveResult } from '../sessions/orchestrationView';
+import { Button } from '../ui/Button';
+import { Checkbox, NumberField } from '../ui/Forms';
 
 type Load =
   | { state: 'loading' }
@@ -141,61 +143,47 @@ export function GeneralView() {
       {load.state === 'error' ? (
         <Banner tone="error" role="alert">
           <span>Settings could not be read. {load.message}</span>
-          <button type="button" onClick={read}>
+          <Button type="button" onPress={read}>
             Retry
-          </button>
+          </Button>
         </Banner>
       ) : null}
       {load.state === 'ready' ? (
         <>
           <section aria-labelledby="power-heading" className="card">
             <h3 id="power-heading">Power</h3>
-            <label className="check">
-              <input type="checkbox" checked={load.keepAwakeOn} onChange={(e) => onKeepAwake(e.target.checked)} /> Keep the system awake while agents are working
-            </label>
+            <Checkbox isSelected={load.keepAwakeOn} onChange={onKeepAwake}>
+              Keep the system awake while agents are working
+            </Checkbox>
             <p className="help">Prevents the system from sleeping when idle while any session is working. Does not prevent sleep when you close the lid.</p>
-            <p role="status">{keepAwakeStatusText(load.keepAwakeOn, load.keepAwakeState)}</p>
+            <p role="status" className="power-status">{keepAwakeStatusText(load.keepAwakeOn, load.keepAwakeState)}</p>
           </section>
 
           <section aria-labelledby="orchestration-heading" className="card">
             <h3 id="orchestration-heading">Agent orchestration</h3>
-            <div className="field">
-              <label htmlFor="max-children">Max child sessions per orchestrator</label>
-              <input
-                id="max-children"
-                type="number"
-                inputMode="numeric"
-                min={MAX_CHILDREN_MIN}
-                max={MAX_CHILDREN_MAX}
-                step={1}
-                value={maxText}
-                aria-invalid={maxError !== null}
-                aria-describedby={maxError !== null ? 'max-children-hint max-children-error' : 'max-children-hint'}
-                onChange={(e) => {
-                  setMaxText(e.target.value);
-                  setMaxError(null);
-                }}
-                onBlur={saveMaxChildren}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') saveMaxChildren();
-                }}
-              />
-              <p id="max-children-hint" className="help">
-                How many live child sessions one agent can run at once. {MAX_CHILDREN_MAX} is the maximum. Applies to new sessions only.
-              </p>
-              {maxError !== null ? (
-                <p id="max-children-error" className="field-error" role="alert">
-                  {maxError}
-                </p>
-              ) : null}
-            </div>
+            <NumberField
+              id="max-children"
+              label="Max child sessions per orchestrator"
+              value={maxText === '' ? null : Number(maxText)}
+              onChange={(next) => {
+                setMaxText(next === null ? '' : String(next));
+                setMaxError(null);
+              }}
+              minValue={MAX_CHILDREN_MIN}
+              maxValue={MAX_CHILDREN_MAX}
+              step={1}
+              hint={`How many live child sessions one agent can run at once. ${MAX_CHILDREN_MAX} is the maximum. Applies to new sessions only.`}
+              error={maxError}
+              onBlur={saveMaxChildren}
+              onEnter={saveMaxChildren}
+            />
           </section>
 
           <section aria-labelledby="terminal-heading" className="card">
             <h3 id="terminal-heading">Terminal</h3>
-            <label className="check">
-              <input type="checkbox" checked={load.toggleOn} onChange={(e) => onToggle(e.target.checked)} /> Screen reader mode for terminals
-            </label>
+            <Checkbox isSelected={load.toggleOn} onChange={onToggle}>
+              Screen reader mode for terminals
+            </Checkbox>
             <p className="help">
               {load.osReports
                 ? 'Your system reports assistive technology, so screen reader mode is on whatever this setting says.'

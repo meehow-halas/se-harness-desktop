@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CostBreakdownDto } from '../../shared/api';
+import type { CostBreakdownDto, CostBreakdownRowDto } from '../../shared/api';
 import { CostValue } from '../cost/CostValue';
 import { applyOrder, DEFAULT_SORT, nextSort, orderOf, rowKey, sourceOf, sortBreakdown, takeOrder, type SortKey, type SortState } from '../cost/breakdownRows';
 import { cacheTokens, formatCost, fullCount, fullTokenSentence } from '../cost/costFormat';
@@ -7,7 +7,11 @@ import { PriceDialog, type PriceDialogStart } from '../settings/PriceDialog';
 import { priceDialogStart } from '../settings/priceDialogStart';
 import { saveToastText } from '../settings/priceForm';
 import { Banner } from '../ui/Banner';
+import { Checkbox } from '../ui/Forms';
+import { DataTable } from '../ui/Table';
+import { EmptyState } from '../ui/EmptyState';
 import { pageOf } from './archiveFilter';
+import { Button } from '../ui/Button';
 
 // Project details "Cost" section (015 D7, D8, D9, D15): summary, legend, "Include archived" (off on every open), and the
 // breakdown table. Values come from the main process; this component only orders and shows them.
@@ -29,6 +33,8 @@ const NO_ROWS: CostBreakdownDto['rows'] = [];
 // Rows of the cost table per page (019 review: a project with many sessions made the table too long).
 const COST_PAGE_SIZE = 25;
 
+type CostTableRow = { id: string; row: CostBreakdownRowDto | null };
+
 const COLUMNS: Array<{ key: SortKey; label: string }> = [
   { key: 'name', label: 'Name' },
   { key: 'input', label: 'Input' },
@@ -47,14 +53,14 @@ export function UnpricedNote({ records }: { records: number }) {
   return (
     <p className="cost-summary__unpriced">
       <span>{`${records} ${records === 1 ? 'record has' : 'records have'} no price.`}</span>{' '}
-      <button
+      <Button
         type="button"
-        onClick={() => {
+        onPress={() => {
           window.location.hash = '#settings/prices';
         }}
       >
         Settings &gt; Prices
-      </button>
+      </Button>
     </p>
   );
 }
@@ -74,6 +80,7 @@ export function CostSection({ projectId }: { projectId: string }) {
   const [priceFor, setPriceFor] = useState<PriceDialogStart | null>(null);
   const latest = useRef(0);
   // The filter as the live refresh sees it, so a push refetches with the current setting.
+  const archivedRef = useRef<HTMLInputElement | null>(null);
   const includeRef = useRef(includeArchived);
   useEffect(() => {
     includeRef.current = includeArchived;
@@ -148,31 +155,44 @@ export function CostSection({ projectId }: { projectId: string }) {
   const data = view.data;
   const total = data?.total;
   const loading = data === null && view.error === null;
+  // Only archived data: the empty state offers "Show archived costs" (025), which checks Include archived and focuses it.
+  const archivedOnly = data !== null && data.rows.length === 0 && !includeArchived && view.archivedRows === true;
   const emptyMessage =
     data !== null && data.rows.length === 0
-      ? !includeArchived && view.archivedRows === true
+      ? archivedOnly
         ? 'No cost data in active sessions. Turn on Include archived to see archived items.'
         : 'No cost data yet. Usage appears here after a session finishes a model turn.'
       : null;
+  function showArchivedCosts() {
+    toggleArchived(true);
+    archivedRef.current?.focus();
+  }
 
   return (
     <section aria-labelledby="cost-heading" className="project-details__cost-section">
-      <h2 id="cost-heading">Cost</h2>
+      {/* 024: the filter sits at the right end of the heading line, as the Archive filters do. */}
+      <div className="cost-heading-row">
+        <h2 id="cost-heading">Cost</h2>
+        <Checkbox isSelected={includeArchived} onChange={toggleArchived} className="cost-filter" inputRef={archivedRef}>
+          Include archived
+        </Checkbox>
+      </div>
       {total !== undefined ? (
-        <p className="cost-summary">
-          <span>Total </span>
+        <div className="cost-summary">
+          <span className="cost-summary__label">Total</span>
           <CostValue className="cost-summary__value" agg={total} />
-          <span> · {fullTokenSentence(total)}</span>
-        </p>
+          <span className="cost-summary__tokens">
+            <span className="visually-hidden"> · </span>
+            {fullTokenSentence(total)}
+          </span>
+        </div>
       ) : null}
-      {total !== undefined && total.unpricedRecords > 0 ? (
-        <UnpricedNote records={total.unpricedRecords} />
-      ) : null}
-      <p className="cost-legend">{COST_LEGEND}</p>
-      <label className="cost-filter">
-        <input type="checkbox" checked={includeArchived} onChange={(e) => toggleArchived(e.target.checked)} />
-        <span>Include archived</span>
-      </label>
+      <div className="cost-notes">
+        {total !== undefined && total.unpricedRecords > 0 ? (
+          <UnpricedNote records={total.unpricedRecords} />
+        ) : null}
+        <p className="cost-legend">{COST_LEGEND}</p>
+      </div>
       <p key={announcement.n} className="visually-hidden" aria-live="polite">
         {announcement.text}
       </p>
@@ -187,78 +207,86 @@ export function CostSection({ projectId }: { projectId: string }) {
       {view.error !== null ? (
         <Banner tone="error" role="alert">
           <p>{`Could not load costs. ${view.error}`}</p>
-          <button type="button" onClick={() => load(includeArchived, false)}>
+          <Button type="button" onPress={() => load(includeArchived, false)}>
             Retry
-          </button>
+          </Button>
         </Banner>
       ) : null}
       {emptyMessage !== null ? (
-        <div className="empty-state">
-          <p>{emptyMessage}</p>
-        </div>
+        <EmptyState
+          icon={archivedOnly ? 'archive' : 'info'}
+          text={emptyMessage}
+          action={
+            archivedOnly ? (
+              <Button type="button" onPress={showArchivedCosts}>
+                Show archived costs
+              </Button>
+            ) : undefined
+          }
+        />
       ) : null}
 
       {data !== null && data.rows.length > 0 && total !== undefined ? (
         <div role="region" aria-label="Cost breakdown" tabIndex={0} className="cost-table-wrap" aria-busy={view.busy}>
-          <table className="cost-table">
-            <caption>Cost by workspace and session</caption>
-            <thead>
-              <tr>
-                {COLUMNS.map((c) => (
-                  <th key={c.key} scope="col" aria-sort={ariaSortOf(sort, c.key)}>
-                    <button type="button" className="ghost compact" onClick={() => activate(c.key)}>
-                      {c.label}
-                    </button>
-                  </th>
-                ))}
-                <th scope="col">Source</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.visible.map((r) => {
-                const a = r.aggregate;
-                const isWorkspace = r.kind === 'workspace';
+          <DataTable<CostTableRow>
+            label="Cost by workspace and session"
+            className="cost-table"
+            columns={[
+              { id: 'name', label: 'Name', sortable: true, isRowHeader: true },
+              { id: 'input', label: 'Input', sortable: true, align: 'end' },
+              { id: 'output', label: 'Output', sortable: true, align: 'end' },
+              { id: 'cache', label: 'Cache', sortable: true, align: 'end' },
+              { id: 'cost', label: 'Cost (API price equivalent)', sortable: true, align: 'end' },
+              { id: 'source', label: 'Source' },
+            ]}
+            sortDescriptor={{ column: sort.key, direction: sort.dir === 'asc' ? 'ascending' : 'descending' }}
+            onSortChange={(descriptor) => activate(descriptor.column as SortKey)}
+            rows={[...page.visible.map((r): CostTableRow => ({ id: rowKey(r), row: r })), { id: 'total', row: null }]}
+            rowClassName={(item) => (item.row === null ? 'cost-total-row' : item.row.kind === 'workspace' ? 'cost-row cost-row--workspace' : 'cost-row cost-row--session')}
+            emptyState={null}
+            renderCell={(item, column) => {
+              if (item.row === null) {
+                if (column === 'name') return 'Total';
+                if (column === 'input') return fullCount(total.tokens.input);
+                if (column === 'output') return fullCount(total.tokens.output);
+                if (column === 'cache') return fullCount(cacheTokens(total));
+                if (column === 'cost') return <CostValue className="cost-cell" agg={total} />;
+                return sourceOf(total);
+              }
+              const r = item.row;
+              const a = r.aggregate;
+              const isWorkspace = r.kind === 'workspace';
+              if (column === 'name') {
                 return (
-                  <tr key={rowKey(r)} className={isWorkspace ? 'cost-row cost-row--workspace' : 'cost-row cost-row--session'}>
-                    <th scope="row" className={isWorkspace ? undefined : 'cost-indent'}>
-                      <span>{r.name}</span>
-                      {r.archived ? <span className="cost-badge">{isWorkspace ? ' (archived workspace)' : ' Archived'}</span> : null}
-                    </th>
-                    <td>{fullCount(a.tokens.input)}</td>
-                    <td>{fullCount(a.tokens.output)}</td>
-                    <td>{fullCount(cacheTokens(a))}</td>
-                    <td>
-                      <CostValue className="cost-cell" agg={a} />
-                      {!isWorkspace
-                        ? a.unpricedModels.map((m) => (
-                            <button key={`${m.provider}/${m.model}`} type="button" className="ghost compact cost-set-price" onClick={() => void openPrice(m)}>
-                              Set price…<span className="visually-hidden"> for {m.model} on {r.name}</span>
-                            </button>
-                          ))
-                        : null}
-                    </td>
-                    <td>{sourceOf(a)}</td>
-                  </tr>
+                  <span className={isWorkspace ? undefined : 'cost-indent'}>
+                    <span>{r.name}</span>
+                    {r.archived ? <span className="cost-badge">{isWorkspace ? ' (archived workspace)' : ' Archived'}</span> : null}
+                  </span>
                 );
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="cost-total-row">
-                <th scope="row">Total</th>
-                <td>{fullCount(total.tokens.input)}</td>
-                <td>{fullCount(total.tokens.output)}</td>
-                <td>{fullCount(cacheTokens(total))}</td>
-                <td>
-                  <CostValue className="cost-cell" agg={total} />
-                </td>
-                <td>{sourceOf(total)}</td>
-              </tr>
-            </tfoot>
-          </table>
+              }
+              if (column === 'input') return fullCount(a.tokens.input);
+              if (column === 'output') return fullCount(a.tokens.output);
+              if (column === 'cache') return fullCount(cacheTokens(a));
+              if (column === 'cost') return <CostValue className="cost-cell" agg={a} />;
+              // 024: Set price… sits in the row's last cell, at its right end, centred on the row.
+              return (
+                <div className="cost-source-cell">
+                  <span>{sourceOf(a)}</span>
+                  {!isWorkspace
+                    ? a.unpricedModels.map((m) => (
+                        <Button key={`${m.provider}/${m.model}`} className="ghost compact cost-set-price" onPress={() => void openPrice(m)}>
+                          Set price…<span className="visually-hidden"> for {m.model} on {r.name}</span>
+                        </Button>
+                      ))
+                    : null}
+                </div>
+              );
+            }}
+          />
           {page.remaining > 0 ? (
-            <button type="button" className="archive-more" onClick={() => setCostShown((n) => n + page.next)}>
+            <Button type="button" className="archive-more" onPress={() => setCostShown((n) => n + page.next)}>
               {`Show ${page.next} more (${page.remaining} left)`}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}

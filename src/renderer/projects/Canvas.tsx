@@ -5,9 +5,9 @@ import { valueFor, type CostMaps } from '../cost/useCostSummary';
 import { SessionTile, type SessionTileAction } from '../sessions/SessionTile';
 import { StatusBadge, UnreadDot } from '../status/StatusBadge';
 import {
-  claimedHeight,
   clampZoom,
   columnsFor,
+  hugTiles,
   dropPosition,
   effectiveHeight,
   resizeFrom,
@@ -21,11 +21,13 @@ import {
   SNAP,
   snap,
   workspaceFrame,
+  ZOOM_MAX,
+  ZOOM_MIN,
   ZOOM_STEP,
   type Frame,
   type Rect,
 } from '../../shared/canvasLayout';
-import { centreOn, scaleOf, tileStale, zoomAround, type CanvasView, wheelZoom } from './canvasView';
+import { centreOn, gridBackground, scaleOf, tileStale, zoomAround, type CanvasView, wheelZoom } from './canvasView';
 import { STRINGS } from './strings';
 import { workspaceMenuItems, type WorkspaceAction } from './objectMenus';
 import { ZoomControl } from './ZoomControl';
@@ -38,8 +40,8 @@ import { Menu, useMenu } from '../ui/Menu';
 import { isMenuKey } from '../ui/menuKeys';
 import { isMacPlatform } from '../terminal/chords';
 import { FIT_ALL_EVENT, platformOf, primaryChord } from '../../shared/shortcuts';
+import { Button } from '../ui/Button';
 
-const ROW_STEP = 168;
 
 type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 const EDGE_ALL: ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
@@ -328,26 +330,47 @@ export function Canvas(props: CanvasProps) {
       return;
     }
     const p = preview;
-    setPreview(null);
-    if (!p || p.id !== g.id) return;
+    if (!p || p.id !== g.id) {
+      setPreview(null);
+      return;
+    }
     const w = byId.get(g.id);
-    if (!w) return;
+    if (!w) {
+      setPreview(null);
+      return;
+    }
+    // The dropped rect stays on screen until the saved geometry reaches the store (setPreview(null) runs after save);
+    // clearing it at release would snap the frame back to its start position for the duration of the save.
     if (g.kind === 'move') {
       const valid = dropPosition(frames, g.id, p.rect);
       if (!valid) {
+        setPreview(null);
         onAnnounce(STRINGS.refusedMove(w.name, nameOf(p.collidesWith ?? '')));
         return;
       }
-      if (valid.x === w.x && valid.y === w.y) return;
+      if (valid.x === w.x && valid.y === w.y) {
+        setPreview(null);
+        return;
+      }
+      setPreview({ ...p, rect: { x: valid.x, y: valid.y, width: w.width, height: w.height } });
       await save(w, { x: valid.x, y: valid.y, width: w.width, height: w.height }, `${w.name} moved to X ${valid.x}, Y ${valid.y}`);
+      setPreview(null);
       return;
     }
     if (p.collidesWith) {
+      setPreview(null);
       onAnnounce(STRINGS.refusedResize(w.name));
       return;
     }
-    if (p.rect.width === w.width && p.rect.height === w.height) return;
-    await save(w, { x: p.rect.x, y: p.rect.y, width: p.rect.width, height: p.rect.height }, STRINGS.resized(w.name, columnsFor(p.rect.width), p.rect.height));
+    // On release the frame closes around its tiles, so no empty column or row is left.
+    const done = hugTiles(frames, g.id, p.rect, g.origin, edgesOf(g.edge), tileCount(g.id));
+    if (done.width === w.width && done.height === w.height) {
+      setPreview(null);
+      return;
+    }
+    setPreview({ ...p, rect: { x: done.x, y: done.y, width: done.width, height: done.height } });
+    await save(w, { x: done.x, y: done.y, width: done.width, height: done.height }, STRINGS.resized(w.name, columnsFor(done.width), done.height));
+    setPreview(null);
   }
 
   // Keyboard move and resize on a focused frame (004 D26). Same rules as the pointer.
@@ -367,16 +390,17 @@ export function Canvas(props: CanvasProps) {
     if (e.altKey && e.ctrlKey) {
       // A collapsed frame has no tile area to resize (020).
       if (collapsed.includes(w.id)) return;
-      // One tile column is 256 px, one tile row is 168 px (see canvasLayout).
-      const width = frameWidthForColumns(Math.max(1, columnsFor(w.width) + arrow[0]));
-      const min = minHeightOf(w.id, width);
-      if (arrow[1] < 0 && current.height <= min) {
-        onAnnounce(STRINGS.refusedSmaller(w.name));
+      // Left and Right change the columns; the height always follows the tiles, so no empty space is left.
+      const count = tileCount(w.id);
+      const columns = Math.min(Math.max(1, count), Math.max(1, columnsFor(w.width) + arrow[0]));
+      const width = frameWidthForColumns(columns);
+      const height = minHeightOf(w.id, width);
+      if (width === current.width && height === current.height) {
+        if (arrow[0] < 0 || arrow[1] < 0) onAnnounce(STRINGS.refusedSmaller(w.name));
         return;
       }
-      const height = Math.max(min, current.height + arrow[1] * ROW_STEP);
       // A narrower frame that grows for its tiles pushes the frames below; a taller one stops at them.
-      const candidate = { x: w.x, y: w.y, width, height: claimedHeight(height, min, current.height) };
+      const candidate = { x: w.x, y: w.y, width, height: Math.min(height, current.height) };
       if (!frames.every((f) => f.id === w.id || !overlaps(f, candidate))) {
         const clash = frames.find((f) => f.id !== w.id && overlaps(f, candidate));
         onAnnounce(STRINGS.refusedResize(w.name, nameOf(clash?.id ?? '')));
@@ -425,12 +449,16 @@ export function Canvas(props: CanvasProps) {
   const pushed = preview?.pushes ? new Map(pushDown(frames.map((f) => (f.id === preview.id ? { ...preview.rect, id: f.id } : f))).map((f) => [f.id, f])) : null;
 
   const transform = `translate(${shown.panX}px, ${shown.panY}px) scale(${scaleOf(shown)})`;
+  // Canvas line grid (023): drawn by the viewport background from the same pan and zoom as the world, so it moves and
+  // scales with the canvas and stays still while a frame is moved or resized.
+  const gridStyle = gridBackground(shown);
 
   return (
     <div className="canvas-root">
       <div
         ref={viewportRef}
         className="canvas-viewport"
+        style={gridStyle}
         role="region"
         aria-label={STRINGS.canvasLabel}
         onPointerDown={onBackgroundDown}
@@ -470,7 +498,7 @@ export function Canvas(props: CanvasProps) {
                 aria-describedby={costDescId('frame', w.id)}
                 tabIndex={0}
                 aria-current={isSelected ? 'true' : undefined}
-                className={`frame${isSelected ? ' frame-selected' : ''}${warning ? ' frame-warning' : ''}`}
+                className={`frame${isSelected ? ' frame-selected' : ''}${warning ? ' frame-warning' : ''}${isCollapsed ? ' frame-collapsed' : ''}`}
                 style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
                 onFocus={() => onSelect(w.id)}
                 onKeyDown={(e) => onFrameKey(e, w)}
@@ -481,16 +509,16 @@ export function Canvas(props: CanvasProps) {
                 }}
               >
                 <div className="frame-header" onPointerDown={(e) => startFrameGesture(e, w.id, 'move')}>
-                  <button
+                  <Button
                     type="button"
                     className="icon-button compact frame-collapse"
                     aria-expanded={!isCollapsed}
                     aria-label={STRINGS.frameTiles}
                     title={isCollapsed ? STRINGS.expandFrame : STRINGS.collapseFrame}
-                    onClick={() => toggleCollapsed(w)}
+                    onPress={() => toggleCollapsed(w)}
                   >
                     <Icon name={isCollapsed ? 'chevron-right' : 'chevron-down'} />
-                  </button>
+                  </Button>
                   <span className="frame-name" title={w.name}>
                     {w.name}
                   </span>
@@ -510,33 +538,33 @@ export function Canvas(props: CanvasProps) {
                       );
                     })()}
                   </span>
-                  <CostValue className="frame-cost-slot" agg={valueFor(costs, 'workspaces', w.id)} error={costError} descId={costDescId('frame', w.id)} />
-                  <button
+                  <CostValue className="frame-cost-slot" blankWhenNone agg={valueFor(costs, 'workspaces', w.id)} error={costError} descId={costDescId('frame', w.id)} />
+                  <Button
                     type="button"
                     className="icon-button compact frame-new"
                     title={w.id === currentWorkspaceId ? withChord('New session', primaryChord('newSession', platformOf(isMacPlatform()))) : 'New session'}
-                    disabled={startingIds.includes(w.id)}
+                    isDisabled={startingIds.includes(w.id)}
                     aria-busy={startingIds.includes(w.id)}
-                    onClick={() => onNewSession(w.id)}
+                    onPress={() => onNewSession(w.id)}
                   >
                     <Icon name={startingIds.includes(w.id) ? 'spinner' : 'plus'} className={startingIds.includes(w.id) ? 'spinner' : undefined} />
                     <span className="visually-hidden">New session</span>
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     className="icon-button compact frame-menu"
                     aria-label="Workspace actions"
                     title="Workspace actions"
                     aria-haspopup="menu"
                     aria-expanded={frameMenu.isOpen && menuFrame === w.id}
-                    onClick={(e) => {
+                    onPress={(e) => {
                       // A second click closes the menu; a press on another frame's button closes it first (outside click).
                       setMenuFrame(w.id);
-                      frameMenu.toggleFrom(e.currentTarget);
+                      frameMenu.toggleFrom((e.target as HTMLElement));
                     }}
                   >
                     <Icon name="more" />
-                  </button>
+                  </Button>
                 </div>
                 {isCollapsed ? null : (
                 <div className="frame-body">
@@ -548,17 +576,18 @@ export function Canvas(props: CanvasProps) {
                     <LoadError text="Could not load sessions." reason={sessionsError} onRetry={onRetrySessions} />
                   ) : frameSessions.length === 0 ? (
                     <div className="tile-placeholder">
+                      <Icon name="terminal" className="tile-placeholder__icon" />
                       <span>No sessions yet</span>
-                      <button
+                      <Button
                         type="button"
                         className="primary compact"
-                        disabled={startingIds.includes(w.id)}
+                        isDisabled={startingIds.includes(w.id)}
                         aria-busy={startingIds.includes(w.id)}
-                        onClick={() => onNewSession(w.id)}
+                        onPress={() => onNewSession(w.id)}
                       >
                         {startingIds.includes(w.id) ? <Icon name="spinner" className="spinner" /> : null}
                         New session
-                      </button>
+                      </Button>
                     </div>
                   ) : (
                     <div className="tile-grid">
@@ -598,8 +627,8 @@ export function Canvas(props: CanvasProps) {
       </div>
       <ZoomControl
         zoom={shown.zoom}
-        min={50}
-        max={150}
+        min={ZOOM_MIN}
+        max={ZOOM_MAX}
         onZoomIn={() => zoomBy(ZOOM_STEP)}
         onZoomOut={() => zoomBy(-ZOOM_STEP)}
         onReset={() => setZoom(100)}

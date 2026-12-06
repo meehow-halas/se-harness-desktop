@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ArchiveListGroupDto, ArchiveListSessionDto } from '../../shared/api';
 import { StoredOutputViewer } from './StoredOutputViewer';
 import { CostSection } from './CostSection';
@@ -10,7 +10,7 @@ import { formatCost } from '../cost/costFormat';
 import { useCostSummaries, valueFor } from '../cost/useCostSummary';
 import { Banner } from '../ui/Banner';
 import { reasonOf } from './reasonOf';
-import { Modal } from './dialogs';
+import { Modal } from '../ui/Dialog';
 import {
   ARCHIVE_PAGE_SIZE,
   ARCHIVE_STATUS_FILTERS,
@@ -19,16 +19,21 @@ import {
   pageOf,
   type ArchiveStatusFilter,
 } from './archiveFilter';
+import { Select, SearchField } from '../ui/Forms';
+import { DataTable } from '../ui/Table';
+import { TabPanelBox, Tabs } from '../ui/Tabs';
+import { sessionStatusView } from '../status/sessionStatus';
+import { ARCHIVE_STATUS_LABELS } from './archiveFilter';
+import { Button } from '../ui/Button';
 
 // Project details (014): the top bar, the cost region reserved for 015, and the Archive section with the stored
 // output viewer beside it (two columns above 720 px, stacked below).
 
-// The state part of an archive row's status text (exit code, killed, lost). The date is shown separately.
-export function archiveStatusText(s: Pick<ArchiveListSessionDto, 'status' | 'exitCode'>): string {
-  if (s.status === 'running') return 'Running';
-  if (s.status === 'exited') return `exited (${s.exitCode ?? '?'})`;
-  if (s.status === 'killed') return 'killed';
-  return 'lost';
+// The status text of an archive row (025): the one ended status (Exited (<code>), Killed, Lost). A running row shows its
+// live label when one is given; an archived row stored as running has no known end, so it shows Unknown.
+export function archiveStatusText(s: Pick<ArchiveListSessionDto, 'status' | 'exitCode' | 'archived'>, liveLabel?: string): string {
+  if (s.status === 'running') return s.archived || liveLabel === undefined ? 'Unknown' : liveLabel;
+  return sessionStatusView(s).label;
 }
 
 // The date of a row: the deletion for an archived session, the end for an ended one.
@@ -138,23 +143,6 @@ export function ProjectDetailsView({
   const views = useMemo(() => archiveGroupsFor(groups, query, status), [groups, query, status]);
 
   // Arrow keys, Home and End move between the tabs (roving focus, WAI tabs pattern).
-  function onTabKey(e: KeyboardEvent<HTMLDivElement>) {
-    const index = DETAILS_TABS.findIndex((t) => t.id === tab);
-    const last = DETAILS_TABS.length - 1;
-    const next =
-      e.key === 'ArrowRight' ? (index + 1) % DETAILS_TABS.length
-      : e.key === 'ArrowLeft' ? (index - 1 + DETAILS_TABS.length) % DETAILS_TABS.length
-      : e.key === 'Home' ? 0
-      : e.key === 'End' ? last
-      : -1;
-    if (next < 0) return;
-    e.preventDefault();
-    const id = DETAILS_TABS[next].id;
-    setTab(id);
-    requestAnimationFrame(() => document.getElementById(`details-tab-${id}`)?.focus());
-  }
-
-  // Overview counts come from the archive list; the cost is the project total, as in the tree.
   const archivedWorkspaces = groups.filter((g) => g.workspaceArchived).length;
   const archivedSessions = groups.reduce((n, g) => n + g.sessions.filter((s) => s.archived).length, 0);
 
@@ -191,47 +179,36 @@ export function ProjectDetailsView({
   return (
     <section className="project-details" aria-label={`Project details: ${project.name}`}>
       <header className="project-details__bar">
-        <button type="button" className="ghost compact" onClick={onBack}>
-          <Icon name="back" />
-          Back to canvas
-        </button>
-        <h1 ref={heading} tabIndex={-1} className="project-details__name" title={project.name}>
-          {project.name}
-        </h1>
-        <span className="project-details__spacer" />
-        <button
-          type="button"
-          className="icon-button compact"
-          aria-label="Project actions"
-          title="Project actions"
-          aria-haspopup="menu"
-          aria-expanded={menu.isOpen}
-          onClick={(e) => menu.toggleFrom(e.currentTarget)}
-        >
-          <Icon name="more" />
-        </button>
-        <Menu menu={menu} label="Project actions" items={projectMenuItems(onAction).filter((item) => item.key !== 'details')} />
+        <div className="project-details__nav">
+          <Button type="button" className="ghost compact" onPress={onBack}>
+            <Icon name="back" />
+            Back to canvas
+          </Button>
+        </div>
+        <div className="project-details__title-row">
+          <h1 ref={heading} tabIndex={-1} className="project-details__name" title={project.name}>
+            {project.name}
+          </h1>
+          <span className="project-details__spacer" />
+          <Button
+            type="button"
+            className="icon-button compact"
+            aria-label="Project actions"
+            title="Project actions"
+            aria-haspopup="menu"
+            aria-expanded={menu.isOpen}
+            onPress={(e) => menu.toggleFrom((e.target as HTMLElement))}
+          >
+            <Icon name="more" />
+          </Button>
+          <Menu menu={menu} label="Project actions" items={projectMenuItems(onAction).filter((item) => item.key !== 'details')} />
+        </div>
       </header>
 
-      <div role="tablist" aria-label="Project sections" className="project-details__tabs" onKeyDown={onTabKey}>
-        {DETAILS_TABS.map((t) => (
-          <button
-            key={t.id}
-            id={`details-tab-${t.id}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            aria-controls={`details-panel-${t.id}`}
-            tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Project sections" className="project-details__tabs" items={DETAILS_TABS} selectedId={tab} onSelectionChange={(id) => setTab(id as DetailsTab)}>
 
       {tab === 'overview' ? (
-        <div role="tabpanel" id="details-panel-overview" aria-labelledby="details-tab-overview" className="project-overview">
+        <TabPanelBox id="overview" className="project-overview">
           <dl className="project-overview__facts">
             <div>
               <dt>Archived workspaces</dt>
@@ -255,34 +232,29 @@ export function ProjectDetailsView({
               </dd>
             </div>
           </dl>
-        </div>
+        </TabPanelBox>
       ) : null}
 
       {tab === 'costs' ? (
-        <div role="tabpanel" id="details-panel-costs" aria-labelledby="details-tab-costs" className="project-details__panel">
+        <TabPanelBox id="costs" className="project-details__panel">
           <CostSection projectId={project.id} />
-        </div>
+        </TabPanelBox>
       ) : null}
 
       {tab === 'archive' ? (
-      <div role="tabpanel" id="details-panel-archive" aria-labelledby="details-tab-archive" className="project-details__panel">
+      <TabPanelBox id="archive" className="project-details__panel">
       <section aria-labelledby="archive-heading" className="project-details__archive">
         <div className="archive-toolbar" role="search">
           <h2 id="archive-heading">Archive</h2>
-          <label className="archive-toolbar__field" htmlFor={searchId}>
-            <span>Filter sessions</span>
-            <input id={searchId} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name or harness" />
-          </label>
-          <label className="archive-toolbar__field" htmlFor={statusId}>
-            <span>Status</span>
-            <select id={statusId} value={status} onChange={(e) => setStatus(e.target.value as ArchiveStatusFilter)}>
-              {ARCHIVE_STATUS_FILTERS.map((f) => (
-                <option key={f} value={f}>
-                  {f === 'all' ? 'All statuses' : f}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SearchField id={searchId} label="Filter sessions" value={query} onChange={setQuery} placeholder="Name or harness" className="archive-toolbar__field" />
+          <Select
+            id={statusId}
+            label="Status"
+            className="archive-toolbar__field"
+            selectedKey={status}
+            onSelectionChange={(key) => setStatus(key as ArchiveStatusFilter)}
+            options={ARCHIVE_STATUS_FILTERS.map((f) => ({ id: f, label: ARCHIVE_STATUS_LABELS[f] }))}
+          />
         </div>
         <div className="project-details__body">
           <div className="project-details__list">
@@ -297,22 +269,22 @@ export function ProjectDetailsView({
               {load.state === 'error' ? (
                 <Banner tone="error" role="alert">
                   <p>{`Could not load the archive. ${load.reason}`}</p>
-                  <button type="button" onClick={refresh}>
+                  <Button type="button" onPress={refresh}>
                     Retry
-                  </button>
+                  </Button>
                 </Banner>
               ) : null}
               {load.state === 'ready' && groups.length === 0 ? (
-                <div className="empty-state">
+                <div className="empty-state empty-state--start">
                   <p>Nothing archived yet. Deleted sessions and workspaces appear here with their output.</p>
                 </div>
               ) : null}
               {load.state === 'ready' && groups.length > 0 && views.length === 0 ? (
-                <div className="empty-state">
+                <div className="empty-state empty-state--start">
                   <p>No sessions match the filter.</p>
-                  <button type="button" onClick={() => { setQuery(''); setStatus('all'); }}>
+                  <Button type="button" onPress={() => { setQuery(''); setStatus('all'); }}>
                     Clear filter
-                  </button>
+                  </Button>
                 </div>
               ) : null}
               {views.map(({ group: g, matching }) => {
@@ -325,14 +297,14 @@ export function ProjectDetailsView({
                   <section key={g.workspaceId} aria-label={`Workspace ${g.workspaceName}`} className="archive-section">
                     <div className="archive-group-row">
                       <h3 className="archive-group">
-                        <button
+                        <Button
                           type="button"
                           className="archive-group__toggle"
                           aria-expanded={open}
                           aria-controls={panelId}
-                          onClick={() => toggleGroup(g.workspaceId)}
+                          onPress={() => toggleGroup(g.workspaceId)}
                         >
-                          <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+                          <Icon name={open ? 'chevron-down' : 'chevron-right'} />
                           {` ${g.workspaceName}`}
                           {g.workspaceArchived ? ' (archived workspace)' : ''}
                           {g.workspaceArchived && g.workspaceDeletedAt !== null ? (
@@ -341,27 +313,30 @@ export function ProjectDetailsView({
                             </span>
                           ) : null}
                           <span className="archive-group__summary">{archiveSummaryText(g.sessions)}</span>
-                        </button>
+                        </Button>
                       </h3>
                       {g.workspaceArchived ? (
-                        <button
+                        <Button
+                          iconOnly
+                          compact
                           type="button"
                           className="archive-restore"
                           aria-label={`Restore workspace ${g.workspaceName}`}
-                          onClick={() => void restoreGroup(g)}
-                          disabled={restoreState?.busy === true}
+                          title={restoreState?.busy ? 'Restoring…' : 'Restore workspace'}
+                          onPress={() => void restoreGroup(g)}
+                          isDisabled={restoreState?.busy === true}
                           aria-busy={restoreState?.busy === true}
                         >
-                          {restoreState?.busy ? 'Restoring…' : 'Restore'}
-                        </button>
+                          <Icon name="restore" />
+                        </Button>
                       ) : null}
                     </div>
                     {restoreState?.error ? (
                       <Banner tone="error" role="alert">
                         <p>{restoreState.error}</p>
-                        <button type="button" onClick={() => void restoreGroup(g)}>
+                        <Button type="button" onPress={() => void restoreGroup(g)}>
                           Try again
-                        </button>
+                        </Button>
                       </Banner>
                     ) : null}
                     {open ? (
@@ -369,52 +344,57 @@ export function ProjectDetailsView({
                         {matching.length === 0 ? (
                           <p className="archive-panel__empty">No sessions in this workspace.</p>
                         ) : (
-                          <table className="archive-table" aria-label={`Sessions of ${g.workspaceName}`}>
-                            <thead>
-                              <tr>
-                                <th scope="col">Session</th>
-                                <th scope="col">Harness</th>
-                                <th scope="col">Status</th>
-                                <th scope="col">Date</th>
-                                <th scope="col">Cost</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {page.visible.map((s) => {
+                          <DataTable<ArchiveListSessionDto>
+                            label={`Sessions of ${g.workspaceName}`}
+                            className="archive-table"
+                            rowClassName="archive-table__row"
+                            columns={[
+                              { id: 'session', label: 'Session', isRowHeader: true },
+                              { id: 'harness', label: 'Harness' },
+                              { id: 'status', label: 'Status' },
+                              { id: 'date', label: 'Date' },
+                              { id: 'cost', label: 'Cost' },
+                            ]}
+                            rows={page.visible}
+                            emptyState={<p className="archive-panel__empty">No sessions in this workspace.</p>}
+                            renderCell={(s, column) => {
+                              if (column === 'session') {
                                 const selected = viewing?.id === s.id;
                                 const date = archiveDateOf(s);
                                 return (
-                                  <tr key={s.id} className="archive-table__row">
-                                    <td>
-                                      <button
-                                        type="button"
-                                        className="archive-row"
-                                        aria-current={selected ? 'true' : undefined}
-                                        title={date.iso ?? undefined}
-                                        onClick={() => setViewing(s)}
-                                      >
-                                        {selected ? <span aria-hidden="true" className="archive-row__marker">▸</span> : null}
-                                        <span className="archive-name">{s.name}</span>
-                                      </button>
-                                    </td>
-                                    <td>{s.harnessName}</td>
-                                    <td>{archiveStatusText(s)}</td>
-                                    <td className="archive-date">
-                                      {date.iso !== null ? `${date.label} ${shortDateTime(date.iso)}` : date.label}
-                                    </td>
-                                    <td>
-                                      <CostValue className="archive-cost" agg={valueFor(costs, 'sessions', s.id)} error={costError} />
-                                    </td>
-                                  </tr>
+                                  <Button
+                                    className="archive-row"
+                                    aria-current={selected ? 'true' : undefined}
+                                    title={date.iso ?? undefined}
+                                    onPress={() => setViewing(s)}
+                                  >
+                                    {selected ? <span aria-hidden="true" className="archive-row__marker">▸</span> : null}
+                                    <span className="archive-name">{s.name}</span>
+                                  </Button>
                                 );
-                              })}
-                            </tbody>
-                          </table>
+                              }
+                              if (column === 'harness') return s.harnessName;
+                              if (column === 'status') return archiveStatusText(s);
+                              if (column === 'date') {
+                                const date = archiveDateOf(s);
+                                // 024 D7: a session deleted with its workspace shows "deleted" only; the date stays as hidden text.
+                                return date.iso !== null && date.label === 'deleted' && g.workspaceArchived && g.workspaceDeletedAt !== null && shortDateTime(date.iso) === shortDateTime(g.workspaceDeletedAt) ? (
+                                  <span className="archive-date">
+                                    {date.label}
+                                    <span className="visually-hidden"> {shortDateTime(date.iso)}</span>
+                                  </span>
+                                ) : (
+                                  <span className="archive-date">{date.iso !== null ? `${date.label} ${shortDateTime(date.iso)}` : date.label}</span>
+                                );
+                              }
+                              return <CostValue className="archive-cost" agg={valueFor(costs, 'sessions', s.id)} error={costError} />;
+                            }}
+                          />
                         )}
                         {page.remaining > 0 ? (
-                          <button type="button" className="archive-more" onClick={() => setShownBy((prev) => ({ ...prev, [g.workspaceId]: shown + page.next }))}>
+                          <Button type="button" className="archive-more" onPress={() => setShownBy((prev) => ({ ...prev, [g.workspaceId]: shown + page.next }))}>
                             {`Show ${page.next} more (${page.remaining} left)`}
-                          </button>
+                          </Button>
                         ) : null}
                       </div>
                     ) : null}
@@ -425,8 +405,9 @@ export function ProjectDetailsView({
           </div>
         </div>
       </section>
-      </div>
+      </TabPanelBox>
       ) : null}
+      </Tabs>
 
       {viewing !== null ? (
         <Modal title={`Output of "${viewing.name}"`} output onClose={() => setViewing(null)}>

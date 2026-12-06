@@ -16,8 +16,8 @@ export function parseThemeChoice(value: unknown): ThemeChoice {
 }
 
 export const THEME_COLOURS: Readonly<Record<ResolvedTheme, { canvas: string; termBg: string; termFg: string }>> = {
-  light: { canvas: '#f6f6f5', termBg: '#ffffff', termFg: '#1c1c21' },
-  dark: { canvas: '#141416', termBg: '#18181b', termFg: '#e4e4e9' },
+  light: { canvas: '#f6f9fc', termBg: '#f6f9fc', termFg: '#1c2530' },
+  dark: { canvas: '#21222c', termBg: '#282a36', termFg: '#f8f8f2' },
 };
 
 // The tmux `window-style` value: a pane with no client attached still answers colour queries with these.

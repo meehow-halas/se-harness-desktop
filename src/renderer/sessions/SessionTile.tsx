@@ -2,14 +2,17 @@ import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from '
 import { lastLines, parseAnsi, type AnsiSpan } from '../../shared/ansiRender';
 import type { CostAggregateDto, OrchestrationViewDto, SessionDto, SessionStatusDto } from '../../shared/api';
 import { CostValue, costDescId } from '../cost/CostValue';
-import { isDisplayStatus, statusDisplay } from '../status/display';
+import { sessionStatusView } from '../status/sessionStatus';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { isMenuKey } from '../ui/menuKeys';
+import { readableColour } from './previewContrast';
 import { menuActionsFor, sessionMenuItems, type SessionTileAction } from './sessionMenu';
+import { useTermRead, type ReadToken } from './useTermRead';
 import { accessibleNameParts, childrenText, orchestratorBadgeText, pendingText, SEND_NOW_LABEL } from './orchestrationView';
-import { StatusBadge, UnreadDot, badgeTooltip } from '../status/StatusBadge';
+import { SessionStatusBadge, UnreadDot } from '../status/StatusBadge';
 import '../styles/sessions.css';
+import { Button } from '../ui/Button';
 
 // Tooltip suffix for an idle status that may be out of date (011 D4, same text as 009/010).
 export const STALE_NOTE = 'May be out of date';
@@ -17,22 +20,7 @@ export const STALE_NOTE = 'May be out of date';
 // The bottom lines of the screen that fit the 96 px preview at a legible size (006 D3).
 const PREVIEW_LINES = 6;
 
-// Footer text (006 D2): lifecycle only. The live status badge (011) is not part of this step.
-export function lifecycleText(session: SessionDto): string {
-  switch (session.status) {
-    case 'running':
-      return 'Running';
-    case 'exited':
-      return `exited (${session.exitCode ?? '?'})`;
-    case 'killed':
-      return 'killed';
-    case 'lost':
-      return 'lost';
-  }
-}
-
 export { menuActionsFor, type SessionTileAction } from './sessionMenu';
-export { nextMenuIndex } from '../ui/menuKeys';
 
 // ANSI colour names map to the terminal tokens (tokens.css); hex values from the 256-colour cube pass through.
 function colourOf(name: string | null): string | undefined {
@@ -40,16 +28,26 @@ function colourOf(name: string | null): string | undefined {
   return name.startsWith('#') ? name : `var(--term-${name})`;
 }
 
-export function styleOf(span: AnsiSpan): CSSProperties {
+// With `read` (the theme's tokens) the foreground keeps the minimum contrast against what it is drawn on (023).
+export function styleOf(span: AnsiSpan, read?: ReadToken): CSSProperties {
   const fg = span.inverse ? span.bg : span.fg;
   const bg = span.inverse ? span.fg : span.bg;
+  const hex = (name: string | null, fallback: string): string => {
+    if (name?.startsWith('#')) return name;
+    return read ? read(`--term-${name ?? fallback}`) : '';
+  };
+  const front = hex(fg, 'fg');
+  const back = hex(bg, 'bg');
+  const resolved = read !== undefined && front !== '' && back !== '';
+  const readable = resolved ? readableColour(front, back, span.dim) : null;
   return {
-    color: colourOf(fg),
+    color: readable ?? colourOf(fg),
     backgroundColor: colourOf(bg),
     fontWeight: span.bold ? 700 : undefined,
     fontStyle: span.italic ? 'italic' : undefined,
     textDecoration: span.underline ? 'underline' : undefined,
-    opacity: span.dim ? 0.6 : undefined,
+    // A resolved dim span already carries its dimness in the colour.
+    opacity: span.dim && readable === null ? 0.6 : undefined,
   };
 }
 
@@ -62,13 +60,14 @@ export function endedBannerText(session: SessionDto): string | null {
 
 // Inside a button, so only phrasing content: lines are spans styled as blocks.
 export function Preview({ text, lines: lineCount = PREVIEW_LINES }: { text: string; lines?: number }) {
+  const read = useTermRead();
   let nodes: ReactNode[];
   try {
     const lines = lastLines(parseAnsi(text), lineCount);
     nodes = lines.map((line, i) => (
       <span key={i} className="session-tile__line">
         {line.map((span, j) => (
-          <span key={j} style={styleOf(span)}>
+          <span key={j} style={styleOf(span, read)}>
             {span.text}
           </span>
         ))}
@@ -120,18 +119,17 @@ export function SessionTile({
 }: SessionTileProps) {
   const menu = useMenu();
   // The status tooltip (011): shown when the tile is focused, and named in the open button's description.
-  const tip = badgeTooltip(liveStatus ?? null, stale ? STALE_NOTE : undefined);
+  // One status for the session (025): the live status while it runs, the ended status after.
+  const view = sessionStatusView(session, liveStatus);
+  const showBadge = view.ended || (liveStatus ?? null) !== null;
+  const tip = !showBadge ? null : view.ended || !stale ? view.tooltip : `${view.tooltip} ${STALE_NOTE}.`;
   const tipId = `session-tile-tip-${session.id}`;
   const openButton = useRef<HTMLButtonElement>(null);
-  const lifecycle = lifecycleText(session);
-  // The accessible name says the live status when there is one (011 D5), else the lifecycle as before.
-  const liveDisplay = liveStatus && isDisplayStatus(liveStatus) ? statusDisplay(liveStatus) : null;
-  const accessibleStatus = liveDisplay ? liveDisplay.label : lifecycle;
   const items = menuActionsFor(session.status, orchestration?.pendingEvents ?? 0);
   const badge = orchestratorBadgeText(orchestration);
   const children = childrenText(orchestration?.liveChildren ?? 0);
   const pending = pendingText(orchestration?.pendingEvents ?? 0);
-  const nameParts = [accessibleStatus, unread ? 'unread' : null, ...accessibleNameParts(orchestration)].filter((p): p is string => p !== null);
+  const nameParts = [view.label, unread ? 'unread' : null, ...accessibleNameParts(orchestration)].filter((p): p is string => p !== null);
 
   function onTileKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
     if (e.key === 'F2') {
@@ -167,61 +165,59 @@ export function SessionTile({
             {badge}
           </span>
         ) : null}
-        <StatusBadge status={liveStatus ?? null} narrow note={stale ? STALE_NOTE : undefined} />
-        <button
+        {showBadge ? <SessionStatusBadge view={view} narrow note={stale ? STALE_NOTE : undefined} /> : null}
+        <Button
           type="button"
-          tabIndex={-1}
+          excludeFromTabOrder
           className="icon-button compact session-tile__menu-button"
           aria-label={`Session actions: ${session.name}`}
           title="Session actions"
           aria-haspopup="menu"
           aria-expanded={menu.isOpen}
-          onClick={(e) => menu.toggleFrom(e.currentTarget, openButton.current)}
+          onPress={(e) => menu.toggleFrom((e.target as HTMLElement), openButton.current)}
         >
           <Icon name="more" />
-        </button>
+        </Button>
       </header>
-      <button
+      <Button
         ref={openButton}
         type="button"
         className="session-tile__open"
         aria-label={[session.name, ...nameParts].join(', ')}
         aria-describedby={[costDescId('tile', session.id), tip !== null ? tipId : null].filter(Boolean).join(' ')}
-        onClick={() => onAction(session, 'open')}
+        onPress={() => onAction(session, 'open')}
         onKeyDown={onTileKeyDown}
       >
         {preview === null ? (
           <span className="session-tile__placeholder" aria-hidden="true">
             <span>{session.name}</span>
-            <span>{lifecycle}</span>
           </span>
         ) : (
           <Preview text={preview} />
         )}
-      </button>
+      </Button>
       {tip !== null ? (
         <span id={tipId} className="session-tile__tip">
           {tip}
         </span>
       ) : null}
       <footer className="session-tile__footer">
-        <span className="session-tile__lifecycle">{lifecycle}</span>
         {children !== null ? <span className="session-tile__children">{`· ${children}`}</span> : null}
         {pending !== null ? (
           <span className="session-tile__pending">
             <Icon name="clock" />
             {pending}
-            <button
+            <Button
               type="button"
-              tabIndex={-1}
+              excludeFromTabOrder
               className="compact session-tile__send"
-              onClick={() => onAction(session, 'sendNow')}
+              onPress={() => onAction(session, 'sendNow')}
             >
               {SEND_NOW_LABEL}
-            </button>
+            </Button>
           </span>
         ) : null}
-        <CostValue className="session-tile__cost" agg={cost} error={costError} descId={costDescId('tile', session.id)} />
+        <CostValue className="session-tile__cost" blankWhenNone agg={cost} error={costError} descId={costDescId('tile', session.id)} />
       </footer>
       <Menu menu={menu} label="Session actions" items={sessionMenuItems(items, (action) => onAction(session, action))} />
     </article>

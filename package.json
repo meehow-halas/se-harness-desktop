@@ -1,6 +1,6 @@
 {
   "name": "se-harness-desktop",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Electron desktop app for running several AI agent sessions in parallel",
   "main": "dist/main/main.js",
@@ -27,8 +27,10 @@
     "@xterm/addon-webgl": "0.19.0",
     "@xterm/xterm": "6.0.0",
     "better-sqlite3": "13.2.0",
+    "lucide-react": "1.88.0",
     "node-pty": "^1.1.0",
     "react": "^19.3.1",
+    "react-aria-components": "1.23.0",
     "react-dom": "^19.3.1",
     "shell-env": "^4.0.3"
   },
@@ -54,6 +56,7 @@
     "directories": {
       "output": "release"
     },
+    "icon": "build/icon.png",
     "files": [
       "dist/**/*",
       "resources/**/*",

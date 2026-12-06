@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centreOn, screenToWorld, wheelZoom, zoomAround, type CanvasView } from '../../src/renderer/projects/canvasView';
+import { centreOn, gridBackground, screenToWorld, wheelZoom, zoomAround, type CanvasView } from '../../src/renderer/projects/canvasView';
 
 describe('canvas view maths', () => {
   it('keeps the world point under the pointer fixed while zooming', () => {
@@ -58,11 +58,37 @@ describe('wheel and pinch zoom', () => {
 
   it('stays in range and turns back at once at a limit', () => {
     expect(gesture(100, Array(100).fill(-50), false)).toBe(150);
-    expect(gesture(100, Array(100).fill(50), false)).toBe(50);
+    expect(gesture(100, Array(100).fill(50), false)).toBe(25);
     expect(gesture(100, [...Array(100).fill(-50), 20], false)).toBeLessThan(150);
   });
 
   it('starts from the shown zoom when something else changed it', () => {
     expect(Math.round(wheelZoom(140, 60, -10, false))).toBe(61);
+  });
+});
+
+describe('canvas line grid (023)', () => {
+  const at = (zoom: number, panX = 0, panY = 0): CanvasView => ({ panX, panY, zoom });
+  // Layer order of --grid-layers: major x, major y, minor x, minor y.
+  const sizes = (view: CanvasView): number[] => gridBackground(view).backgroundSize.split(', ').map((tile) => Number.parseFloat(tile));
+
+  it.each([
+    [25, 32, 8],
+    [50, 64, 16],
+    [100, 128, 32],
+    [150, 192, 48],
+  ])('at %i%% zoom major lines are %i px and minor lines %i px apart', (zoom, major, minor) => {
+    expect(sizes(at(zoom))).toEqual([major, major, minor, minor]);
+  });
+
+  it('scales with zoom without any step that switches the period', () => {
+    for (const zoom of [50, 60, 69, 70, 80, 111, 150]) {
+      expect(sizes(at(zoom))[3]).toBeCloseTo((32 * zoom) / 100, 6);
+    }
+  });
+
+  it('starts at the pan offset and keeps its spacing while panning', () => {
+    expect(gridBackground(at(100, 300, -80)).backgroundPosition).toBe('300px -80px');
+    expect(sizes(at(100, 300, -80))).toEqual(sizes(at(100)));
   });
 });
