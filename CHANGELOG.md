@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 027-public-release-workflow-and-pre-public-repository-audit (2026-12-06): Added tag-triggered release workflow publishing installers and checksums to GitHub Releases, CODEOWNERS, and release/pre-public audit docs.
+
 ## [0.5.0] - 2026-12-06
 
 ### Added
