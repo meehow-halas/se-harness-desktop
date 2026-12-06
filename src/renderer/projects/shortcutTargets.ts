@@ -30,21 +30,28 @@ export interface SessionRef {
   workspaceId: string;
 }
 
-// Next / previous (018): all sessions of the current project, frames row by row, tiles in order, wrapping. From the
-// canvas (no open session) next takes the first and previous the last session of the current workspace, or of the
-// project when that workspace has none.
+// Next / previous (030): with a session open, only the sessions of its workspace (`openWorkspaceId`), in `order`
+// (tile order), wrapping. A one-session workspace returns that session (a no-op). When the open session is not in
+// `order` (lists still loading), first / last of its workspace; none loaded → null. From the canvas (no open session)
+// next takes the first and previous the last session of the current workspace, or of the project when that workspace
+// has none (018).
 export function cycleSessionTarget(input: {
   order: readonly SessionRef[];
   openSessionId: string | null;
+  openWorkspaceId: string | null;
   currentWorkspaceId: string | null;
   direction: 1 | -1;
 }): SessionRef | null {
-  const { order, openSessionId, currentWorkspaceId, direction } = input;
+  const { order, openSessionId, openWorkspaceId, currentWorkspaceId, direction } = input;
   if (order.length === 0) return null;
-  const at = openSessionId === null ? -1 : order.findIndex((s) => s.id === openSessionId);
-  if (at >= 0) {
-    const n = order.length;
-    return order[(((at + direction) % n) + n) % n] ?? null;
+  if (openSessionId !== null) {
+    if (openWorkspaceId === null) return null;
+    const pool = order.filter((s) => s.workspaceId === openWorkspaceId);
+    if (pool.length === 0) return null;
+    const at = pool.findIndex((s) => s.id === openSessionId);
+    if (at < 0) return direction === 1 ? (pool[0] ?? null) : (pool[pool.length - 1] ?? null);
+    const n = pool.length;
+    return pool[(((at + direction) % n) + n) % n] ?? null;
   }
   const inWorkspace = order.filter((s) => s.workspaceId === currentWorkspaceId);
   const pool = inWorkspace.length > 0 ? inWorkspace : order;
