@@ -13,6 +13,38 @@ import { SkeletonRows } from '../ui/Skeleton';
 import { Icon } from '../ui/Icon';
 import { Button } from '../ui/Button';
 import { hasVisibleText } from './visibleText';
+import type { ShellScopeDto } from '../../shared/api';
+
+// What the terminal talks to: a session (006) or an in-app shell (029). The same view serves both.
+export type TerminalEvent = { kind: 'data'; data: string } | { kind: 'exit'; exitCode: number };
+export interface TerminalChannel {
+  input(data: string): void;
+  resize(cols: number, rows: number): void;
+  open(cols: number, rows: number): Promise<unknown>;
+  close(): void;
+  onEvent(listener: (event: TerminalEvent) => void): () => void;
+}
+
+export function sessionChannel(sessionId: string): TerminalChannel {
+  return {
+    input: (data) => window.seh.sessions.input(sessionId, data),
+    resize: (cols, rows) => window.seh.sessions.resize(sessionId, cols, rows),
+    open: (cols, rows) => window.seh.sessions.open(sessionId, cols, rows),
+    close: () => void window.seh.sessions.close(sessionId),
+    onEvent: (listener) => window.seh.sessions.onEvent((event) => event.sessionId === sessionId && listener(event)),
+  };
+}
+
+export function shellChannel(scope: ShellScopeDto): TerminalChannel {
+  const key = `${scope.kind}:${scope.id}`;
+  return {
+    input: (data) => window.seh.openShells.input(key, data),
+    resize: (cols, rows) => window.seh.openShells.resize(key, cols, rows),
+    open: (cols, rows) => window.seh.openShells.open(scope, cols, rows),
+    close: () => void window.seh.openShells.close(key),
+    onEvent: (listener) => window.seh.openShells.onEvent((event) => event.key === key && listener(event)),
+  };
+}
 
 // Typed input goes to the harness only while the session runs: not after its exit, not in a read-only (ended) view.
 export function canSendInput(exited: boolean, readOnly: boolean): boolean {
@@ -55,6 +87,10 @@ interface TerminalViewProps {
   // A new or starting session (025): "Starting <harness name>…" shows until its first visible output.
   starting?: boolean;
   harnessName?: string;
+  // The channel to talk to; default: the session with `sessionId`. `sessionId` is then only the view's key.
+  channel?: TerminalChannel;
+  // The process ended (shell 029, D8): the view turns read-only and tells its owner the exit code.
+  onExited?: (exitCode: number) => void;
 }
 
 // The open view (006 D6, D8): one attached xterm over the viewport. Size comes from the fit addon; the tmux window
@@ -62,7 +98,7 @@ interface TerminalViewProps {
 // back to the DOM renderer without blocking output or input. Copy comes from tmux (OSC 52) or the xterm selection
 // (Cmd/Ctrl+C); paste is bracketed (term.paste).
 export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(function TerminalView(
-  { sessionId, name, screenReaderMode, readOnly, onBack, onFocusBar, onSearch, starting = false, harnessName },
+  { sessionId, name, screenReaderMode, readOnly, onBack, onFocusBar, onSearch, starting = false, harnessName, channel, onExited },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -72,6 +108,8 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   readOnlyRef.current = readOnly;
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
+  const onExitedRef = useRef(onExited);
+  onExitedRef.current = onExited;
   const onFocusBarRef = useRef(onFocusBar);
   onFocusBarRef.current = onFocusBar;
   const onSearchRef = useRef(onSearch);
@@ -168,7 +206,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     term.loadAddon(links);
     fit.fit();
 
-    const api = window.seh.sessions;
+    const api = channel ?? sessionChannel(sessionId);
     const clipboard = window.seh.clipboard;
 
     function copyText(text: string) {
@@ -228,10 +266,9 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
 
     let exited = false;
     const offData = term.onData((data) => {
-      if (canSendInput(exited, readOnlyRef.current)) api.input(sessionId, data);
+      if (canSendInput(exited, readOnlyRef.current)) api.input(data);
     });
     const offEvent = api.onEvent((event) => {
-      if (event.sessionId !== sessionId) return;
       if (event.kind === 'data') {
         term.write(event.data);
         if (hasVisibleText(event.data)) setPrinted(true);
@@ -239,16 +276,17 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       }
       exited = true;
       setExitCode(event.exitCode);
+      onExitedRef.current?.(event.exitCode);
     });
 
     const resizeObserver = new ResizeObserver(() => {
       fit.fit();
-      api.resize(sessionId, term.cols, term.rows);
+      api.resize(term.cols, term.rows);
     });
     resizeObserver.observe(container);
 
     api
-      .open(sessionId, term.cols, term.rows)
+      .open(term.cols, term.rows)
       .then(() => {
         if (!active) return;
         setConnecting(false);
@@ -268,10 +306,10 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       osc52.dispose();
       offData.dispose();
       offEvent();
-      void api.close(sessionId);
+      api.close();
       term.dispose();
     };
-  }, [sessionId, screenReaderMode, attempt]);
+  }, [sessionId, channel, screenReaderMode, attempt]);
 
   // Read-only follows the session status without reattaching.
   useEffect(() => {

@@ -586,7 +586,8 @@ dialog {
 
 /* The panel takes focus only to route Esc (018); it is not a control, so the browser ring around it is removed. The
    dialog's own border and elevation mark it, and the controls inside keep their focus styles. */
-.modal[tabindex='-1']:focus {
+.modal[tabindex='-1']:focus,
+.modal__dialog[tabindex='-1']:focus {
   outline: none;
 }
 

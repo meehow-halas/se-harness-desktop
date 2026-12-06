@@ -83,7 +83,14 @@ button.session-tile__open:hover:not(:disabled),
   filter: none;
 }
 
+/* Focus is shown on the whole tile, never on the inner button alone (the button's own ring is removed). */
 button.session-tile__open:focus-visible {
+  outline: none;
+}
+
+/* Inset ring: an outline outside the tile can be clipped by the frame or the canvas (overflow: hidden). */
+.session-tile:has(.session-tile__open:focus-visible) {
+  outline: 2px solid var(--color-accent);
   outline-offset: -2px;
 }
 
@@ -1138,4 +1145,106 @@ button.archive-restore {
   color: var(--color-muted);
   font: var(--text-caption);
   max-width: 60ch;
+}
+
+/* In-app shell (029, D1, D2, D14, D15): the generic side pane shows the shell in Replace (full body) or Split (right pane). */
+.open-view__body--split {
+  flex-direction: row;
+}
+
+.open-view__session {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.open-view__session.is-hidden {
+  display: none;
+}
+
+/* The splitter between the session terminal (left) and the shell pane (right): a 24px target, a 1px line, a visible focus ring. */
+/* The box is 24px (the target) but overlaps both panes by 11px each, so only the 1px line takes up layout space. */
+.open-view__splitter {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 24px;
+  width: 24px;
+  margin: 0 -11px;
+  cursor: col-resize;
+  background: transparent;
+  touch-action: none;
+}
+
+.open-view__splitter::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--border, currentColor);
+  transform: translateX(-50%);
+}
+
+.open-view__splitter:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.side-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.side-pane--full {
+  flex: 1;
+  width: 100%;
+}
+
+.side-pane--split {
+  flex: 0 0 50%;
+}
+
+.side-pane__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control-h-sm);
+  padding: 4px 8px;
+}
+
+.side-pane__title {
+  font-weight: var(--weight-strong);
+}
+
+.side-pane__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-pane__spacer {
+  flex: 1;
+}
+
+.side-pane__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.shell-panel__terminal {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.shell-panel__starting {
+  padding: 4px 8px;
 }

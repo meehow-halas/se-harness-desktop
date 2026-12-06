@@ -62,6 +62,8 @@ export interface CanvasProps {
   onViewChange(view: CanvasView): void;
   onGeometry(id: string, geometry: FrameGeometryDto): Promise<void>;
   onFrameAction(id: string, action: WorkspaceAction): void;
+  // The frame's workspace has no directory (029 D5): its shell entry is shown disabled.
+  shellDisabled?: (id: string) => boolean;
   onLayoutError(retry: () => void): void;
   onAnnounce(text: string): void;
   profileName(id: string): string;
@@ -102,7 +104,7 @@ export interface CanvasProps {
 // Frames of one project: position and size on the 8 px grid, drawn with auto-grown height. Session tiles sit in the
 // frame body (006).
 export function Canvas(props: CanvasProps) {
-  const { workspaces, currentWorkspaceId, view, onViewChange, onGeometry, onFrameAction, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, onFocusHandled, sessions, sessionsLoad, sessionsError = '', onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession, startingIds, collapsed, onCollapsedChange } = props;
+  const { workspaces, currentWorkspaceId, view, onViewChange, onGeometry, onFrameAction, shellDisabled, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, onFocusHandled, sessions, sessionsLoad, sessionsError = '', onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession, startingIds, collapsed, onCollapsedChange } = props;
   // The one frame menu (017): which workspace it is for.
   const frameMenu = useMenu();
   const [menuFrame, setMenuFrame] = useState<string | null>(null);
@@ -646,9 +648,12 @@ export function Canvas(props: CanvasProps) {
               if (w) toggleCollapsed(w);
             },
           },
-          ...workspaceMenuItems((action) => {
-            if (menuFrame !== null) onFrameAction(menuFrame, action);
-          }),
+          ...workspaceMenuItems(
+            (action) => {
+              if (menuFrame !== null) onFrameAction(menuFrame, action);
+            },
+            menuFrame !== null && (shellDisabled?.(menuFrame) ?? false),
+          ),
         ]}
       />
     </div>

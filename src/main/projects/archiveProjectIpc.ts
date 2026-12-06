@@ -2,6 +2,7 @@ import type { IpcHandleTarget } from '../ipc';
 import { IPC } from '../../shared/api';
 import type { Db } from '../db/database';
 import { archiveSession, type ArchiveFlowDeps } from '../sessions/archiveFlow';
+import type { ShellScope } from '../shells/shellService';
 import type { Session } from '../sessions/sessionStore';
 import { archiveList } from './archiveList';
 import { archiveProjectTree, listArchivedProjects, restoreProject, restoreWorkspace } from './archiveRestore';
@@ -22,6 +23,8 @@ export interface ProjectArchiveDeps {
   now(): string;
   // Drops a session's status-summary state once its row is removed with the project (011).
   forgetSession?(sessionId: string): void;
+  // Ends the in-app shell of a workspace or project (029) before its rows move or go. Optional.
+  endShell?(scope: ShellScope): Promise<void>;
   // Tells the renderer that sessions and costs changed (028: the workspace's rows and usage are gone).
   changed?(): void;
 }
@@ -43,6 +46,14 @@ export function cursorDirectoriesOf(deps: ProjectArchiveDeps, projectId: string)
 function requireId(id: unknown, what: string): string {
   if (typeof id !== 'string' || id === '') throw new Error(`A ${what} id is required`);
   return id;
+}
+
+// Ends the shells of a project, of the given workspaces and of the given sessions (029). Sessions are included whatever
+// their status: an exited or lost session can still have a shell. Any failure stops the action, as for sessions.
+async function endShellsOf(deps: ProjectArchiveDeps, projectId: string, workspaceIds: string[], sessionIds: string[]): Promise<void> {
+  for (const sessionId of sessionIds) await deps.endShell?.({ kind: 'session', id: sessionId });
+  for (const workspaceId of workspaceIds) await deps.endShell?.({ kind: 'workspace', id: workspaceId });
+  await deps.endShell?.({ kind: 'project', id: projectId });
 }
 
 // Stops the running sessions among `sessions` (output stored first, 014). Any failure stops the whole action, so the
@@ -76,6 +87,7 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
   ipc.handle(IPC.workspaceArchive, async (_e, id: unknown) => {
     const workspaceId = requireId(id, 'workspace');
     const at = deps.now();
+    await deps.endShell?.({ kind: 'workspace', id: workspaceId });
     for (const session of deps.sessionsOf(workspaceId)) await archiveSession(deps.flow, session, at);
     if (!deps.projects.archiveWorkspace(workspaceId, at)) throw new Error(`Workspace ${workspaceId} does not exist`);
     return null;
@@ -90,6 +102,7 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
     if (project.deletedAt !== null) throw new Error(`Project ${project.name} is already archived`);
     const at = deps.now();
     const sessions = deps.projects.listWorkspaces(projectId).flatMap((w) => deps.sessionsOf(w.id));
+    await endShellsOf(deps, projectId, deps.projects.listWorkspaces(projectId).map((w) => w.id), sessions.map((s) => s.id));
     await stopRunning(deps, sessions, at, 'archived');
     for (const s of sessions) deps.forgetSession?.(s.id);
     return archiveProjectTree(deps.db, projectId, at);
@@ -112,6 +125,7 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
     const at = deps.now();
     const cursorDirectories = cursorDirectoriesOf(deps, projectId);
     const sessions = deps.projects.listAllWorkspaces(projectId).flatMap((w) => deps.sessionsOf(w.id));
+    await endShellsOf(deps, projectId, deps.projects.listAllWorkspaces(projectId).map((w) => w.id), sessions.map((s) => s.id));
     await stopRunning(deps, sessions, at, 'deleted');
     // The rows go with the project, so their unread marks go too (011). Running ones were soft-deleted above.
     for (const w of deps.projects.listAllWorkspaces(projectId)) for (const s of deps.sessionsOf(w.id)) deps.forgetSession?.(s.id);
@@ -121,8 +135,10 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
   // Workspace (hard, 028): only an archived workspace with no running session; refusals remove nothing. The ids are
   // read before the rows go, so their per-session state is dropped only after the delete succeeded.
   ipc.handle(IPC.workspaceDeleteCounts, (_e, id: unknown) => workspaceCounts(deps.db, requireId(id, 'workspace')));
-  ipc.handle(IPC.workspaceDeleteHard, (_e, id: unknown) => {
+  ipc.handle(IPC.workspaceDeleteHard, async (_e, id: unknown) => {
     const workspaceId = requireId(id, 'workspace');
+    // Shells are ended in the archive step; a stray one is ended here too, before the rows go (029). A failure stops it.
+    await deps.endShell?.({ kind: 'workspace', id: workspaceId });
     const { counts, sessionIds } = hardDeleteWorkspace(deps.db, workspaceId);
     for (const sessionId of sessionIds) deps.forgetSession?.(sessionId);
     deps.changed?.();

@@ -36,6 +36,8 @@ function setup(options: { failStop?: boolean } = {}) {
     ({ id, name: id, workspaceId: 'w1', harnessProfileId: 'h', tmuxName: `seh-${id}`, status, deletedAt: null }) as Session;
   const sessions = [sessionRow('s1', 'running'), sessionRow('s2', 'exited')];
   const log: string[] = [];
+  // In-app shells (029): the order of their ends, against the rows that are still there.
+  const shells: string[] = [];
   const forgotten: string[] = [];
   const projects = new ProjectStore(db, () => NOW);
   const deps: ProjectArchiveDeps = {
@@ -56,14 +58,34 @@ function setup(options: { failStop?: boolean } = {}) {
     profileBuiltIn: () => null,
     now: () => NOW,
     forgetSession: (id) => void forgotten.push(id),
+    endShell: async (scope) => {
+      shells.push(`${scope.kind} ${scope.id} rows:${(db.prepare('SELECT COUNT(*) AS n FROM workspaces').get() as { n: number }).n}`);
+    },
   };
   const fake = fakeIpc();
   registerProjectArchiveIpc(fake.target, deps);
-  return { db, log, forgotten, call: (channel: string, ...args: unknown[]) => fake.call(channel, ...args) };
+  return { db, log, shells, forgotten, call: (channel: string, ...args: unknown[]) => fake.call(channel, ...args) };
 }
 
 const stamp = (db: Database.Database, table: 'projects' | 'workspaces' | 'sessions', id: string): string | null =>
   (db.prepare(`SELECT deleted_at AS d FROM ${table} WHERE id = ?`).get(id) as { d: string | null }).d;
+
+describe('in-app shells end before the rows go (029) over IPC', () => {
+  it('archiving a project ends the session shells (running or exited), then the workspace and project shells, while the rows are still there', async () => {
+    const { call, shells } = setup();
+    await call(IPC.projectArchive, 'p');
+    expect(shells).toEqual(['session s1 rows:1', 'session s2 rows:1', 'workspace w1 rows:1', 'project p rows:1']);
+  });
+
+  it('deleting an archived workspace ends its shell before its rows are removed', async () => {
+    const { db, call, shells } = setup();
+    await call(IPC.workspaceArchive, 'w1');
+    db.prepare("UPDATE sessions SET deleted_at = ?, status = 'exited' WHERE workspace_id = 'w1'").run(NOW);
+    shells.length = 0;
+    await call(IPC.workspaceDeleteHard, 'w1');
+    expect(shells).toEqual(['workspace w1 rows:1']);
+  });
+});
 
 describe('archive a project (019) over IPC', () => {
   it('stops the running session first (output stored), then stamps the whole tree with one timestamp', async () => {
