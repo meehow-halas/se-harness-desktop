@@ -71,10 +71,10 @@ const stamp = (db: Database.Database, table: 'projects' | 'workspaces' | 'sessio
   (db.prepare(`SELECT deleted_at AS d FROM ${table} WHERE id = ?`).get(id) as { d: string | null }).d;
 
 describe('in-app shells end before the rows go (029) over IPC', () => {
-  it('archiving a project ends the workspace shells, then the project shell, while the rows are still there', async () => {
+  it('archiving a project ends the session shells (running or exited), then the workspace and project shells, while the rows are still there', async () => {
     const { call, shells } = setup();
     await call(IPC.projectArchive, 'p');
-    expect(shells).toEqual(['workspace w1 rows:1', 'project p rows:1']);
+    expect(shells).toEqual(['session s1 rows:1', 'session s2 rows:1', 'workspace w1 rows:1', 'project p rows:1']);
   });
 
   it('deleting an archived workspace ends its shell before its rows are removed', async () => {

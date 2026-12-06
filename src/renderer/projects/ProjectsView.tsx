@@ -658,7 +658,7 @@ export function ProjectsView() {
     const returnTo = openSession?.id ?? null;
     setOpenSession(null);
     setHistoryOpen(false);
-    // A session's shell belongs to its open view: it is hidden with it (the shell keeps running).
+    // The shell pane is part of the open view; its process keeps running after the view closes.
     setAnnouncement('Back on canvas');
     // Focus returns to the tile the session was opened from (006 D15); the canvas re-renders first, so wait a frame.
     if (returnTo !== null) {
@@ -798,18 +798,17 @@ export function ProjectsView() {
     }
   }
 
-  // Session view (029 D4): with the session's shell shown, the shortcut moves focus between the session terminal and the
-  // shell terminal; with no shell shown, it opens the shell (which takes focus on attach).
+  // Session view (029 D1, D4): the shortcut shows or hides the shell pane whatever has focus. Showing it moves focus to
+  // the shell terminal; hiding it moves focus to the session terminal.
   function toggleSessionShell(): void {
     if (openSession === null) return;
     if (sessionLayoutNow === null) {
       pendingShowRef.current = openSession.id;
       return;
     }
+    // Shows or hides the shell pane (D1), whatever has focus; showing moves focus into the shell.
     if (sessionLayoutNow.shellShown) {
-      const inShell = !!document.activeElement?.closest('.side-pane');
-      if (inShell) hideSessionShell();
-      else focusShellTerminal();
+      hideSessionShell();
       return;
     }
     showSessionShell();

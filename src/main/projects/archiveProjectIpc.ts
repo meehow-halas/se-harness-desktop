@@ -48,8 +48,10 @@ function requireId(id: unknown, what: string): string {
   return id;
 }
 
-// Ends the shells of a project and of the given workspaces (029). Any failure stops the action, as for sessions.
-async function endShellsOf(deps: ProjectArchiveDeps, projectId: string, workspaceIds: string[]): Promise<void> {
+// Ends the shells of a project, of the given workspaces and of the given sessions (029). Sessions are included whatever
+// their status: an exited or lost session can still have a shell. Any failure stops the action, as for sessions.
+async function endShellsOf(deps: ProjectArchiveDeps, projectId: string, workspaceIds: string[], sessionIds: string[]): Promise<void> {
+  for (const sessionId of sessionIds) await deps.endShell?.({ kind: 'session', id: sessionId });
   for (const workspaceId of workspaceIds) await deps.endShell?.({ kind: 'workspace', id: workspaceId });
   await deps.endShell?.({ kind: 'project', id: projectId });
 }
@@ -100,7 +102,7 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
     if (project.deletedAt !== null) throw new Error(`Project ${project.name} is already archived`);
     const at = deps.now();
     const sessions = deps.projects.listWorkspaces(projectId).flatMap((w) => deps.sessionsOf(w.id));
-    await endShellsOf(deps, projectId, deps.projects.listWorkspaces(projectId).map((w) => w.id));
+    await endShellsOf(deps, projectId, deps.projects.listWorkspaces(projectId).map((w) => w.id), sessions.map((s) => s.id));
     await stopRunning(deps, sessions, at, 'archived');
     for (const s of sessions) deps.forgetSession?.(s.id);
     return archiveProjectTree(deps.db, projectId, at);
@@ -123,7 +125,7 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
     const at = deps.now();
     const cursorDirectories = cursorDirectoriesOf(deps, projectId);
     const sessions = deps.projects.listAllWorkspaces(projectId).flatMap((w) => deps.sessionsOf(w.id));
-    await endShellsOf(deps, projectId, deps.projects.listAllWorkspaces(projectId).map((w) => w.id));
+    await endShellsOf(deps, projectId, deps.projects.listAllWorkspaces(projectId).map((w) => w.id), sessions.map((s) => s.id));
     await stopRunning(deps, sessions, at, 'deleted');
     // The rows go with the project, so their unread marks go too (011). Running ones were soft-deleted above.
     for (const w of deps.projects.listAllWorkspaces(projectId)) for (const s of deps.sessionsOf(w.id)) deps.forgetSession?.(s.id);
