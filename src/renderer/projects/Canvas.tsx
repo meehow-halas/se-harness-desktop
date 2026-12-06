@@ -329,28 +329,47 @@ export function Canvas(props: CanvasProps) {
       return;
     }
     const p = preview;
-    setPreview(null);
-    if (!p || p.id !== g.id) return;
+    if (!p || p.id !== g.id) {
+      setPreview(null);
+      return;
+    }
     const w = byId.get(g.id);
-    if (!w) return;
+    if (!w) {
+      setPreview(null);
+      return;
+    }
+    // The dropped rect stays on screen until the saved geometry reaches the store (setPreview(null) runs after save);
+    // clearing it at release would snap the frame back to its start position for the duration of the save.
     if (g.kind === 'move') {
       const valid = dropPosition(frames, g.id, p.rect);
       if (!valid) {
+        setPreview(null);
         onAnnounce(STRINGS.refusedMove(w.name, nameOf(p.collidesWith ?? '')));
         return;
       }
-      if (valid.x === w.x && valid.y === w.y) return;
+      if (valid.x === w.x && valid.y === w.y) {
+        setPreview(null);
+        return;
+      }
+      setPreview({ ...p, rect: { x: valid.x, y: valid.y, width: w.width, height: w.height } });
       await save(w, { x: valid.x, y: valid.y, width: w.width, height: w.height }, `${w.name} moved to X ${valid.x}, Y ${valid.y}`);
+      setPreview(null);
       return;
     }
     if (p.collidesWith) {
+      setPreview(null);
       onAnnounce(STRINGS.refusedResize(w.name));
       return;
     }
     // On release the frame closes around its tiles, so no empty column or row is left.
     const done = hugTiles(frames, g.id, p.rect, g.origin, edgesOf(g.edge), tileCount(g.id));
-    if (done.width === w.width && done.height === w.height) return;
+    if (done.width === w.width && done.height === w.height) {
+      setPreview(null);
+      return;
+    }
+    setPreview({ ...p, rect: { x: done.x, y: done.y, width: done.width, height: done.height } });
     await save(w, { x: done.x, y: done.y, width: done.width, height: done.height }, STRINGS.resized(w.name, columnsFor(done.width), done.height));
+    setPreview(null);
   }
 
   // Keyboard move and resize on a focused frame (004 D26). Same rules as the pointer.
@@ -478,7 +497,7 @@ export function Canvas(props: CanvasProps) {
                 aria-describedby={costDescId('frame', w.id)}
                 tabIndex={0}
                 aria-current={isSelected ? 'true' : undefined}
-                className={`frame${isSelected ? ' frame-selected' : ''}${warning ? ' frame-warning' : ''}`}
+                className={`frame${isSelected ? ' frame-selected' : ''}${warning ? ' frame-warning' : ''}${isCollapsed ? ' frame-collapsed' : ''}`}
                 style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
                 onFocus={() => onSelect(w.id)}
                 onKeyDown={(e) => onFrameKey(e, w)}
@@ -556,6 +575,7 @@ export function Canvas(props: CanvasProps) {
                     <LoadError text="Could not load sessions." reason={sessionsError} onRetry={onRetrySessions} />
                   ) : frameSessions.length === 0 ? (
                     <div className="tile-placeholder">
+                      <Icon name="terminal" className="tile-placeholder__icon" />
                       <span>No sessions yet</span>
                       <button
                         type="button"

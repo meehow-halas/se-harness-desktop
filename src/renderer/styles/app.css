@@ -98,6 +98,37 @@
   background: var(--color-hover);
 }
 
+/* 024 (Settings-style archive): the sidebar of the archive page holds one Back row, styled like Settings' Back link. */
+button.settings-link {
+  width: 100%;
+  background: transparent;
+  box-shadow: none;
+  font: var(--text-body);
+  text-align: left;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+
+button.settings-link:hover:not(:disabled) {
+  background: var(--color-hover);
+  box-shadow: none;
+}
+
+/* 024 A2: "Archived projects" is a button with the row style of the "Settings" link: no button chrome, left-aligned. */
+button.tree-settings {
+  justify-content: flex-start;
+  background: transparent;
+  box-shadow: none;
+  font: var(--text-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+button.tree-settings:hover:not(:disabled) {
+  background: var(--color-hover);
+  box-shadow: none;
+}
+
 button.needs-input {
   flex: none;
   justify-content: flex-start;
@@ -239,6 +270,13 @@ button.node-menu {
 /* The width of an unread dot, the gap and an icon-only badge: no trailing room, so "..." sits one gap away like the others. */
 .tree-slot-status {
   min-width: 40px;
+}
+
+.tree-status__visual > .unread-dot {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 .dir-warning {
@@ -386,6 +424,35 @@ button.node-menu {
   cursor: grab;
 }
 
+/* 024 A3: a collapsed frame is its header only. The header keeps the expanded header's height and text offset; the frame
+   box (fixed by canvasLayout.ts) stays transparent around it, so the header is not taller when collapsed. The frame's own
+   hover and selection rings are cleared here (higher specificity than .frame:hover and .frame.frame-selected) and drawn on the header. */
+.frame.frame-collapsed,
+.frame.frame-collapsed:hover,
+.frame.frame-collapsed.frame-selected,
+.frame.frame-collapsed.frame-selected:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+.frame.frame-collapsed > .frame-header {
+  height: var(--row-h);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-header), var(--elevation-raised);
+}
+
+.frame.frame-collapsed:hover > .frame-header {
+  box-shadow: var(--shadow-header), var(--elevation-lifted);
+}
+
+.frame.frame-collapsed.frame-selected > .frame-header {
+  box-shadow: var(--selection-frame), var(--shadow-header), var(--elevation-raised);
+}
+
+.frame.frame-collapsed.frame-selected:hover > .frame-header {
+  box-shadow: var(--selection-frame), var(--shadow-header), var(--elevation-lifted);
+}
+
 .frame-name {
   flex: 1 1 auto;
   min-width: 0;
@@ -462,6 +529,11 @@ button.node-menu {
   background: transparent;
 }
 
+/* 025: the Fit all icon button is a square 32 px target, not a text button. */
+.zoom-toolbar .zoom-toolbar__fit {
+  min-width: var(--control-h-md);
+}
+
 .viewport-banner {
   position: absolute;
   top: var(--space-3);
@@ -505,6 +577,7 @@ button.node-menu {
 }
 
 .palette {
+  position: relative;
   width: 560px;
   max-width: calc(100vw - var(--space-6));
   max-height: min(70vh, 100%);
@@ -517,9 +590,10 @@ button.node-menu {
   overflow: hidden;
 }
 
+/* 024 A10: field text, group labels and row names share one left edge (list 8 px + inner 8 px). */
 .palette__field {
-  margin: var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  margin: var(--space-3) var(--space-2) var(--space-2);
+  padding: var(--space-2);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control);
   background: transparent;
@@ -530,6 +604,37 @@ button.node-menu {
 .palette__list {
   overflow-y: auto;
   padding: 0 var(--space-2) var(--space-2);
+}
+
+/* 025: the shadow sits over the bottom of the list and never takes a pointer event. */
+.palette__shadow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 12px;
+  pointer-events: none;
+  box-shadow: var(--shadow-scroll);
+}
+
+@media (forced-colors: active) {
+  .palette__shadow {
+    height: 1px;
+    box-shadow: none;
+    background: CanvasText;
+  }
+}
+
+.palette__subgroup {
+  padding: var(--space-2) var(--space-2) 0;
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+
+.palette__count {
+  margin-left: auto;
+  color: var(--color-muted);
+  font: var(--text-caption);
 }
 
 .palette__group,
@@ -637,6 +742,15 @@ button.node-menu {
 
 .kbd-setting span {
   flex: 1;
+}
+
+/* 024 A12: chords match the shortcut list's font and sit in one right-aligned column. */
+.kbd-setting kbd {
+  flex: none;
+  margin-left: auto;
+  font: var(--text-caption);
+  font-family: var(--font-mono);
+  text-align: right;
 }
 
 .shortcut-hint {

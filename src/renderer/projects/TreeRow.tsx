@@ -13,7 +13,9 @@ export interface TreeRowProps {
   expanded?: boolean;
   tabbable: boolean;
   describedBy: string;
+  // Live sessions of the node (025 B6): running plus needing input. Zero hides the chip; countText names what it counts.
   count?: number;
+  countText?: string;
   menuItems: readonly MenuItem[];
   // Directory warning, status slot and cost slot, between the name and the "..." button.
   children: ReactNode;
@@ -66,7 +68,7 @@ export function TreeRow(props: TreeRowProps) {
       </button>
       {/* The session count is a chip before the status icon. Every row reserves the slot, so the icons of workspace and
           project rows line up; the row description already names the count. */}
-      <span className="tree-count-chip" aria-hidden="true">
+      <span className="tree-count-chip" aria-hidden="true" title={props.count ? props.countText : undefined}>
         {props.count ? props.count : null}
       </span>
       {props.children}

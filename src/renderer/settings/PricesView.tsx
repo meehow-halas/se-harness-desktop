@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { PriceOverrideDto, UnpricedPairDto } from '../../shared/api';
 import { PriceDialog, type PriceDialogStart } from './PriceDialog';
 import { priceDialogStart } from './priceDialogStart';
 import { saveToastText } from './priceForm';
 import { RowMenu } from '../ui/RowMenu';
 import { Banner } from '../ui/Banner';
+import { EmptyState } from '../ui/EmptyState';
 import { SkeletonRows } from '../ui/Skeleton';
 
 // Settings > Prices (015 D12, D14; 013 Q5, Q7). Two lists: the models that have records without a price, and the
@@ -135,7 +136,7 @@ export function PricesView() {
         {load.state === 'loading' ? (
           <SkeletonRows count={1} label="Loading models" status="Loading models…" />
         ) : null}
-        {data !== null && data.unpriced.length === 0 ? <div className="empty-state"><p>Every model in your history has a price.</p></div> : null}
+        {data !== null && data.unpriced.length === 0 ? <EmptyState icon="check-circle" text="Every model in your history has a price." /> : null}
         {data !== null && data.unpriced.length > 0 ? (
           <ul className="price-rows">
             {data.unpriced.map((p) => (
@@ -155,7 +156,7 @@ export function PricesView() {
         {load.state === 'loading' ? (
           <SkeletonRows count={1} label="Loading your prices" status="Loading your prices…" />
         ) : null}
-        {data !== null && data.overrides.length === 0 ? <div className="empty-state"><p>No custom prices yet.</p></div> : null}
+        {data !== null && data.overrides.length === 0 ? <EmptyState icon="info" text="No custom prices yet." /> : null}
         {data !== null && data.overrides.length > 0 ? (
           <div className="cost-table-wrap">
           <table className="price-table">
@@ -178,37 +179,43 @@ export function PricesView() {
               {data.overrides.map((o) => {
                 const key = `${o.provider}/${o.model}`;
                 return (
-                  <tr key={key}>
-                    <td>{o.provider}</td>
-                    <td>{o.model}</td>
-                    <td>{o.input ?? '—'}</td>
-                    <td>{o.cacheWrite5m ?? '—'}</td>
-                    <td>{o.cacheWrite1h ?? '—'}</td>
-                    <td>{o.cacheRead ?? '—'}</td>
-                    <td>{o.output ?? '—'}</td>
-                    <td>
-                      <RowMenu
-                        label={`Actions for ${o.model}`}
-                        items={[
-                          { key: 'edit', label: 'Edit', ariaLabel: `Edit price for ${o.model}`, onSelect: () => void openDialog(o.provider, o.model) },
-                          {
-                            key: 'remove',
-                            label: 'Remove…',
-                            ariaLabel: `Remove… price for ${o.model}`,
-                            danger: true,
-                            separatorBefore: true,
-                            onSelect: () => {
-                              setRemoving(o);
-                              setRemoveError(null);
+                  <Fragment key={key}>
+                    <tr>
+                      <td>{o.provider}</td>
+                      <td>{o.model}</td>
+                      <td>{o.input ?? '—'}</td>
+                      <td>{o.cacheWrite5m ?? '—'}</td>
+                      <td>{o.cacheWrite1h ?? '—'}</td>
+                      <td>{o.cacheRead ?? '—'}</td>
+                      <td>{o.output ?? '—'}</td>
+                      <td>
+                        <RowMenu
+                          label={`Actions for ${o.model}`}
+                          items={[
+                            { key: 'edit', label: 'Edit', ariaLabel: `Edit price for ${o.model}`, onSelect: () => void openDialog(o.provider, o.model) },
+                            {
+                              key: 'remove',
+                              label: 'Remove…',
+                              ariaLabel: `Remove… price for ${o.model}`,
+                              danger: true,
+                              separatorBefore: true,
+                              onSelect: () => {
+                                setRemoving(o);
+                                setRemoveError(null);
+                              },
                             },
-                          },
-                        ]}
-                      />
-                      {removing !== null && removing.provider === o.provider && removing.model === o.model ? (
-                        <RemoveConfirm price={o} busy={removeBusy} onCancel={() => setRemoving(null)} onRemove={() => void remove(o)} />
-                      ) : null}
-                    </td>
-                  </tr>
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                    {removing !== null && removing.provider === o.provider && removing.model === o.model ? (
+                      <tr>
+                        <td colSpan={8}>
+                          <RemoveConfirm price={o} busy={removeBusy} onCancel={() => setRemoving(null)} onRemove={() => void remove(o)} />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
                 );
               })}
             </tbody>

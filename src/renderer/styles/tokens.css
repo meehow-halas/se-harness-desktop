@@ -6,20 +6,20 @@
 :root,
 :root[data-theme='light'] {
   /* Surface and text levels: Alucard (light) and Dracula (dark), 023 */
-  --color-canvas: #fffbeb;
-  --color-sidebar: #efeddc;
-  --color-frame: #ece9df;
+  --color-canvas: #f6f9fc;
+  --color-sidebar: #eef3f8;
+  --color-frame: #eaf0f6;
   --color-surface: #ffffff;
-  --color-hover: #dedccf;
-  --color-hover-strong: #ceccc0;
-  --color-selected: #cfcfde;
-  --color-fg: #1f1f1f;
-  --color-muted: #5c573f;
-  --color-border: #dedccf;
-  --color-border-strong: #837e68;
-  --color-accent: #644ac9;
-  --color-accent-hover: #5539b8;
-  --color-accent-active: #4a31a0;
+  --color-hover: #d6e4f2;
+  --color-hover-strong: #c5d8ec;
+  --color-selected: #cfe0f3;
+  --color-fg: #1c2530;
+  --color-muted: #4a5a6e;
+  --color-border: #d3dde8;
+  --color-border-strong: #6b7d93;
+  --color-accent: #2563b5;
+  --color-accent-hover: #1d4f94;
+  --color-accent-active: #173f78;
   --color-on-accent: #ffffff;
   /* Status and danger */
   --color-need: #a34d14;
@@ -30,27 +30,27 @@
   --color-working-bg: #e2f0f5;
   --color-idle: #14710a;
   --color-idle-bg: #e3f0dc;
-  --color-neutral-bg: #ece9df;
+  --color-neutral-bg: #eaf0f6;
   --color-danger-fill: #cb3a2a;
   --color-danger-hover: #b32f21;
   --color-danger-active: #9c281c;
   --color-on-danger: #ffffff;
   /* Canvas line grid (023): decorative, never a contrast-bearing element */
-  --color-grid: #ece9df;
-  --color-grid-major: #dedccf;
+  --color-grid: #e6edf5;
+  --color-grid-major: #d3dde8;
   /* Depth: shadows, dark top highlight and dialog backdrop, used through color-mix */
-  --color-shadow: #1f1f1f;
+  --color-shadow: #1c2530;
   --color-highlight: #ffffff;
-  --color-backdrop: #1f1f1f;
-  --color-track: #dedccf;
-  --color-selected-row: #dcd3f4;
+  --color-backdrop: #1c2530;
+  --color-track: #d3dde8;
+  --color-selected-row: #d6e6f7;
   /* Gradient stops (023), top and bottom */
-  --color-grad-primary-top: #7359d6;
-  --color-grad-primary-bottom: #5e43c4;
-  --color-grad-primary-hover-top: #644ac9;
-  --color-grad-primary-hover-bottom: #5539b8;
-  --color-grad-primary-active-top: #4a31a0;
-  --color-grad-primary-active-bottom: #5539b8;
+  --color-grad-primary-top: #2563b5;
+  --color-grad-primary-bottom: #1f56a3;
+  --color-grad-primary-hover-top: #1d4f94;
+  --color-grad-primary-hover-bottom: #173f78;
+  --color-grad-primary-active-top: #173f78;
+  --color-grad-primary-active-bottom: #1d4f94;
   --color-grad-danger-top: #cb3a2a;
   --color-grad-danger-bottom: #b32f21;
   --color-grad-danger-hover-top: #bc3325;
@@ -58,33 +58,33 @@
   --color-grad-danger-active-top: #8a2318;
   --color-grad-danger-active-bottom: #9c281c;
   --color-grad-selected-top: #ffffff;
-  --color-grad-selected-bottom: #e9e5f9;
+  --color-grad-selected-bottom: #e3eefb;
   --color-grad-header-top: #ffffff;
-  --color-grad-header-bottom: #ece9df;
-  --color-grad-header-selected-top: #e4def7;
-  --color-grad-header-selected-bottom: #eeeaf8;
-  --color-grad-sidebar-top: #e7e3db;
-  --color-grad-sidebar-bottom: #efeddc;
+  --color-grad-header-bottom: #eaf0f6;
+  --color-grad-header-selected-top: #dbeafb;
+  --color-grad-header-selected-bottom: #e9f2fc;
+  --color-grad-sidebar-top: #e3eaf2;
+  --color-grad-sidebar-bottom: #eef3f8;
   --color-grad-surface-top: #ffffff;
-  --color-grad-surface-bottom: #faf8f0;
+  --color-grad-surface-bottom: #f7fafd;
   /* Terminal palette (006, official Dracula / Alucard since 023): tile previews and the open view map ANSI names here */
-  --term-bg: #fffbeb;
-  --term-fg: #1f1f1f;
-  --term-cursor: #1f1f1f;
-  --term-selection: #cfcfde;
-  --term-black: #fffbeb;
+  --term-bg: #f6f9fc;
+  --term-fg: #1c2530;
+  --term-cursor: #1c2530;
+  --term-selection: #cfe0f3;
+  --term-black: #f6f9fc;
   --term-red: #cb3a2a;
   --term-green: #14710a;
   --term-yellow: #846e15;
-  --term-blue: #644ac9;
+  --term-blue: #2e6fc7;
   --term-magenta: #a3144d;
   --term-cyan: #036a96;
-  --term-white: #1f1f1f;
-  --term-bright-black: #6c664b;
+  --term-white: #1c2530;
+  --term-bright-black: #5d6e83;
   --term-bright-red: #d74c3d;
   --term-bright-green: #198d0c;
   --term-bright-yellow: #9e841a;
-  --term-bright-blue: #7862d0;
+  --term-bright-blue: #4a86d8;
   --term-bright-magenta: #bf185a;
   --term-bright-cyan: #047fb4;
   --term-bright-white: #2c2b31;
@@ -98,6 +98,8 @@
   --elevation-overlay: 0 0 0 1px color-mix(in srgb, var(--color-shadow) 10%, transparent),
     0 4px 8px color-mix(in srgb, var(--color-shadow) 10%, transparent),
     0 18px 40px -6px color-mix(in srgb, var(--color-shadow) 26%, transparent);
+  /* Scroll shadow (025): the bottom edge of a list that has more rows below. An inset shadow, never a gradient. */
+  --shadow-scroll: inset 0 -10px 10px -10px color-mix(in srgb, var(--color-shadow) 26%, transparent);
   --elevation-modal: 0 0 0 1px color-mix(in srgb, var(--color-shadow) 12%, transparent),
     0 8px 16px color-mix(in srgb, var(--color-shadow) 12%, transparent),
     0 32px 72px -12px color-mix(in srgb, var(--color-shadow) 40%, transparent);
@@ -219,6 +221,8 @@
     0 0 0 1px color-mix(in srgb, var(--color-border-strong) 45%, transparent),
     0 6px 12px color-mix(in srgb, var(--color-shadow) 45%, transparent),
     0 20px 44px -6px color-mix(in srgb, var(--color-shadow) 65%, transparent);
+  /* Scroll shadow (025): the bottom edge of a list that has more rows below. An inset shadow, never a gradient. */
+  --shadow-scroll: inset 0 -10px 10px -10px color-mix(in srgb, var(--color-shadow) 60%, transparent);
   --elevation-modal: inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 14%, transparent),
     0 0 0 1px color-mix(in srgb, var(--color-border-strong) 55%, transparent),
     0 10px 20px color-mix(in srgb, var(--color-shadow) 50%, transparent),
@@ -271,8 +275,10 @@
   --text-caption: 400 12px/16px var(--font-ui);
   --text-body: 400 13px/20px var(--font-ui);
   --text-emphasis: 600 13px/20px var(--font-ui);
-  --text-title: 600 15px/22px var(--font-ui);
-  --text-page: 600 20px/28px var(--font-ui);
+  --text-title: 600 18px/24px var(--font-ui);
+  --text-page: 600 24px/32px var(--font-ui);
+  --text-metric: 600 20px/28px var(--font-ui);
+  --text-group: 600 14px/20px var(--font-ui);
   --text-preview: 400 11px/14px var(--font-mono);
   --space-1: 4px;
   --space-2: 8px;
@@ -291,6 +297,8 @@
   --icon-md: 16px;
   /* The spec gives lg the md icon size. */
   --icon-lg: var(--icon-md);
+  /* The decorative icon of an empty state (025): not a control, so it has no control size. */
+  --icon-empty: 24px;
   --row-h: 40px; /* list and Settings rows: not controls */
   /* Canvas grid (023): lines every 32 world px (4 x SNAP = 8), every 4th one major; 1 px wide on screen. */
   --grid-line: 1px;

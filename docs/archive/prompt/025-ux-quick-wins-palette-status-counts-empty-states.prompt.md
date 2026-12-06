@@ -40,9 +40,9 @@ None.
 
 ## What not to change
 
-- Main process, IPC, `src/shared/` DTOs, stored data, status detection and harness adapters.
+- Main process, IPC, `src/shared/` DTOs, stored data, status detection and harness adapters. Exception: the light colours mirrored in `src/shared/theme.ts` follow the light retune (spec requirement 8).
 - Typed-query search, ranking and the Archived sessions group of the palette (022), apart from the label match above.
-- 023 tokens and 024 layout rules; new elements use them.
+- 023 tokens and 024 layout rules; new elements use them. Exception: the light theme palette and hover tokens of spec requirement 8.
 - Keyboard shortcuts (no new chord for Fit all).
 - The remaining audit ideas listed under Out of scope in the spec.
 - Version bump: shipped path `src/` changes; this adds behaviour (minor); propose the level and wait for approval, or extend an unreleased entry (CLAUDE.md Versioning).

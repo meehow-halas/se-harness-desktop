@@ -22,7 +22,7 @@ describe('view states (017)', () => {
   };
 
   it('loading: stored output, history search, shipped price and the project count are skeletons', () => {
-    const session = { id: 's', name: 'Old', harnessName: 'omp', endedAt: null } as ArchiveListSessionDto;
+    const session: ArchiveListSessionDto = { id: 's', name: 'Old', harnessName: 'omp', status: 'exited', exitCode: 0, archived: false, deletedAt: null, endedAt: null };
     skeleton(html(createElement(StoredOutputViewer, { session, onBack: noop })), 'Loading output…');
     skeleton(html(createElement(PanelBody, { state: { ...initialPanelState, status: 'loading' }, onRetry: noop, onJump: noop })), 'Searching…');
     skeleton(html(createElement(ShippedLine, { state: { state: 'loading' }, onRetry: noop })), 'Loading shipped price…');

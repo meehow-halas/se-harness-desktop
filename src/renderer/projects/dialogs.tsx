@@ -22,12 +22,24 @@ export function Modal(props: { title: string; onClose(): void; busy?: boolean; d
     return () => returnTo?.focus?.();
   }, []);
 
-  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (e.key === 'Escape') {
+  // Esc closes the topmost dialog wherever the focus is (it used to need focus inside the panel, so it was lost
+  // when focus sat on the body or in the terminal behind the backdrop). Capture on the window runs before the terminal
+  // and the page. An open menu inside the dialog takes its own Escape first.
+  useEffect(() => {
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const dialogs = document.querySelectorAll('[aria-modal="true"]');
+      if (dialogs[dialogs.length - 1] !== panelRef.current) return;
+      if (document.querySelector('[role="menu"]') !== null) return;
+      e.preventDefault();
       e.stopPropagation();
       if (!busy) onClose();
-      return;
-    }
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  }, [busy, onClose]);
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (e.key !== 'Tab' || !panelRef.current) return;
     const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>('input, select, textarea, button:not([disabled])'));
     if (items.length === 0) return;
@@ -54,7 +66,8 @@ export function Modal(props: { title: string; onClose(): void; busy?: boolean; d
 }
 
 // A field with its own error, linked with aria-describedby.
-export function Field(props: { id: string; label: string; error?: string | null; hint?: string; children: ReactNode }) {
+// `chevron`: a text input with a datalist keeps its free text; the app's chevron replaces the platform arrow (as on selects).
+export function Field(props: { id: string; label: string; error?: string | null; hint?: string; chevron?: boolean; children: ReactNode }) {
   const hintId = `${props.id}-hint`;
   const errorId = `${props.id}-error`;
   const describedBy = [props.error ? errorId : null, props.hint ? hintId : null].filter(Boolean).join(' ') || undefined;
@@ -63,7 +76,7 @@ export function Field(props: { id: string; label: string; error?: string | null;
   return (
     <div className="field">
       <label htmlFor={props.id}>{props.label}</label>
-      {control}
+      {props.chevron ? <span className="select">{control}</span> : control}
       {props.hint ? (
         <p id={hintId} className="field-hint">
           {props.hint}

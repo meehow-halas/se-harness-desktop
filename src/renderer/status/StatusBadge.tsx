@@ -1,4 +1,5 @@
 import { Icon } from '../ui/Icon';
+import type { SessionStatusView } from './sessionStatus';
 import { isDisplayStatus, statusDisplay } from './display';
 
 // The tooltip text of a status (011): the status tooltip, plus the note (for example "May be out of date"). Null for no badge.
@@ -17,6 +18,18 @@ export function StatusBadge(props: { status: string | null; narrow?: boolean; no
     <span className={`status-badge status-badge--${props.status}`} title={tooltip}>
       <Icon name={display.icon} className="status-badge__icon" />
       <span className="status-badge__text">{props.narrow ? display.short : display.label}</span>
+    </span>
+  );
+}
+
+// The one status of a session (025): the badge of sessionStatusView. `note` is named after a live status (011 D4).
+export function SessionStatusBadge(props: { view: SessionStatusView; narrow?: boolean; note?: string }) {
+  const { view } = props;
+  const tooltip = props.note && !view.ended ? `${view.tooltip} ${props.note}.` : view.tooltip;
+  return (
+    <span className={`status-badge status-badge--${view.tone}`} title={tooltip}>
+      <Icon name={view.icon} className="status-badge__icon" />
+      <span className="status-badge__text">{props.narrow ? view.short : view.label}</span>
     </span>
   );
 }

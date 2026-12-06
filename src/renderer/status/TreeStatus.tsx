@@ -7,12 +7,23 @@ export function treeStatusDescId(place: 'project' | 'workspace', id: string): st
   return `status-desc-${place}-${id}`;
 }
 
-// One sentence for the tooltip and the accessible description of a tree node (011 aggregation). A project node has no
-// session count. Empty when the node has no sessions.
-export function nodeStatusSentence(node: string, sessionCount: number | null, agg: StatusAggregateDto | undefined): string {
+// The live counts of a node (025 B6): sessions running and not waiting (R), and sessions needing input (N). The sidebar
+// chip shows R + N, the sessions that are running; a row with none shows no chip.
+export function liveSummary(agg: StatusAggregateDto | undefined): { total: number; needs: number; text: string } {
+  if (!agg) return { total: 0, needs: 0, text: '' };
+  const needs = agg.counts.needsInput;
+  const running = agg.counts.working + agg.counts.idle + agg.counts.unknown + agg.counts.error;
+  const parts = [running > 0 ? `${running} running` : '', needs > 0 ? `${needs} ${needs === 1 ? 'needs' : 'need'} input` : ''].filter((p) => p !== '');
+  return { total: running + needs, needs, text: parts.join(', ') };
+}
+
+// One sentence for the tooltip and the accessible description of a tree node (011 aggregation, 025 counts). Empty when
+// the node has no status.
+export function nodeStatusSentence(node: string, agg: StatusAggregateDto | undefined): string {
   if (!agg || !isDisplayStatus(agg.top)) return '';
   const head = [node];
-  if (sessionCount !== null) head.push(sessionCount === 1 ? '1 session' : `${sessionCount} sessions`);
+  const live = liveSummary(agg).text;
+  if (live !== '') head.push(live);
   head.push(statusDisplay(agg.top).label);
   if (agg.attention > 0) head.push(agg.attention === 1 ? '1 needs attention' : `${agg.attention} need attention`);
   const c = agg.counts;
@@ -32,10 +43,10 @@ export function nodeStatusSentence(node: string, sessionCount: number | null, ag
 }
 
 // The status slot of a tree node (011): the unread dot, then one pill with the top status icon and the attention number
-// (hidden at 0). The slot has no room for the status label: the icon shape, not colour, tells the status. The counters are only in the sentence.
+// (hidden at 0). Sessions needing input (025) take the pill: its bell and need colours show that number instead. The slot
+// has no room for the status label: the icon shape, not colour, tells the status. The counters are only in the sentence.
 export function TreeStatus({
   node,
-  sessionCount,
   agg,
   loading,
   descId,
@@ -43,7 +54,6 @@ export function TreeStatus({
   costSummary = '',
 }: {
   node: string;
-  sessionCount: number | null;
   agg: StatusAggregateDto | undefined;
   loading: boolean;
   descId: string;
@@ -52,7 +62,7 @@ export function TreeStatus({
   // The short cost line of the tooltip (one line); the description keeps costText.
   costSummary?: string;
 }) {
-  const status = loading ? '' : nodeStatusSentence(node, sessionCount, agg);
+  const status = loading ? '' : nodeStatusSentence(node, agg);
   const cost = loading ? '' : costText;
   const sentence = [status, cost].filter((part) => part !== '').join(' · ');
   // The tooltip is read at a glance: each part of the status sentence and the cost on its own line. The accessible
@@ -63,10 +73,17 @@ export function TreeStatus({
       {sentence !== '' && agg && isDisplayStatus(agg.top) ? (
         <span aria-hidden="true" className="tree-status__visual">
           {agg.counts.unread > 0 ? <span className="unread-dot" /> : null}
-          <span className={`status-badge status-badge--${agg.top}`}>
-            <Icon name={statusDisplay(agg.top).icon} className="status-badge__icon" />
-            {agg.attention > 0 ? <span className="tree-status__attention">{agg.attention}</span> : null}
-          </span>
+          {agg.counts.needsInput > 0 ? (
+            <span className="status-badge status-badge--needs_input">
+              <Icon name="bell" className="status-badge__icon" />
+              <span className="tree-status__attention">{agg.counts.needsInput}</span>
+            </span>
+          ) : (
+            <span className={`status-badge status-badge--${agg.top}`}>
+              <Icon name={statusDisplay(agg.top).icon} className="status-badge__icon" />
+              {agg.attention > 0 ? <span className="tree-status__attention">{agg.attention}</span> : null}
+            </span>
+          )}
         </span>
       ) : null}
       <span className="visually-hidden" id={descId}>

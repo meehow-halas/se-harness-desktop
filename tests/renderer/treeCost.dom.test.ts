@@ -41,12 +41,12 @@ describe('sidebar status icon carries the cost', () => {
     const costText = 'Cost: $1.20 total';
     const costSummary = 'Cost $1.20 (estimated)';
     await act(async () => {
-      root?.render(createElement(TreeStatus, { node: 'Alpha', sessionCount: 2, agg: working, loading: false, descId: 'd-1', costText, costSummary }));
+      root?.render(createElement(TreeStatus, { node: 'Alpha', agg: working, loading: false, descId: 'd-1', costText, costSummary }));
     });
     const status = container.querySelector<HTMLElement>('.tree-status');
     const description = container.querySelector<HTMLElement>('#d-1')?.textContent ?? '';
-    expect(status?.getAttribute('title')).toBe(`Alpha, 2 sessions, Working\n2 working\n${costSummary}`);
-    expect(description).toBe(`Alpha, 2 sessions, Working; 2 working · ${costText}`);
+    expect(status?.getAttribute('title')).toBe(`Alpha, 2 running, Working\n2 working\n${costSummary}`);
+    expect(description).toBe(`Alpha, 2 running, Working; 2 working · ${costText}`);
     // The visible icon is aria-hidden and carries no cost text.
     expect(container.querySelector('.tree-status__visual')?.textContent).not.toContain(costText);
   });
@@ -54,7 +54,7 @@ describe('sidebar status icon carries the cost', () => {
   it('keeps the cost in the description for a node without sessions (no icon)', async () => {
     root = createRoot(container);
     await act(async () => {
-      root?.render(createElement(TreeStatus, { node: 'Empty', sessionCount: 0, agg: undefined, loading: false, descId: 'd-2', costText: 'Cost: $0.00' }));
+      root?.render(createElement(TreeStatus, { node: 'Empty', agg: undefined, loading: false, descId: 'd-2', costText: 'Cost: $0.00' }));
     });
     expect(container.querySelector('.status-badge')).toBeNull();
     expect(container.querySelector('#d-2')?.textContent).toBe('Cost: $0.00');
@@ -64,7 +64,7 @@ describe('sidebar status icon carries the cost', () => {
     root = createRoot(container);
     const error = formatCost(undefined, { error: true }).description;
     await act(async () => {
-      root?.render(createElement(TreeStatus, { node: 'Alpha', sessionCount: null, agg: undefined, loading: false, descId: 'd-3', costText: error }));
+      root?.render(createElement(TreeStatus, { node: 'Alpha', agg: undefined, loading: false, descId: 'd-3', costText: error }));
     });
     expect(container.querySelector('#d-3')?.textContent).toBe('Cost unavailable. Open project details to retry.');
   });

@@ -1,3 +1,4 @@
+import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { platformOf, primaryChord } from '../../shared/shortcuts';
 import { isMacPlatform } from '../terminal/chords';
@@ -25,6 +26,10 @@ export function ZoomControl({
   const menu = useMenu();
   return (
     <div className="zoom-toolbar" role="toolbar" aria-label="Zoom">
+      {/* Fit all as a button (025 B3): the same action as the menu item, which stays. Left of the zoom button. */}
+      <button type="button" className="icon-button zoom-toolbar__fit" aria-label="Fit all" title="Fit all" onClick={onFitAll}>
+        <Icon name="fit" />
+      </button>
       <button type="button" aria-label={`Zoom ${zoom}%`} title="Zoom" aria-haspopup="menu" aria-expanded={menu.isOpen} onClick={(e) => menu.toggleFrom(e.currentTarget)}>
         {zoom}%
       </button>
