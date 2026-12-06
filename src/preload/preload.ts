@@ -30,6 +30,7 @@ const api: SehApi = {
     save: (input: HarnessProfileInput) => ipcRenderer.invoke(IPC.harnessSave, input),
     remove: (id: string, replacementId?: string) => ipcRenderer.invoke(IPC.harnessRemove, id, replacementId),
     restoreBuiltIns: () => ipcRenderer.invoke(IPC.harnessRestore),
+    setDefault: (id: string) => ipcRenderer.invoke(IPC.harnessSetDefault, id),
     tmux: () => ipcRenderer.invoke(IPC.harnessTmux),
   },
   dialog: {

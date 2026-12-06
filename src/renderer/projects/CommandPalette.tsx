@@ -2,6 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type U
 import { filterPalette, paletteOptionLabel, type PaletteItem } from './shortcutTargets';
 import { SessionStatusBadge, StatusBadge, UnreadDot } from '../status/StatusBadge';
 import { Icon } from '../ui/Icon';
+import { Button } from '../ui/Button';
+import { PaletteInput } from '../ui/Forms';
 
 // Command palette (018): one field, grouped results, Up / Down wrap, Enter runs, Esc closes and focus goes back to
 // where it was (the terminal included).
@@ -97,18 +99,14 @@ export function CommandPalette(props: {
   return (
     <div className="palette-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="palette" role="presentation">
-        <input
-          className="palette__field"
-          type="text"
-          role="combobox"
-          aria-label="Command palette"
-          aria-expanded="true"
-          aria-controls={listId}
-          aria-activedescendant={flat[active] ? `${listId}-${active}` : undefined}
+        <PaletteInput
+          label="Command palette"
+          listId={listId}
+          activeId={flat[active] ? `${listId}-${active}` : undefined}
           placeholder="Search or run..."
           autoFocus
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={setQuery}
           onKeyDown={onKeyDown}
         />
         <span className="visually-hidden" role="status" aria-live="polite">
@@ -125,9 +123,9 @@ export function CommandPalette(props: {
           {status === 'error' ? (
             <p className="palette__empty" role="alert">
               Some results could not be loaded.{' '}
-              <button type="button" className="palette__retry" onClick={onRetry}>
+              <Button type="button" className="palette__retry" onPress={onRetry}>
                 Retry
-              </button>
+              </Button>
             </p>
           ) : null}
           {flat.length === 0 && status !== 'loading' ? <p className="palette__empty">{`No results for "${query}".`}</p> : null}
@@ -156,7 +154,7 @@ export function CommandPalette(props: {
                       id={`${listId}-${i}`}
                       role="option"
                       aria-selected={i === active}
-                      aria-disabled={item.disabled === true}
+                      aria-isDisabled={item.disabled === true}
                       aria-label={optionName(item)}
                       className={i === active ? 'palette__row palette__row--active' : 'palette__row'}
                       onMouseMove={() => setActive(i)}

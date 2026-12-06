@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PriceOverrideDto, UnpricedPairDto } from '../../shared/api';
 import { PriceDialog, type PriceDialogStart } from './PriceDialog';
 import { priceDialogStart } from './priceDialogStart';
@@ -7,6 +7,10 @@ import { RowMenu } from '../ui/RowMenu';
 import { Banner } from '../ui/Banner';
 import { EmptyState } from '../ui/EmptyState';
 import { SkeletonRows } from '../ui/Skeleton';
+import { Button } from '../ui/Button';
+import { DataTable } from '../ui/Table';
+
+type PriceRow = { id: string; price: PriceOverrideDto; confirm?: boolean };
 
 // Settings > Prices (015 D12, D14; 013 Q5, Q7). Two lists: the models that have records without a price, and the
 // user's prices. Shipped prices are not listed here. A save reprices in one operation (013), then a toast says how many.
@@ -28,12 +32,12 @@ function RemoveConfirm({ price, busy, onCancel, onRemove }: { price: PriceOverri
     <div role="group" aria-label={`Remove price for ${price.model}`} className="remove-confirm">
       <p>{`Remove your price for ${price.model}?`}</p>
       <p>Records already priced keep their cost. New records without a shipped price will show &apos;No price&apos;.</p>
-      <button type="button" autoFocus onClick={onCancel} disabled={busy}>
+      <Button type="button" autoFocus onPress={onCancel} isDisabled={busy}>
         Cancel
-      </button>{' '}
-      <button type="button" className="destructive" onClick={onRemove} disabled={busy} aria-busy={busy}>
+      </Button>{' '}
+      <Button type="button" className="destructive" onPress={onRemove} isDisabled={busy} aria-busy={busy}>
         {busy ? 'Removing…' : 'Remove price'}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -125,9 +129,9 @@ export function PricesView() {
       {load.state === 'error' ? (
         <Banner tone="error" role="alert">
           <p>{`Could not load prices. ${load.reason}`}</p>
-          <button type="button" onClick={refresh}>
+          <Button type="button" onPress={refresh}>
             Retry
-          </button>
+          </Button>
         </Banner>
       ) : null}
 
@@ -142,9 +146,9 @@ export function PricesView() {
             {data.unpriced.map((p) => (
               <li key={`${p.provider}/${p.model}`}>
                 <span>{`${p.provider} · ${p.model}: ${p.records} ${p.records === 1 ? 'record' : 'records'}`}</span>{' '}
-                <button type="button" onClick={() => void openDialog(p.provider, p.model)}>
+                <Button type="button" onPress={() => void openDialog(p.provider, p.model)}>
                   Set price…<span className="visually-hidden"> for {p.model}</span>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -159,75 +163,68 @@ export function PricesView() {
         {data !== null && data.overrides.length === 0 ? <EmptyState icon="info" text="No custom prices yet." /> : null}
         {data !== null && data.overrides.length > 0 ? (
           <div className="cost-table-wrap">
-          <table className="price-table">
-            <caption className="visually-hidden">Your prices, USD per million tokens</caption>
-            <thead>
-              <tr>
-                <th scope="col">Provider</th>
-                <th scope="col">Model</th>
-                <th scope="col">Input</th>
-                <th scope="col">Cache write 5m</th>
-                <th scope="col">Cache write 1h</th>
-                <th scope="col">Cache read</th>
-                <th scope="col">Output</th>
-                <th scope="col">
-                  <span className="visually-hidden">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.overrides.map((o) => {
-                const key = `${o.provider}/${o.model}`;
-                return (
-                  <Fragment key={key}>
-                    <tr>
-                      <td>{o.provider}</td>
-                      <td>{o.model}</td>
-                      <td>{o.input ?? '—'}</td>
-                      <td>{o.cacheWrite5m ?? '—'}</td>
-                      <td>{o.cacheWrite1h ?? '—'}</td>
-                      <td>{o.cacheRead ?? '—'}</td>
-                      <td>{o.output ?? '—'}</td>
-                      <td>
-                        <RowMenu
-                          label={`Actions for ${o.model}`}
-                          items={[
-                            { key: 'edit', label: 'Edit', ariaLabel: `Edit price for ${o.model}`, onSelect: () => void openDialog(o.provider, o.model) },
-                            {
-                              key: 'remove',
-                              label: 'Remove…',
-                              ariaLabel: `Remove… price for ${o.model}`,
-                              danger: true,
-                              separatorBefore: true,
-                              onSelect: () => {
-                                setRemoving(o);
-                                setRemoveError(null);
-                              },
-                            },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                    {removing !== null && removing.provider === o.provider && removing.model === o.model ? (
-                      <tr>
-                        <td colSpan={8}>
-                          <RemoveConfirm price={o} busy={removeBusy} onCancel={() => setRemoving(null)} onRemove={() => void remove(o)} />
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
-                );
+            <DataTable<PriceRow>
+              label="Your prices, USD per million tokens"
+              className="price-table"
+              columns={[
+                { id: 'provider', label: 'Provider', isRowHeader: true },
+                { id: 'model', label: 'Model' },
+                { id: 'input', label: 'Input', align: 'end' },
+                { id: 'cacheWrite5m', label: 'Cache write 5m', align: 'end' },
+                { id: 'cacheWrite1h', label: 'Cache write 1h', align: 'end' },
+                { id: 'cacheRead', label: 'Cache read', align: 'end' },
+                { id: 'output', label: 'Output', align: 'end' },
+                { id: 'actions', label: 'Actions', hiddenLabel: true },
+              ]}
+              rows={data.overrides.flatMap((o): PriceRow[] => {
+                const isRemoving = removing !== null && removing.provider === o.provider && removing.model === o.model;
+                return isRemoving ? [{ id: `${o.provider}/${o.model}`, price: o }, { id: `${o.provider}/${o.model}#confirm`, price: o, confirm: true }] : [{ id: `${o.provider}/${o.model}`, price: o }];
               })}
-            </tbody>
-          </table>
+              emptyState={null}
+              renderCell={(row, column) => {
+                const o = row.price;
+                if (row.confirm === true) {
+                  // The removal confirmation sits under its price in the first cell (the row spans the table in the design).
+                  return column === 'provider' ? (
+                    <RemoveConfirm price={o} busy={removeBusy} onCancel={() => setRemoving(null)} onRemove={() => void remove(o)} />
+                  ) : null;
+                }
+                if (column === 'provider') return o.provider;
+                if (column === 'model') return o.model;
+                if (column === 'input') return o.input ?? '—';
+                if (column === 'cacheWrite5m') return o.cacheWrite5m ?? '—';
+                if (column === 'cacheWrite1h') return o.cacheWrite1h ?? '—';
+                if (column === 'cacheRead') return o.cacheRead ?? '—';
+                if (column === 'output') return o.output ?? '—';
+                return (
+                  <RowMenu
+                    label={`Actions for ${o.model}`}
+                    items={[
+                      { key: 'edit', label: 'Edit', ariaLabel: `Edit price for ${o.model}`, onSelect: () => void openDialog(o.provider, o.model) },
+                      {
+                        key: 'remove',
+                        label: 'Remove…',
+                        ariaLabel: `Remove… price for ${o.model}`,
+                        danger: true,
+                        separatorBefore: true,
+                        onSelect: () => {
+                          setRemoving(o);
+                          setRemoveError(null);
+                        },
+                      },
+                    ]}
+                  />
+                );
+              }}
+            />
           </div>
         ) : null}
         {openError !== null ? (
           <Banner tone="error" role="alert">
             <p>{`Could not open the price. ${openError.reason}`}</p>
-            <button type="button" onClick={() => void openDialog(openError.provider, openError.model)}>
+            <Button type="button" onPress={() => void openDialog(openError.provider, openError.model)}>
               Retry
-            </button>
+            </Button>
           </Banner>
         ) : null}
         {removeError !== null ? (

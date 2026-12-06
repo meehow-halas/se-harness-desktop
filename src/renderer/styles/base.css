@@ -262,7 +262,7 @@ button.destructive:disabled {
 }
 
 /* Buttons that act as rows or surfaces cast no control shadow; they use tone only (023). */
-button:is(.menu__item, .tree-item, .session-tile__open, .archive-row, .harness-row__name, .archive-group__toggle, .history-panel__results button, .cost-table thead button, .zoom-toolbar button, .cost-summary__unpriced button) {
+button:is(.tree-item, .session-tile__open, .archive-row, .harness-row__name, .archive-group__toggle, .history-panel__results button, .cost-table thead button, .zoom-toolbar button, .cost-summary__unpriced button) {
   --shadow-control: none;
   --shadow-control-hover: none;
   --shadow-pressed: none;
@@ -299,31 +299,6 @@ textarea {
   position: relative;
   display: inline-flex;
   min-width: 0;
-}
-
-.select > select {
-  appearance: none;
-  flex: 1;
-  min-width: 0;
-  padding-right: calc(var(--control-pad-md) + var(--icon-sm) + var(--space-2));
-}
-
-.select::after {
-  content: '';
-  position: absolute;
-  /* The rotated square reaches 1.5 px past its box, so its tip keeps the field padding. */
-  right: calc(var(--control-pad-md) + 1.5px);
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid var(--color-muted);
-  border-bottom: 1.5px solid var(--color-muted);
-  transform: translateY(-75%) rotate(45deg);
-  pointer-events: none;
-}
-
-.select:has(> select:disabled)::after {
-  opacity: 0.6;
 }
 
 /* A text input with a datalist (Settings > Prices): the same padding and chevron; the platform's list arrow is hidden. */
@@ -449,46 +424,38 @@ legend {
   display: inline-flex;
 }
 
-.segmented__item input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.segmented__item span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.segmented__item {
   min-width: 72px;
   min-height: var(--control-h-md);
   padding: 0 var(--space-3);
+  border: 0;
   border-radius: var(--radius-control);
+  background: transparent;
   color: var(--color-muted);
-  pointer-events: none;
+  font: var(--text-body);
+  cursor: pointer;
+  box-shadow: none;
   transition: background-color var(--motion), color var(--motion), box-shadow var(--motion);
 }
 
-.segmented__item input:hover:not(:disabled):not(:checked) + span {
+.segmented__item[data-hovered]:not([data-disabled]):not([data-selected]) {
   background: var(--color-hover-strong);
   color: var(--color-fg);
 }
 
-.segmented__item input:checked + span {
+.segmented__item[data-selected] {
   background: var(--gradient-selected);
   color: var(--color-fg);
   box-shadow: var(--selection-tab);
   font-weight: var(--weight-strong);
 }
 
-.segmented__item input:focus-visible + span {
+.segmented__item[data-focus-visible] {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
-.segmented-field:disabled .segmented__item {
+.segmented[data-disabled] .segmented__item {
   color: var(--color-muted);
 }
 
@@ -516,6 +483,7 @@ legend {
 }
 
 .menu__item {
+  display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
@@ -536,12 +504,13 @@ legend {
   gap: var(--space-4);
 }
 
-.menu__item:hover:not(:disabled),
-.menu__item:focus {
+.menu__item[data-hovered]:not([data-disabled]),
+.menu__item[data-focused] {
   background: var(--color-hover);
 }
 
-.menu__item:focus-visible {
+.menu__item[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
   outline-offset: -2px;
 }
 
@@ -549,12 +518,12 @@ legend {
   color: var(--color-error);
 }
 
-.menu__item.menu__item--danger:hover:not(:disabled),
-.menu__item.menu__item--danger:focus {
+.menu__item.menu__item--danger[data-hovered]:not([data-disabled]),
+.menu__item.menu__item--danger[data-focused] {
   background: var(--color-error-bg);
 }
 
-.menu__item[aria-disabled='true'] {
+.menu__item[data-disabled] {
   color: var(--color-muted);
   cursor: default;
 }
@@ -680,20 +649,43 @@ dialog h3,
 }
 
 /* A button a dialog focuses by itself shows the ring too (programmatic focus does not always match :focus-visible). */
-.modal button[data-initial-focus]:focus,
 .dialog-actions button:focus {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
-.directory-row {
+.field__control {
   display: flex;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding-right: var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
 }
 
-.directory-row input {
+.field__control > input:not([type='checkbox']):not([type='radio']) {
   flex: 1;
   min-width: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.field__control > input:not([type='checkbox']):not([type='radio']):focus-visible {
+  outline: none;
+  border-color: transparent;
+}
+
+/* The field's ring is drawn by the container, not by the input inside it. */
+.field__control:has(input:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.field[data-invalid] .field__control {
+  border-color: var(--color-error);
 }
 
 /* Banners: a tinted strip with an icon, text and actions. 024 A17: icon, text and action share one row; the icon
@@ -755,13 +747,6 @@ dialog h3,
 
 .toast-region > * {
   pointer-events: auto;
-}
-
-.toast-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-2);
 }
 
 .toast {
@@ -931,7 +916,6 @@ dialog h3,
 /* Forced colours drop shadows and gradients: selection keeps a mark that changes no size or position (023). */
 @media (forced-colors: active) {
   .frame-selected,
-  .segmented__item input:checked + span,
   [role='tab'][aria-selected='true'],
   .tree-node.selected,
   .palette__row--active {

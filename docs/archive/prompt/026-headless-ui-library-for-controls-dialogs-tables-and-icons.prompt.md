@@ -37,3 +37,7 @@ Move every renderer control, dialog, menu, table, toast and icon onto React Aria
 - Token values in `src/renderer/styles/tokens.css`, and the palette pinned by `tests/renderer/tokens.test.ts`.
 - Texts in `src/renderer/projects/strings.ts` and accessible names.
 - No Tailwind, CSS-in-JS or library style sheet.
+
+## Changes after implementation
+
+The spec's "Added after implementation" criteria record fixes made after the first pass (tabs, archive toolbar and accordion, ComboBox, Checkbox, harness list hover, Set price labels, directory field, sidebar chips, icons `restore` / `check` / `folder` and the bell split). A review checks them like the other criteria. The default harness profile (migration 13) is outside this task.

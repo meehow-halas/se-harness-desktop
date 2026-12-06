@@ -48,7 +48,7 @@ describe('fields, tabs and menu items', () => {
   });
 
   it('project tabs use the control radius, md padding and body type', () => {
-    const tab = declarations('sessions.css', ".project-details__tabs button[role='tab']");
+    const tab = declarations('sessions.css', ".project-details__tabs [role='tab']");
     expect([tab['border-radius'], tab.padding, tab.font]).toEqual(['var(--radius-control)', '0 var(--control-pad-md)', 'var(--text-body)']);
     expect(tab['font-weight']).toBeUndefined();
   });
@@ -66,7 +66,7 @@ describe('fields, tabs and menu items', () => {
 
 describe('selection survives hover, and cards are raised', () => {
   it('hover does not repaint a checked segment', () => {
-    expect(declarations('base.css', '.segmented__item input:hover:not(:disabled):not(:checked) + span').background).toBeDefined();
+    expect(declarations('base.css', '.segmented__item[data-hovered]:not([data-disabled]):not([data-selected])').background).toBeDefined();
   });
 
   it('the button of a tree row stays clear so the row selection shows', () => {
@@ -115,10 +115,9 @@ describe('archive workspace row', () => {
 });
 
 describe('select chevron', () => {
-  it('replaces the platform arrow and reserves room for the drawn one', () => {
-    const select = declarations('base.css', '.select > select');
-    expect(select.appearance).toBe('none');
-    expect(select['padding-right']).toBe('calc(var(--control-pad-md) + var(--icon-sm) + var(--space-2))');
-    expect(declarations('base.css', '.select::after')['pointer-events']).toBe('none');
+  it('is drawn inside the trigger, which lays the value and the chevron on one line', () => {
+    const trigger = declarations('controls.css', '.select__trigger');
+    expect([trigger.display, trigger['justify-content'], trigger.padding]).toEqual(['inline-flex', 'space-between', '0 var(--control-pad-md)']);
+    expect(declarations('controls.css', '.select__chevron').color).toBe('var(--color-muted)');
   });
 });

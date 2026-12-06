@@ -1,4 +1,4 @@
-import { Modal } from './dialogs';
+import { Modal } from '../ui/Dialog';
 import { shortcutGroups, type ShortcutPlatform } from '../../shared/shortcuts';
 
 // Keyboard shortcuts (018): the current platform's notation only; alternatives separated by "or".

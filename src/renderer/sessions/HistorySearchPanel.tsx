@@ -3,10 +3,12 @@ import { useEffect, useReducer, useRef, type FormEvent, type KeyboardEvent } fro
 // The search runs this long after the last keystroke (Enter runs it at once).
 export const SEARCH_DEBOUNCE_MS = 300;
 import { HISTORY_RESULT_CAP, type HistorySearchDto } from '../../shared/api';
-import { nextMenuIndex } from './SessionTile';
+import { nextMenuIndex } from '../ui/menuKeys';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
 import '../styles/sessions.css';
+import { Button } from '../ui/Button';
+import { SearchField } from '../ui/Forms';
 
 // The history panel (006 D17): docked to the right of the terminal and overlaying it; it never resizes the terminal.
 // Searches the full history; a result jumps the view to its line and keeps the panel open.
@@ -124,9 +126,9 @@ export function PanelBody({
       {state.status === 'error' ? (
         <Banner tone="error" role="alert">
           <p>{searchFailedText(state.error ?? '')}</p>
-          <button type="button" onClick={onRetry}>
+          <Button type="button" onPress={onRetry}>
             Retry
-          </button>
+          </Button>
         </Banner>
       ) : null}
       {state.jumpError !== null ? (
@@ -138,14 +140,14 @@ export function PanelBody({
         <ul ref={resultsRef} className="history-panel__results">
           {state.result.matches.map((m) => (
             <li key={m.line}>
-              <button type="button" onClick={() => onJump(m.line)}>
+              <Button type="button" onPress={() => onJump(m.line)}>
                 <span className="history-panel__line">{`Line ${m.line + 1}`}</span>
                 <span className="history-panel__snippet">
                   {m.before}
                   <strong>{m.match}</strong>
                   {m.after}
                 </span>
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -247,28 +249,26 @@ export function HistorySearchPanel({ sessionId, onClose, onJumped }: HistorySear
     <div role="region" aria-label="Search history" className="history-panel" onKeyDown={onKeyDown}>
       <div className="history-panel__header">
         <h2>Search history</h2>
-        <button type="button" onClick={onClose}>
+        <Button type="button" onPress={onClose}>
           Close
-        </button>
+        </Button>
       </div>
       <form onSubmit={submit} noValidate>
-        <label htmlFor="history-query">Search history</label>
-        <input
+        <SearchField
           id="history-query"
-          ref={queryRef}
-          type="search"
+          label="Search history"
+          inputRef={queryRef}
           defaultValue=""
-          onChange={(e) => {
-            queryText.current = e.target.value;
+          describedBy="history-status"
+          onChange={(text) => {
+            queryText.current = text;
             // Searching follows the typing: one search after the query has been still for 300 ms.
             cancelDebounce();
-            const text = e.target.value;
             debounce.current = setTimeout(() => {
               debounce.current = null;
               void run(text);
             }, SEARCH_DEBOUNCE_MS);
           }}
-          aria-describedby="history-status"
         />
       </form>
       <PanelBody

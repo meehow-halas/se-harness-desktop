@@ -7,6 +7,7 @@ import { Icon } from '../ui/Icon';
 import { SkeletonRows } from '../ui/Skeleton';
 import { shortDateTime } from './ProjectDetailsView';
 import { countOf, reasonOf } from './reasonOf';
+import { Button } from '../ui/Button';
 
 // Archived projects (019): a right-viewport page listing every archived project, newest archive first. Each row has
 // "Restore" (no confirmation: reversible) and "Delete permanently…" (the 014 hard delete dialog, unchanged).
@@ -80,9 +81,9 @@ export function ArchivedProjectsView({
         {load.state === 'error' ? (
           <Banner tone="error" role="alert">
             <p>{`Could not load archived projects. ${load.reason}`}</p>
-            <button type="button" onClick={refresh}>
+            <Button type="button" onPress={refresh}>
               Retry
-            </button>
+            </Button>
           </Banner>
         ) : null}
         {load.state === 'ready' && load.projects.length === 0 ? (
@@ -99,31 +100,31 @@ export function ArchivedProjectsView({
                     <span className="archive-date" title={p.archivedAt}>{`archived ${shortDateTime(p.archivedAt)}`}</span>
                     <span className="archive-harness">{archivedCountsText(p)}</span>
                   </div>
-                  <button
+                  <Button
                     type="button"
                     className="archive-restore"
                     aria-label={`Restore ${p.name}`}
-                    onClick={() => void restore(p)}
-                    disabled={row.busy}
+                    onPress={() => void restore(p)}
+                    isDisabled={row.busy}
                     aria-busy={row.busy}
                   >
                     {row.busy ? 'Restoring…' : 'Restore'}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     className="destructive archive-restore"
                     aria-label={`Delete permanently ${p.name}`}
-                    onClick={() => setDeleting(p)}
-                    disabled={row.busy}
+                    onPress={() => setDeleting(p)}
+                    isDisabled={row.busy}
                   >
                     Delete permanently…
-                  </button>
+                  </Button>
                   {row.error !== null ? (
                     <Banner tone="error" role="alert">
                       <p>{row.error}</p>
-                      <button type="button" onClick={() => void restore(p)}>
+                      <Button type="button" onPress={() => void restore(p)}>
                         Try again
-                      </button>
+                      </Button>
                     </Banner>
                   ) : null}
                 </li>

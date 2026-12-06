@@ -1,6 +1,7 @@
 import { primaryChord, platformOf } from '../../shared/shortcuts';
 import { isMacPlatform } from '../terminal/chords';
 import { requestOverlay } from '../projects/overlayRequest';
+import { Button } from '../ui/Button';
 
 // Settings > General "Keyboard" card (018): the command palette and the shortcut list, each with its chord.
 export function KeyboardSetting() {
@@ -16,9 +17,9 @@ export function KeyboardSetting() {
         <div className="kbd-setting" key={row.action}>
           <span>{row.label}</span>
           <kbd>{primaryChord(row.action, platform) ?? ''}</kbd>
-          <button type="button" aria-label={`Show ${row.label.toLowerCase()}`} onClick={() => requestOverlay(row.overlay)}>
+          <Button type="button" aria-label={`Show ${row.label.toLowerCase()}`} onPress={() => requestOverlay(row.overlay)}>
             Show
-          </button>
+          </Button>
         </div>
       ))}
     </section>

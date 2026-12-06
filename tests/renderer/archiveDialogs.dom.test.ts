@@ -49,8 +49,9 @@ function fakeBridge(projects: Record<string, unknown>): void {
 }
 
 function button(label: string): HTMLButtonElement {
-  const found = [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label);
-  if (!found) throw new Error(`no button "${label}" in ${container.innerHTML}`);
+  // Tabs are React Aria tabs (role=tab), the other controls are buttons; both are found by their name.
+  const found = [...document.body.querySelectorAll<HTMLElement>('button, [role="tab"]')].find((b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label);
+  if (!found) throw new Error(`no button "${label}" in ${document.body.innerHTML}`);
   return found;
 }
 
@@ -73,10 +74,10 @@ describe('archive project dialog (019)', () => {
         onClose: () => undefined,
       }),
     );
-    expect(container.textContent).toContain('12 running sessions will be stopped:');
-    expect(container.textContent).toContain('Session 10');
-    expect(container.textContent).not.toContain('Session 11');
-    expect(container.textContent).toContain('and 2 more');
+    expect(document.body.textContent).toContain('12 running sessions will be stopped:');
+    expect(document.body.textContent).toContain('Session 10');
+    expect(document.body.textContent).not.toContain('Session 11');
+    expect(document.body.textContent).toContain('and 2 more');
     expect(document.activeElement).toBe(button('Cancel'));
     expect(button('Archive project').className).not.toBe('destructive');
   });
@@ -100,7 +101,7 @@ describe('archive project dialog (019)', () => {
 
     await click(button('Archive project'));
 
-    const alert = container.querySelector('[role="alert"]');
+    const alert = document.body.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('Could not archive "Alpha". tmux refused.');
     expect(onArchived).not.toHaveBeenCalled();
     expect(button('Try again')).toBeTruthy();
@@ -113,13 +114,13 @@ describe('archived projects page (019)', () => {
   it('shows the empty state when nothing is archived', async () => {
     fakeBridge({ archivedList: vi.fn(async () => []) });
     await render(createElement(ArchivedProjectsView, { refreshKey: 0, onBack: () => undefined, onRestored: () => undefined, onToast: () => undefined }));
-    expect(container.textContent).toContain('No archived projects. Projects you archive appear here.');
+    expect(document.body.textContent).toContain('No archived projects. Projects you archive appear here.');
   });
 
   it('shows the error state with Retry when the list cannot load', async () => {
     fakeBridge({ archivedList: vi.fn(async () => Promise.reject(new Error('disk gone'))) });
     await render(createElement(ArchivedProjectsView, { refreshKey: 0, onBack: () => undefined, onRestored: () => undefined, onToast: () => undefined }));
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Could not load archived projects. disk gone');
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain('Could not load archived projects. disk gone');
     expect(button('Retry')).toBeTruthy();
   });
 
@@ -128,7 +129,7 @@ describe('archived projects page (019)', () => {
     fakeBridge({ archivedList: vi.fn(async () => [archived]), restoreProject });
     const onRestored = vi.fn();
     await render(createElement(ArchivedProjectsView, { refreshKey: 0, onBack: () => undefined, onRestored, onToast: () => undefined }));
-    expect(container.textContent).toContain('1 workspace, 2 sessions');
+    expect(document.body.textContent).toContain('1 workspace, 2 sessions');
 
     await click(button('Restore Alpha'));
 
@@ -147,7 +148,7 @@ describe('archived projects page (019)', () => {
 
     await click(button('Restore Alpha'));
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Could not restore "Alpha". write failed. Nothing was changed.');
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain('Could not restore "Alpha". write failed. Nothing was changed.');
     expect(button('Restore Alpha').disabled).toBe(false);
     expect(button('Try again')).toBeTruthy();
   });
@@ -178,11 +179,11 @@ describe('restore workspace in project details (019)', () => {
       }),
     );
     await click(button('Archive'));
-    expect(container.textContent).toContain('Main (archived workspace)');
+    expect(document.body.textContent).toContain('Main (archived workspace)');
 
     await click(button('Restore workspace Main'));
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Could not restore "Main". Restore the project first. Nothing was changed.');
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain('Could not restore "Main". Restore the project first. Nothing was changed.');
     expect(button('Try again')).toBeTruthy();
   });
 });
@@ -225,18 +226,18 @@ describe('archive list grouping (019 revision)', () => {
     await click(button('Archive'));
   }
 
-  const toggle = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent?.includes(name) && b.getAttribute('aria-controls')) as HTMLButtonElement;
+  const toggle = (name: string) => [...document.body.querySelectorAll('button')].find((b) => b.textContent?.includes(name) && b.getAttribute('aria-controls')) as HTMLButtonElement;
 
   it('shows one collapsed header per workspace with a status summary, and no rows until it is expanded', async () => {
     await renderDetails();
     expect(toggle('Main').getAttribute('aria-expanded')).toBe('false');
     expect(toggle('Main').textContent).toContain('30 sessions · 15 exited, 15 killed');
-    expect(container.querySelector('table')).toBeNull();
+    expect(document.body.querySelector('table')).toBeNull();
 
     await click(toggle('Main'));
 
     expect(toggle('Main').getAttribute('aria-expanded')).toBe('true');
-    expect(container.querySelectorAll('.archive-table__row').length).toBe(25);
+    expect(document.body.querySelectorAll('.archive-table__row').length).toBe(25);
   });
 
   it('shows the next page of a long group on request', async () => {
@@ -245,26 +246,26 @@ describe('archive list grouping (019 revision)', () => {
 
     await click(button('Show 5 more (5 left)'));
 
-    expect(container.querySelectorAll('.archive-table__row').length).toBe(30);
-    expect(container.querySelector('.archive-more')).toBeNull();
+    expect(document.body.querySelectorAll('.archive-table__row').length).toBe(30);
+    expect(document.body.querySelector('.archive-more')).toBeNull();
   });
 
   it('has three tabs, and the stored output opens in a dialog from a session row', async () => {
     await renderDetails();
-    const tabs = [...container.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
+    const tabs = [...document.body.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
     expect(tabs).toEqual(['Overview', 'Costs', 'Archive']);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
 
     (window as { seh: { projects: Record<string, unknown> } }).seh.projects.storedOutput = () => new Promise<never>(() => undefined);
     await click(toggle('Main'));
-    await click(container.querySelector('.archive-row') as HTMLButtonElement);
+    await click(document.body.querySelector('.archive-row') as HTMLButtonElement);
 
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Output of "Run 29"');
   });
 
   it('filters by name and hides groups with no match', async () => {
     await renderDetails();
-    const search = container.querySelector('input[type="search"]') as HTMLInputElement;
+    const search = document.body.querySelector('input[type="search"]') as HTMLInputElement;
 
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -272,13 +273,13 @@ describe('archive list grouping (019 revision)', () => {
       search.dispatchEvent(new Event('input', { bubbles: true }));
     });
 
-    expect(container.textContent).not.toContain('Main');
+    expect(document.body.textContent).not.toContain('Main');
     expect(toggle('Side')).toBeTruthy();
   });
 
   it('a filter with no match shows a message and a way to clear it', async () => {
     await renderDetails();
-    const search = container.querySelector('input[type="search"]') as HTMLInputElement;
+    const search = document.body.querySelector('input[type="search"]') as HTMLInputElement;
 
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -286,7 +287,7 @@ describe('archive list grouping (019 revision)', () => {
       search.dispatchEvent(new Event('input', { bubbles: true }));
     });
 
-    expect(container.textContent).toContain('No sessions match the filter.');
+    expect(document.body.textContent).toContain('No sessions match the filter.');
     await click(button('Clear filter'));
     expect(toggle('Main')).toBeTruthy();
   });
@@ -306,7 +307,7 @@ describe('cost section default (019 review)', () => {
     await render(createElement(CostSection, { projectId: 'p' }));
 
     expect(breakdown).toHaveBeenCalledWith('p', true);
-    const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    const checkbox = document.body.querySelector('input[type="checkbox"]') as HTMLInputElement;
     expect(checkbox.checked).toBe(true);
   });
 });

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectsView } from '../../src/renderer/projects/ProjectsView';
+import { ToastProvider } from '../../src/renderer/ui/Toasts';
 import type { ArchiveListGroupDto, ProjectDto, SessionDto, WorkspaceDto } from '../../src/shared/api';
 
 // 022 wiring in the real ProjectsView: a palette result for a session, a workspace or an archived session of another
@@ -123,7 +124,7 @@ async function waitFor(condition: () => boolean, tries = 100): Promise<void> {
 async function mount(): Promise<void> {
   root = createRoot(container);
   await act(async () => {
-    root?.render(createElement(ProjectsView));
+    root?.render(createElement(ToastProvider, null, createElement(ProjectsView)));
   });
   await settle();
 }
@@ -192,6 +193,7 @@ describe('palette results in ProjectsView (022)', () => {
     await pick('old-spike', 'old-spike');
     const archiveTab = container.querySelector('[role="tab"][aria-selected="true"]');
     expect(archiveTab?.textContent).toContain('Archive');
-    expect(container.textContent).toContain('stored text');
+    // The stored output opens in a dialog, which renders in a portal (026 D5).
+    expect(document.body.textContent).toContain('stored text');
   });
 });

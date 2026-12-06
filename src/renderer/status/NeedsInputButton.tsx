@@ -3,6 +3,7 @@ import type { ProjectDto, StatusSummaryDto } from '../../shared/api';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { collectNeedsInput, needsInputCount, needsInputLabel, type NeedsInputEntry, type NeedsInputSource } from './needsInput';
+import { Button } from '../ui/Button';
 
 // The sidebar button for sessions that need input (017): hidden when there are none; with one it opens it at once; with
 // more it opens a list, and choosing a row opens that session, in whatever project it is.
@@ -51,10 +52,10 @@ export function NeedsInputButton({
 
   return (
     <>
-      <button type="button" className="needs-input" title={chord ? `Next session needing input (${chord})` : undefined} aria-haspopup={count > 1 ? 'menu' : undefined} aria-busy={loading} onClick={(e) => void activate(e.currentTarget)}>
+      <Button type="button" className="needs-input" title={chord ? `Next session needing input (${chord})` : undefined} aria-haspopup={count > 1 ? 'menu' : undefined} aria-busy={loading} onPress={(e) => void activate((e.target as HTMLButtonElement))}>
         <Icon name="bell" />
         <span>{needsInputLabel(count)}</span>
-      </button>
+      </Button>
       <Menu
         menu={menu}
         label="Sessions that need input"

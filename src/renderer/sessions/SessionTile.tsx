@@ -12,6 +12,7 @@ import { useTermRead, type ReadToken } from './useTermRead';
 import { accessibleNameParts, childrenText, orchestratorBadgeText, pendingText, SEND_NOW_LABEL } from './orchestrationView';
 import { SessionStatusBadge, UnreadDot } from '../status/StatusBadge';
 import '../styles/sessions.css';
+import { Button } from '../ui/Button';
 
 // Tooltip suffix for an idle status that may be out of date (011 D4, same text as 009/010).
 export const STALE_NOTE = 'May be out of date';
@@ -20,7 +21,6 @@ export const STALE_NOTE = 'May be out of date';
 const PREVIEW_LINES = 6;
 
 export { menuActionsFor, type SessionTileAction } from './sessionMenu';
-export { nextMenuIndex } from '../ui/menuKeys';
 
 // ANSI colour names map to the terminal tokens (tokens.css); hex values from the 256-colour cube pass through.
 function colourOf(name: string | null): string | undefined {
@@ -166,26 +166,26 @@ export function SessionTile({
           </span>
         ) : null}
         {showBadge ? <SessionStatusBadge view={view} narrow note={stale ? STALE_NOTE : undefined} /> : null}
-        <button
+        <Button
           type="button"
-          tabIndex={-1}
+          excludeFromTabOrder
           className="icon-button compact session-tile__menu-button"
           aria-label={`Session actions: ${session.name}`}
           title="Session actions"
           aria-haspopup="menu"
           aria-expanded={menu.isOpen}
-          onClick={(e) => menu.toggleFrom(e.currentTarget, openButton.current)}
+          onPress={(e) => menu.toggleFrom((e.target as HTMLElement), openButton.current)}
         >
           <Icon name="more" />
-        </button>
+        </Button>
       </header>
-      <button
+      <Button
         ref={openButton}
         type="button"
         className="session-tile__open"
         aria-label={[session.name, ...nameParts].join(', ')}
         aria-describedby={[costDescId('tile', session.id), tip !== null ? tipId : null].filter(Boolean).join(' ')}
-        onClick={() => onAction(session, 'open')}
+        onPress={() => onAction(session, 'open')}
         onKeyDown={onTileKeyDown}
       >
         {preview === null ? (
@@ -195,7 +195,7 @@ export function SessionTile({
         ) : (
           <Preview text={preview} />
         )}
-      </button>
+      </Button>
       {tip !== null ? (
         <span id={tipId} className="session-tile__tip">
           {tip}
@@ -207,14 +207,14 @@ export function SessionTile({
           <span className="session-tile__pending">
             <Icon name="clock" />
             {pending}
-            <button
+            <Button
               type="button"
-              tabIndex={-1}
+              excludeFromTabOrder
               className="compact session-tile__send"
-              onClick={() => onAction(session, 'sendNow')}
+              onPress={() => onAction(session, 'sendNow')}
             >
               {SEND_NOW_LABEL}
-            </button>
+            </Button>
           </span>
         ) : null}
         <CostValue className="session-tile__cost" blankWhenNone agg={cost} error={costError} descId={costDescId('tile', session.id)} />

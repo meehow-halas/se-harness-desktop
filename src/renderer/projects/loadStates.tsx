@@ -1,5 +1,6 @@
 import { Banner } from '../ui/Banner';
 import { STRINGS } from './strings';
+import { Button } from '../ui/Button';
 
 // Loading and failed reads of the projects screen (017): a frame-shaped skeleton, or a banner with the reason and Retry.
 export function FrameSkeleton() {
@@ -17,9 +18,9 @@ export function LoadError({ text, reason, onRetry }: { text: string; reason: str
   return (
     <Banner tone="error" role="alert">
       <p>{`${text} ${reason}`}</p>
-      <button type="button" onClick={onRetry}>
+      <Button type="button" onPress={onRetry}>
         {STRINGS.retry}
-      </button>
+      </Button>
     </Banner>
   );
 }

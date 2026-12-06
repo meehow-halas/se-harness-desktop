@@ -6,6 +6,7 @@ import { useTermRead } from '../sessions/useTermRead';
 import { archiveStatusText, shortDateTime } from './ProjectDetailsView';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
+import { Button } from '../ui/Button';
 
 // Stored output of an ended or archived session (014): read-only, with colours. No input reaches the session. The text
 // can be selected and copied. "Back to list" is visible in the narrow layout, where the list is replaced.
@@ -45,9 +46,9 @@ function SessionOutput({ session, onBack }: { session: ArchiveListSessionDto; on
     <section className="stored-viewer" aria-label={`Stored output: ${session.name}`}>
       <header className="stored-viewer__bar">
         {onBack ? (
-          <button type="button" className="stored-viewer__back" onClick={onBack}>
+          <Button type="button" className="stored-viewer__back" onPress={onBack}>
             Back to list
-          </button>
+          </Button>
         ) : null}
         <h3 className="stored-viewer__name">{session.name}</h3>
       </header>
@@ -65,9 +66,9 @@ function SessionOutput({ session, onBack }: { session: ArchiveListSessionDto; on
       {load.state === 'error' ? (
         <Banner tone="error" role="alert">
           <p>{`Could not read the stored output. ${load.reason}`}</p>
-          <button type="button" onClick={refresh}>
+          <Button type="button" onPress={refresh}>
             Retry
-          </button>
+          </Button>
         </Banner>
       ) : null}
       {load.state === 'ready' && load.output === null ? (

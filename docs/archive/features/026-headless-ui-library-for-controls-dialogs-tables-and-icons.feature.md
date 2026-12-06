@@ -1,7 +1,7 @@
 ---
 id: 026-headless-ui-library-for-controls-dialogs-tables-and-icons
 title: Headless UI library for controls, dialogs, tables and icons
-status: todo
+status: done
 type: feature
 depends: []
 relates: [023-visual-polish-and-component-consistency, 024-layout-alignment-and-visual-hierarchy, 025-ux-quick-wins-palette-status-counts-empty-states, 017-visual-redesign-and-theme-switch]
@@ -51,7 +51,7 @@ Every control in the renderer is hand-written: about 124 buttons in 33 files, in
 - The General settings number field rejects values outside the current minimum and maximum with today's message, and increments by today's step with Arrow Up / Down.
 - A select opens with the keyboard, type-ahead moves to a matching option, and its chevron's right edge is the md control padding from the field's right border in both themes.
 - A toast shows its text, is announced through a live region, and disappears after today's timeout; the toast region exists once in the app.
-- `Icon` with each existing `IconName` renders an `svg` that is 16 x 16, `aria-hidden="true"`, uses `currentColor`, and has a stroke width of 1.5 px at 16 px; the `IconName` key set equals today's.
+- `Icon` with each existing `IconName` renders an `svg` that is 16 x 16, `aria-hidden="true"`, uses `currentColor`, and has a stroke width of 1.5 px at 16 px; the `IconName` key set equals today's plus `restore`, `check` and `folder` (see "Added after implementation").
 - Every field with an error has `aria-invalid="true"` and an `aria-describedby` that includes the error text id; the label is linked to the control.
 - `ui/Menu.tsx` menu behaviour code, `ui/ToastRegion.tsx` own implementation, the `Modal` focus trap and the hand-written tab key handler in project details are removed (no remaining references).
 - `npm run typecheck` and `npm test` pass; no existing test is deleted or weakened to pass (a test that asserted an old implementation detail is replaced by one that asserts the same observable behaviour).
@@ -70,6 +70,25 @@ Every control in the renderer is hand-written: about 124 buttons in 33 files, in
 - UX: a tooltip opens on keyboard focus and on hover, closes on Esc and on blur, and keeps its previous text.
 - UX: with `prefers-reduced-motion: reduce`, popovers, dialogs and toasts appear without added transitions.
 - UX: the log lists the old-to-new icon name mapping and every icon whose glyph changed visibly.
+
+### Added after implementation
+
+Fixes and changes made after the first implementation pass (log rows from "Consultant pass 2" on). Each one keeps the 023/024 look or a requirement above that the first pass missed; none changes a criterion above.
+
+- Project details tabs: each tab's label is vertically centred, the focus ring is drawn inside the tab track (not clipped), and the `TabList` carries the `project-details__tabs` class. Reason: the class had moved off the tab list, so the tabs no longer laid out in a row (requirements 4, 5) and the ring was clipped by the track (D2).
+- Archive toolbar: the Filter sessions field and the Status select start on the same top edge, and their labels and controls line up. Reason: the new Select field was laid out differently from the search field (024 layout, requirement 4).
+- Archive group accordion: the whole row is one trigger button with left-aligned text and a vertically centred chevron; Restore for an archived workspace is an icon-only button (icon `restore`, tooltip, accessible name kept) outside the trigger. Reason: the row and the toggle had two hover and focus fills, and a button cannot sit inside the trigger button (D1, D4, requirement 5).
+- ComboBox: input and disclosure button read as one field, the focus ring surrounds the whole field, and the popup is at least as wide as its field and never wider than the window. Reason: the input rule was out-specified by `base.css`, so the two parts looked separate (023 R23, D9, existing UX criterion on popover width).
+- Checkbox: a selected checkbox shows a check mark (icon `check`). Reason: the selected box rendered empty, so the selected state was not visible (requirement 4, D12).
+- Harness list: one hover per row; the row fill follows the name button's hover or focus and the button draws no fill of its own. Reason: two nested hover fills (D1).
+- Set price dialog: every label reserves two lines and sits on their bottom, so the fields of one row line up. Reason: a two-line label pushed its field down (requirement 4).
+- Directory field: Browse (icon `folder`) and Clear (icon `close`) sit inside the field at its end, each with a tooltip and an `aria-label`; the input draws no focus outline of its own (the field's ring is shown). Reason: one field with one focus ring, and icon-only buttons need an accessible name (D2, D4, UX criterion on icon buttons).
+- Sidebar count chip and status badge are fitted to their digits (22 px minimum), not a fixed 40 px slot. Reason: the fixed slot left wide empty chips (requirement 4).
+- Icons: the bell is split into `bell` → BellRing (needs input) and `bell-outline` → Bell (maybe needs input), and three names are added: `restore` (ArchiveRestore), `check` (Check), `folder` (FolderOpen). Reason: both bell states had the same glyph, which 017 does not allow, and the three new names serve the fixes above. This extends the "same `IconName` keys" of requirement 15 and the "key set equals today's" criterion by these three names only; every earlier key stays.
+
+## Related changes outside this feature's scope
+
+- Default harness profile (migration 13, "Set as default", new projects start with the default profile) shipped in the same release 0.5.0. It is not part of 026 and is not checked against this spec.
 
 ## Architectural decisions
 

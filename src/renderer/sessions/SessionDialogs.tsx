@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { HarnessProfileDto, ProjectDeleteResultDto, SessionDto, WorkspaceDto } from '../../shared/api';
 import { defaultNewSessionHarness, selectableHarnesses } from '../harnessChoices';
-import { DirectoryField, Field, Modal } from '../projects/dialogs';
+import { DirectoryField } from '../projects/dialogs';
+import { Modal } from '../ui/Dialog';
 import { viewportCells } from './viewportCells';
 import { Banner } from '../ui/Banner';
 import { reasonOf } from '../projects/reasonOf';
 import { SkeletonRows } from '../ui/Skeleton';
-import { Select } from '../ui/Select';
+import { Select, TextField } from '../ui/Forms';
+import { Button } from '../ui/Button';
 
 // Blank names are refused (006 D21); surrounding spaces are trimmed on save.
 export function validateSessionName(name: string): string | null {
@@ -49,22 +51,20 @@ export function RenameSessionDialog({ session, onSaved, onClose }: RenameSession
   return (
     <Modal title="Rename session" onClose={onClose} busy={saving}>
       <form onSubmit={(e) => void save(e)} noValidate>
-        <Field id="session-name" label="Session name" error={fieldError}>
-          <input id="session-name" ref={inputRef} value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
+        <TextField id="session-name" label="Session name" value={name} onChange={setName} error={fieldError} inputRef={inputRef} autoFocus />
         {error !== null ? (
           <Banner tone="error" role="alert">
             <p>{error}</p>
-            <button className="primary" type="submit">Try again</button>
+            <Button className="primary" type="submit">Try again</Button>
           </Banner>
         ) : null}
         <div className="dialog-actions">
-          <button className="dialog-cancel" type="button" onClick={onClose}>
+          <Button className="dialog-cancel" type="button" onPress={onClose}>
             Cancel
-          </button>
-          <button className="primary" type="submit" disabled={fieldError !== null || saving} aria-busy={saving}>
+          </Button>
+          <Button className="primary" type="submit" isDisabled={fieldError !== null || saving} aria-busy={saving}>
             {saving ? 'Saving…' : 'Save'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
@@ -104,12 +104,12 @@ export function EndSessionDialog({ session, onEnded, onClose }: EndSessionDialog
         </Banner>
       ) : null}
       <div className="dialog-actions">
-        <button className="dialog-cancel" type="button" onClick={onClose} disabled={ending}>
+        <Button className="dialog-cancel" type="button" onPress={onClose} isDisabled={ending}>
           Cancel
-        </button>
-        <button className="destructive" type="button" onClick={() => void end()} disabled={ending} aria-busy={ending}>
+        </Button>
+        <Button className="destructive" type="button" onPress={() => void end()} isDisabled={ending} aria-busy={ending}>
           {ending ? 'Ending…' : error !== null ? 'Try again' : 'End session'}
-        </button>
+        </Button>
       </div>
     </Modal>
   );
@@ -151,12 +151,12 @@ export function DeleteSessionDialog({ session, onDeleted, onClose }: { session: 
         </Banner>
       ) : null}
       <div className="dialog-actions">
-        <button className="dialog-cancel" type="button" ref={cancel} onClick={onClose} disabled={deleting}>
+        <Button className="dialog-cancel" type="button" ref={cancel} onPress={onClose} isDisabled={deleting}>
           Cancel
-        </button>
-        <button className="destructive" type="button" onClick={() => void remove()} disabled={deleting} aria-busy={deleting}>
+        </Button>
+        <Button className="destructive" type="button" onPress={() => void remove()} isDisabled={deleting} aria-busy={deleting}>
           {deleting ? 'Deleting…' : error !== null ? 'Try again' : 'Delete session'}
-        </button>
+        </Button>
       </div>
     </Modal>
   );
@@ -217,12 +217,12 @@ export function DeleteWorkspaceDialog({
         </Banner>
       ) : null}
       <div className="dialog-actions">
-        <button className="dialog-cancel" type="button" ref={cancel} onClick={onClose} disabled={deleting}>
+        <Button className="dialog-cancel" type="button" ref={cancel} onPress={onClose} isDisabled={deleting}>
           Cancel
-        </button>
-        <button className="destructive" type="button" onClick={() => void remove()} disabled={deleting} aria-busy={deleting}>
+        </Button>
+        <Button className="destructive" type="button" onPress={() => void remove()} isDisabled={deleting} aria-busy={deleting}>
           {deleting ? 'Deleting…' : error !== null ? 'Try again' : 'Delete workspace'}
-        </button>
+        </Button>
       </div>
     </Modal>
   );
@@ -281,12 +281,12 @@ export function ArchiveProjectDialog({
         </Banner>
       ) : null}
       <div className="dialog-actions">
-        <button className="dialog-cancel" type="button" ref={cancel} onClick={onClose} disabled={archiving}>
+        <Button className="dialog-cancel" type="button" ref={cancel} onPress={onClose} isDisabled={archiving}>
           Cancel
-        </button>
-        <button type="button" onClick={() => void archive()} disabled={archiving} aria-busy={archiving}>
+        </Button>
+        <Button type="button" onPress={() => void archive()} isDisabled={archiving} aria-busy={archiving}>
           {archiving ? 'Archiving…' : error !== null ? 'Try again' : 'Archive project'}
-        </button>
+        </Button>
       </div>
     </Modal>
   );
@@ -344,9 +344,9 @@ export function DeleteProjectDialog({
       {countError !== null ? (
         <Banner tone="error" role="alert">
           <p>{`Could not read project data. ${countError}`}</p>
-          <button type="button" onClick={loadCounts}>
+          <Button type="button" onPress={loadCounts}>
             Retry
-          </button>
+          </Button>
         </Banner>
       ) : counts === null ? (
         <SkeletonRows count={1} label="Project data" status="Counting…" />
@@ -354,21 +354,19 @@ export function DeleteProjectDialog({
         <p>{`This stops ${counts.running} running sessions and permanently removes the project, ${counts.workspaces} workspaces, ${counts.sessions} sessions (${counts.archived} archived), their stored output and all cost history. This cannot be undone.`}</p>
       )}
       <form onSubmit={(e) => void remove(e)} noValidate>
-        <Field id="project-delete-confirm" label="Type the project name to confirm">
-          <input id="project-delete-confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
-        </Field>
+        <TextField id="project-delete-confirm" label="Type the project name to confirm" value={typed} onChange={setTyped} autoComplete="off" />
         {error !== null ? (
           <Banner tone="error" role="alert">
             <p>{error}</p>
           </Banner>
         ) : null}
         <div className="dialog-actions">
-          <button className="dialog-cancel" type="button" ref={cancel} onClick={onClose} disabled={deleting}>
+          <Button className="dialog-cancel" type="button" ref={cancel} onPress={onClose} isDisabled={deleting}>
             Cancel
-          </button>
-          <button className="destructive" type="submit" disabled={!matches || counts === null || deleting || countError !== null} aria-busy={deleting}>
+          </Button>
+          <Button className="destructive" type="submit" isDisabled={!matches || counts === null || deleting || countError !== null} aria-busy={deleting}>
             {deleting ? 'Deleting…' : error !== null ? 'Try again' : 'Delete project permanently'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
@@ -429,33 +427,22 @@ export function NewSessionDialog({ workspace, workspaces, profiles, profileName,
   return (
     <Modal title="New session" onClose={onClose} busy={starting}>
       <form onSubmit={(e) => void start(e)} noValidate>
-        <Field id="session-new-workspace" label="Workspace">
-          <Select id="session-new-workspace" value={workspace.id} disabled>
-            {workspaces.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field id="session-new-harness" label="Harness">
-          <Select id="session-new-harness" value={harnessId} onChange={(e) => setHarnessId(e.target.value)} disabled={starting}>
-            {selectableHarnesses(profiles, '').map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <Select id="session-new-workspace" label="Workspace" selectedKey={workspace.id} options={workspaces.map((w) => ({ id: w.id, label: w.name }))} onSelectionChange={() => undefined} disabled />
+        <Select
+          id="session-new-harness"
+          label="Harness"
+          selectedKey={harnessId}
+          onSelectionChange={setHarnessId}
+          options={selectableHarnesses(profiles, '').map((p) => ({ id: p.id, label: p.name }))}
+          disabled={starting}
+        />
         <DirectoryField id="session-new-directory" value={directory} onChange={setDirectory} hint={directoryHint} />
         {directoryError !== null ? (
           <p role="alert" className="field-error">
             {directoryError}
           </p>
         ) : null}
-        <Field id="session-new-name" label="Session name (optional)" hint="Empty: a generated name is used.">
-          <input id="session-new-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={`${harnessLabel} <n>`} />
-        </Field>
+        <TextField id="session-new-name" label="Session name (optional)" hint="Empty: a generated name is used." value={name} onChange={setName} placeholder={`${harnessLabel} <n>`} />
         {unavailable ? (
           <Banner tone="error" role="alert">
             <p>{`${harnessLabel} is unavailable. Check Settings > Harnesses.`}</p>
@@ -467,12 +454,12 @@ export function NewSessionDialog({ workspace, workspaces, profiles, profileName,
           </Banner>
         ) : null}
         <div className="dialog-actions">
-          <button className="dialog-cancel" type="button" onClick={onClose} disabled={starting}>
+          <Button className="dialog-cancel" type="button" onPress={onClose} isDisabled={starting}>
             Cancel
-          </button>
-          <button className="primary" type="submit" disabled={starting || unavailable || directoryMissing} aria-busy={starting}>
+          </Button>
+          <Button className="primary" type="submit" isDisabled={starting || unavailable || directoryMissing} aria-busy={starting}>
             {starting ? 'Starting…' : 'Start session'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
