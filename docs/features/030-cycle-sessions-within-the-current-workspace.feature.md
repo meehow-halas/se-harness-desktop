@@ -1,7 +1,7 @@
 ---
 id: 030-cycle-sessions-within-the-current-workspace
 title: Cycle sessions within the current workspace
-status: todo
+status: done
 type: feature
 depends: []
 relates: []

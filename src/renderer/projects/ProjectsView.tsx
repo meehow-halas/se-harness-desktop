@@ -553,10 +553,11 @@ export function ProjectsView() {
       const target = cycleSessionTarget({
         order: ctx.order,
         openSessionId: openSession?.id ?? null,
+        openWorkspaceId: openSession?.workspaceId ?? null,
         currentWorkspaceId: ctx.currentId,
         direction: action === 'nextSession' ? 1 : -1,
       });
-      if (target) openSessionById(target.id);
+      if (target && target.id !== openSession?.id) openSessionById(target.id);
     } else if (action === 'nextNeedsInput') {
       const openId = openSession?.id ?? null;
       readTree().then(
