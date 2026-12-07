@@ -12,6 +12,10 @@
 - 028-permanently-delete-an-archived-workspace (2026-12-06): Permanently delete an archived workspace: trash button, confirm dialog, main-process hard delete (0.6.0)
 - 027-public-release-workflow-and-pre-public-repository-audit (2026-12-06): Added tag-triggered release workflow publishing installers and checksums to GitHub Releases, CODEOWNERS, and release/pre-public audit docs.
 
+### Fixed
+
+- Open shell: starting a shell failed with "tmux did not answer" when the app's tmux server was not running yet (no socket). Now an absent server counts as no shell, so the shell starts.
+
 ## [0.7.0] - 2026-12-06
 
 ### Added

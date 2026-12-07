@@ -76,6 +76,8 @@ export class TmuxServer {
   // null when tmux did not answer (same meaning as sessionNames).
   async panes(): Promise<PaneInfo[] | null> {
     const r = await this.run(['list-panes', '-a', '-F', '#{session_name}|#{pane_pid}|#{pane_dead}|#{pane_dead_status}']);
+    // No server on this socket yet is "no panes", not "tmux did not answer" (same rule as serverState).
+    if (r.code !== 0 && /no server running|error connecting to .*No such file or directory/.test(r.stderr)) return [];
     if (r.code !== 0) return null;
     return r.stdout
       .split('\n')
