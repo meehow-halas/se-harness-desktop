@@ -1,0 +1,12 @@
+# Feature log
+
+| date | agent | action | note |
+|------|-------|--------|------|
+| 2026-12-07 | architect | user decision | Q1: pan on return only when the tile is not fully in the viewport at current zoom; centre the frame, zoom unchanged; tile when the frame is larger than the viewport. User: "Tak, przyjmij" |
+| 2026-12-07 | architect | user decision | Q2: new workspace collapsed in the sidebar; first session expands it; later sessions do not toggle it. User: "nowy workspace w sidebar jest zwinięty. dodanie pierwszej sesji go rozwija automatycznie. kolejne dodania sesji nie zwijają/rozwijają workspace w sidebar". Persistence across restart, independent of frame collapse: recommendation, not objected |
+| 2026-12-07 | architect | user decision | Q3: name click selects and centres as today; only the chevron (24x24, "Expand/Collapse <workspace>") toggles; keys as for projects, Left on session focuses workspace. User: "Tak, przyjmij" |
+| 2026-12-07 | architect | user decision | Q4: same sessions and order as tiles, archived excluded; row = name, labelled status, unread; no cost, chip or menu; open session aria-selected. User: "Tak, przyjmij" |
+| 2026-12-07 | architect | user decision | Q5: return rule applies to all off-canvas opens (sidebar, palette, needs-input, 018/030); palette unconditional centring removed; tile open never pans. User: "Tak, przyjmij" |
+| 2026-12-07 | architect | spec | Spec and prompt written, status todo. Approved by user: "Tak, zapisz"<br>Reverses 004 (no session nodes) and 016 D7 at user request; changes 022 palette centring<br>No new dependencies; depends: none; ui: true (Designer next) |
+| 2026-12-07 | designer | user approval | User approval for the UX section and UX: criteria: "Tak, zapisz UX" |
+| 2026-12-07 | designer | ux decisions | D1: session row = indented child, name + labelled status + unread, no chevron/cost/count/menu — spec req. 2, 4<br>D2: chevron is a separate 24x24 button outside the Tab order, driven by Right/Left — roving focus (req. 3, 7)<br>D3: workspace with no sessions: disabled chevron, no placeholder text — layout alignment, req. 2<br>D4: reuse `StatusBadge`/`TreeStatus`, `.selected` style, `Icon`, `Button` — consistency with canvas and tree<br>D5: focus after delete or archive goes to the next row, else the workspace — no focus loss on live changes<br>D6: no animation on collapse and on the pan at return — the tree does not animate today; the view is final when the canvas appears<br>D7: aria-level 1/2/3, tree role kept, texts from `strings.ts` — ARIA tree pattern, i18n |
