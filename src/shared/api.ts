@@ -46,6 +46,7 @@ export const IPC = {
   filesList: 'files:list',
   filesWatch: 'files:watch',
   filesUnwatch: 'files:unwatch',
+  filesReadPreview: 'files:readPreview',
   filesChanged: 'files:changed',
   sessionStatus: 'sessions:status',
   sessionStatusList: 'sessions:status-list',
@@ -317,8 +318,15 @@ export interface FilesChangedEvent {
   scopeKey: string;
   path: string;
 }
+// The previewer's content (032). Text is UTF-8; an image is a data URL built in the main process; a file with no
+// preview carries metadata only (binary or over the size limit) and never its bytes.
+export type FilePreviewDto =
+  | { kind: 'text'; text: string; size: number; mtimeMs: number }
+  | { kind: 'image'; mime: string; dataUrl: string; size: number; mtimeMs: number }
+  | { kind: 'none'; reason: 'binary' | 'too-large'; size: number; mtimeMs: number; limit: number };
 export interface FilesApi {
   list(scope: ShellScopeDto, relPath: string): Promise<FileEntryDto[]>;
+  readPreview(scope: ShellScopeDto, relPath: string): Promise<FilePreviewDto>;
   watch(scope: ShellScopeDto, relPath: string): Promise<void>;
   unwatch(scope: ShellScopeDto, relPath: string): Promise<void>;
   onChanged(listener: (event: FilesChangedEvent) => void): () => void;

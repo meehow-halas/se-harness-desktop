@@ -1,0 +1,163 @@
+#!/bin/sh
+# pr-state <task> [--target <branch>]
+# Read-only: is the task's PR, into any base, open, merged, or absent. "base:"
+# names the branch that PR goes into.
+# Heads considered: <task> and <task>-N (N >= 2). Open beats merged.
+# With state none, "local_branch:" names a local task branch holding commits that
+# are not on the base (--target: on the target): work that exists only there.
+# With --target, a PR merged into another branch also gets "in_target: yes|no":
+# whether the target holds its merge commit (a target not made yet will be cut
+# from the base, so the base answers for it).
+# With the pr operation off in agents.git, a missing or failing gh is state none,
+# not BLOCKED.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=1
+. "$(dirname "$0")/lib-project.sh"
+
+git_gate
+require_git
+
+if ! command -v node >/dev/null 2>&1; then
+  blocked "node is not available" "install node and retry pr-state"
+fi
+
+usage='usage: pr-state <task> [--target <branch>]'
+task=
+target=
+has_target=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --target)
+      if [ $# -lt 2 ]; then
+        blocked "missing value for --target" "$usage"
+      fi
+      target=$2
+      has_target=yes
+      shift 2
+      ;;
+    *)
+      if [ -n "$task" ]; then
+        blocked "expected exactly one task argument" "$usage"
+      fi
+      require_task "$1"
+      task=$1
+      shift
+      ;;
+  esac
+done
+require_task "$task"
+read_base_branch
+base=$SEH_BASE_BRANCH
+require_not_base "$task" "$base"
+if [ -n "$has_target" ]; then
+  require_target "$target"
+fi
+
+errfile=$(mktemp)
+trap 'rm -f "$errfile"' EXIT
+
+pr_off=no
+if ! git_op_enabled pr; then
+  pr_off=yes
+fi
+
+if ! command -v gh >/dev/null 2>&1; then
+  if [ "$pr_off" = "no" ]; then
+    blocked "gh is not available" "install GitHub CLI (gh) and retry pr-state"
+  fi
+  info="state: none"
+elif ! gh_account; then
+  if [ "$pr_off" = "no" ]; then
+    blocked_gh_account pr-state
+  fi
+  info="state: none"
+# Two lookups: the head query cannot be pushed out by the limit, the list finds
+# the <task>-N heads.
+elif fields=number,state,url,mergedAt,mergeCommit,headRefName,baseRefName &&
+  own=$(seh_gh pr list --head "$task" --state all --json "$fields" 2>"$errfile") &&
+  list=$(seh_gh pr list --state all --limit 1000 --json "$fields" 2>"$errfile"); then
+  rc=0
+  info=$(printf '[%s,%s]' "${own:-[]}" "${list:-[]}" | node "$(dirname "$0")/pr-json.js" state "$task") || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    blocked "unreadable gh output" "retry pr-state"
+  fi
+elif [ "$pr_off" = "yes" ]; then
+  info="state: none"
+else
+  blocked "gh pr list failed ($(cat "$errfile"))" "fix the gh error, then retry pr-state"
+fi
+
+field() {
+  printf '%s\n' "$info" | sed -n "s/^$1: //p" | head -n 1
+}
+
+# The ref that stands for branch $1 here: origin's when known, else the local one.
+known_ref() {
+  if remote_branch_exists "$1"; then
+    printf 'origin/%s\n' "$1"
+  elif local_branch_exists "$1"; then
+    printf '%s\n' "$1"
+  else
+    return 1
+  fi
+}
+
+in_target=
+if [ -n "$has_target" ] && [ "$(field state)" = "merged" ] && [ "$(field base)" != "$target" ]; then
+  # Refresh the tracking refs; offline or an unpushed target is not an error.
+  if git remote | grep -qx origin; then
+    git fetch --quiet origin "$base" >/dev/null 2>&1 || true
+    git fetch --quiet origin "$target" >/dev/null 2>&1 || true
+  fi
+  oid=$(field merge_commit)
+  ref=$(known_ref "$target") || ref=$(known_ref "$base") || ref=
+  in_target=no
+  if [ -n "$oid" ] && [ -n "$ref" ] && git merge-base --is-ancestor "$oid" "$ref" 2>/dev/null; then
+    in_target=yes
+  fi
+fi
+
+set -- "task: $task"
+while IFS= read -r line; do
+  set -- "$@" "$line"
+done <<EOT
+$info
+EOT
+if [ -n "$in_target" ]; then
+  set -- "$@" "in_target: $in_target"
+fi
+
+if [ "$info" = "state: none" ]; then
+  base_ref=$base
+  if remote_branch_exists "$base"; then
+    base_ref="origin/$base"
+  fi
+  if [ -n "$has_target" ]; then
+    # A target not made yet will be cut from the base: keep comparing with it.
+    if target_ref=$(known_ref "$target"); then
+      base_ref=$target_ref
+    fi
+  fi
+  # The newest branch wins: <task>-N with the highest N, else <task>.
+  found=
+  found_n=0
+  for b in $(git for-each-ref --format='%(refname:short)' refs/heads); do
+    if [ "$b" = "$task" ]; then
+      n=1
+    elif is_task_suffix_branch "$b" "$task"; then
+      n=${b#"$task"-}
+    else
+      continue
+    fi
+    ahead=$(git rev-list --count "$base_ref..refs/heads/$b" 2>/dev/null) || continue
+    if [ "$ahead" -gt 0 ] && [ "$n" -gt "$found_n" ]; then
+      found=$b
+      found_n=$n
+    fi
+  done
+  if [ -n "$found" ]; then
+    set -- "$@" "local_branch: $found"
+  fi
+fi
+ok "$@"

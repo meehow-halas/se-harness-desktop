@@ -243,7 +243,7 @@ BLOCKED: seh install has not been run here — run seh install (npx se-harness i
 
 If any role `model` is still a string, a map is missing a `hosts.json` `id`, or `agents.roles.designer` is missing, finish **Role model maps** first (a missing `designer` role uses **Missing role**). Do not regenerate live agents until every role has a complete map.
 
-If `.seh/VERSION` (trimmed) does not equal `seh.generatedFrom`: regenerate live agents, work skills, and rule packs from `.seh/` (same copy rules as first run), set `seh.generatedFrom` to `.seh/VERSION`, and tell the user the installed package templates changed. That message must name the work-skill renames: `/seh-feature` and `/seh-shipit` are now `/_runit`; `/seh-setup` is `/_setit-se`, `/seh-planit` is `/_planit`, `/seh-doit` is `/_doit`, `/seh-checkit` is `/_checkit`, `/seh-brainstorm` is `/_grillit`; leftover live `seh-*` skill directories were removed from every `skillsDir`. Do not rewrite `AGENTS.md` or `CLAUDE.md`; mention they may still contain the old name. Then continue below.
+If `.seh/VERSION` (trimmed) does not equal `seh.generatedFrom`: regenerate live agents, work skills, and rule packs from `.seh/` (same copy rules as first run), set `seh.generatedFrom` to `.seh/VERSION`, and tell the user the installed package templates changed and that the diff of `.seh/` and the generated files goes into one PR. That message must name the work-skill renames: `/seh-feature` and `/seh-shipit` are now `/_runit`; `/seh-setup` is `/_setit-se`, `/seh-planit` is `/_planit`, `/seh-doit` is `/_doit`, `/seh-checkit` is `/_checkit`, `/seh-brainstorm` is `/_grillit`; leftover live `seh-*` skill directories were removed from every `skillsDir`. Do not rewrite `AGENTS.md` or `CLAUDE.md`; mention they may still contain the old name. Then continue below.
 
 **Missing generated files (repair).** VERSION and prefix may be equal while a host tree is still incomplete, for example after a package added a host row or `commandsDir` without a version change, or after someone deleted a file. Check every row in `.seh/references/hosts.json`:
 
@@ -255,6 +255,8 @@ If `.seh/VERSION` (trimmed) does not equal `seh.generatedFrom`: regenerate live 
 - when `commandsDir` is set, `<commandsDir>/<prefix><name>.md` for those same skills, matching what the current `.seh/references/host-command.md` renders (a command without the `Host:` line counts as missing).
 
 If any of these is missing, regenerate live agents, work skills, and host commands for **every** row, with the same copy rules as first run. Tell the user in one line which paths were missing. Do not show the rename message and do not regenerate rule packs for this reason. Then run **Lesson rules** (see **Generation**); when it changes the `agents-md` section, use the acceptance step of **Rule packs**. Then continue below.
+
+**Local agents out of date (later run).** When `.seh/VERSION` equals `seh.generatedFrom` but `.seh/local/agents-version` is missing or differs from `.seh/VERSION` (a pull brought a newer `.seh/`), regenerate only the live agents (same copy rules as first run) and write the marker. This is the one exception to “do not regenerate generated files as a silent first-run repeat” above: it regenerates the live agents only, silently, and tells the user in one sentence that the local agents were refreshed. Change no committed file (`.seh/`, `harness.config.json`, work skills, rule packs, host commands). Ask nothing.
 
 **Status migration (once, on a later run).** If `agents.statuses` has the key `code review` and no `implemented` key, the flow changed. Rename it to `implemented` (key and value) in config and tell the user. Do not edit spec files. List every spec under `docs/features/` (or the mapped tracker) whose `status:` is `code review`, and tell the user to set it to `implemented`, or to `in review` if a review is running. `in review` stays valid.
 
@@ -365,7 +367,7 @@ Loop **every** object in `.seh/references/hosts.json` `hosts`. Drive paths and f
 
 ### Live agents
 
-Copy `.seh/agents/` files into **each** `agentsDir`. **Copies, not symlinks.**
+Copy `.seh/agents/` files into **each** `agentsDir`. **Copies, not symlinks.** After every agent generation (first run, a version change, a role model change, the local-agents refresh above), write the trimmed `.seh/VERSION` to `.seh/local/agents-version` (create `.seh/local/` if missing). That file is per clone and git-ignored; the orchestration guard reads it.
 
 | Source | Live file | Role key |
 |--------|-----------|----------|

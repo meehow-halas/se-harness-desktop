@@ -5,6 +5,7 @@
 ### Added
 
 - 031-browse-project-workspace-and-session-files-in-the-side-pane (2026-12-07): Browse project, workspace and session files in the side pane
+- 032-preview-files-in-the-side-pane (2026-12-07): Files side pane previews the selected file: text, Markdown (Source / Formatted), JSON (Pretty / Raw), CSV (Table / Raw, 5 000-row cap), source code with syntax colours and images; binary, too-large and unreadable files show metadata only. Previewer on the left, tree on the right, split draggable and saved. Cmd+J toggles the Terminal pane on macOS. New dependencies: markdown-it, dompurify, highlight.js.
 
 ### Changed
 
@@ -15,6 +16,7 @@
 ### Fixed
 
 - Open shell: starting a shell failed with "tmux did not answer" when the app's tmux server was not running yet (no socket). Now an absent server counts as no shell, so the shell starts.
+- Project details: closing the output dialog of a session opened from its button reopened it at once (X and Esc had no effect). The session now opens once.
 
 ## [0.7.0] - 2026-12-06
 

@@ -1,0 +1,91 @@
+#!/bin/sh
+# return-to-base [--target <branch>]
+# From a seh worktree: remove it when clean. From the primary checkout: git checkout base.
+# --target: that branch takes the base's place.
+# With commit disabled in agents.git a dirty worktree is kept (UNCHANGED).
+# Does not delete the task branch or merge a PR.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=0
+. "$(dirname "$0")/lib-project.sh"
+
+git_gate
+require_git
+usage='usage: return-to-base [--target <branch>]'
+target=
+has_target=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --target)
+      if [ $# -lt 2 ]; then
+        blocked "missing value for --target" "$usage"
+      fi
+      target=$2
+      has_target=yes
+      shift 2
+      ;;
+    *)
+      blocked "unexpected arguments" "$usage"
+      ;;
+  esac
+done
+
+read_base_branch
+if [ -n "$has_target" ]; then
+  use_target "$target"
+fi
+base=$SEH_BASE_BRANCH
+
+# Removing a worktree checks nothing out, so a target need not exist locally there.
+if ! local_branch_exists "$base"; then
+  if [ -z "$has_target" ]; then
+    blocked "base branch $base does not exist locally" "check out or fetch that branch, or set agents.baseBranch in /_setit-se"
+  elif ! is_seh_worktree; then
+    blocked_missing_target "$base"
+  fi
+fi
+
+if is_seh_worktree; then
+  wt=$(repo_root)
+  if ! git_op_enabled commit; then
+    # Uncommitted work is the expected end state here: keep the worktree.
+    # The launch symlinks made by start-task do not count as work.
+    set -- .
+    for _link in .seh harness.config.json harness.config.local.json; do
+      if [ -L "$wt/$_link" ]; then
+        set -- "$@" ":(exclude)$_link"
+      fi
+    done
+    if ! dirty=$(git -C "$wt" status --porcelain --untracked-files=normal -- "$@" 2>&1); then
+      blocked "could not read the status of $wt ($dirty)" "fix the git error, then retry return-to-base"
+    fi
+    if [ -n "$dirty" ]; then
+      unchanged "worktree: $wt" "branch: $(current_branch)"
+    fi
+  fi
+  main=$(CDPATH= cd -- "$(abs_git_common_dir)/.." && pwd)
+  CDPATH= cd -- "$main" || blocked "could not enter the primary checkout" "retry return-to-base from the project directory"
+  if [ -L "$wt/.seh" ]; then
+    rm "$wt/.seh"
+  fi
+  for _link in harness.config.json harness.config.local.json; do
+    if [ -L "$wt/$_link" ]; then
+      rm "$wt/$_link"
+    fi
+  done
+  if ! out=$(git worktree remove "$wt" 2>&1); then
+    blocked "could not remove worktree $wt ($out)" "commit or stash the task worktree, then retry return-to-base"
+  fi
+  ok "branch: $base" "worktree: removed" "path: $wt"
+fi
+
+cur=$(current_branch)
+if [ "$cur" = "$base" ]; then
+  unchanged "branch: $base"
+fi
+
+if ! out=$(git checkout "$base" 2>&1); then
+  blocked "could not check out $base ($out)" "commit or stash the working tree, then retry return-to-base"
+fi
+
+ok "branch: $base"

@@ -1,8 +1,10 @@
-import { IPC, type FileEntryDto, type FilesChangedEvent, type ShellScopeDto } from '../../shared/api';
+import { IPC, type FileEntryDto, type FilePreviewDto, type FilesChangedEvent, type ShellScopeDto } from '../../shared/api';
 import type { IpcHandleTarget } from '../ipc';
 import type { KeyValueStore } from '../db/keyValueStore';
 import { parseShellScope, shellKey } from '../shells/ipc';
-import { hiddenPatternsFrom, listDirectory, resolveListableDirectory } from './fileTree';
+import path from 'node:path';
+import { FileNotFoundError, hiddenPatternsFrom, isHiddenAnywhere, listDirectory, resolveListableDirectory } from './fileTree';
+import { readPreview } from './preview';
 import { FolderWatchers } from './watchers';
 import type { ShellScope } from '../shells/shellService';
 
@@ -46,5 +48,13 @@ export function registerFilesIpc(ipc: IpcHandleTarget, deps: FilesIpcDeps): void
     const relPath = parseRelPath(relValue);
     const patterns = hiddenPatternsFrom(deps.settings.get(HIDDEN_PATTERNS_KEY, undefined));
     return listDirectory(root, relPath, patterns);
+  });
+  // The previewer reads one file (032). A hidden file is not in the tree, so it is not previewable either.
+  ipc.handle(IPC.filesReadPreview, async (_e, scopeValue: unknown, relValue: unknown): Promise<FilePreviewDto> => {
+    const { root } = rootOf(scopeValue);
+    const relPath = parseRelPath(relValue);
+    const patterns = hiddenPatternsFrom(deps.settings.get(HIDDEN_PATTERNS_KEY, undefined));
+    if (isHiddenAnywhere(relPath, patterns)) throw new FileNotFoundError(path.join(root, relPath));
+    return readPreview(root, relPath);
   });
 }

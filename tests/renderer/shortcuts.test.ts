@@ -31,6 +31,11 @@ describe('matchShortcut (018 table)', () => {
     ['mac Cmd+=', press('Equal', { metaKey: true }), 'mac', { action: 'zoomIn' }],
     ['linux Ctrl+0', press('Digit0', { ctrlKey: true }), 'linux', { action: 'zoomReset' }],
     ['mac Cmd+3 is no app chord (jump to session was removed)', press('Digit3', { metaKey: true }), 'mac', null],
+    ['mac Cmd+J toggles the Terminal pane', press('KeyJ', { metaKey: true }), 'mac', { action: 'toggleShell' }],
+    ['mac Cmd+Shift+T still toggles the Terminal pane', press('KeyT', { metaKey: true, shiftKey: true }), 'mac', { action: 'toggleShell' }],
+    ['mac Ctrl+J is no app chord (the terminal line feed)', press('KeyJ', { ctrlKey: true }), 'mac', null],
+    ['linux Ctrl+J is no app chord (the terminal line feed)', press('KeyJ', { ctrlKey: true }), 'linux', null],
+    ['linux Meta+J is no app chord (Cmd+J is macOS only)', press('KeyJ', { metaKey: true }), 'linux', null],
   ])('%s', (_label, event, platform, expected) => {
     expect(matchShortcut(event, platform as 'mac' | 'linux')).toEqual(expected);
   });
@@ -88,6 +93,17 @@ describe('shortcut list and menu (one map)', () => {
     expect(shortcutGroups('linux').map((g) => g.title)).toEqual(['General', 'Sessions', 'Terminal', 'Canvas']);
     expect(linux).not.toContain('⌘');
     expect(JSON.stringify(shortcutGroups('mac'))).not.toContain('Ctrl+');
+  });
+
+  it('lists ⌘J first for the Terminal switch on mac, Linux keeps Ctrl+Shift+T only', () => {
+    expect(chordsFor('toggleShell', 'mac')).toEqual(['⌘J', '⇧⌘T']);
+    expect(chordsFor('toggleShell', 'linux')).toEqual(['Ctrl+Shift+T']);
+    expect(chordsFor('files', 'linux')).toEqual(['Ctrl+Shift+E']);
+  });
+
+  it('uses Cmd+J as the menu accelerator of the Terminal switch on mac', () => {
+    expect(electronAccelerator('toggleShell', 'mac')).toBe('Cmd+J');
+    expect(electronAccelerator('toggleShell', 'linux')).toBeUndefined();
   });
 
   it('builds Electron accelerators from the same table', () => {

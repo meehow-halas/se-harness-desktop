@@ -1,0 +1,129 @@
+#!/bin/sh
+# start-task <task> [--existing] [--target <branch>] [--user-request <words>]
+# Create or reuse a git worktree for the task branch. Does not switch the caller.
+# --existing (review): only reuse or attach; BLOCKED instead of a new branch.
+# --target: a new task branch starts from that branch, not agents.baseBranch.
+# Reads project-root harness.config.json. Copies this task's file-tracker files
+# into the worktree, then removes uncommitted copies of those paths from launch.
+# No commit, no push, no uncommit.
+# agents.git.worktree off: UNCHANGED with the launch checkout, unless
+# --user-request carries the user's explicit request.
+# Invoked as .seh/scripts/start-task after seh install.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=1
+. "$(dirname "$0")/lib-project.sh"
+
+git_gate "worktree: $(project_root)"
+require_git
+usage='usage: start-task <task> [--existing] [--target <branch>] [--user-request <words>]'
+task=
+user_request=
+existing_only=
+target=
+has_target=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --existing)
+      existing_only=yes
+      shift
+      ;;
+    --target)
+      if [ $# -lt 2 ]; then
+        blocked "missing value for --target" "$usage"
+      fi
+      target=$2
+      has_target=yes
+      shift 2
+      ;;
+    --user-request)
+      require_user_request "${2-}"
+      user_request=$2
+      shift 2
+      ;;
+    *)
+      if [ -n "$task" ]; then
+        blocked "unexpected arguments" "$usage"
+      fi
+      require_task "$1"
+      task=$1
+      shift
+      ;;
+  esac
+done
+require_task "$task"
+
+read_base_branch
+require_not_base "$task" "$SEH_BASE_BRANCH"
+if [ -n "$has_target" ]; then
+  use_target "$target"
+fi
+base=$SEH_BASE_BRANCH
+
+launch=$(repo_root)
+git_op_gate worktree "$user_request" "worktree: $launch"
+wt=$(seh_worktree_path "$task")
+
+finish() {
+  _status=$1
+  shift
+  sync_launch_files "$launch" "$wt" "$task"
+  if [ "$_status" = "unchanged" ]; then
+    unchanged "$@"
+  fi
+  ok "$@"
+}
+
+existing=$(worktree_path_for_branch "$task")
+if [ -n "$existing" ]; then
+  wt=$existing
+  if [ "$launch" = "$wt" ]; then
+    finish unchanged "branch: $task" "base: $base" "created: no" "worktree: $wt"
+  fi
+  finish unchanged "branch: $task" "base: $base" "created: no" "worktree: $wt"
+fi
+
+mkdir -p "$(dirname "$wt")"
+
+# A branch with a closed or merged PR is history. New work goes to <task>-N
+# so it does not add commits to that old PR (see branch_is_historical).
+branch=$task
+if local_branch_exists "$task" || remote_branch_exists "$task"; then
+  if branch_is_historical "$task"; then
+    branch=$(next_task_branch "$task")
+  fi
+fi
+
+if [ "$branch" = "$task" ] && local_branch_exists "$task"; then
+  if ! out=$(git worktree add "$wt" "$task" 2>&1); then
+    blocked "could not add worktree for $task ($out)" "remove a stale worktree or retry start-task"
+  fi
+  finish ok "branch: $task" "base: $base" "created: no" "worktree: $wt"
+fi
+
+if [ "$branch" = "$task" ] && remote_branch_exists "$task"; then
+  if ! out=$(git worktree add -b "$task" "$wt" "origin/$task" 2>&1); then
+    blocked "could not add worktree from origin/$task ($out)" "fetch origin/$task, then retry start-task"
+  fi
+  finish ok "branch: $task" "base: $base" "created: no" "worktree: $wt"
+fi
+
+if [ -n "$existing_only" ]; then
+  blocked "no worktree or branch holds the work of $task" "if it is uncommitted in $launch, turn the worktree operation off in /_setit-se and rerun; if it is elsewhere, bring it to branch $task or fetch origin/$task"
+fi
+
+if [ -n "$has_target" ]; then
+  if ! local_branch_exists "$base"; then
+    blocked_missing_target "$base"
+  fi
+  resolve_target_ref "$base" start-task
+else
+  resolve_base_ref "$base" start-task
+fi
+base_ref=$SEH_REF
+
+if ! out=$(git worktree add -b "$branch" "$wt" "$base_ref" 2>&1); then
+  blocked "could not create $branch from $base_ref ($out)" "remove a stale path under .git/seh-worktrees, then retry start-task"
+fi
+
+finish ok "branch: $branch" "base: $base" "created: yes" "worktree: $wt"

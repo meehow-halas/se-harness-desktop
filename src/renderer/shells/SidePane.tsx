@@ -58,7 +58,6 @@ export function SidePane({
         ) : (
           <span className="side-pane__title">{kind === 'files' ? STRINGS.files.title : STRINGS.shell.title}</span>
         )}
-        <span className="side-pane__name">{name}</span>
         <span className="side-pane__spacer" />
         {split ? (
           <Button

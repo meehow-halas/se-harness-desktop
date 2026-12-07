@@ -1,5 +1,10 @@
 import {
   Activity,
+  Braces,
+  Code,
+  Eye,
+  FileCode,
+  Table,
   File as FileIcon,
   Link2,
   RefreshCw,
@@ -41,6 +46,12 @@ import {
 // warning→TriangleAlert, info→Info, clock→Clock, archive→Archive, restore→ArchiveRestore (added for the archive page's Restore), search→Search, spinner→LoaderCircle, fit→Maximize,
 // terminal→SquareTerminal, off→CircleOff.
 export const ICONS = {
+  // Previewer view switches (032): Source, Formatted, Pretty, Raw, Table.
+  'view-source': Code,
+  'view-formatted': Eye,
+  'view-pretty': Braces,
+  'view-raw': FileCode,
+  'view-table': Table,
   plus: Plus,
   close: X,
   more: Ellipsis,
