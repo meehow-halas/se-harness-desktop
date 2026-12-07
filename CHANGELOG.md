@@ -1,6 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [0.8.0] - 2026-12-07
+
+### Added
+
+- 031-browse-project-workspace-and-session-files-in-the-side-pane (2026-12-07): Browse project, workspace and session files in the side pane
 
 ### Changed
 

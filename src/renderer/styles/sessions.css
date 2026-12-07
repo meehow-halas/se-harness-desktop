@@ -1189,8 +1189,13 @@ button.archive-restore {
 }
 
 .open-view__splitter:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
+  outline: none;
+}
+
+/* The focus mark is the divider line itself, not a box around the 24 px handle. */
+.open-view__splitter:focus-visible::before {
+  width: 2px;
+  background: var(--color-accent);
 }
 
 .side-pane {
@@ -1247,4 +1252,99 @@ button.archive-restore {
 
 .shell-panel__starting {
   padding: 4px 8px;
+}
+
+/* Files pane (031): a read-only tree in the side pane. */
+.side-pane__kinds {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+.side-pane__kinds [aria-pressed="true"] {
+  color: var(--color-fg);
+  font-weight: var(--weight-strong);
+}
+.files-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.files-panel__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+}
+.files-panel__name {
+  color: var(--color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.files-panel__banner,
+.files-panel__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.files-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-1) 0;
+}
+.files-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-h-sm);
+  padding-inline-end: var(--space-2);
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+.files-row:hover {
+  background: var(--color-hover);
+}
+.files-row.is-selected {
+  background: var(--color-hover-strong);
+  color: var(--color-fg);
+}
+.files-row:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+.files-row__chevron {
+  display: inline-flex;
+  width: 16px;
+  justify-content: center;
+}
+.files-row__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.files-row--ignored {
+  color: var(--color-muted);
+}
+.files-row--status,
+.files-row--dim {
+  color: var(--color-muted);
+  white-space: normal;
+}
+.files-drag-image {
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+.open-view__session.is-drop-target {
+  outline: 2px dashed var(--color-accent);
+  outline-offset: -4px;
 }

@@ -20,6 +20,8 @@ import { claimedHeight, collapsedFrameHeight, columnsFor, findClusterPosition, f
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { ShellPanel } from '../shells/ShellPanel';
 import { SidePane } from '../shells/SidePane';
+import { FilesPanel } from '../files/FilesPanel';
+import { FILES_DRAG_TYPE, insertText, parseDraggedPaths } from '../files/filesModel';
 import {
   displayedMode,
   displayedWidthPct,
@@ -27,6 +29,8 @@ import {
   keyWidthPct,
   layoutJson,
   layoutKey,
+  togglePane,
+  type PaneKind,
   parseLayout,
   pointerWidthPct,
   DEFAULT_LAYOUT,
@@ -402,11 +406,15 @@ export function ProjectsView() {
   const [thumbnails, setThumbnails] = useState<Record<string, string | null>>({});
   const [openSession, setOpenSession] = useState<SessionDto | null>(null);
   // The in-app shell shown now (029): docked under a session, or full-body for a workspace or project.
-  const [shellView, setShellView] = useState<{ scope: ShellScopeDto; name: string } | null>(null);
+  const [shellView, setShellView] = useState<{ scope: ShellScopeDto; name: string; kind: PaneKind } | null>(null);
+  // The harness drop outline shows only while an app drag from session Files hovers it (031 D15).
+  const [harnessDropActive, setHarnessDropActive] = useState(false);
   // The open session's layout (029 D13): loaded when the session view opens; null until then.
   const [layoutState, setLayoutState] = useState<{ sessionId: string; value: SessionLayout } | null>(null);
   // A session whose shell was asked for before its layout loaded: shown once the layout is read.
   const pendingShowRef = useRef<string | null>(null);
+  // The kind asked for while the layout loads (031): Files from the palette, the menu or the chord.
+  const pendingKindRef = useRef<PaneKind | null>(null);
   // The body's width (for the 320 px rule) and the splitter's drag value while a drag is running.
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const bodyObserver = useRef<ResizeObserver | null>(null);
@@ -484,7 +492,9 @@ export function ProjectsView() {
         if (!active) return;
         const saved = parseLayout(stored);
         const base = enteredLayout(saved);
-        const value = pendingShowRef.current === id ? { ...base, shellShown: true } : base;
+        const pendingKind = pendingKindRef.current;
+        pendingKindRef.current = null;
+        const value = pendingShowRef.current === id ? { ...base, shellShown: true, kind: pendingKind ?? base.kind } : base;
         if (pendingShowRef.current === id) pendingShowRef.current = null;
         setLayoutState({ sessionId: id, value });
         // Write back only when entering changed the stored value (D13).
@@ -531,13 +541,13 @@ export function ProjectsView() {
   // Shows the shell of the open session (D4). Focus goes to the shell terminal (it takes focus on attach).
   function showSessionShell(): void {
     updateSessionLayout({ shellShown: true });
-    setAnnouncement(`${STRINGS.shell.title} shown`);
+    setAnnouncement(STRINGS.files.shown(STRINGS.shell.title));
   }
 
   // Hides the session's shell; the process keeps running. Focus returns to the session terminal (D4).
   function hideSessionShell(): void {
     updateSessionLayout({ shellShown: false });
-    setAnnouncement(`${STRINGS.shell.title} hidden`);
+    setAnnouncement(STRINGS.files.hidden(STRINGS.shell.title));
     requestAnimationFrame(() => terminalRef.current?.focus());
   }
 
@@ -545,17 +555,84 @@ export function ProjectsView() {
     requestAnimationFrame(() => document.querySelector<HTMLElement>('.side-pane .xterm-helper-textarea')?.focus());
   }
 
-  function openShell(scope: ShellScopeDto, name: string) {
+  function openShell(scope: ShellScopeDto, name: string, kind: PaneKind = 'shell') {
     if (!shellOk(scope)) return;
     if (scope.kind === 'session') {
-      if (openSession?.id === scope.id && sessionLayoutNow !== null) showSessionShell();
-      else pendingShowRef.current = scope.id;
-      focusShellTerminal();
-      setAnnouncement(`${STRINGS.shell.title} opened: ${name}`);
+      if (openSession?.id === scope.id && sessionLayoutNow !== null) {
+        updateSessionLayout({ kind, shellShown: true });
+      } else {
+        pendingShowRef.current = scope.id;
+        pendingKindRef.current = kind;
+      }
+      focusPaneContent(kind);
+      setAnnouncement(STRINGS.files.opened(kind === 'files' ? STRINGS.files.title : STRINGS.shell.title, name));
       return;
     }
-    setShellView({ scope, name });
-    setAnnouncement(`${STRINGS.shell.title} opened: ${name}`);
+    setShellView({ scope, name, kind });
+    setAnnouncement(STRINGS.files.opened(STRINGS.shell.title, name));
+  }
+
+  // Terminal and Files chords (031): the same rule in Replace and Split, and for the full-body pane. Focus follows the
+  // pane's content when shown, and returns to the harness when hidden.
+  function togglePaneKind(kind: PaneKind): void {
+    if (openSession === null) return;
+    if (sessionLayoutNow === null) {
+      pendingShowRef.current = openSession.id;
+      pendingKindRef.current = kind;
+      return;
+    }
+    const next = togglePane(sessionLayoutNow, kind);
+    updateSessionLayout({ kind: next.kind, shellShown: next.shellShown });
+    if (next.shellShown) {
+      setAnnouncement(STRINGS.files.shown(kind === 'files' ? STRINGS.files.title : STRINGS.shell.title));
+      focusPaneContent(kind);
+    } else {
+      setAnnouncement(STRINGS.files.hidden(STRINGS.shell.title));
+      requestAnimationFrame(() => terminalRef.current?.focus());
+    }
+  }
+
+  // Moves focus into the shown pane's content: the shell terminal, or the first row of the Files tree.
+  function focusPaneContent(kind: PaneKind): void {
+    requestAnimationFrame(() => {
+      if (kind === 'files') {
+        document.querySelector<HTMLElement>('.files-tree [role="treeitem"][tabindex="0"]')?.focus();
+      } else {
+        document.querySelector<HTMLElement>('.side-pane .xterm-helper-textarea')?.focus();
+      }
+    });
+  }
+
+  // The bar's Terminal | Files switch (031 D3): shows the other kind; the pressed kind is left as it is.
+  function switchPaneKind(kind: PaneKind): void {
+    if (openSession === null || sessionLayoutNow === null || sessionLayoutNow.kind === kind) return;
+    updateSessionLayout({ kind });
+    focusPaneContent(kind);
+  }
+
+  // "Insert path into session" (031): the paths go into the harness input as pasted text (no Enter), the body shows the
+  // harness in Replace, and focus goes to the harness terminal. Split keeps the pane.
+  function insertIntoHarness(absolutePaths: string[]): void {
+    if (openSession === null || sessionLayoutNow === null) return;
+    terminalRef.current?.paste(insertText(absolutePaths));
+    if (displayedMode(sessionLayoutNow, bodyPx) === 'replace') updateSessionLayout({ shellShown: false });
+    requestAnimationFrame(() => terminalRef.current?.focus());
+    setAnnouncement(STRINGS.files.inserted);
+  }
+
+  // A drag from session Files onto the harness in Split (031 D15). OS file drops are ignored.
+  function harnessDragOver(e: React.DragEvent<HTMLDivElement>) {
+    if (!e.dataTransfer.types.includes(FILES_DRAG_TYPE)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    if (!harnessDropActive) setHarnessDropActive(true);
+  }
+  function harnessDrop(e: React.DragEvent<HTMLDivElement>) {
+    setHarnessDropActive(false);
+    if (!e.dataTransfer.types.includes(FILES_DRAG_TYPE)) return;
+    e.preventDefault();
+    const paths = parseDraggedPaths(e.dataTransfer.getData(FILES_DRAG_TYPE));
+    if (paths.length > 0) terminalRef.current?.paste(insertText(paths));
   }
 
   function hideShell() {
@@ -564,7 +641,7 @@ export function ProjectsView() {
       hideSessionShell();
       return;
     }
-    setAnnouncement(`${STRINGS.shell.title} hidden`);
+    setAnnouncement(STRINGS.files.hidden(STRINGS.shell.title));
   }
 
   // Replace ↔ Split (D12): the shell stays shown and gets focus.
@@ -795,6 +872,8 @@ export function ProjectsView() {
       if (openSession) backButton.current?.focus();
     } else if (action === 'toggleShell') {
       toggleSessionShell();
+    } else if (action === 'files') {
+      togglePaneKind('files');
     }
   }
 
@@ -806,13 +885,7 @@ export function ProjectsView() {
       pendingShowRef.current = openSession.id;
       return;
     }
-    // Shows or hides the shell pane (D1), whatever has focus; showing moves focus into the shell.
-    if (sessionLayoutNow.shellShown) {
-      hideSessionShell();
-      return;
-    }
-    showSessionShell();
-    focusShellTerminal();
+    togglePaneKind('shell');
   }
   // Zoom keys belong to the canvas (Canvas.tsx listens itself); the palette and the menu re-send them as a key press.
   function sendZoomKey(key: '=' | '-' | '0'): void {
@@ -930,7 +1003,7 @@ export function ProjectsView() {
       action('nextSession', 'Next session', ctx.order.length === 0 && openSession === null),
       action('previousSession', 'Previous session', ctx.order.length === 0 && openSession === null),
       action('backToCanvas', 'Back to canvas', openSession === null),
-      ...(currentShellTarget() !== null ? [action('openShell', STRINGS.shell.open)] : []),
+      ...(currentShellTarget() !== null ? [action('openShell', STRINGS.shell.open), action('openFiles', STRINGS.files.browse)] : []),
       action('zoomIn', 'Zoom in', openSession !== null),
       action('zoomOut', 'Zoom out', openSession !== null),
       action('zoomReset', 'Reset zoom to 100%', openSession !== null),
@@ -947,6 +1020,11 @@ export function ProjectsView() {
     if (item.id === 'action:openShell') {
       const shell = currentShellTarget();
       if (shell !== null) openShell(shell.scope, shell.name);
+      return;
+    }
+    if (item.id === 'action:openFiles') {
+      const shell = currentShellTarget();
+      if (shell !== null) openShell(shell.scope, shell.name, 'files');
       return;
     }
     const sep = item.id.indexOf(':');
@@ -1499,6 +1577,7 @@ export function ProjectsView() {
     else if (action === 'edit') setDialog({ kind: 'editProject', project });
     else if (action === 'details') openDetails(project.id);
     else if (action === 'shell') openShell({ kind: 'project', id: project.id }, project.name);
+    else if (action === 'files') openShell({ kind: 'project', id: project.id }, project.name, 'files');
     else if (action === 'archive') void openArchiveProject(project);
     else setDialog({ kind: 'deleteProject', project });
   }
@@ -1525,8 +1604,8 @@ export function ProjectsView() {
       setPendingMenu({ project, workspace: ws, action });
       return;
     }
-    if (action === 'shell') {
-      openShell({ kind: 'workspace', id: ws.id }, ws.name);
+    if (action === 'shell' || action === 'files') {
+      openShell({ kind: 'workspace', id: ws.id }, ws.name, action === 'files' ? 'files' : 'shell');
       return;
     }
     if (action === 'newSession') setSessionDialog({ kind: 'new', workspace: ws });
@@ -1989,7 +2068,14 @@ export function ProjectsView() {
                     ref={setBodyRef}
                     className={['open-view__body', split ? 'open-view__body--split' : null].filter(Boolean).join(' ')}
                   >
-                    <div className={['open-view__session', sessionHidden ? 'is-hidden' : null].filter(Boolean).join(' ')}>
+                    <div
+                      className={['open-view__session', sessionHidden ? 'is-hidden' : null, split && harnessDropActive ? 'is-drop-target' : null].filter(Boolean).join(' ')}
+                      onDragOver={split ? harnessDragOver : undefined}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHarnessDropActive(false);
+                      }}
+                      onDrop={split ? harnessDrop : undefined}
+                    >
                       {openNow.status === 'lost' ? (
                         <LostView
                           session={openNow}
@@ -2032,20 +2118,30 @@ export function ProjectsView() {
                           />
                         ) : null}
                         <SidePane
-                          kind="shell"
+                          kind={sessionLayoutNow?.kind ?? 'shell'}
+                          onKindChange={switchPaneKind}
                           name={openNow.name}
-                          hideLabel={STRINGS.shell.hide}
+                          hideLabel={sessionLayoutNow?.kind === 'files' ? STRINGS.files.hide : STRINGS.shell.hide}
                           split={{ pressed: sessionLayoutNow !== null && displayedMode(sessionLayoutNow, bodyPx) === 'split', onToggle: toggleSplitLayout }}
                           className={split ? 'side-pane--split' : 'side-pane--full'}
                           style={split ? { flexBasis: `${widthPct}%` } : undefined}
                           onHide={hideSessionShell}
                         >
-                          <ShellPanel
-                            scope={{ kind: 'session', id: openNow.id }}
-                            name={openNow.name}
-                            screenReaderMode={screenReaderMode}
-                            onHide={hideSessionShell}
-                          />
+                          {sessionLayoutNow?.kind === 'files' ? (
+                            <FilesPanel
+                              scope={{ kind: 'session', id: openNow.id }}
+                              name={openNow.name}
+                              mode="session"
+                              onInsert={insertIntoHarness}
+                            />
+                          ) : (
+                            <ShellPanel
+                              scope={{ kind: 'session', id: openNow.id }}
+                              name={openNow.name}
+                              screenReaderMode={screenReaderMode}
+                              onHide={hideSessionShell}
+                            />
+                          )}
                         </SidePane>
                       </>
                     ) : null}
@@ -2065,8 +2161,22 @@ export function ProjectsView() {
               })()}
             </div>
           ) : shellView !== null && shellView.scope.kind !== 'session' ? (
-            <SidePane kind="shell" name={shellView.name} hideLabel={STRINGS.shell.back} className="side-pane--full" onHide={hideShell}>
-              <ShellPanel scope={shellView.scope} name={shellView.name} screenReaderMode={screenReaderMode} onHide={hideShell} />
+            <SidePane
+              kind={shellView.kind}
+              name={shellView.name}
+              hideLabel={STRINGS.shell.back}
+              className="side-pane--full"
+              onHide={hideShell}
+              onKindChange={(kind) => {
+                setShellView((v) => (v === null || v.kind === kind ? v : { ...v, kind }));
+                focusPaneContent(kind);
+              }}
+            >
+              {shellView.kind === 'files' ? (
+                <FilesPanel scope={shellView.scope} name={shellView.name} mode="scope" />
+              ) : (
+                <ShellPanel scope={shellView.scope} name={shellView.name} screenReaderMode={screenReaderMode} onHide={hideShell} />
+              )}
             </SidePane>
           ) : selectedProject && workspaces.length > 0 ? (
             <Canvas

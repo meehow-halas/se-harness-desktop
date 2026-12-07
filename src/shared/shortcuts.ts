@@ -16,6 +16,7 @@ export type ShortcutAction =
   | 'search'
   | 'focusBar'
   | 'toggleShell'
+  | 'files'
   | 'zoomIn'
   | 'zoomOut'
   | 'zoomReset';
@@ -29,6 +30,8 @@ export interface ShortcutBinding {
   code: string;
   mod: Record<ShortcutPlatform, Modifier>;
   shift: Record<ShortcutPlatform, ShiftRule>;
+  // Only on these platforms when set (031: Files is Cmd+Shift+F on macOS, Ctrl+Shift+E on Linux).
+  platforms?: readonly ShortcutPlatform[];
 }
 
 const CMD_OR_CTRL_SHIFT = { mac: 'yes', linux: 'yes' } as const;
@@ -45,9 +48,11 @@ export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
   { action: 'palette', code: 'KeyK', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
   { action: 'nextNeedsInput', code: 'KeyJ', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   { action: 'settings', code: 'Comma', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
-  { action: 'search', code: 'KeyF', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'either', linux: 'yes' } },
+  { action: 'search', code: 'KeyF', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
   { action: 'focusBar', code: 'KeyB', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   { action: 'toggleShell', code: 'KeyT', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
+  { action: 'files', code: 'KeyF', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'yes', linux: 'no' }, platforms: ['mac'] },
+  { action: 'files', code: 'KeyE', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'yes', linux: 'yes' }, platforms: ['linux'] },
   { action: 'zoomIn', code: 'Equal', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomOut', code: 'Minus', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomReset', code: 'Digit0', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
@@ -72,6 +77,10 @@ function modifierMatches(e: ShortcutKeyLike, mod: Modifier): boolean {
   return mod === 'meta' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
 }
 
+function appliesTo(b: ShortcutBinding, platform: ShortcutPlatform): boolean {
+  return b.platforms === undefined || b.platforms.includes(platform);
+}
+
 function shiftMatches(e: ShortcutKeyLike, rule: ShiftRule): boolean {
   if (rule === 'either') return true;
   return rule === 'yes' ? e.shiftKey : !e.shiftKey;
@@ -80,7 +89,7 @@ function shiftMatches(e: ShortcutKeyLike, rule: ShiftRule): boolean {
 // The app's shortcut for this key press on this platform, or null. A press that matches nothing goes to the harness.
 export function matchShortcut(e: ShortcutKeyLike, platform: ShortcutPlatform): ShortcutMatch | null {
   for (const b of ALL_BINDINGS) {
-    if (e.code !== b.code) continue;
+    if (e.code !== b.code || !appliesTo(b, platform)) continue;
     if (!modifierMatches(e, b.mod[platform]) || !shiftMatches(e, b.shift[platform])) continue;
     return { action: b.action };
   }
@@ -120,7 +129,7 @@ export function chordsFor(action: ShortcutAction, platform: ShortcutPlatform): s
   const seen = new Set<string>();
   const out: string[] = [];
   for (const b of ALL_BINDINGS) {
-    if (b.action !== action) continue;
+    if (b.action !== action || !appliesTo(b, platform)) continue;
     const text = chordOf(b, platform);
     if (!seen.has(text)) {
       seen.add(text);
@@ -170,7 +179,7 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
       rows: [
         row('New session', chordsFor('newSession', platform)),
         row('Back to canvas', chordsFor('backToCanvas', platform)),
-        row('Hide shell (when the shell has focus)', chordsFor('backToCanvas', platform)),
+        row('Hide side pane (when it has focus)', chordsFor('backToCanvas', platform)),
         row('Next session', chordsFor('nextSession', platform)),
         row('Previous session', chordsFor('previousSession', platform)),
         row('Next session needing input', chordsFor('nextNeedsInput', platform)),
@@ -182,6 +191,7 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
         row('Search in terminal', chordsFor('search', platform)),
         row('Focus session bar', chordsFor('focusBar', platform)),
         row('Switch between session and shell', chordsFor('toggleShell', platform)),
+        row('Switch between session and files', chordsFor('files', platform)),
         row('Copy', [copy]),
         row('Paste', [paste]),
       ],
@@ -202,7 +212,7 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
 export function electronAccelerator(action: ShortcutAction, platform: ShortcutPlatform): string | undefined {
   // Linux has no menu bar, so its chords are matched by the window only.
   if (platform !== 'mac') return undefined;
-  const candidates = ALL_BINDINGS.filter((b) => b.action === action);
+  const candidates = ALL_BINDINGS.filter((b) => b.action === action && appliesTo(b, platform));
   const b = candidates.find((c) => c.shift[platform] !== 'either') ?? candidates[0];
   if (!b) return undefined;
   const shift = b.shift[platform] === 'yes' ? 'Shift+' : '';
@@ -218,7 +228,7 @@ export function menuCommandFor(action: ShortcutAction): string {
 export function parseMenuCommand(command: string): { action: ShortcutAction } | null {
   const known: readonly ShortcutAction[] = [
     'shortcutList', 'palette', 'newSession', 'backToCanvas', 'nextSession', 'previousSession',
-    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'zoomIn', 'zoomOut', 'zoomReset',
+    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'files', 'zoomIn', 'zoomOut', 'zoomReset',
   ];
   const action = known.find((k) => k === command);
   return action === undefined ? null : { action };
@@ -245,6 +255,7 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
     case 'search':
     case 'focusBar':
     case 'toggleShell':
+    case 'files':
       return state.sessionOpen;
     case 'zoomIn':
     case 'zoomOut':

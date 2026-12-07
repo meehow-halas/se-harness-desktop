@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { QuitChoice, QuitRequest } from '../shared/lifecycle';
 import {
   IPC,
+  type FilesChangedEvent,
   type FrameGeometryDto,
   type HarnessProfileInput,
   type JsonValue,
@@ -115,6 +116,16 @@ const api: SehApi = {
     summary: () => ipcRenderer.invoke(IPC.statusSummary),
     setVisibility: (sessionId: string | null, windowFocused: boolean) =>
       ipcRenderer.invoke(IPC.sessionsVisibility, { sessionId, windowFocused }),
+  },
+  files: {
+    list: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesList, scope, relPath),
+    watch: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesWatch, scope, relPath),
+    unwatch: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesUnwatch, scope, relPath),
+    onChanged: (listener: (event: FilesChangedEvent) => void) => {
+      const wrapped = (_event: IpcRendererEvent, payload: FilesChangedEvent): void => listener(payload);
+      ipcRenderer.on(IPC.filesChanged, wrapped);
+      return () => ipcRenderer.removeListener(IPC.filesChanged, wrapped);
+    },
   },
   openShells: {
     open: (scope: ShellScopeDto, cols: number, rows: number) => ipcRenderer.invoke(IPC.shellsOpen, scope, cols, rows),

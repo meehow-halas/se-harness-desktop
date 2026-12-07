@@ -43,6 +43,10 @@ export const IPC = {
   shellsClose: 'shells:close',
   shellsEnd: 'shells:end',
   shellsEvent: 'shells:event',
+  filesList: 'files:list',
+  filesWatch: 'files:watch',
+  filesUnwatch: 'files:unwatch',
+  filesChanged: 'files:changed',
   sessionStatus: 'sessions:status',
   sessionStatusList: 'sessions:status-list',
   sessionList: 'sessions:list',
@@ -270,6 +274,7 @@ export interface SehApi {
   notifications: NotificationsApi;
   shell: ShellApi;
   openShells: OpenShellsApi;
+  files: FilesApi;
 }
 
 // In-app shell (029): the scope whose shell this is. The shell key the renderer uses is `<kind>:<id>`.
@@ -296,6 +301,27 @@ export interface OpenShellsApi {
   close(key: string): Promise<void>;
   end(scope: ShellScopeDto): Promise<void>;
   onEvent(listener: (event: ShellAttachEvent) => void): () => void;
+}
+
+// Read-only directory listing for the Files pane (031). relPath is relative to the scope's root; '' is the root.
+export type FileEntryKindDto = 'file' | 'directory' | 'symlink';
+export interface FileEntryDto {
+  name: string;
+  path: string;
+  absolutePath: string;
+  kind: FileEntryKindDto;
+  ignored: boolean;
+}
+// A folder changed on disk while it is expanded (031: non-recursive watch of expanded folders only).
+export interface FilesChangedEvent {
+  scopeKey: string;
+  path: string;
+}
+export interface FilesApi {
+  list(scope: ShellScopeDto, relPath: string): Promise<FileEntryDto[]>;
+  watch(scope: ShellScopeDto, relPath: string): Promise<void>;
+  unwatch(scope: ShellScopeDto, relPath: string): Promise<void>;
+  onChanged(listener: (event: FilesChangedEvent) => void): () => void;
 }
 
 // Opens a link in the system browser. Only http and https links are opened (006 D9, Cmd/Ctrl+click in the terminal).
