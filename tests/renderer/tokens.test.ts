@@ -44,23 +44,23 @@ describe('colour tokens', () => {
   });
 });
 
-// The palette table (023; light retuned to whites, greys and light blues) and its gradient stops: token name, light value, dark value.
+// The palette table (034: neutral greys, blue accent; ANSI and status values from 023) and its gradient stops: token name, light value, dark value.
 const UX_TABLE: ReadonlyArray<[string, string, string]> = [
-  ['--color-canvas', '#f6f9fc', '#21222c'],
-  ['--color-sidebar', '#eef3f8', '#191a21'],
-  ['--color-frame', '#eaf0f6', '#282a36'],
-  ['--color-surface', '#ffffff', '#343746'],
-  ['--color-hover', '#d6e4f2', '#424450'],
-  ['--color-hover-strong', '#c5d8ec', '#4a4d60'],
-  ['--color-selected', '#cfe0f3', '#44475a'],
-  ['--color-fg', '#1c2530', '#f8f8f2'],
-  ['--color-muted', '#4a5a6e', '#bcc2de'],
-  ['--color-border', '#d3dde8', '#3a3c4e'],
-  ['--color-border-strong', '#6b7d93', '#7a86b5'],
-  ['--color-accent', '#2563b5', '#bd93f9'],
-  ['--color-accent-hover', '#1d4f94', '#caa6fa'],
-  ['--color-accent-active', '#173f78', '#d6acff'],
-  ['--color-on-accent', '#ffffff', '#21222c'],
+  ['--color-canvas', '#f7f7f7', '#1a1a1a'],
+  ['--color-sidebar', '#f0f0f0', '#141414'],
+  ['--color-frame', '#ededed', '#1f1f1f'],
+  ['--color-surface', '#ffffff', '#262626'],
+  ['--color-hover', '#e6e6e6', '#2f2f2f'],
+  ['--color-hover-strong', '#dcdcdc', '#383838'],
+  ['--color-selected', '#e3e3e3', '#333333'],
+  ['--color-fg', '#141414', '#f2f2f2'],
+  ['--color-muted', '#5c5c5c', '#a8a8a8'],
+  ['--color-border', '#dedede', '#2e2e2e'],
+  ['--color-border-strong', '#808080', '#757575'],
+  ['--color-accent', '#1d5be3', '#6ba4ff'],
+  ['--color-accent-hover', '#1a4fc4', '#8fb9ff'],
+  ['--color-accent-active', '#1743a6', '#b0cfff'],
+  ['--color-on-accent', '#ffffff', '#141414'],
   ['--color-need', '#a34d14', '#ffb86c'],
   ['--color-need-bg', '#fbebd8', '#3d3328'],
   ['--color-error', '#be3627', '#ff7a7a'],
@@ -69,44 +69,44 @@ const UX_TABLE: ReadonlyArray<[string, string, string]> = [
   ['--color-working-bg', '#e2f0f5', '#263845'],
   ['--color-idle', '#14710a', '#50fa7b'],
   ['--color-idle-bg', '#e3f0dc', '#22392b'],
-  ['--color-neutral-bg', '#eaf0f6', '#343746'],
+  ['--color-neutral-bg', '#ededed', '#333333'],
   ['--color-danger-fill', '#cb3a2a', '#ff5555'],
   ['--color-danger-hover', '#b32f21', '#ff6e6e'],
   ['--color-danger-active', '#9c281c', '#ff8787'],
-  ['--color-on-danger', '#ffffff', '#21222c'],
-  ['--color-grid', '#e6edf5', '#282a36'],
-  ['--color-grid-major', '#d3dde8', '#343746'],
-  ['--color-shadow', '#1c2530', '#000000'],
-  ['--color-highlight', '#ffffff', '#f8f8f2'],
-  ['--color-backdrop', '#1c2530', '#000000'],
-  ['--color-track', '#d3dde8', '#191a21'],
-  ['--color-selected-row', '#d6e6f7', '#4f4677'],
-  ['--color-grad-primary-top', '#2563b5', '#d6acff'],
-  ['--color-grad-primary-bottom', '#1f56a3', '#bd93f9'],
-  ['--color-grad-primary-hover-top', '#1d4f94', '#e4c6ff'],
-  ['--color-grad-primary-hover-bottom', '#173f78', '#caa6fa'],
-  ['--color-grad-primary-active-top', '#173f78', '#a87ee8'],
-  ['--color-grad-primary-active-bottom', '#1d4f94', '#bd93f9'],
+  ['--color-on-danger', '#ffffff', '#141414'],
+  ['--color-grid', '#ebebeb', '#1f1f1f'],
+  ['--color-grid-major', '#dedede', '#2a2a2a'],
+  ['--color-shadow', '#141414', '#000000'],
+  ['--color-highlight', '#ffffff', '#f2f2f2'],
+  ['--color-backdrop', '#141414', '#000000'],
+  ['--color-track', '#dedede', '#161616'],
+  ['--color-selected-row', '#dadada', '#353535'],
+  ['--color-grad-primary-top', '#1d5be3', '#7fb0ff'],
+  ['--color-grad-primary-bottom', '#1a52d0', '#6ba4ff'],
+  ['--color-grad-primary-hover-top', '#1a4fc4', '#9ac2ff'],
+  ['--color-grad-primary-hover-bottom', '#1743a6', '#8fb9ff'],
+  ['--color-grad-primary-active-top', '#1743a6', '#5f94ec'],
+  ['--color-grad-primary-active-bottom', '#1a4fc4', '#6ba4ff'],
   ['--color-grad-danger-top', '#cb3a2a', '#ff6e6e'],
   ['--color-grad-danger-bottom', '#b32f21', '#ff5555'],
   ['--color-grad-danger-hover-top', '#bc3325', '#ff8787'],
   ['--color-grad-danger-hover-bottom', '#9c281c', '#ff6e6e'],
   ['--color-grad-danger-active-top', '#8a2318', '#f25050'],
   ['--color-grad-danger-active-bottom', '#9c281c', '#ff5555'],
-  ['--color-grad-selected-top', '#ffffff', '#5c5189'],
-  ['--color-grad-selected-bottom', '#e3eefb', '#4f4677'],
-  ['--color-grad-header-top', '#ffffff', '#3a3c4e'],
-  ['--color-grad-header-bottom', '#eaf0f6', '#2e303e'],
-  ['--color-grad-header-selected-top', '#dbeafb', '#4b416b'],
-  ['--color-grad-header-selected-bottom', '#e9f2fc', '#363350'],
-  ['--color-grad-sidebar-top', '#e3eaf2', '#282534'],
-  ['--color-grad-sidebar-bottom', '#eef3f8', '#191a21'],
-  ['--color-grad-surface-top', '#ffffff', '#343746'],
-  ['--color-grad-surface-bottom', '#f7fafd', '#2e303e'],
-  ['--term-bg', '#f6f9fc', '#282a36'],
-  ['--term-fg', '#1c2530', '#f8f8f2'],
-  ['--term-cursor', '#1c2530', '#f8f8f2'],
-  ['--term-selection', '#cfe0f3', '#44475a'],
+  ['--color-grad-selected-top', '#ffffff', '#3d3d3d'],
+  ['--color-grad-selected-bottom', '#e3e3e3', '#333333'],
+  ['--color-grad-header-top', '#ffffff', '#2e2e2e'],
+  ['--color-grad-header-bottom', '#ededed', '#262626'],
+  ['--color-grad-header-selected-top', '#e0e0e0', '#3a3a3a'],
+  ['--color-grad-header-selected-bottom', '#e6e6e6', '#333333'],
+  ['--color-grad-sidebar-top', '#ebebeb', '#1e1e1e'],
+  ['--color-grad-sidebar-bottom', '#f0f0f0', '#141414'],
+  ['--color-grad-surface-top', '#ffffff', '#2e2e2e'],
+  ['--color-grad-surface-bottom', '#fafafa', '#262626'],
+  ['--term-bg', '#ffffff', '#1a1a1a'],
+  ['--term-fg', '#141414', '#f2f2f2'],
+  ['--term-cursor', '#141414', '#f2f2f2'],
+  ['--term-selection', '#e3e3e3', '#333333'],
   ['--term-black', '#f6f9fc', '#21222c'],
   ['--term-red', '#cb3a2a', '#ff5555'],
   ['--term-green', '#14710a', '#50fa7b'],
@@ -320,6 +320,78 @@ describe('shadows and gradients in style sheets', () => {
     const used = rules.filter(({ body }) => body.includes('var(--gradient-'));
     expect(used.length).toBeGreaterThan(0);
     expect(used.map((r) => r.selector).filter((selector) => !allowed.test(selector))).toEqual([]);
+  });
+});
+
+// 034: neutral greys and a blue accent. Requirement 1 (channel spread at most 6) and the accent hue band.
+function hueOf(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  if (max === min) return 0;
+  const d = max - min;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+function hueGap(a: number, b: number): number {
+  const d = Math.abs(a - b) % 360;
+  return Math.min(d, 360 - d);
+}
+
+const NEUTRAL_TOKENS = Object.keys(light).filter((name) =>
+  /^--color-(canvas|sidebar|frame|surface|hover|hover-strong|selected|selected-row|fg|muted|border|border-strong|grid|grid-major|track|neutral-bg|shadow|highlight|backdrop|grad-(selected|header|header-selected|sidebar|surface)-(top|bottom))$/.test(name) ||
+  /^--term-(bg|fg|cursor|selection)$/.test(name),
+);
+
+describe('neutral greys and blue accent (034)', () => {
+  it('requirement 1 covers the neutral token list', () => {
+    expect(NEUTRAL_TOKENS.length).toBeGreaterThan(30);
+  });
+
+  for (const [theme, set] of [['light', light], ['dark', dark]] as const) {
+    it(`${theme}: surface, text, border, hover, selection, track, grid and depth base tokens are neutral (spread at most 6)`, () => {
+      for (const name of NEUTRAL_TOKENS) {
+        const [r, g, b] = [1, 3, 5].map((i) => parseInt(set[name].slice(i, i + 2), 16));
+        expect(Math.max(r, g, b) - Math.min(r, g, b), name).toBeLessThanOrEqual(6);
+      }
+    });
+
+    it(`${theme}: the accent group is blue (hue 200 to 230)`, () => {
+      const accentGroup = [
+        '--color-accent', '--color-accent-hover', '--color-accent-active',
+        '--color-grad-primary-top', '--color-grad-primary-bottom',
+        '--color-grad-primary-hover-top', '--color-grad-primary-hover-bottom',
+        '--color-grad-primary-active-top', '--color-grad-primary-active-bottom',
+      ];
+      for (const name of accentGroup) {
+        const h = hueOf(set[name]);
+        expect(h, name).toBeGreaterThanOrEqual(200);
+        expect(h, name).toBeLessThanOrEqual(230);
+      }
+    });
+
+    it(`${theme}: hover, selected and hover-strong are three different greys`, () => {
+      const values = new Set([set['--color-hover'], set['--color-selected'], set['--color-hover-strong']]);
+      expect(values.size).toBe(3);
+    });
+  }
+
+  it('dark: the working status hue is at least 20 degrees from the accent hue', () => {
+    expect(hueGap(hueOf(dark['--color-working']), hueOf(dark['--color-accent']))).toBeGreaterThanOrEqual(20);
+  });
+
+  it('status hues are the 023 hues (rotation at most 10 degrees)', () => {
+    const before: Record<string, [string, string]> = {
+      '--color-need': ['#a34d14', '#ffb86c'],
+      '--color-error': ['#be3627', '#ff7a7a'],
+      '--color-working': ['#036a96', '#8be9fd'],
+      '--color-idle': ['#14710a', '#50fa7b'],
+      '--color-danger-fill': ['#cb3a2a', '#ff5555'],
+    };
+    for (const [name, [lv, dv]] of Object.entries(before)) {
+      expect(hueGap(hueOf(light[name]), hueOf(lv)), `${name} light`).toBeLessThanOrEqual(10);
+      expect(hueGap(hueOf(dark[name]), hueOf(dv)), `${name} dark`).toBeLessThanOrEqual(10);
+    }
   });
 });
 
