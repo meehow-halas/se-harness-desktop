@@ -51,11 +51,26 @@ describe('matchShortcut (018 table)', () => {
     ['mac Cmd+Alt+K is not an app chord', press('KeyK', { metaKey: true, altKey: true }), 'mac'],
     ['mac Cmd+Ctrl+K is not an app chord', press('KeyK', { metaKey: true, ctrlKey: true }), 'mac'],
     ['mac Cmd+Shift+N is not New session', press('KeyN', { metaKey: true, shiftKey: true }), 'mac'],
-    ['mac Cmd+Shift+F is search', press('KeyF', { metaKey: true, shiftKey: true }), 'mac'],
   ])('%s', (_label, event, platform) => {
-    const match = matchShortcut(event, platform as 'mac' | 'linux');
-    if (_label.includes('Shift+F is search')) expect(match).toEqual({ action: 'search' });
-    else expect(match).toBeNull();
+    expect(matchShortcut(event, platform as 'mac' | 'linux')).toBeNull();
+  });
+
+  it.each([
+    ['mac Cmd+Shift+F is Files', press('KeyF', { metaKey: true, shiftKey: true }), 'mac', { action: 'files' }],
+    ['linux Ctrl+Shift+E is Files', press('KeyE', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'files' }],
+    ['linux Ctrl+Shift+F is search, not Files', press('KeyF', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'search' }],
+    ['mac Cmd+Shift+E is not Files', press('KeyE', { metaKey: true, shiftKey: true }), 'mac', null],
+    ['linux Ctrl+E is not Files', press('KeyE', { ctrlKey: true }), 'linux', null],
+  ])('%s (031 Files chord)', (_label, event, platform, expected) => {
+    expect(matchShortcut(event, platform as 'mac' | 'linux')).toEqual(expected);
+  });
+
+  it('lists the Files chord per platform', () => {
+    expect(chordsFor('files', 'mac')).toEqual(['⇧⌘F']);
+    expect(chordsFor('files', 'linux')).toEqual(['Ctrl+Shift+E']);
+    expect(chordsFor('search', 'mac')).toEqual(['⌘F']);
+    expect(electronAccelerator('files', 'mac')).toBe('Shift+Cmd+F');
+    expect(electronAccelerator('search', 'mac')).toBe('Cmd+F');
   });
 });
 

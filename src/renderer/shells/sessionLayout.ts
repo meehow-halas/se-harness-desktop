@@ -4,15 +4,20 @@ import type { JsonValue } from '../../shared/api';
 // The stored value is an object so a pane `kind` can be added later without a format change (D15).
 export type ShellLayoutMode = 'replace' | 'split';
 
+// The side pane's kind (031): the shell (terminal) or the read-only Files tree. A missing or unknown stored value is `shell`.
+export type PaneKind = 'shell' | 'files';
+
 export interface SessionLayout {
   mode: ShellLayoutMode;
+  // The kind the pane shows while shown (031). The kind is kept while the pane is hidden.
+  kind: PaneKind;
   // The shell pane's share of the body width (Split), in percent.
   shellWidthPct: number;
   // The shell is shown: full-size in Replace, the right pane in Split.
   shellShown: boolean;
 }
 
-export const DEFAULT_LAYOUT: SessionLayout = { mode: 'replace', shellWidthPct: 50, shellShown: false };
+export const DEFAULT_LAYOUT: SessionLayout = { mode: 'replace', kind: 'shell', shellWidthPct: 50, shellShown: false };
 
 // Each pane is at least this wide (D14).
 export const MIN_PANE_PX = 320;
@@ -31,7 +36,8 @@ export function parseLayout(value: JsonValue | undefined): SessionLayout {
   const mode = value.mode === 'split' || value.mode === 'replace' ? value.mode : DEFAULT_LAYOUT.mode;
   const width = typeof value.shellWidthPct === 'number' && Number.isFinite(value.shellWidthPct) ? value.shellWidthPct : DEFAULT_LAYOUT.shellWidthPct;
   const shown = typeof value.shellShown === 'boolean' ? value.shellShown : DEFAULT_LAYOUT.shellShown;
-  return { mode, shellWidthPct: clampPct(width), shellShown: shown };
+  const kind: PaneKind = value.kind === 'files' ? 'files' : 'shell';
+  return { mode, kind, shellWidthPct: clampPct(width), shellShown: shown };
 }
 
 export function clampPct(pct: number): number {
@@ -85,5 +91,12 @@ export function keyWidthPct(current: number, key: string): number | null {
 
 // The stored form (D13): a plain object, so the settings store accepts it as JSON.
 export function layoutJson(layout: SessionLayout): JsonValue {
-  return { mode: layout.mode, shellWidthPct: layout.shellWidthPct, shellShown: layout.shellShown };
+  return { mode: layout.mode, kind: layout.kind, shellWidthPct: layout.shellWidthPct, shellShown: layout.shellShown };
+}
+
+// The Terminal and Files chords (031): hidden → show that kind; shown with that kind → hide; shown with the other kind →
+// switch to that kind. The width and the mode stay as they are.
+export function togglePane(layout: SessionLayout, kind: PaneKind): SessionLayout {
+  if (layout.shellShown && layout.kind === kind) return { ...layout, shellShown: false };
+  return { ...layout, kind, shellShown: true };
 }

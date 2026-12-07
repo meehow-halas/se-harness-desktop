@@ -1,7 +1,7 @@
 ---
 id: 031-browse-project-workspace-and-session-files-in-the-side-pane
 title: Browse project, workspace and session files in the side pane
-status: todo
+status: done
 type: feature
 depends: [029-open-a-shell-from-a-session-workspace-or-project]
 relates: []

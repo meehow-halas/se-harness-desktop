@@ -28,6 +28,7 @@ import { ThumbnailService, ThumbnailStore } from './sessions/thumbnails';
 import { registerSessionIpc } from './sessions/ipc';
 import { ShellService } from './shells/shellService';
 import { registerShellIpc } from './shells/ipc';
+import { registerFilesIpc } from './files/ipc';
 import { promptFromPayload } from './sessions/sessionName';
 import { registerArchiveIpc, registerStoredOutputIpc } from './sessions/archiveIpc';
 import { registerProjectArchiveIpc } from './projects/archiveProjectIpc';
@@ -383,6 +384,11 @@ async function bootstrap(): Promise<void> {
     baseEnv: getSessionEnv,
   });
   registerShellIpc(ipcMain, shells, shellAttach);
+  registerFilesIpc(ipcMain, {
+    rootFor: (scope) => shells.cwdFor(scope),
+    settings: ipcSettings,
+    send: (event) => mainWindow?.webContents.send(IPC.filesChanged, event),
+  });
   theme.follow({
     styleTerminals: (style) => tmux.setWindowStyle(style),
     notifyOpenTerminal: (data) => attach.report(data),

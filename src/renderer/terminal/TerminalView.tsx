@@ -68,8 +68,13 @@ function reasonOf(err: unknown): string {
   return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err);
 }
 
+// The size change after a drag or a resize is applied once it has settled for this long (ms).
+const RESIZE_SETTLE_MS = 150;
+
 export interface TerminalHandle {
   focus(): void;
+  // Inserts text as pasted input (bracketed paste when the harness asked for it); never sends Enter (031).
+  paste(text: string): void;
 }
 
 interface TerminalViewProps {
@@ -103,7 +108,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
-  useImperativeHandle(ref, () => ({ focus: () => termRef.current?.focus() }), []);
+  useImperativeHandle(ref, () => ({ focus: () => termRef.current?.focus(), paste: (text: string) => termRef.current?.paste(text) }), []);
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
   const onBackRef = useRef(onBack);
@@ -279,9 +284,15 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       onExitedRef.current?.(event.exitCode);
     });
 
+    // A drag of the splitter changes the size on every pointer move. Fit and the PTY resize wait until the size settles:
+    // each resize redraws the harness, so one per move made the terminal flicker.
+    let resizeTimer: number | undefined;
     const resizeObserver = new ResizeObserver(() => {
-      fit.fit();
-      api.resize(term.cols, term.rows);
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        fit.fit();
+        api.resize(term.cols, term.rows);
+      }, RESIZE_SETTLE_MS);
     });
     resizeObserver.observe(container);
 
@@ -302,6 +313,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       active = false;
       termRef.current = null;
       resizeObserver.disconnect();
+      window.clearTimeout(resizeTimer);
       offTheme();
       osc52.dispose();
       offData.dispose();

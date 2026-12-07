@@ -6,8 +6,10 @@ import {
   enteredLayout,
   keyWidthPct,
   layoutKey,
+  layoutJson,
   parseLayout,
   pointerWidthPct,
+  togglePane,
   shellWidthClamped,
   widthBounds,
 } from '../../src/renderer/shells/sessionLayout';
@@ -22,9 +24,14 @@ describe('session shell layout', () => {
   it('reads a stored object and falls back to the defaults for anything unknown', () => {
     expect(parseLayout({ mode: 'split', shellWidthPct: 60, shellShown: true })).toEqual({
       mode: 'split',
+      kind: 'shell',
       shellWidthPct: 60,
       shellShown: true,
     });
+    // 031: a stored kind is read; an unknown one reads as shell.
+    expect(parseLayout({ mode: 'replace', kind: 'files', shellWidthPct: 50, shellShown: true }).kind).toBe('files');
+    expect(parseLayout({ mode: 'replace', kind: 'preview', shellWidthPct: 50, shellShown: true }).kind).toBe('shell');
+    expect(layoutJson({ ...DEFAULT_LAYOUT, kind: 'files' })).toEqual({ mode: 'replace', kind: 'files', shellWidthPct: 50, shellShown: false });
     expect(parseLayout(undefined)).toEqual(DEFAULT_LAYOUT);
     expect(parseLayout('split')).toEqual(DEFAULT_LAYOUT);
     expect(parseLayout({ mode: 'stack', shellWidthPct: 'wide', shellShown: 'yes' })).toEqual(DEFAULT_LAYOUT);
@@ -80,5 +87,20 @@ describe('splitter width (029 D10, D14)', () => {
     expect(keyWidthPct(50, 'ArrowLeft')).toBe(55);
     expect(keyWidthPct(50, 'ArrowRight')).toBe(45);
     expect(keyWidthPct(50, 'Enter')).toBeNull();
+  });
+});
+
+describe('togglePane (031 chords)', () => {
+  const hidden = { ...DEFAULT_LAYOUT, kind: 'shell' as const, shellShown: false };
+  it('shows the pane with the chord kind when hidden', () => {
+    expect(togglePane(hidden, 'files')).toMatchObject({ kind: 'files', shellShown: true });
+    expect(togglePane(hidden, 'shell')).toMatchObject({ kind: 'shell', shellShown: true });
+  });
+  it('hides the pane when it already shows that kind', () => {
+    expect(togglePane({ ...hidden, kind: 'files', shellShown: true }, 'files')).toMatchObject({ kind: 'files', shellShown: false });
+  });
+  it('switches kind and keeps it shown when it shows the other kind, keeping mode and width', () => {
+    const shownShell = { ...hidden, mode: 'split' as const, shellWidthPct: 40, shellShown: true };
+    expect(togglePane(shownShell, 'files')).toEqual({ ...shownShell, kind: 'files', shellShown: true });
   });
 });
