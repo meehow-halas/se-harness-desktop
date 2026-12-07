@@ -40,6 +40,11 @@ function assignRef(ref: Ref<HTMLButtonElement> | undefined, element: HTMLButtonE
   else if (ref) ref.current = element;
 }
 
+function reflect(el: HTMLElement, name: string, value: unknown): void {
+  if (value === undefined || value === null) el.removeAttribute(name);
+  else el.setAttribute(name, String(value));
+}
+
 export function Button({ ref, variant = 'default', compact = false, iconOnly = false, className, title, 'aria-busy': ariaBusy, ...rest }: ButtonProps) {
   const classes = [iconOnly ? 'icon-button' : null, compact ? 'compact' : null, VARIANT_CLASS[variant] ?? null, className ?? null]
     .filter(Boolean)
@@ -49,10 +54,22 @@ export function Button({ ref, variant = 'default', compact = false, iconOnly = f
   useEffect(() => {
     if (ariaBusy !== undefined) element.current?.setAttribute('aria-busy', String(ariaBusy));
   }, [ariaBusy]);
+  // React Aria drops the tree and menu semantics too (role, aria-level, aria-selected, aria-expanded): the sidebar tree
+  // and its session rows need them in the DOM (035 req. 6, 7), so they are set on the element here after each render.
+  const { role, 'aria-expanded': ariaExpanded, 'aria-selected': ariaSelected, 'aria-level': ariaLevel, ...forwarded } = rest as Record<string, unknown>;
+  useEffect(() => {
+    const el = element.current;
+    if (!el) return;
+    // A value that goes away is removed too, so a stale aria-selected or aria-expanded does not stay on the element.
+    reflect(el, 'role', role);
+    reflect(el, 'aria-expanded', ariaExpanded);
+    reflect(el, 'aria-selected', ariaSelected);
+    reflect(el, 'aria-level', ariaLevel);
+  }, [role, ariaExpanded, ariaSelected, ariaLevel]);
   // The iconOnly/aria-label pairing is checked by the ButtonProps union above; the rest is the React Aria Button's own props.
   const button = (
     <AriaButton
-      {...(rest as AriaButtonProps)}
+      {...(forwarded as AriaButtonProps)}
       ref={(el: HTMLButtonElement | null) => {
         element.current = el;
         assignRef(ref, el);

@@ -23,6 +23,12 @@ Open the list with **Cmd+/** (Linux: **Ctrl+Shift+/**), or **Help > Keyboard Sho
 
 On Linux, use Ctrl in place of Cmd, and Ctrl+Shift where the table shows Shift. The app's list is authoritative.
 
+## Sidebar tree
+
+- Tab moves through every visible row (project, workspace, session) in order; the chevrons and "..." are not Tab stops. Up/Down move across rows; Shift+F10, the Menu key or a right click opens a row's menu.
+- Right expands a collapsed workspace; Left collapses an expanded one. On a session row, Left moves focus to its workspace.
+- Enter on a session opens it; Enter on a workspace selects it and centres its frame.
+
 ## Command palette and global search
 
 - **Cmd+K** opens the palette. Type to search or run an action ("Search or run...").

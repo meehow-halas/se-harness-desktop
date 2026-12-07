@@ -12,7 +12,10 @@ export interface TreeRowProps {
   selected: boolean;
   // Projects only: whether the node is open.
   expanded?: boolean;
-  tabbable: boolean;
+  // ARIA level in the tree: project 1, workspace 2.
+  level: number;
+  // Workspaces only: the chevron button before the name (035). Not in the Tab order; toggles the session rows only.
+  chevron?: { expanded: boolean; disabled: boolean; label: string; onToggle(): void };
   describedBy: string;
   // Live sessions of the node (025 B6): running plus needing input. Zero hides the chip; countText names what it counts.
   count?: number;
@@ -43,13 +46,27 @@ export function TreeRow(props: TreeRowProps) {
         menu.openAtPoint(e.clientX, e.clientY, row());
       }}
     >
+      {props.chevron ? (
+        <Button
+          type="button"
+          iconOnly
+          className="tree-chevron"
+          aria-label={props.chevron.label}
+          aria-expanded={props.chevron.expanded}
+          isDisabled={props.chevron.disabled}
+          excludeFromTabOrder
+          onPress={props.chevron.onToggle}
+        >
+          <Icon name={props.chevron.expanded ? 'chevron-down' : 'chevron-right'} />
+        </Button>
+      ) : null}
       <Button
         id={itemId}
         type="button"
         role="treeitem"
+        aria-level={props.level}
         aria-expanded={expanded}
         aria-selected={selected}
-        excludeFromTabOrder={!props.tabbable}
         className="tree-item"
         data-tree-id={nodeKey}
         aria-describedby={props.describedBy}
@@ -62,7 +79,11 @@ export function TreeRow(props: TreeRowProps) {
           menu.openAtElement(e.currentTarget);
         }}
       >
-        <span className="tree-item__chevron">{expanded === undefined ? null : <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />}</span>
+        {/* Only the project row draws its chevron inside the button. A workspace has its own chevron button (above); a second
+            empty slot here would push its name out of the column the session names share (035 layout). */}
+        {props.chevron ? null : (
+          <span className="tree-item__chevron">{expanded === undefined ? null : <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />}</span>
+        )}
         <span className="tree-name" title={props.title}>
           {name}
         </span>
@@ -76,6 +97,7 @@ export function TreeRow(props: TreeRowProps) {
       <Button
         type="button"
         className="icon-button compact node-menu"
+        excludeFromTabOrder
         aria-label={label}
         title={label}
         aria-haspopup="menu"

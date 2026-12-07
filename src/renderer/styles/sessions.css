@@ -444,7 +444,7 @@ button.session-tile__open:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding-left: calc(var(--space-2) + var(--space-1));
+  padding-left: calc(var(--space-2) * 3);
 }
 
 /* Frame header status slot (011): up to 176 px; the counters truncate, the cost slot stays where it is. */

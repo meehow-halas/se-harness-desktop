@@ -155,16 +155,72 @@ button.needs-input:active:not(:disabled) {
   list-style: none;
 }
 
-/* A narrow sidebar moves the slots to a second line instead of squeezing the name away. */
+/* One grid for every tree level (035 layout): each row uses the same tracks, so chevrons, names, counts and status icons
+   line up down the tree. Track 1 is the indent: 0 on the project row, --space-4 on workspace and session rows. */
 .tree-node {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  --tree-indent: 0px;
+  --tree-chevron-slot: var(--control-h-sm);
+  --tree-chip-slot: 22px;
+  /* Unread-dot space (sessions.css .tree-status__visual) + an icon-only badge: the status starts at the track's left edge. */
+  --tree-status-slot: calc(var(--space-2) * 3 + 22px + var(--space-2));
+  --tree-menu-slot: var(--control-h-sm);
+  display: grid;
+  grid-template-columns:
+    var(--tree-indent) var(--tree-chevron-slot) minmax(0, 1fr) var(--tree-chip-slot) var(--tree-status-slot)
+    var(--tree-menu-slot);
   align-items: center;
-  gap: var(--space-1);
   min-height: var(--control-h-md);
   padding-right: var(--space-1);
   border-radius: var(--radius-control);
+}
+
+/* Every part of a row sits in one grid row, in its own track (tracks listed on .tree-node). */
+.tree-node > * {
+  grid-row: 1;
+  min-width: 0;
+}
+
+.tree-node > .tree-chevron,
+.tree-node > .tree-chevron-slot {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.tree-node > button.tree-item {
+  grid-column: 3;
+}
+
+/* The project chevron is inside its row button, so that button spans the chevron and name tracks. */
+.tree-node:not(.workspace-node):not(.session-node) > button.tree-item {
+  grid-column: 2 / 4;
+}
+
+.tree-node > .tree-count-chip {
+  grid-column: 4;
+  justify-self: center;
+}
+
+.tree-node > .tree-slot-status,
+.session-node > .tree-status__visual {
+  grid-column: 5;
+  justify-self: start;
+}
+
+.tree-node > .tree-menu-slot,
+.tree-node > .node-menu {
+  grid-column: 6;
+  justify-self: center;
+}
+
+.tree-node > .dir-warning {
+  grid-column: 4 / 6;
+  justify-self: center;
+}
+
+/* One column grid (035 req. 10): a workspace and a session row step in by --space-4; the project row does not. */
+.workspace-node,
+.session-node {
+  --tree-indent: var(--space-4);
 }
 
 .tree-node:hover {
@@ -175,8 +231,12 @@ button.needs-input:active:not(:disabled) {
   background: var(--color-selected-row);
 }
 
+/* The project row's chevron sits in the grid's first column, so its row button has no left padding. */
+.tree-node:not(.workspace-node):not(.session-node) > button.tree-item {
+  padding-left: 0;
+}
+
 button.tree-item {
-  flex: 1 1 56px;
   justify-content: flex-start;
   gap: var(--space-1);
   min-width: 0;
@@ -199,7 +259,13 @@ button.tree-item:hover:not(:disabled) {
   background: transparent;
 }
 
+/* The keyboard focus ring goes round the whole row (project, workspace or session), not only its name button. */
 button.tree-item:focus-visible {
+  outline: none;
+}
+
+.tree-node:has(> button.tree-item:focus-visible) {
+  outline: 2px solid var(--color-accent);
   outline-offset: -2px;
 }
 
@@ -210,12 +276,63 @@ button.tree-item:focus-visible {
 .tree-item__chevron {
   display: inline-flex;
   flex: none;
-  width: 16px;
+  justify-content: center;
   color: var(--color-muted);
 }
 
-.workspace-node {
-  padding-left: var(--space-2);
+/* Chevron of a workspace row (035): at least 24x24 px, outside the Tab order. Same look as
+   the project chevron: no frame or background at rest, the 24x24 area is shaded on hover and press only (035 layout). */
+/* The one slot size of a tree chevron: the project glyph, the workspace button and the empty session slot share it. */
+.tree-item__chevron,
+button.tree-chevron,
+.tree-chevron-slot {
+  width: var(--tree-chevron-slot);
+}
+
+/* Specificity beats the base icon-button states, which shade an expanded button (aria-expanded) and add an inset shadow
+   on press: the chevron has no frame or background at rest in either state. */
+button.icon-button.tree-chevron[aria-expanded] {
+  flex: none;
+  height: var(--tree-chevron-slot);
+  min-width: var(--tree-chevron-slot);
+  min-height: var(--tree-chevron-slot);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-muted);
+}
+
+button.icon-button.tree-chevron[aria-expanded]:hover:not(:disabled),
+button.icon-button.tree-chevron[aria-expanded]:active:not(:disabled) {
+  background: var(--color-hover-strong);
+  border-radius: var(--radius-control);
+  box-shadow: none;
+}
+
+/* The empty chevron slot of a session row (035 layout): keeps its name in the workspace name column. */
+.tree-chevron-slot {
+  flex: none;
+}
+
+/* The reserved menu column of a session row: its status lines up with the workspace status (035 req. 12). */
+.tree-menu-slot {
+  flex: none;
+  width: var(--control-h-sm);
+}
+
+.session-node .unread-dot {
+  flex: none;
+}
+
+/* A session row's status is icon-only on screen, like the workspace status: its label is still the accessible name. */
+.session-node .tree-status__visual .status-badge__text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .tree-name {
@@ -254,7 +371,12 @@ button.tree-item:focus-visible {
   padding: 0 var(--space-1);
 }
 
-/* The "..." button keeps its space; it shows on hover, focus, selection and while its menu is open. */
+/* The "..." button keeps its space; it shows on hover, focus, selection and while its menu is open. Its focus ring is drawn
+   inside its 24 px box, so it does not run over the status icon before it. */
+button.node-menu:focus-visible {
+  outline-offset: -2px;
+}
+
 button.node-menu {
   flex: none;
   min-width: 24px;
@@ -274,15 +396,15 @@ button.node-menu {
   flex: 0 0 auto;
 }
 
-/* The status slot takes only what its content needs, so the name keeps the rest of a narrow row. */
-/* The width of an unread dot, the gap and an icon-only badge: no trailing room, so "..." sits one gap away like the others. */
+/* The status slot is as wide as its content: the grid track (--tree-status-slot) is the same on every row. */
 .tree-slot-status {
-  min-width: 40px;
+  min-width: 0;
 }
 
+/* Gaps in the status cluster are one step (--space-2) each: count chip, unread dot, status badge, "..." button. */
 .tree-status__visual > .unread-dot {
   position: absolute;
-  left: 0;
+  left: var(--space-2);
   top: 50%;
   transform: translateY(-50%);
 }

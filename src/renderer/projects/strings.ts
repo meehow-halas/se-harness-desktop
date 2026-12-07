@@ -68,6 +68,12 @@ export const STRINGS = {
     resize: 'Resize shell',
     splitView: 'Split view',
   },
+  // Tree session rows and workspace chevrons (035).
+  sessionRows: {
+    expand: (name: string): string => `Expand ${name}`,
+    collapse: (name: string): string => `Collapse ${name}`,
+    unread: 'Unread',
+  },
   files: {
     title: 'Files',
     terminal: 'Terminal',

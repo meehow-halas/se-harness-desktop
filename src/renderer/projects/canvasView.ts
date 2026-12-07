@@ -65,6 +65,34 @@ export function tileStale(staleIds: Record<string, boolean>, sessionId: string, 
   return statusStale || staleIds[sessionId] === true;
 }
 
+type WorldRect = { x: number; y: number; width: number; height: number };
+
+// True when the whole world rectangle lies inside the viewport at this view's zoom (a partly visible rect is not).
+export function fullyVisible(view: CanvasView, rect: WorldRect, viewport: { width: number; height: number }): boolean {
+  const visible = visibleWorld(view, viewport);
+  return (
+    rect.x >= visible.x &&
+    rect.y >= visible.y &&
+    rect.x + rect.width <= visible.x + visible.width &&
+    rect.y + rect.height <= visible.y + visible.height
+  );
+}
+
+// The view after returning to the canvas from a session opened outside it (035 req. 8). A fully visible tile keeps the
+// view unchanged. Otherwise the view pans, zoom unchanged, to centre the frame, or the tile when the frame does not
+// fit the viewport at this zoom.
+export function returnView(
+  view: CanvasView,
+  tile: WorldRect,
+  frame: WorldRect,
+  viewport: { width: number; height: number },
+): CanvasView {
+  if (fullyVisible(view, tile, viewport)) return view;
+  const s = scaleOf(view);
+  const frameFits = frame.width * s <= viewport.width && frame.height * s <= viewport.height;
+  return centreOn(view, frameFits ? frame : tile, viewport);
+}
+
 // Centre a world rectangle in the viewport at the current zoom.
 export function centreOn(
   view: CanvasView,

@@ -1,15 +1,24 @@
 # Changelog
 
-## [0.8.0] - 2026-12-07
+## [Unreleased]
+
+### Changed
+
+- 035-session-rows-under-collapsible-workspaces-in-the-sidebar (2026-12-07): Session rows under collapsible workspaces in the sidebar tree, with aligned status tracks and one Tab stop per row
+
+## [0.9.0] - 2026-12-07
 
 ### Added
 
+- 035-session-rows-under-collapsible-workspaces-in-the-sidebar (2026-12-07): Workspaces in the sidebar tree have a chevron that lists their sessions (name, labelled status, unread mark); the list is in canvas order and follows start, end, rename and archive. A new workspace starts collapsed and expands on its first session. Keyboard: Up/Down, Right/Left, Enter. Grid tracks align status badges across rows; one Tab stop per visible row with a whole-row focus ring.
 - 031-browse-project-workspace-and-session-files-in-the-side-pane (2026-12-07): Browse project, workspace and session files in the side pane
 - 033-switch-focus-between-the-harness-and-the-side-pane (2026-12-07): Cmd+` (macOS) / Ctrl+` (Linux) moves focus between the session and the side pane (Terminal or Files) and leaves the pane open; in Replace it shows the session, in a hidden pane it shows the pane. Session menu item added.
 - 032-preview-files-in-the-side-pane (2026-12-07): Files side pane previews the selected file: text, Markdown (Source / Formatted), JSON (Pretty / Raw), CSV (Table / Raw, 5 000-row cap), source code with syntax colours and images; binary, too-large and unreadable files show metadata only. Previewer on the left, tree on the right, split draggable and saved. Cmd+J toggles the Terminal pane on macOS. New dependencies: markdown-it, dompurify, highlight.js.
 
 ### Changed
 
+- App icon: macOS build uses its own icon (`build/icon.icns`), Linux keeps `build/icon.png` (`mac.icon` / `linux.icon` in package.json).
+- 035: Opening a session from the command palette no longer centres the frame behind it. Back to canvas pans only when the session's tile is not fully visible, zoom unchanged.
 - Side-pane kind toggle (Terminal / Files) pressed state is flat (`--color-surface`) instead of a gradient, so the token-usage check passes (033 follow-up).
 - 034-retune-the-dark-and-light-themes-toward-claude-code-colours (2026-12-07): Dark and light themes retuned toward Claude Code colours: neutral grey surfaces, blue accent, neutral terminal background and text. ANSI colours, status hues and syntax hues unchanged.
 - 030-cycle-sessions-within-the-current-workspace (2026-12-06): Next/Previous session now cycle only within the open session's workspace
