@@ -1,7 +1,7 @@
 ---
 id: 034-retune-the-dark-and-light-themes-toward-claude-code-colours
 title: Retune the dark and light themes toward Claude Code colours
-status: todo
+status: done
 type: feature
 depends: []
 relates: []

@@ -10,6 +10,8 @@
 
 ### Changed
 
+- Side-pane kind toggle (Terminal / Files) pressed state is flat (`--color-surface`) instead of a gradient, so the token-usage check passes (033 follow-up).
+- 034-retune-the-dark-and-light-themes-toward-claude-code-colours (2026-12-07): Dark and light themes retuned toward Claude Code colours: neutral grey surfaces, blue accent, neutral terminal background and text. ANSI colours, status hues and syntax hues unchanged.
 - 030-cycle-sessions-within-the-current-workspace (2026-12-06): Next/Previous session now cycle only within the open session's workspace
 - 028-permanently-delete-an-archived-workspace (2026-12-06): Permanently delete an archived workspace: trash button, confirm dialog, main-process hard delete (0.6.0)
 - 027-public-release-workflow-and-pre-public-repository-audit (2026-12-06): Added tag-triggered release workflow publishing installers and checksums to GitHub Releases, CODEOWNERS, and release/pre-public audit docs.

@@ -1271,7 +1271,7 @@ button.archive-restore {
   box-shadow: none;
 }
 .side-pane__kinds > button.ghost[aria-pressed="true"] {
-  background: var(--gradient-selected);
+  background: var(--color-surface);
   color: var(--color-fg);
   font-weight: var(--weight-strong);
   box-shadow: var(--selection-tab);
