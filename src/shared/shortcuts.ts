@@ -17,6 +17,7 @@ export type ShortcutAction =
   | 'focusBar'
   | 'toggleShell'
   | 'files'
+  | 'switchFocus'
   | 'zoomIn'
   | 'zoomOut'
   | 'zoomReset';
@@ -55,6 +56,8 @@ export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
   { action: 'toggleShell', code: 'KeyT', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   { action: 'files', code: 'KeyF', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'yes', linux: 'no' }, platforms: ['mac'] },
   { action: 'files', code: 'KeyE', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'yes', linux: 'yes' }, platforms: ['linux'] },
+  // 033: Cmd+` on macOS, Ctrl+` on Linux. Moves focus between the harness and the side pane.
+  { action: 'switchFocus', code: 'Backquote', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomIn', code: 'Equal', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomOut', code: 'Minus', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomReset', code: 'Digit0', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
@@ -107,6 +110,7 @@ const KEY_LABELS: Record<string, string> = {
   BracketLeft: '[',
   BracketRight: ']',
   Tab: 'Tab',
+  Backquote: '`',
 };
 
 function keyLabel(code: string): string {
@@ -194,6 +198,7 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
         row('Focus session bar', chordsFor('focusBar', platform)),
         row('Switch between session and shell', chordsFor('toggleShell', platform)),
         row('Switch between session and files', chordsFor('files', platform)),
+        row('Switch focus between session and side pane', chordsFor('switchFocus', platform)),
         row('Copy', [copy]),
         row('Paste', [paste]),
       ],
@@ -230,7 +235,7 @@ export function menuCommandFor(action: ShortcutAction): string {
 export function parseMenuCommand(command: string): { action: ShortcutAction } | null {
   const known: readonly ShortcutAction[] = [
     'shortcutList', 'palette', 'newSession', 'backToCanvas', 'nextSession', 'previousSession',
-    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'files', 'zoomIn', 'zoomOut', 'zoomReset',
+    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'files', 'switchFocus', 'zoomIn', 'zoomOut', 'zoomReset',
   ];
   const action = known.find((k) => k === command);
   return action === undefined ? null : { action };
@@ -258,6 +263,7 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
     case 'focusBar':
     case 'toggleShell':
     case 'files':
+    case 'switchFocus':
       return state.sessionOpen;
     case 'zoomIn':
     case 'zoomOut':

@@ -36,6 +36,12 @@ describe('matchShortcut (018 table)', () => {
     ['mac Ctrl+J is no app chord (the terminal line feed)', press('KeyJ', { ctrlKey: true }), 'mac', null],
     ['linux Ctrl+J is no app chord (the terminal line feed)', press('KeyJ', { ctrlKey: true }), 'linux', null],
     ['linux Meta+J is no app chord (Cmd+J is macOS only)', press('KeyJ', { metaKey: true }), 'linux', null],
+    ['mac Cmd+` switches focus between session and side pane', press('Backquote', { metaKey: true }), 'mac', { action: 'switchFocus' }],
+    ['linux Ctrl+` switches focus between session and side pane', press('Backquote', { ctrlKey: true }), 'linux', { action: 'switchFocus' }],
+    ['mac Cmd+Shift+` is no app chord', press('Backquote', { metaKey: true, shiftKey: true }), 'mac', null],
+    ['linux Ctrl+Shift+` is no app chord', press('Backquote', { ctrlKey: true, shiftKey: true }), 'linux', null],
+    ['mac Ctrl+` is no app chord on macOS', press('Backquote', { ctrlKey: true }), 'mac', null],
+    ['mac Cmd+Alt+` is no app chord', press('Backquote', { metaKey: true, altKey: true }), 'mac', null],
   ])('%s', (_label, event, platform, expected) => {
     expect(matchShortcut(event, platform as 'mac' | 'linux')).toEqual(expected);
   });
@@ -111,6 +117,20 @@ describe('shortcut list and menu (one map)', () => {
     expect(electronAccelerator('nextNeedsInput', 'mac')).toBe('Shift+Cmd+J');
     expect(electronAccelerator('nextSession', 'mac')).toBe('Ctrl+Tab');
     expect(electronAccelerator('palette', 'linux')).toBeUndefined();
+  });
+
+  it('the focus switch (033) is a menu command enabled only with a session view open', () => {
+    expect(parseMenuCommand('switchFocus')).toEqual({ action: 'switchFocus' });
+    const onSession = { sessionOpen: true, canvas: false, hasWorkspace: true };
+    const onCanvas = { sessionOpen: false, canvas: true, hasWorkspace: true };
+    expect(menuItemEnabled('switchFocus', onSession)).toBe(true);
+    expect(menuItemEnabled('switchFocus', onCanvas)).toBe(false);
+  });
+
+  it('shows the focus switch chord as ⌘` on mac and Ctrl+` on Linux, with Cmd+` as the menu accelerator', () => {
+    expect(chordsFor('switchFocus', 'mac')).toEqual(['⌘`']);
+    expect(chordsFor('switchFocus', 'linux')).toEqual(['Ctrl+`']);
+    expect(electronAccelerator('switchFocus', 'mac')).toBe('Cmd+`');
   });
 
   it('parses menu commands and rejects unknown or out-of-range ones', () => {

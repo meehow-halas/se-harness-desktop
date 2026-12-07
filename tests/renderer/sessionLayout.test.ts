@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LAYOUT,
   displayedMode,
+  focusSwitch,
   displayedWidthPct,
   enteredLayout,
   keyWidthPct,
@@ -102,5 +103,19 @@ describe('togglePane (031 chords)', () => {
   it('switches kind and keeps it shown when it shows the other kind, keeping mode and width', () => {
     const shownShell = { ...hidden, mode: 'split' as const, shellWidthPct: 40, shellShown: true };
     expect(togglePane(shownShell, 'files')).toEqual({ ...shownShell, kind: 'files', shellShown: true });
+  });
+});
+
+describe('focus switch (033)', () => {
+  const split = { ...DEFAULT_LAYOUT, mode: 'split' as const, kind: 'shell' as const, shellShown: true };
+  it.each([
+    ['split, pane shown, focus in harness → to the pane', split, true, false, 'to-pane'],
+    ['split, pane shown, focus in pane → to the harness', split, true, true, 'to-harness'],
+    ['replace, pane shown → harness and pane hidden', { ...split, mode: 'replace' as const }, false, true, 'hide-pane'],
+    ['replace, pane shown, focus in harness → harness and pane hidden', { ...split, mode: 'replace' as const }, false, false, 'hide-pane'],
+    ['pane hidden in split → show the pane', { ...split, shellShown: false }, true, false, 'show-pane'],
+    ['pane hidden in replace → show the pane', { ...split, mode: 'replace' as const, shellShown: false }, false, false, 'show-pane'],
+  ])('%s', (_label, layout, isSplit, inPane, expected) => {
+    expect(focusSwitch(layout, isSplit, inPane)).toBe(expected);
   });
 });

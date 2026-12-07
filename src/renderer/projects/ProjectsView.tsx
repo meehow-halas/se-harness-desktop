@@ -26,6 +26,7 @@ import {
   displayedMode,
   displayedWidthPct,
   enteredLayout,
+  focusSwitch,
   keyWidthPct,
   layoutJson,
   layoutKey,
@@ -415,6 +416,28 @@ export function ProjectsView() {
   const pendingShowRef = useRef<string | null>(null);
   // The kind asked for while the layout loads (031): Files from the palette, the menu or the chord.
   const pendingKindRef = useRef<PaneKind | null>(null);
+  // Focus chord (033): the side-pane element that last had focus (in memory, per open view), and a pane focus that waits
+  // until the pane is mounted (Replace or hidden pane).
+  const lastPaneFocus = useRef<{ sessionId: string; el: HTMLElement } | null>(null);
+  const pendingPaneFocus = useRef<PaneKind | null>(null);
+  useEffect(() => {
+    // A pending focus belongs to the session it was asked in: a session change drops it.
+    pendingPaneFocus.current = null;
+    if (openSession === null) return;
+    const sessionId = openSession.id;
+    function onFocusIn(e: FocusEvent): void {
+      if (!(e.target instanceof HTMLElement) || e.target.closest('.side-pane') === null) return;
+      lastPaneFocus.current = { sessionId, el: e.target };
+    }
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, [openSession]);
+  useEffect(() => {
+    const kind = pendingPaneFocus.current;
+    if (kind === null || sessionLayoutNow === null || !sessionLayoutNow.shellShown) return;
+    pendingPaneFocus.current = null;
+    focusPaneTarget(kind);
+  });
   // The body's width (for the 320 px rule) and the splitter's drag value while a drag is running.
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const bodyObserver = useRef<ResizeObserver | null>(null);
@@ -601,6 +624,46 @@ export function ProjectsView() {
         document.querySelector<HTMLElement>('.side-pane .xterm-helper-textarea')?.focus();
       }
     });
+  }
+
+  // Focus into the pane (033 D2): the element that last had focus in it, if still mounted; else the kind's default target.
+  function focusPaneTarget(kind: PaneKind): void {
+    requestAnimationFrame(() => {
+      const remembered = lastPaneFocus.current;
+      if (remembered !== null && remembered.sessionId === openSession?.id && remembered.el.isConnected && remembered.el.closest('.side-pane') !== null) {
+        remembered.el.focus();
+        return;
+      }
+      focusPaneContent(kind);
+    });
+  }
+
+  // Focus chord (033): Split with the pane shown moves focus between harness and pane (pane kind, width, mode unchanged).
+  // Replace with the pane shown switches the body to the harness and hides the pane. A hidden pane is shown with its
+  // stored kind and focused once mounted.
+  function switchFocusPane(): void {
+    if (openSession === null || sessionLayoutNow === null) return;
+    const layout = sessionLayoutNow;
+    const inPane = (document.activeElement?.closest('.side-pane') ?? null) !== null;
+    const plan = focusSwitch(layout, displayedMode(layout, bodyPx) === 'split', inPane);
+    if (plan === 'to-harness' || plan === 'hide-pane') {
+      if (plan === 'hide-pane') updateSessionLayout({ shellShown: false });
+      setAnnouncement(STRINGS.switchFocus.harness);
+      requestAnimationFrame(() => terminalRef.current?.focus());
+      return;
+    }
+    if (plan === 'to-pane') {
+      setAnnouncement(paneFocusText(layout.kind));
+      focusPaneTarget(layout.kind);
+      return;
+    }
+    // show-pane: the pane mounts first; its focus waits for the layout effect above.
+    updateSessionLayout({ shellShown: true });
+    pendingPaneFocus.current = layout.kind;
+    setAnnouncement(paneFocusText(layout.kind));
+  }
+  function paneFocusText(kind: PaneKind): string {
+    return kind === 'files' ? STRINGS.switchFocus.files : STRINGS.switchFocus.terminal;
   }
 
   // The bar's Terminal | Files switch (031 D3): shows the other kind; the pressed kind is left as it is.
@@ -874,6 +937,8 @@ export function ProjectsView() {
       toggleSessionShell();
     } else if (action === 'files') {
       togglePaneKind('files');
+    } else if (action === 'switchFocus') {
+      switchFocusPane();
     }
   }
 

@@ -94,6 +94,15 @@ export function layoutJson(layout: SessionLayout): JsonValue {
   return { mode: layout.mode, kind: layout.kind, shellWidthPct: layout.shellWidthPct, shellShown: layout.shellShown };
 }
 
+// The focus chord (033, Cmd+` on macOS, Ctrl+` on Linux): what it does now. `split` is the displayed mode, `inPane` whether focus is in the pane.
+export type FocusSwitch = 'to-harness' | 'to-pane' | 'hide-pane' | 'show-pane';
+
+export function focusSwitch(layout: SessionLayout, split: boolean, inPane: boolean): FocusSwitch {
+  if (layout.shellShown && split) return inPane ? 'to-harness' : 'to-pane';
+  if (layout.shellShown) return 'hide-pane';
+  return 'show-pane';
+}
+
 // The Terminal and Files chords (031): hidden → show that kind; shown with that kind → hide; shown with the other kind →
 // switch to that kind. The width and the mode stay as they are.
 export function togglePane(layout: SessionLayout, kind: PaneKind): SessionLayout {
