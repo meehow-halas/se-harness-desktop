@@ -14,7 +14,8 @@ The Files side pane (031) shows a read-only preview of the selected file on the 
 4. Markdown rendering and code highlighting, using the library chosen in D-L1 (see the spec). Sanitise Markdown HTML; no scripts, no remote loads. JSON (Pretty / Raw, invalid-JSON fallback) and CSV (Table / Raw, RFC 4180 parser, 5 000-row cap, field-count marker) are pure functions with direct unit tests; no new dependency for them.
 5. Layout: vertical split inside the Files area, drag and keyboard splitter, clamp with `MIN_PANE_PX`, `MIN_WIDTH_PCT`, `MAX_WIDTH_PCT` from `src/renderer/shells/sessionLayout.ts`; persist the value in the settings key-value store.
 6. CSS in `src/renderer/styles/sessions.css` (Files area) using tokens from `src/renderer/styles/tokens.css`; no new hex colours.
-7. Changelog and version bump (product change under `src/`): patch if only fixes, minor for new behaviour (this is a minor bump; ask for approval first per CLAUDE.md).
+7. Shortcuts: add a macOS-only Cmd+J `toggleShell` row to `SHORTCUT_BINDINGS` in `src/shared/shortcuts.ts`, before the Cmd+Shift+T row, which stays (D-K1, decided). Tests in `tests/renderer/shortcuts.test.ts` (Cmd+J, Ctrl+J, Cmd+Shift+J, Cmd+Shift+T, chord text, menu accelerator). Linux rows unchanged: Ctrl+Shift+T, Ctrl+Shift+E, Ctrl+Shift+F search; Ctrl+J not taken (D-K2, D-K3, decided).
+8. Changelog and version bump (product change under `src/`): patch if only fixes, minor for new behaviour (this is a minor bump; ask for approval first per CLAUDE.md).
 
 ## New dependencies
 
@@ -36,3 +37,5 @@ Depends on D-L1 in the spec. Default recommendation: a Markdown parser with HTML
 - `src/shared/filesSettings.ts` hidden-pattern behaviour.
 - Layout format in `sessionLayout.ts` `SessionLayout` (only read the constants).
 - Insert-path behaviour (Enter and drag) in the tree.
+- `src/renderer/terminal/chords.ts` and the terminal key handler in `src/renderer/terminal/TerminalView.tsx`: Ctrl+J must keep reaching the PTY.
+- `togglePane` rule in `src/renderer/shells/sessionLayout.ts` and the Linux chords (Ctrl+Shift+T, Ctrl+Shift+E, Ctrl+Shift+F search).
