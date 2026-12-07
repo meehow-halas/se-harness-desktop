@@ -1,0 +1,212 @@
+#!/bin/sh
+# session-spawn detect
+# session-spawn start --name <KEY> --prompt <text> [--model <m>]
+# session-spawn list [--name <KEY>]
+# session-spawn get <id>
+# The only place a skill talks to sehd (seh-desktop session control): detect it,
+# start a child session, list sessions, read one. Without sehd (no SEHD_SOCKET
+# or SEHD_TOKEN, or no sehd on PATH) every subcommand prints UNCHANGED with
+# "spawn: host": the skill falls back to sessionSpawn from hosts.json.
+# "phase" is the only field a skill decides on:
+#   finished  status idle and last_turn_end set
+#   failed    lifecycle.state or status exited, killed, lost or error
+#   waiting   status needs_input (the app sends no wake for it)
+#   running   anything else
+# The child runs on the orchestrator's harness: no --harness is passed.
+
+. "$(dirname "$0")/lib.sh"
+
+usage='usage: session-spawn detect | start --name <KEY> --prompt <text> [--model <m>] | list [--name <KEY>] | get <id>'
+
+sehd_detected() {
+  [ -n "${SEHD_SOCKET:-}" ] && [ -n "${SEHD_TOKEN:-}" ] && command -v sehd >/dev/null 2>&1
+}
+
+host_fallback() {
+  unchanged "spawn: host"
+}
+
+require_node() {
+  if ! command -v node >/dev/null 2>&1; then
+    blocked "node is not available" "install node and retry session-spawn"
+  fi
+}
+
+errfile=$(mktemp)
+trap 'rm -f "$errfile"' EXIT
+
+# Run sehd with the given argv; stdout in $sehd_out. BLOCKED naming $1 (what
+# was asked) with the first stderr line when sehd fails.
+run_sehd() {
+  _what=$1
+  shift
+  sehd_out=
+  _src=0
+  sehd_out=$(sehd "$@" 2>"$errfile") || _src=$?
+  if [ "$_src" -ne 0 ]; then
+    _reason=$(sed -n '1p' "$errfile")
+    if [ -z "$_reason" ]; then
+      _reason="exit $_src, no reason given"
+    fi
+    blocked "sehd refused $_what: $_reason" "run the printed command in a new session"
+  fi
+}
+
+# stdin: one session object or an array of them. Prints the fields a skill
+# reads. mode: id (id and name), list (one line per session, filtered by name
+# $2 when set), get.
+json_view() {
+  node -e '
+var mode = process.argv[1];
+var want = process.argv[2];
+var data;
+try { data = JSON.parse(require("fs").readFileSync(0, "utf8")); } catch (e) { process.exit(2); }
+function str(v) { return v === undefined || v === null ? "" : String(v); }
+function phase(s) {
+  var life = s.lifecycle && typeof s.lifecycle === "object" ? str(s.lifecycle.state) : "";
+  var status = str(s.status);
+  var bad = ["exited", "killed", "lost", "error"];
+  if (bad.indexOf(life) !== -1 || bad.indexOf(status) !== -1) return "failed";
+  if (status === "needs_input") return "waiting";
+  if (status === "idle" && str(s.last_turn_end) !== "") return "finished";
+  return "running";
+}
+function life(s) { return s.lifecycle && typeof s.lifecycle === "object" ? str(s.lifecycle.state) : ""; }
+if (mode === "id") {
+  if (!data || typeof data !== "object" || Array.isArray(data) || str(data.id) === "") process.exit(2);
+  console.log(str(data.id));
+  console.log(str(data.name));
+} else if (mode === "list") {
+  if (!Array.isArray(data)) process.exit(2);
+  data.forEach(function (s) {
+    if (!s || typeof s !== "object") return;
+    if (want !== "" && str(s.name) !== want) return;
+    console.log("session: " + str(s.name) + " id=" + str(s.id) + " phase=" + phase(s) +
+      " status=" + str(s.status) + " state=" + life(s));
+  });
+} else {
+  if (!data || typeof data !== "object" || Array.isArray(data)) process.exit(2);
+  console.log("name: " + str(data.name));
+  console.log("id: " + str(data.id));
+  console.log("phase: " + phase(data));
+  console.log("status: " + str(data.status));
+  console.log("state: " + life(data));
+  console.log("last_turn_end: " + (str(data.last_turn_end) === "" ? "n/a" : str(data.last_turn_end)));
+  if (data.last_reply === null || data.last_reply === undefined) console.log("last_reply: n/a");
+  else { console.log("last_reply:"); console.log(String(data.last_reply)); }
+}
+' "$1" "${2-}"
+}
+
+# Print the JSON view of $sehd_out, or BLOCKED when it does not parse.
+view() {
+  _vrc=0
+  _vout=$(printf '%s' "$sehd_out" | json_view "$@") || _vrc=$?
+  if [ "$_vrc" -ne 0 ]; then
+    blocked "unreadable sehd output" "retry session-spawn, or run the printed command in a new session"
+  fi
+  view_out=$_vout
+}
+
+cmd=${1-}
+if [ $# -gt 0 ]; then
+  shift
+fi
+
+case $cmd in
+  detect)
+    if [ $# -gt 0 ]; then
+      blocked "unexpected argument $1" "$usage"
+    fi
+    if sehd_detected; then
+      ok "spawn: sehd"
+    fi
+    host_fallback
+    ;;
+  start)
+    name=
+    prompt=
+    model=
+    while [ $# -gt 0 ]; do
+      case $1 in
+        --name | --prompt | --model)
+          if [ $# -lt 2 ]; then
+            blocked "missing value for $1" "$usage"
+          fi
+          case $1 in
+            --name) name=$2 ;;
+            --prompt) prompt=$2 ;;
+            --model) model=$2 ;;
+          esac
+          shift 2
+          ;;
+        *)
+          blocked "unexpected argument $1" "$usage"
+          ;;
+      esac
+    done
+    if [ -z "$name" ] || [ -z "$prompt" ]; then
+      blocked "start needs --name and --prompt" "$usage"
+    fi
+    if ! sehd_detected; then
+      host_fallback
+    fi
+    require_node
+    if [ -n "$model" ]; then
+      run_sehd "$name" session start --prompt "$prompt" --name "$name" --model "$model"
+    else
+      run_sehd "$name" session start --prompt "$prompt" --name "$name"
+    fi
+    view id
+    id=$(printf '%s\n' "$view_out" | sed -n '1p')
+    rname=$(printf '%s\n' "$view_out" | sed -n '2p')
+    ok "id: $id" "name: $rname"
+    ;;
+  list)
+    name=
+    while [ $# -gt 0 ]; do
+      case $1 in
+        --name)
+          if [ $# -lt 2 ]; then
+            blocked "missing value for --name" "$usage"
+          fi
+          name=$2
+          shift 2
+          ;;
+        *)
+          blocked "unexpected argument $1" "$usage"
+          ;;
+      esac
+    done
+    if ! sehd_detected; then
+      host_fallback
+    fi
+    require_node
+    run_sehd "session list" session list
+    view list "$name"
+    printf 'OK\n'
+    if [ -n "$view_out" ]; then
+      printf '%s\n' "$view_out"
+    fi
+    ;;
+  get)
+    if [ $# -ne 1 ] || [ -z "$1" ]; then
+      blocked "get needs exactly one session id" "$usage"
+    fi
+    sid=$1
+    case $sid in
+      -*) blocked "invalid session id $sid" "$usage" ;;
+    esac
+    if ! sehd_detected; then
+      host_fallback
+    fi
+    require_node
+    run_sehd "session $sid" session get "$sid"
+    view get
+    printf 'OK\n'
+    printf '%s\n' "$view_out"
+    ;;
+  *)
+    blocked "unknown or missing subcommand" "$usage"
+    ;;
+esac

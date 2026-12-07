@@ -119,6 +119,7 @@ const api: SehApi = {
   },
   files: {
     list: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesList, scope, relPath),
+    readPreview: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesReadPreview, scope, relPath),
     watch: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesWatch, scope, relPath),
     unwatch: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesUnwatch, scope, relPath),
     onChanged: (listener: (event: FilesChangedEvent) => void) => {

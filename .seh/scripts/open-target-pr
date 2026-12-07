@@ -1,0 +1,77 @@
+#!/bin/sh
+# open-target-pr <branch> [--title <text>] [--body <text>]
+# gh pr create --base <agents.baseBranch> --head <branch>
+# Does not merge the pull request. PR disabled in agents.git: UNCHANGED.
+# Invoked as .seh/scripts/open-target-pr after seh install.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=0
+. "$(dirname "$0")/lib-project.sh"
+
+git_gate
+require_git
+usage='usage: open-target-pr <branch> [--title <text>] [--body <text>]'
+branch=
+title=
+body=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --title)
+      if [ $# -lt 2 ]; then
+        blocked "missing value for --title" "$usage"
+      fi
+      title=$2
+      shift 2
+      ;;
+    --body)
+      if [ $# -lt 2 ]; then
+        blocked "missing value for --body" "$usage"
+      fi
+      body=$2
+      shift 2
+      ;;
+    -*)
+      blocked "unknown option $1" "$usage"
+      ;;
+    *)
+      if [ -n "$branch" ]; then
+        blocked "unexpected arguments" "$usage"
+      fi
+      branch=$1
+      shift
+      ;;
+  esac
+done
+if [ -z "$branch" ]; then
+  blocked "missing target branch name" "$usage"
+fi
+
+read_base_branch
+base=$SEH_BASE_BRANCH
+require_target "$branch"
+git_op_gate pr ""
+
+if ! command -v gh >/dev/null 2>&1; then
+  blocked "gh is not available" "install GitHub CLI (gh) and retry open-target-pr"
+fi
+
+require_gh_account open-target-pr
+
+if ! existing=$(seh_gh pr list --head "$branch" --base "$base" --state open --json url --jq '.[0].url // empty' 2>&1); then
+  blocked "gh pr list failed ($existing)" "fix the gh error, then retry open-target-pr"
+fi
+if [ -n "$existing" ]; then
+  unchanged "branch: $branch" "base: $base" "url: $existing"
+fi
+
+# Always both: --fill would read the local branches, and the local target stays
+# behind the task PRs merged on origin.
+if [ -z "$title" ]; then
+  title="Merge $branch into $base"
+fi
+
+if ! url=$(seh_gh pr create --base "$base" --head "$branch" --title "$title" --body "$body" 2>&1); then
+  blocked "pull request failed ($url)" "fix the gh error, then retry open-target-pr"
+fi
+
+ok "branch: $branch" "base: $base" "url: $url"

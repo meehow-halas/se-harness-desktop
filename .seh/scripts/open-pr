@@ -1,0 +1,113 @@
+#!/bin/sh
+# open-pr <task> [--target <branch>] [--title <text>] [--body <text>] [--user-request <words>]
+# gh pr create --base <agents.baseBranch, or --target> --head <task>
+# Does not merge the pull request. PR disabled in agents.git: UNCHANGED, unless
+# --user-request carries the user's explicit request.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=1
+. "$(dirname "$0")/lib-project.sh"
+
+git_gate
+require_git
+
+task=
+title=
+body=
+user_request=
+target=
+has_target=
+usage='usage: open-pr <task> [--target <branch>] [--title <text>] [--body <text>] [--user-request <words>]'
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    --target)
+      if [ $# -lt 2 ]; then
+        blocked "missing value for --target" "$usage"
+      fi
+      target=$2
+      has_target=yes
+      shift 2
+      ;;
+    --title)
+      if [ $# -lt 2 ]; then
+        blocked "missing value for --title" "$usage"
+      fi
+      title=$2
+      shift 2
+      ;;
+    --body)
+      if [ $# -lt 2 ]; then
+        blocked "missing value for --body" "$usage"
+      fi
+      body=$2
+      shift 2
+      ;;
+    --user-request)
+      require_user_request "${2-}"
+      user_request=$2
+      shift 2
+      ;;
+    --*)
+      blocked "unknown option $1" "$usage"
+      ;;
+    *)
+      if [ -n "$task" ]; then
+        blocked "unexpected arguments" "$usage"
+      fi
+      task=$1
+      shift
+      ;;
+  esac
+done
+
+require_task "$task"
+read_base_branch
+require_not_base "$task" "$SEH_BASE_BRANCH"
+if [ -n "$has_target" ]; then
+  use_target "$target"
+fi
+base=$SEH_BASE_BRANCH
+git_op_gate pr "$user_request"
+
+if ! command -v gh >/dev/null 2>&1; then
+  blocked "gh is not available" "install GitHub CLI (gh) and retry open-pr"
+fi
+
+resolve_task_branch "$task"
+branch=$SEH_BRANCH
+if ! local_branch_exists "$branch"; then
+  hint=$(missing_branch_hint "$task" open-pr)
+  blocked "task branch $branch does not exist" "$hint"
+fi
+
+require_gh_account open-pr
+
+# Only an open PR counts: a closed or merged PR for the same branch name
+# must not block a new one.
+# With a target only a PR into it counts.
+set -- --head "$branch"
+if [ -n "$has_target" ]; then
+  set -- "$@" --base "$base"
+fi
+existing=$(seh_gh pr list "$@" --state open --json url --jq '.[0].url // empty' 2>/dev/null || true)
+if [ -n "$existing" ]; then
+  unchanged "branch: $branch" "base: $base" "head: $branch" "url: $existing"
+fi
+
+set -- seh_gh pr create --base "$base" --head "$branch"
+if [ -n "$title" ]; then
+  set -- "$@" --title "$title"
+fi
+if [ -n "$body" ]; then
+  set -- "$@" --body "$body"
+fi
+if [ -z "$title" ] && [ -z "$body" ]; then
+  set -- "$@" --fill
+fi
+
+if ! url=$("$@" 2>&1); then
+  blocked "pull request failed ($url)" "fix the gh error, then retry open-pr"
+fi
+
+ok "branch: $branch" "base: $base" "head: $branch" "url: $url"

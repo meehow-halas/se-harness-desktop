@@ -5,12 +5,18 @@
 ### Added
 
 - 031-browse-project-workspace-and-session-files-in-the-side-pane (2026-12-07): Browse project, workspace and session files in the side pane
+- 032-preview-files-in-the-side-pane (2026-12-07): Files side pane previews the selected file: text, Markdown (Source / Formatted), JSON (Pretty / Raw), CSV (Table / Raw, 5 000-row cap), source code with syntax colours and images; binary, too-large and unreadable files show metadata only. Previewer on the left, tree on the right, split draggable and saved. Cmd+J toggles the Terminal pane on macOS. New dependencies: markdown-it, dompurify, highlight.js.
 
 ### Changed
 
 - 030-cycle-sessions-within-the-current-workspace (2026-12-06): Next/Previous session now cycle only within the open session's workspace
 - 028-permanently-delete-an-archived-workspace (2026-12-06): Permanently delete an archived workspace: trash button, confirm dialog, main-process hard delete (0.6.0)
 - 027-public-release-workflow-and-pre-public-repository-audit (2026-12-06): Added tag-triggered release workflow publishing installers and checksums to GitHub Releases, CODEOWNERS, and release/pre-public audit docs.
+
+### Fixed
+
+- Open shell: starting a shell failed with "tmux did not answer" when the app's tmux server was not running yet (no socket). Now an absent server counts as no shell, so the shell starts.
+- Project details: closing the output dialog of a session opened from its button reopened it at once (X and Esc had no effect). The session now opens once.
 
 ## [0.7.0] - 2026-12-06
 

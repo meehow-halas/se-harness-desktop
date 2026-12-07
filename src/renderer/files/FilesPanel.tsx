@@ -4,6 +4,8 @@ import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu, type MenuItem } from '../ui/Menu';
 import { STRINGS } from '../projects/strings';
+import { FilePreviewer } from './FilePreviewer';
+import { FilesSplit } from './FilesSplit';
 import {
   FILES_DRAG_TYPE,
   entryAccessibleName,
@@ -41,6 +43,8 @@ export function FilesPanel({
   const [selected, setSelected] = useState<string[]>([]);
   const [focusPath, setFocusPath] = useState<string | null>(null);
   const [anchor, setAnchor] = useState<string | null>(null);
+  // The file the previewer shows (032): set by selecting a file; a folder never changes it.
+  const [previewEntry, setPreviewEntry] = useState<FileEntryDto | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const treeRef = useRef<HTMLDivElement | null>(null);
   // The expanded set for the watcher and the change listener, which run outside the render.
@@ -146,6 +150,16 @@ export function FilesPanel({
     setRefreshing(false);
   }
 
+  // Scope change: the previewed file belongs to the old scope.
+  useEffect(() => {
+    setPreviewEntry(null);
+  }, [key]);
+
+  // Loads a file into the previewer. Folders are ignored: the preview stays on the last file (032).
+  function previewIfFile(entry: FileEntryDto) {
+    if (entry.kind !== 'directory') setPreviewEntry(entry);
+  }
+
   function selectOnly(path: string) {
     setSelected([path]);
     setAnchor(path);
@@ -155,6 +169,7 @@ export function FilesPanel({
   function onRowClick(e: MouseEvent, row: Extract<TreeRow, { type: 'entry' }>) {
     const path = row.entry.path;
     setFocusPath(path);
+    previewIfFile(row.entry);
     if (e.shiftKey && anchor !== null) {
       const from = entryRows.findIndex((r) => r.entry.path === anchor);
       const to = entryRows.findIndex((r) => r.entry.path === path);
@@ -198,7 +213,10 @@ export function FilesPanel({
     if (delta === 'first') next = 0;
     else if (delta === 'last') next = entryRows.length - 1;
     else next = Math.min(entryRows.length - 1, Math.max(0, (index === -1 ? 0 : index) + delta));
-    setFocusPath(entryRows[next].entry.path);
+    const landed = entryRows[next].entry;
+    setFocusPath(landed.path);
+    // Arrow keys preview the file; the selection stays as it was, so Enter and drag insert the same paths (031).
+    previewIfFile(landed);
   }
 
   function onTreeKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -262,122 +280,126 @@ export function FilesPanel({
 
   return (
     <div className="files-panel">
-      <div className="files-panel__toolbar">
-        <span className="files-panel__name">{name}</span>
-        <Button
-          type="button"
-          iconOnly
-          aria-label={STRINGS.files.refresh}
-          title={STRINGS.files.refresh}
-          className="icon-button compact"
-          isDisabled={refreshing}
-          aria-busy={refreshing}
-          onPress={() => void refresh()}
-        >
-          <Icon name="refresh" />
-        </Button>
-      </div>
-      {rootState?.kind === 'error' ? (
-        <div className="files-panel__banner" role="alert">
-          <span>
-            {rootState.reason.startsWith('Folder not found: ')
-              ? STRINGS.files.notFound(rootState.reason.slice('Folder not found: '.length))
-              : STRINGS.files.cantRead(rootState.reason)}
-          </span>
-          <Button type="button" className="compact" onPress={() => void readFolder('')}>
-            {STRINGS.files.tryAgain}
+      <FilesSplit
+        preview={<FilePreviewer scope={scope} entry={previewEntry} />}
+        tree={
+          <div className="files-panel__tree">
+          <Button
+            type="button"
+            iconOnly
+            aria-label={STRINGS.files.refresh}
+            title={STRINGS.files.refresh}
+            className="icon-button compact files-panel__refresh"
+            isDisabled={refreshing}
+            aria-busy={refreshing}
+            onPress={() => void refresh()}
+          >
+            <Icon name="refresh" />
           </Button>
-        </div>
-      ) : rootState?.kind === 'loading' || rootState === undefined ? (
-        <div className="files-panel__skeleton" role="status" aria-label={STRINGS.files.loading}>
-          <span /> <span /> <span />
-        </div>
-      ) : (
-        <div
-          ref={treeRef}
-          role="tree"
-          aria-label={STRINGS.files.treeLabel}
-          className="files-tree"
-          onKeyDown={onTreeKey}
-          aria-multiselectable="true"
-        >
-          {rows.map((row) => {
-            if (row.type === 'loading') {
+        {rootState?.kind === 'error' ? (
+          <div className="files-panel__banner" role="alert">
+            <span>
+              {rootState.reason.startsWith('Folder not found: ')
+                ? STRINGS.files.notFound(rootState.reason.slice('Folder not found: '.length))
+                : STRINGS.files.cantRead(rootState.reason)}
+            </span>
+            <Button type="button" className="compact" onPress={() => void readFolder('')}>
+              {STRINGS.files.tryAgain}
+            </Button>
+          </div>
+        ) : rootState?.kind === 'loading' || rootState === undefined ? (
+          <div className="files-panel__skeleton" role="status" aria-label={STRINGS.files.loading}>
+            <span /> <span /> <span />
+          </div>
+        ) : (
+          <div
+            ref={treeRef}
+            role="tree"
+            aria-label={STRINGS.files.treeLabel}
+            className="files-tree"
+            onKeyDown={onTreeKey}
+            aria-multiselectable="true"
+          >
+            {rows.map((row) => {
+              if (row.type === 'loading') {
+                return (
+                  <div key={row.key} role="presentation" className="files-row files-row--status" style={{ paddingInlineStart: `${row.level * 16}px` }}>
+                    {STRINGS.files.loading}
+                  </div>
+                );
+              }
+              if (row.type === 'empty') {
+                return (
+                  <div key={row.key} role="presentation" className="files-row files-row--status files-row--dim" style={{ paddingInlineStart: `${row.level * 16}px` }}>
+                    {STRINGS.files.empty}
+                  </div>
+                );
+              }
+              if (row.type === 'error') {
+                return (
+                  <div key={row.key} role="presentation" className="files-row files-row--status" style={{ paddingInlineStart: `${row.level * 16}px` }}>
+                    <span>{STRINGS.files.cantRead(row.reason)}</span>{' '}
+                    <Button type="button" className="compact" onPress={() => void readFolder(row.parent)}>
+                      {STRINGS.files.tryAgain}
+                    </Button>
+                  </div>
+                );
+              }
+              const { entry } = row;
+              const isSelected = selected.includes(entry.path);
+              const isDir = entry.kind === 'directory';
               return (
-                <div key={row.key} role="presentation" className="files-row files-row--status" style={{ paddingInlineStart: `${row.level * 16}px` }}>
-                  {STRINGS.files.loading}
+                <div
+                  key={row.key}
+                  role="treeitem"
+                  data-path={entry.path}
+                  aria-level={row.level}
+                  aria-expanded={isDir ? row.expanded : undefined}
+                  aria-selected={isSelected}
+                  aria-label={entryAccessibleName(entry)}
+                  tabIndex={focusable(entry.path) ? 0 : -1}
+                  title={entry.name}
+                  draggable={session}
+                  onDragStart={(e) => onDragStart(e, row)}
+                  onClick={(e) => onRowClick(e, row)}
+                  onDoubleClick={() => toggleRow(row)}
+                  onFocus={() => setFocusPath(entry.path)}
+                  onContextMenu={(e) => {
+                    if (!session) return;
+                    e.preventDefault();
+                    setFocusPath(entry.path);
+                    if (!selected.includes(entry.path)) selectOnly(entry.path);
+                    menu.openAtPoint(e.clientX, e.clientY, e.currentTarget);
+                  }}
+                  className={[
+                    'files-row',
+                    isSelected ? 'is-selected' : null,
+                    entry.ignored ? 'files-row--ignored' : null,
+                  ].filter(Boolean).join(' ')}
+                  style={{ paddingInlineStart: `${row.level * 16}px` }}
+                >
+                  {isDir ? (
+                    <span
+                      className="files-row__chevron"
+                      aria-hidden="true"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleRow(row);
+                      }}
+                    >
+                      {refreshing && dirs[entry.path]?.kind === 'loading' ? <Icon name="spinner" /> : <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} />}
+                    </span>
+                  ) : null}
+                  <Icon name={entry.kind === 'directory' ? 'folder' : entry.kind === 'symlink' ? 'link' : 'file'} />
+                  <span className="files-row__name">{entry.name}</span>
                 </div>
               );
-            }
-            if (row.type === 'empty') {
-              return (
-                <div key={row.key} role="presentation" className="files-row files-row--status files-row--dim" style={{ paddingInlineStart: `${row.level * 16}px` }}>
-                  {STRINGS.files.empty}
-                </div>
-              );
-            }
-            if (row.type === 'error') {
-              return (
-                <div key={row.key} role="presentation" className="files-row files-row--status" style={{ paddingInlineStart: `${row.level * 16}px` }}>
-                  <span>{STRINGS.files.cantRead(row.reason)}</span>{' '}
-                  <Button type="button" className="compact" onPress={() => void readFolder(row.parent)}>
-                    {STRINGS.files.tryAgain}
-                  </Button>
-                </div>
-              );
-            }
-            const { entry } = row;
-            const isSelected = selected.includes(entry.path);
-            const isDir = entry.kind === 'directory';
-            return (
-              <div
-                key={row.key}
-                role="treeitem"
-                data-path={entry.path}
-                aria-level={row.level}
-                aria-expanded={isDir ? row.expanded : undefined}
-                aria-selected={isSelected}
-                aria-label={entryAccessibleName(entry)}
-                tabIndex={focusable(entry.path) ? 0 : -1}
-                title={entry.name}
-                draggable={session}
-                onDragStart={(e) => onDragStart(e, row)}
-                onClick={(e) => onRowClick(e, row)}
-                onDoubleClick={() => toggleRow(row)}
-                onFocus={() => setFocusPath(entry.path)}
-                onContextMenu={(e) => {
-                  if (!session) return;
-                  e.preventDefault();
-                  setFocusPath(entry.path);
-                  if (!selected.includes(entry.path)) selectOnly(entry.path);
-                  menu.openAtPoint(e.clientX, e.clientY, e.currentTarget);
-                }}
-                className={[
-                  'files-row',
-                  isSelected ? 'is-selected' : null,
-                  entry.ignored ? 'files-row--ignored' : null,
-                ].filter(Boolean).join(' ')}
-                style={{ paddingInlineStart: `${row.level * 16}px` }}
-              >
-                {isDir ? (
-                  <span
-                    className="files-row__chevron"
-                    aria-hidden="true"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleRow(row);
-                    }}
-                  >
-                    {refreshing && dirs[entry.path]?.kind === 'loading' ? <Icon name="spinner" /> : <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} />}
-                  </span>
-                ) : null}
-                <Icon name={entry.kind === 'directory' ? 'folder' : entry.kind === 'symlink' ? 'link' : 'file'} />
-                <span className="files-row__name">{entry.name}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
+            })}
+          </div>
+        )}
+          </div>
+        }
+      />
       {session ? (
         <Menu menu={menu} label={STRINGS.files.region(name)} items={menuItems} />
       ) : null}

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { IPC, type FileEntryDto } from '../../src/shared/api';
+import { IPC, type FileEntryDto, type FilePreviewDto } from '../../src/shared/api';
 import { openDatabase, type Db } from '../../src/main/db/database';
 import { KeyValueStore } from '../../src/main/db/keyValueStore';
 import { runMigrations } from '../../src/main/db/migrate';
@@ -33,6 +33,14 @@ function list(scope: unknown, relPath: unknown): Promise<FileEntryDto[]> {
   if (!handler) throw new Error('files:list is not registered');
   return Promise.resolve().then(() => handler(undefined, scope, relPath) as FileEntryDto[]);
 }
+
+function preview(scope: unknown, relPath: unknown): Promise<FilePreviewDto> {
+  const handler = handlers.get(IPC.filesReadPreview);
+  if (!handler) throw new Error('files:readPreview is not registered');
+  return Promise.resolve().then(() => handler(undefined, scope, relPath) as FilePreviewDto);
+}
+
+const PROJECT = { kind: 'project', id: 'p1' } as const;
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'seh-files-ipc-'));
@@ -98,5 +106,117 @@ describe('files:list IPC', () => {
     const gone = path.join(dir, 'gone');
     setup(() => gone);
     await expect(list({ kind: 'project', id: 'p1' }, '')).rejects.toThrow(`Folder not found: ${gone}`);
+  });
+});
+
+describe('files:readPreview IPC', () => {
+  it('returns the text of a plain file', async () => {
+    setup(() => root);
+    fs.writeFileSync(path.join(root, 'notes.txt'), 'hello\nworld\n');
+    const result = await preview(PROJECT, 'notes.txt');
+    expect(result).toEqual(expect.objectContaining({ kind: 'text', text: 'hello\nworld\n', size: 12 }));
+  });
+
+  it('returns a data URL with the MIME type for an image, and keeps the bytes', async () => {
+    setup(() => root);
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]);
+    fs.writeFileSync(path.join(root, 'logo.PNG'), bytes);
+    const result = await preview(PROJECT, 'logo.PNG');
+    expect(result).toEqual(expect.objectContaining({ kind: 'image', mime: 'image/png' }));
+    if (result.kind !== 'image') throw new Error('expected an image');
+    expect(result.dataUrl).toBe(`data:image/png;base64,${bytes.toString('base64')}`);
+  });
+
+  it('returns an SVG as an image payload, never as text', async () => {
+    setup(() => root);
+    fs.writeFileSync(path.join(root, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    const result = await preview(PROJECT, 'icon.svg');
+    expect(result).toEqual(expect.objectContaining({ kind: 'image', mime: 'image/svg+xml' }));
+  });
+
+  it('refuses a binary file with metadata only and no bytes', async () => {
+    setup(() => root);
+    fs.writeFileSync(path.join(root, 'data.bin'), Buffer.from([0x50, 0x4b, 0, 0x03, 0x04]));
+    const result = await preview(PROJECT, 'data.bin');
+    expect(result).toEqual({ kind: 'none', reason: 'binary', size: 5, mtimeMs: expect.any(Number), limit: 1024 * 1024 });
+    expect(result).not.toHaveProperty('text');
+  });
+
+  it('treats a NUL byte after the first 8 KB as text, not binary', async () => {
+    setup(() => root);
+    const body = Buffer.alloc(9000, 0x61);
+    body[8500] = 0;
+    fs.writeFileSync(path.join(root, 'late-nul.txt'), body);
+    const result = await preview(PROJECT, 'late-nul.txt');
+    expect(result.kind).toBe('text');
+  });
+
+  it('treats bytes that are not UTF-8 as binary', async () => {
+    setup(() => root);
+    fs.writeFileSync(path.join(root, 'latin1.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9]));
+    const result = await preview(PROJECT, 'latin1.txt');
+    expect(result).toEqual(expect.objectContaining({ kind: 'none', reason: 'binary' }));
+  });
+
+  it('refuses a file over 1 MB without reading its content', async () => {
+    setup(() => root);
+    fs.writeFileSync(path.join(root, 'big.log'), Buffer.alloc(1024 * 1024 + 1, 0x61));
+    const result = await preview(PROJECT, 'big.log');
+    expect(result).toEqual({ kind: 'none', reason: 'too-large', size: 1024 * 1024 + 1, mtimeMs: expect.any(Number), limit: 1024 * 1024 });
+  });
+
+  it('accepts a file of exactly 1 MB', async () => {
+    setup(() => root);
+    fs.writeFileSync(path.join(root, 'edge.log'), Buffer.alloc(1024 * 1024, 0x61));
+    const result = await preview(PROJECT, 'edge.log');
+    expect(result.kind).toBe('text');
+  });
+
+  it('reports a missing file as an error with its path', async () => {
+    setup(() => root);
+    await expect(preview(PROJECT, 'gone.md')).rejects.toThrow(`File not found: ${path.join(root, 'gone.md')}`);
+  });
+
+  it('refuses a path that leaves the root', async () => {
+    setup(() => root);
+    await expect(preview(PROJECT, '../outside.txt')).rejects.toThrow('Path is outside the folder');
+  });
+
+  it('refuses a symbolic link that points outside the root', async () => {
+    setup(() => root);
+    const outside = path.join(dir, 'secret.txt');
+    fs.writeFileSync(outside, 'secret');
+    fs.symlinkSync(outside, path.join(root, 'link.txt'));
+    await expect(preview(PROJECT, 'link.txt')).rejects.toThrow('Path is outside the folder');
+  });
+
+  it('refuses a file reached through a symbolic link directory', async () => {
+    setup(() => root);
+    fs.mkdirSync(path.join(dir, 'elsewhere'));
+    fs.writeFileSync(path.join(dir, 'elsewhere', 'a.txt'), 'a');
+    fs.symlinkSync(path.join(dir, 'elsewhere'), path.join(root, 'linkdir'));
+    await expect(preview(PROJECT, 'linkdir/a.txt')).rejects.toThrow('Path is outside the folder');
+  });
+
+  it('refuses a directory as a preview target', async () => {
+    setup(() => root);
+    await expect(preview(PROJECT, 'src')).rejects.toThrow('File not found');
+  });
+
+  it('refuses a file hidden by the stored hidden-pattern list, and a file inside a hidden folder', async () => {
+    const settings = setup(() => root);
+    settings.set(HIDDEN_PATTERNS_KEY, ['secret.txt', 'vendor']);
+    fs.writeFileSync(path.join(root, 'secret.txt'), 'x');
+    fs.mkdirSync(path.join(root, 'vendor'));
+    fs.writeFileSync(path.join(root, 'vendor', 'lib.js'), 'x');
+    await expect(preview(PROJECT, 'secret.txt')).rejects.toThrow('File not found');
+    await expect(preview(PROJECT, 'vendor/lib.js')).rejects.toThrow('File not found');
+  });
+
+  it('previews a git-ignored file that is still in the tree', async () => {
+    setup(() => root);
+    fs.writeFileSync(path.join(root, '.env.example'), 'KEY=value');
+    const result = await preview(PROJECT, '.env.example');
+    expect(result).toEqual(expect.objectContaining({ kind: 'text', text: 'KEY=value' }));
   });
 });

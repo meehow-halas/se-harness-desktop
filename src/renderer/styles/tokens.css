@@ -44,6 +44,15 @@
   --color-backdrop: #1c2530;
   --color-track: #d3dde8;
   --color-selected-row: #d6e6f7;
+  /* Syntax colours for the Files code view (032 D7): contrast 4.5:1 or more on --color-surface */
+  --syntax-keyword: #6f2fb0;
+  --syntax-string: #0a6b3a;
+  --syntax-comment: #55657a;
+  --syntax-number: #8a4500;
+  --syntax-function: #1f4fa8;
+  --syntax-type: #7a2e0b;
+  --syntax-builtin: #0b6276;
+  --syntax-variable: #8e1f2c;
   /* Gradient stops (023), top and bottom */
   --color-grad-primary-top: #2563b5;
   --color-grad-primary-bottom: #1f56a3;
@@ -164,6 +173,15 @@
   --color-backdrop: #000000;
   --color-track: #191a21;
   --color-selected-row: #4f4677;
+  /* Syntax colours for the Files code view (032 D7): contrast 4.5:1 or more on --color-surface */
+  --syntax-keyword: #ff79c6;
+  --syntax-string: #f1fa8c;
+  --syntax-comment: #9aa5c4;
+  --syntax-number: #bd93f9;
+  --syntax-function: #50fa7b;
+  --syntax-type: #8be9fd;
+  --syntax-builtin: #ffb86c;
+  --syntax-variable: #f8f8f2;
   /* Gradient stops (023), top and bottom */
   --color-grad-primary-top: #d6acff;
   --color-grad-primary-bottom: #bd93f9;
