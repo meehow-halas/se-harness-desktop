@@ -468,6 +468,8 @@ legend {
   min-width: 184px;
   max-width: 360px;
   max-height: calc(100vh - var(--space-4));
+  /* Content height: with top and bottom both set (placement flip), auto height stretches to the gap. */
+  height: fit-content;
   overflow: auto;
   padding: var(--space-1);
   border-radius: var(--radius-card);
