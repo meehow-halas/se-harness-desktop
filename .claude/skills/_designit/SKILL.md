@@ -42,7 +42,7 @@ One call is one design file. The user gives either:
 - a sentence (new design): choose a short kebab-case `<slug>` from it; if `docs/designs/<slug>.design.md` already exists, ask for another short file name (slug) (or, in `autonomous`, append `-2`, `-3`, …); or
 - an existing design file (path or slug): iterate on it. Read it first; a missing file is `BLOCKED: design file <path> not found — give an existing path or a sentence`.
 
-Several requests in one call: design the first, tell the user to run the skill again for the rest. No fan-out, no brainstorm round, no `ux-a11y` pack. Do not write the file yourself.
+Several requests in one call: design the first, tell the user to run the skill again for the rest. No fan-out, no brainstorm round, no `ux-a11y` pack. Do not write the file yourself (one exception: the `status:` line in **Critic step**).
 
 ## Launch Designer once
 
@@ -50,9 +50,20 @@ Follow R4 for the live Designer file (`<agentsDir>/designer.md`) and pass the R3
 
 The Designer works in the launch checkout, with no git and no worktree. R5 applies.
 
+## Critic step (after the draft)
+
+Runs in every mode. A Designer launch without `Critique:` leaves the file `draft` in every mode; it becomes `ready` only after this step. Run it once per draft, after a Designer launch on a design file (not conventions) that wrote the file: the Designer finished, or in `interactive` stopped only to ask the user to accept the draft. Any other `BLOCKED:` or `Q<n>`: R5 first, no critique of an unfinished design. A launch that already carried `Critique:` gets no new critique.
+
+Launch the critic: follow R4 for the live `<agentsDir>/critic.md`, pass `Design file: docs/designs/<slug>.design.md` and `Conversation language:` (R3). The critic has no Designer context and writes nothing.
+
+- `critical` / `autonomous`: on `VERDICT: revise`, launch the Designer once more on the same file with `Design file:`, `Mode:`, `Conversation language:` and `Critique:` (the report quoted verbatim). Then read the status again (R6); the Designer sets it. On `VERDICT: ready`, set the file's frontmatter `status:` to `ready` yourself: change only that line, nothing else in the file (the one exception to *Do not write the file yourself*), read it back, and end the step.
+- `interactive`: show the critic's report to the user together with the draft and the Designer's question; do not launch the revision on your own. The next Designer launch for this file carries `Critique:` (the report verbatim) and, under X2, `User approval:` with the user's reply; that launch sets the status (**Critique round** in the Designer file), whatever the verdict. Do not set the status yourself in `interactive`.
+
+Do not launch a second critique for the same draft.
+
 ## After the Designer finishes
 
-Read the path and the `status` (`draft` or `ready`) from the file the Designer wrote (R6), then report them with the number of design decisions (`D<n>`) and of design checks the finished screens must pass (`UX:`), and any open questions. Say that nothing was read from or written to a task tracking system such as Jira.
+Read the path and the `status` (`draft` or `ready`) from the file the Designer wrote (R6), then report them with the number of design decisions (`D<n>`) and of design checks the finished screens must pass (`UX:`), the critic's verdict, any `must` item left open (why the file is still `draft`), and any open questions. Say that nothing was read from or written to a task tracking system such as Jira.
 
 Offer the next step. Do **not** start it:
 

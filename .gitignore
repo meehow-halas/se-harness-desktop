@@ -67,3 +67,8 @@ harness.config.local.json
 .omp/agents/implementer.md
 .omp/agents/reviewer.md
 .seh/local/
+.claude/agents/critic.md
+.cursor/agents/critic.md
+.opencode/agents/critic.md
+.codex/agents/critic.toml
+.omp/agents/critic.md

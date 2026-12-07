@@ -17,7 +17,7 @@ const { spawnSync } = require("child_process");
 const BASE = "harness.config.json";
 const LOCAL = "harness.config.local.json";
 const REGISTRY = "seh.workspace.json";
-const ROLES = ["architect", "designer", "implementer", "consultant", "reviewer"];
+const ROLES = ["architect", "designer", "critic", "implementer", "consultant", "reviewer"];
 const GIT_OPS = ["worktree", "commit", "push", "pr"];
 
 class Invalid extends Error {

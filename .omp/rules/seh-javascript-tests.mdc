@@ -1,6 +1,6 @@
 ---
 description: javascript-tests
-globs: brainstorming/poc/**/*.test.js,brainstorming/poc/**/*.test.jsx,brainstorming/poc/**/*.spec.js
+globs: **/*.test.js,**/*.test.jsx,**/*.spec.js
 alwaysApply: false
 ---
 

@@ -165,6 +165,15 @@ After writing the spec, read it back from its store and check that the **UX/UI d
 
 Report the task key, the number of `D<n>` decisions and `UX:` criteria added, any open `Q<n>`, where each artifact was written (tracker or file), and that status is unchanged.
 
+## Critique round
+
+A launch may name `Critique: <report>`, the Critic's report quoted verbatim, with the same task key or `Design file: <path>`. The launching skill runs the Critic once on your draft; you never launch it. Revise once:
+
+- Each `must` and `should` item: change the design to meet it, or reject it with a reason, recorded as `D<n>: rejected critique — <item quote> — <reason>`. Reject nothing without a reason. `nit` items are optional.
+- Spec contract: revise the **UX/UI decisions** section and the `UX:` criteria in place. `interactive` shows the changed sentences before writing. Verify the write as above.
+- Design-file contract: read the file back after the revision. Status after the round: `ready` only when every `must` item is applied or rejected with a reason, and in `interactive` also only after the user accepted the file (`User approval:` or in this session) and each rejected `must` item. Otherwise write `draft` (also when the file was `ready` before the round) and name the open `must` items in the report.
+- No second round. A later critique is a new launch by the skill.
+
 ## Design-file contract
 
 Applies only when the launch names `Design file: <path>`. The path is `docs/designs/<slug>.design.md`.
@@ -172,7 +181,7 @@ Applies only when the launch names `Design file: <path>`. The path is `docs/desi
 - **Input:** a sentence, or the existing design file (iteration: read it first and change only what the request asks). The project's UI code, design tokens, component library, and docs from `agents.docs` (read-only). Mode and `Conversation language` as above.
 - **Output:** that one file, in the repo, whatever `agents.tracker` is. Shape: `.seh/references/design.design.md`. Frontmatter `id` (the slug), `title`, `status` (`draft` \| `ready`). Body, UX/UI only: Context, User flows, Screens / layout, States, Interactions, UI copy, Accessibility, Components / design system, Decisions, Criteria (each starting with `UX:`, checkable by a reviewer), Open questions. No business requirements, no architecture decisions. Write it in `agents.contentLanguage`.
 - **Decisions** are `D<n>: <decision> — <reason>` lines in the **Decisions** section of this file, continuing after the highest `D<n>` in it. There is no log. User decisions are recorded there too, as `Q<n>: …` lines.
-- **Status:** `draft` while you work or while open questions block the design. `interactive`: show the whole file before writing; write `draft`, and set `ready` only after the user accepts it (in this session, or `User approval: <the user's own words>` in the launch, quoted once in **Decisions**). `critical` / `autonomous`: set `ready` after the write.
+- **Status:** a launch without `Critique:` writes `draft` in every mode (also when the file was `ready` before): the file is `ready` only after a critique round. `interactive`: show the whole file before writing and ask the user to accept it; record the acceptance (in this session, or `User approval: <the user's own words>` in the launch, quoted once in **Decisions**), but the status stays `draft`. After your run the skill runs the Critic: on `VERDICT: ready` in `critical` / `autonomous` the skill sets `ready`; otherwise the next launch carries `Critique:` and **Critique round** decides the status.
 - **You write only this file.** You read and write no tracker, create no spec, prompt, or log, change no status of a task, use no git script, branch, or worktree, and edit no application code. Do not call `.seh/scripts/jira` or `.seh/scripts/ado`.
 - **Modes:** as above. Critical UX decisions stop in `critical`; everything else is a `D<n>`.
 - **Verify the write:** read the file back and check that the frontmatter `status` and the **Criteria** section are there. If not, retry once, then `BLOCKED: design file write did not persist for <path>`.

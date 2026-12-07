@@ -1,6 +1,6 @@
 ---
 name: _grillit
-description: CRUD brainstorm members, build app context, and run a consult round. Use when the user wants a panel of personas or a second opinion on a plan, even without naming the skill; also when the user runs $_grillit, or when Architect $_planit needs a persona round.
+description: CRUD brainstorm members, build app context, and run a consult round. Use when the user wants a panel of personas or a second opinion on a plan, even without naming the skill; also when the user runs /_grillit, or when Architect /_planit needs a persona round.
 ---
 
 # $_grillit

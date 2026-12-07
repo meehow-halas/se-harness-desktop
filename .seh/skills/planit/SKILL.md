@@ -63,11 +63,15 @@ After the Architect finishes without `BLOCKED:` or a question, read the spec it 
 
 Follow R4 for the live Designer file (`<agentsDir>/designer.md`) and pass the R3 payload, with `Mode:` the same as the Architect's. `User approval:` goes in the launch only under X2 (the UX section the Designer showed). The Designer works in the launch checkout, with no git and no worktree, and does not change status.
 
-The Designer is launched by this skill, not by the Architect (a subagent cannot launch one). R5 applies: report and stop. Do not continue to implementation.
+The Designer is launched by this skill, not by the Architect (a subagent cannot launch one).
+
+## Launch Critic (same condition)
+
+Run only when the Designer ran in this session and finished without `BLOCKED:` or a question (the UX section is written; otherwise R5 applies first). Runs in every mode. Launch the critic once: follow R4 for the live `<agentsDir>/critic.md`, pass `Spec key: <key>`, `Conversation language:` (R3), and a `Spec UX section:` block quoting the UX/UI decisions section and its `UX:` criteria as the Designer wrote them. If the report's `VERDICT` is `revise`, launch the Designer once more for this task with `Mode:` as before and `Critique:` (the report quoted verbatim); the Designer revises once and does not change status. In `interactive`, show the critic's report to the user with the Designer's report (the revision shows its changed sentences before writing, as the Designer file says). Do not launch a second critique. R5 applies: report and stop. Do not continue to implementation.
 
 ## After Architect finishes
 
-Report the task's name and key (basename), title, type, where the task description and the other files were written, whether a design file was used (its path), whether the Designer ran (and its number of design decisions `D<n>` and design checks `UX:`), and that the task is still marked as to do (the configured `todo` string).
+Report the task's name and key (basename), title, type, where the task description and the other files were written, whether a design file was used (its path), whether the Designer ran (and its number of design decisions `D<n>` and design checks `UX:`), the critic's verdict and any `must` item left open, and that the task is still marked as to do (the configured `todo` string).
 
 Offer the next step. Do **not** start it:
 

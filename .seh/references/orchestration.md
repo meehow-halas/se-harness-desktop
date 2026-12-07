@@ -12,11 +12,11 @@ Mode from intent: `autonomous` if the user asked, in any language, for work with
 
 ## R3 Launch payload
 
-One list for every agent launch: `Mode:`; task key; `Conversation language: <name>` (always); `Worktree: <abs>` (Implementer and Reviewer only); `Target branch: <branch>` (only with a target); `Design: <path>` (Architect, only when the user named one); `User approval: <words>` (Architect for an existing-spec overwrite, Designer); `User acceptance: <words>` (Reviewer); `User write request: <words>` (only under R7); `Project: <name>` and `Project dir: <abs>` (only in a workspace, R10). Nothing else. The Consultant launch is not in this list: its payload is in the Implementer file (*Phases and Consultant*).
+One list for every agent launch: `Mode:`; task key; `Conversation language: <name>` (always); `Worktree: <abs>` (Implementer and Reviewer only); `Target branch: <branch>` (only with a target); `Design: <path>` (Architect, only when the user named one); `User approval: <words>` (Architect for an existing-spec overwrite, Designer); `Critique: <report>` (Designer, second run only, the Critic's report verbatim); `Spec key:` and `Spec UX section:` (Critic only); `Design file: <path>` (Critic, designit); `User acceptance: <words>` (Reviewer); `User write request: <words>` (only under R7); `Project: <name>` and `Project dir: <abs>` (only in a workspace, R10). Nothing else. The Consultant launch is not in this list: its payload is in the Implementer file (*Phases and Consultant*).
 
 ## R4 Follow the live agent file
 
-Follow the live `<agentsDir>/<role>.md` for this host (a copy, not a symlink); do not duplicate its procedure. Implementer runs inline in the launching session. Architect, Designer, Reviewer and Consultant run as subagents; the launching session launches Consultant after each Implementer phase.
+Follow the live `<agentsDir>/<role>.md` for this host (a copy, not a symlink); do not duplicate its procedure. Implementer runs inline in the launching session. Architect, Designer, Critic, Reviewer and Consultant run as subagents (the Critic is launched by the skill, never by the Designer); the launching session launches Consultant after each Implementer phase.
 
 ## R5 Stop on BLOCKED / Q<n>
 
