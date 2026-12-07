@@ -1,0 +1,102 @@
+import type { JsonValue } from '../../shared/api';
+
+// The open session's shell layout (029 D1, D13, D14), stored per session in the app settings key-value store.
+// The stored value is an object so a pane `kind` can be added later without a format change (D15).
+export type ShellLayoutMode = 'replace' | 'split';
+
+// The side pane's kind (031): the shell (terminal) or the read-only Files tree. A missing or unknown stored value is `shell`.
+export type PaneKind = 'shell' | 'files';
+
+export interface SessionLayout {
+  mode: ShellLayoutMode;
+  // The kind the pane shows while shown (031). The kind is kept while the pane is hidden.
+  kind: PaneKind;
+  // The shell pane's share of the body width (Split), in percent.
+  shellWidthPct: number;
+  // The shell is shown: full-size in Replace, the right pane in Split.
+  shellShown: boolean;
+}
+
+export const DEFAULT_LAYOUT: SessionLayout = { mode: 'replace', kind: 'shell', shellWidthPct: 50, shellShown: false };
+
+// Each pane is at least this wide (D14).
+export const MIN_PANE_PX = 320;
+// Splitter range before the pixel minimum applies (D14).
+export const MIN_WIDTH_PCT = 25;
+export const MAX_WIDTH_PCT = 75;
+export const KEY_STEP_PCT = 5;
+
+export function layoutKey(sessionId: string): string {
+  return `session.shellLayout.${sessionId}`;
+}
+
+// Stored values are checked before use: anything unknown falls back to the defaults.
+export function parseLayout(value: JsonValue | undefined): SessionLayout {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return DEFAULT_LAYOUT;
+  const mode = value.mode === 'split' || value.mode === 'replace' ? value.mode : DEFAULT_LAYOUT.mode;
+  const width = typeof value.shellWidthPct === 'number' && Number.isFinite(value.shellWidthPct) ? value.shellWidthPct : DEFAULT_LAYOUT.shellWidthPct;
+  const shown = typeof value.shellShown === 'boolean' ? value.shellShown : DEFAULT_LAYOUT.shellShown;
+  const kind: PaneKind = value.kind === 'files' ? 'files' : 'shell';
+  return { mode, kind, shellWidthPct: clampPct(width), shellShown: shown };
+}
+
+export function clampPct(pct: number): number {
+  return Math.min(MAX_WIDTH_PCT, Math.max(MIN_WIDTH_PCT, pct));
+}
+
+// The allowed shell width for a body this wide: the 25–75 % range, narrowed so that both panes keep MIN_PANE_PX.
+// null when the body cannot hold two panes (Split then displays as Replace).
+export function widthBounds(bodyPx: number): { min: number; max: number } | null {
+  if (bodyPx <= 0) return null;
+  const minByPane = (MIN_PANE_PX / bodyPx) * 100;
+  const min = Math.max(MIN_WIDTH_PCT, minByPane);
+  const max = Math.min(MAX_WIDTH_PCT, 100 - minByPane);
+  return min <= max ? { min, max } : null;
+}
+
+// The layout that is displayed: Split only when the body can hold both panes. The stored setting is not changed.
+export function displayedMode(layout: SessionLayout, bodyPx: number): ShellLayoutMode {
+  return layout.mode === 'split' && widthBounds(bodyPx) !== null ? 'split' : 'replace';
+}
+
+// The shell width used for drawing: the stored share, moved into the allowed range for this body.
+export function displayedWidthPct(layout: SessionLayout, bodyPx: number): number {
+  const bounds = widthBounds(bodyPx);
+  if (bounds === null) return layout.shellWidthPct;
+  return Math.min(bounds.max, Math.max(bounds.min, layout.shellWidthPct));
+}
+
+// Entering a session (D4): Replace always starts on the session terminal; Split keeps the stored visibility.
+export function enteredLayout(layout: SessionLayout): SessionLayout {
+  return layout.mode === 'replace' ? { ...layout, shellShown: false } : layout;
+}
+
+// The shell width for a drag or key press: kept in the 25–75 % range and the 320 px minimum (D14).
+export function shellWidthClamped(pct: number, bodyPx: number): number {
+  const bounds = widthBounds(bodyPx);
+  return bounds === null ? clampPct(pct) : Math.min(bounds.max, Math.max(bounds.min, pct));
+}
+
+// The shell's share of the body from a pointer position: the shell is on the right, so its width is right − x.
+export function pointerWidthPct(clientX: number, rect: { right: number; width: number }): number {
+  return ((rect.right - clientX) / rect.width) * 100;
+}
+
+// Left widens the shell by one step, Right narrows it (D10). null for any other key.
+export function keyWidthPct(current: number, key: string): number | null {
+  if (key === 'ArrowLeft') return current + KEY_STEP_PCT;
+  if (key === 'ArrowRight') return current - KEY_STEP_PCT;
+  return null;
+}
+
+// The stored form (D13): a plain object, so the settings store accepts it as JSON.
+export function layoutJson(layout: SessionLayout): JsonValue {
+  return { mode: layout.mode, kind: layout.kind, shellWidthPct: layout.shellWidthPct, shellShown: layout.shellShown };
+}
+
+// The Terminal and Files chords (031): hidden → show that kind; shown with that kind → hide; shown with the other kind →
+// switch to that kind. The width and the mode stay as they are.
+export function togglePane(layout: SessionLayout, kind: PaneKind): SessionLayout {
+  if (layout.shellShown && layout.kind === kind) return { ...layout, shellShown: false };
+  return { ...layout, kind, shellShown: true };
+}

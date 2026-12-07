@@ -3,6 +3,7 @@ import { MAX_CHILDREN_KEY, MAX_CHILDREN_MAX, MAX_CHILDREN_MIN, clampMaxChildren 
 import { SCREEN_READER_KEY } from '../terminal/screenReader';
 import { KEEP_AWAKE_KEY, type KeepAwakeState } from '../../shared/lifecycle';
 import { ThemeSetting } from './ThemeSetting';
+import { HiddenPathsSetting } from './HiddenPathsSetting';
 import { KeyboardSetting } from './KeyboardSetting';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
@@ -190,6 +191,7 @@ export function GeneralView() {
                 : 'Turn this on if you use a screen reader and your system does not report it.'}
             </p>
           </section>
+          <HiddenPathsSetting />
           {saveError !== null ? (
             <Banner tone="error" role="alert">
               <span>{saveError}</span>

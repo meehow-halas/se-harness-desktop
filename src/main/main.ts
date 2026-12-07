@@ -26,6 +26,9 @@ import { registerClipboardIpc } from './clipboard';
 import { AttachManager } from './sessions/attach';
 import { ThumbnailService, ThumbnailStore } from './sessions/thumbnails';
 import { registerSessionIpc } from './sessions/ipc';
+import { ShellService } from './shells/shellService';
+import { registerShellIpc } from './shells/ipc';
+import { registerFilesIpc } from './files/ipc';
 import { promptFromPayload } from './sessions/sessionName';
 import { registerArchiveIpc, registerStoredOutputIpc } from './sessions/archiveIpc';
 import { registerProjectArchiveIpc } from './projects/archiveProjectIpc';
@@ -361,6 +364,31 @@ async function bootstrap(): Promise<void> {
     },
     onInput: (sessionId, data) => ompEstimator?.onInput(sessionId, data),
   });
+  // In-app shells (029): their own attach manager, so a session view and its shell can be open together.
+  const shellAttach = new AttachManager({
+    spawn: (file, args, options) => pty.spawn(file, [...args], options),
+    env: () => definedEnv(getSessionEnv()),
+    cwd: () => app.getPath('home'),
+    emit: (event) => {
+      const wire =
+        event.kind === 'data'
+          ? { kind: 'data' as const, key: event.sessionId, data: event.data }
+          : { kind: 'exit' as const, key: event.sessionId, exitCode: event.exitCode };
+      mainWindow?.webContents.send(IPC.shellsEvent, wire);
+    },
+  });
+  const shells = new ShellService({
+    tmux,
+    sessions: { get: (id) => sessions.get(id) },
+    projects,
+    baseEnv: getSessionEnv,
+  });
+  registerShellIpc(ipcMain, shells, shellAttach);
+  registerFilesIpc(ipcMain, {
+    rootFor: (scope) => shells.cwdFor(scope),
+    settings: ipcSettings,
+    send: (event) => mainWindow?.webContents.send(IPC.filesChanged, event),
+  });
   theme.follow({
     styleTerminals: (style) => tmux.setWindowStyle(style),
     notifyOpenTerminal: (data) => attach.report(data),
@@ -398,15 +426,21 @@ async function bootstrap(): Promise<void> {
     output: sessionOutput,
     capture: (name: string) => tmux.capture(name, true).then((t) => t, () => null),
     removeTmux: (name: string) => tmux.killSession(name).then(() => undefined),
+    endShell: (sessionId: string) => shells.end({ kind: 'session', id: sessionId }),
   };
   registerProjectArchiveIpc(ipcMain, {
     db,
     projects,
     sessionsOf: (workspaceId) => sessions.list(workspaceId),
     flow: archiveFlow,
+    endShell: (scope) => shells.end(scope),
     profileBuiltIn: (profileId) => profiles.get(profileId)?.builtIn ?? null,
     now: () => new Date().toISOString(),
     forgetSession: (id) => summary?.forget(id),
+    changed: () => {
+      mainWindow?.webContents.send(IPC.sessionsChanged);
+      mainWindow?.webContents.send(IPC.usageChanged);
+    },
   });
   registerStoredOutputIpc(ipcMain, sessionOutput);
   // The `sehd` commands (016) over the status socket: the caller is the token's session.
@@ -753,6 +787,12 @@ async function bootstrap(): Promise<void> {
         (id) => sessions.end(id),
       );
       if (!result.ok) return result;
+      // In-app shells (029) end with the sessions; "leave" keeps them.
+      try {
+        await shells.endAll();
+      } catch (err) {
+        return { ok: false, failed: 1, total: 1, reason: (err as Error).message };
+      }
     }
     quitConfirmed = true;
     app.quit();

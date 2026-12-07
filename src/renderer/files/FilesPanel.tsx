@@ -1,0 +1,386 @@
+import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import type { FileEntryDto, ShellScopeDto } from '../../shared/api';
+import { Button } from '../ui/Button';
+import { Icon } from '../ui/Icon';
+import { Menu, useMenu, type MenuItem } from '../ui/Menu';
+import { STRINGS } from '../projects/strings';
+import {
+  FILES_DRAG_TYPE,
+  entryAccessibleName,
+  flattenRows,
+  sortEntries,
+  type DirState,
+  type TreeRow,
+} from './filesModel';
+
+// Expanded folders per scope, kept while the app runs (031 D9); not across a relaunch.
+const expandedByScope = new Map<string, Set<string>>();
+
+// Message without the IPC wrapper Electron adds to a rejected invoke.
+function reasonOf(err: unknown): string {
+  return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err);
+}
+
+// The Files tree (031). Read-only: it lists folders when they are expanded and never writes. `mode` 'session' adds
+// "Insert path into session" (Enter, item menu, drag to the harness); 'scope' (workspace, project) has none of those.
+export function FilesPanel({
+  scope,
+  name,
+  mode,
+  onInsert,
+}: {
+  scope: ShellScopeDto;
+  name: string;
+  mode: 'session' | 'scope';
+  // Inserts absolute paths into the harness input; present only in session mode.
+  onInsert?(absolutePaths: string[]): void;
+}) {
+  const key = `${scope.kind}:${scope.id}`;
+  const [dirs, setDirs] = useState<Record<string, DirState | undefined>>({});
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(expandedByScope.get(key) ?? []));
+  const [selected, setSelected] = useState<string[]>([]);
+  const [focusPath, setFocusPath] = useState<string | null>(null);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const treeRef = useRef<HTMLDivElement | null>(null);
+  // The expanded set for the watcher and the change listener, which run outside the render.
+  const expandedRef = useRef(expanded);
+  useEffect(() => {
+    expandedRef.current = expanded;
+  }, [expanded]);
+  const menu = useMenu();
+  const session = mode === 'session';
+
+  useEffect(() => {
+    expandedByScope.set(key, new Set(expanded));
+  }, [key, expanded]);
+
+  // Reads one folder. Returns its read state, so a caller can act on the result (refresh, restore).
+  const readFolder = useCallback(
+    async (path: string): Promise<DirState> => {
+      setDirs((d) => ({ ...d, [path]: { kind: 'loading' } }));
+      let next: DirState;
+      try {
+        next = { kind: 'loaded', entries: sortEntries(await window.seh.files.list(scope, path)) };
+      } catch (err) {
+        next = { kind: 'error', reason: reasonOf(err) };
+      }
+      setDirs((d) => ({ ...d, [path]: next }));
+      return next;
+    },
+    [scope],
+  );
+
+  // First open: the root, then the folders that were expanded earlier in this run. A folder that no longer exists
+  // collapses silently (031 D9). Every expanded folder, the root included, is watched while it is expanded.
+  useEffect(() => {
+    let cancelled = false;
+    void readFolder('').then((state) => {
+      if (cancelled || state.kind !== 'loaded') return;
+      void window.seh.files.watch(scope, '').catch(() => undefined);
+      for (const path of expandedByScope.get(key) ?? []) {
+        void readFolder(path).then((restored) => {
+          if (cancelled) return;
+          if (restored.kind === 'error') {
+            setExpanded((set) => {
+              const copy = new Set(set);
+              copy.delete(path);
+              return copy;
+            });
+          } else {
+            void window.seh.files.watch(scope, path).catch(() => undefined);
+          }
+        });
+      }
+    });
+    // A change in a watched folder re-reads that folder (031: appears without a manual refresh).
+    const stop = window.seh.files.onChanged((event) => {
+      if (event.scopeKey !== key) return;
+      if (event.path === '' || expandedRef.current.has(event.path)) void readFolder(event.path);
+    });
+    return () => {
+      cancelled = true;
+      stop();
+      // Hiding the pane or leaving the view releases every watch (031 architecture).
+      for (const path of ['', ...expandedRef.current]) void window.seh.files.unwatch(scope, path).catch(() => undefined);
+    };
+    // The scope is the key: a new scope gets a new panel from the parent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const rows = flattenRows(dirs, expanded);
+  const entryRows = rows.filter((r): r is Extract<TreeRow, { type: 'entry' }> => r.type === 'entry');
+  const rootState = dirs[''];
+
+  function expand(path: string) {
+    setExpanded((set) => new Set(set).add(path));
+    void readFolder(path).then((state) => {
+      if (state.kind === 'loaded') void window.seh.files.watch(scope, path).catch(() => undefined);
+    });
+  }
+
+  function collapse(path: string) {
+    setExpanded((set) => {
+      const copy = new Set(set);
+      copy.delete(path);
+      return copy;
+    });
+    void window.seh.files.unwatch(scope, path).catch(() => undefined);
+  }
+
+  // Refresh re-reads the root and every expanded folder; a selected item that no longer exists is dropped.
+  async function refresh() {
+    setRefreshing(true);
+    const paths = ['', ...expanded];
+    const results = await Promise.all(paths.map((p) => readFolder(p)));
+    const existing = new Set<string>();
+    const unreadable = new Set<string>();
+    results.forEach((state, i) => {
+      if (state.kind === 'loaded') for (const e of state.entries) existing.add(e.path);
+      if (state.kind === 'error') unreadable.add(paths[i]);
+    });
+    // An item under a folder that could not be read is kept: the read failed, the item was not removed.
+    setSelected((list) =>
+      list.filter((p) => existing.has(p) || unreadable.has(p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')),
+    );
+    setRefreshing(false);
+  }
+
+  function selectOnly(path: string) {
+    setSelected([path]);
+    setAnchor(path);
+    setFocusPath(path);
+  }
+
+  function onRowClick(e: MouseEvent, row: Extract<TreeRow, { type: 'entry' }>) {
+    const path = row.entry.path;
+    setFocusPath(path);
+    if (e.shiftKey && anchor !== null) {
+      const from = entryRows.findIndex((r) => r.entry.path === anchor);
+      const to = entryRows.findIndex((r) => r.entry.path === path);
+      if (from !== -1 && to !== -1) {
+        const [a, b] = from < to ? [from, to] : [to, from];
+        setSelected(entryRows.slice(a, b + 1).map((r) => r.entry.path));
+      }
+      return;
+    }
+    if (e.metaKey || e.ctrlKey) {
+      setSelected((list) => (list.includes(path) ? list.filter((p) => p !== path) : [...list, path]));
+      setAnchor(path);
+      return;
+    }
+    selectOnly(path);
+  }
+
+  function toggleRow(row: Extract<TreeRow, { type: 'entry' }>) {
+    if (row.entry.kind !== 'directory') return;
+    if (row.expanded) collapse(row.entry.path);
+    else expand(row.entry.path);
+  }
+
+  // Paths for an insert or a drag: the selection when the focused item is in it, else the focused item alone.
+  function targetEntries(): FileEntryDto[] {
+    const paths = focusPath !== null && selected.includes(focusPath) ? selected : focusPath !== null ? [focusPath] : [];
+    return entryRows.filter((r) => paths.includes(r.entry.path)).map((r) => r.entry);
+  }
+
+  function insertFocused() {
+    if (!session || onInsert === undefined) return;
+    const items = targetEntries();
+    if (items.length === 0) return;
+    onInsert(items.map((e) => e.absolutePath));
+  }
+
+  function moveFocus(delta: number | 'first' | 'last') {
+    if (entryRows.length === 0) return;
+    const index = entryRows.findIndex((r) => r.entry.path === focusPath);
+    let next: number;
+    if (delta === 'first') next = 0;
+    else if (delta === 'last') next = entryRows.length - 1;
+    else next = Math.min(entryRows.length - 1, Math.max(0, (index === -1 ? 0 : index) + delta));
+    setFocusPath(entryRows[next].entry.path);
+  }
+
+  function onTreeKey(e: KeyboardEvent<HTMLDivElement>) {
+    const current = entryRows.find((r) => r.entry.path === focusPath) ?? null;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      moveFocus(1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      moveFocus(-1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      moveFocus('first');
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      moveFocus('last');
+    } else if (e.key === 'ArrowRight' && current !== null) {
+      e.preventDefault();
+      if (current.entry.kind !== 'directory') return;
+      if (!current.expanded) expand(current.entry.path);
+      else {
+        const child = entryRows.find((r) => r.parent === current.entry.path);
+        if (child) setFocusPath(child.entry.path);
+      }
+    } else if (e.key === 'ArrowLeft' && current !== null) {
+      e.preventDefault();
+      if (current.expanded) collapse(current.entry.path);
+      else if (current.parent !== null) setFocusPath(current.parent);
+    } else if (e.key === 'Enter' && session) {
+      e.preventDefault();
+      insertFocused();
+    } else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
+      if (!session || current === null) return;
+      e.preventDefault();
+      const el = treeRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(current.entry.path)}"]`);
+      if (el) menu.openAtElement(el);
+    }
+  }
+
+  function onDragStart(e: DragEvent<HTMLDivElement>, row: Extract<TreeRow, { type: 'entry' }>) {
+    if (!session) return;
+    // The dragged row's selection, not the focused row's: a selected row drags the whole selection.
+    const items = selected.includes(row.entry.path)
+      ? entryRows.filter((r) => selected.includes(r.entry.path)).map((r) => r.entry)
+      : [row.entry];
+    e.dataTransfer.setData(FILES_DRAG_TYPE, JSON.stringify(items.map((i) => i.absolutePath)));
+    e.dataTransfer.effectAllowed = 'copy';
+    // Drag image: the item name, or "N items" for several (031 D15).
+    const ghost = document.createElement('div');
+    ghost.className = 'files-drag-image';
+    ghost.textContent = items.length === 1 ? items[0].name : STRINGS.files.selectedCount(items.length);
+    document.body.appendChild(ghost);
+    e.dataTransfer.setDragImage(ghost, 8, 8);
+    requestAnimationFrame(() => ghost.remove());
+  }
+
+  const menuItems: MenuItem[] = session
+    ? [{ key: 'insert', label: STRINGS.files.insert, onSelect: insertFocused }]
+    : [];
+  const focusable = (path: string) => focusPath === path || (focusPath === null && path === entryRows[0]?.entry.path);
+
+  return (
+    <div className="files-panel">
+      <div className="files-panel__toolbar">
+        <span className="files-panel__name">{name}</span>
+        <Button
+          type="button"
+          iconOnly
+          aria-label={STRINGS.files.refresh}
+          title={STRINGS.files.refresh}
+          className="icon-button compact"
+          isDisabled={refreshing}
+          aria-busy={refreshing}
+          onPress={() => void refresh()}
+        >
+          <Icon name="refresh" />
+        </Button>
+      </div>
+      {rootState?.kind === 'error' ? (
+        <div className="files-panel__banner" role="alert">
+          <span>
+            {rootState.reason.startsWith('Folder not found: ')
+              ? STRINGS.files.notFound(rootState.reason.slice('Folder not found: '.length))
+              : STRINGS.files.cantRead(rootState.reason)}
+          </span>
+          <Button type="button" className="compact" onPress={() => void readFolder('')}>
+            {STRINGS.files.tryAgain}
+          </Button>
+        </div>
+      ) : rootState?.kind === 'loading' || rootState === undefined ? (
+        <div className="files-panel__skeleton" role="status" aria-label={STRINGS.files.loading}>
+          <span /> <span /> <span />
+        </div>
+      ) : (
+        <div
+          ref={treeRef}
+          role="tree"
+          aria-label={STRINGS.files.treeLabel}
+          className="files-tree"
+          onKeyDown={onTreeKey}
+          aria-multiselectable="true"
+        >
+          {rows.map((row) => {
+            if (row.type === 'loading') {
+              return (
+                <div key={row.key} role="presentation" className="files-row files-row--status" style={{ paddingInlineStart: `${row.level * 16}px` }}>
+                  {STRINGS.files.loading}
+                </div>
+              );
+            }
+            if (row.type === 'empty') {
+              return (
+                <div key={row.key} role="presentation" className="files-row files-row--status files-row--dim" style={{ paddingInlineStart: `${row.level * 16}px` }}>
+                  {STRINGS.files.empty}
+                </div>
+              );
+            }
+            if (row.type === 'error') {
+              return (
+                <div key={row.key} role="presentation" className="files-row files-row--status" style={{ paddingInlineStart: `${row.level * 16}px` }}>
+                  <span>{STRINGS.files.cantRead(row.reason)}</span>{' '}
+                  <Button type="button" className="compact" onPress={() => void readFolder(row.parent)}>
+                    {STRINGS.files.tryAgain}
+                  </Button>
+                </div>
+              );
+            }
+            const { entry } = row;
+            const isSelected = selected.includes(entry.path);
+            const isDir = entry.kind === 'directory';
+            return (
+              <div
+                key={row.key}
+                role="treeitem"
+                data-path={entry.path}
+                aria-level={row.level}
+                aria-expanded={isDir ? row.expanded : undefined}
+                aria-selected={isSelected}
+                aria-label={entryAccessibleName(entry)}
+                tabIndex={focusable(entry.path) ? 0 : -1}
+                title={entry.name}
+                draggable={session}
+                onDragStart={(e) => onDragStart(e, row)}
+                onClick={(e) => onRowClick(e, row)}
+                onDoubleClick={() => toggleRow(row)}
+                onFocus={() => setFocusPath(entry.path)}
+                onContextMenu={(e) => {
+                  if (!session) return;
+                  e.preventDefault();
+                  setFocusPath(entry.path);
+                  if (!selected.includes(entry.path)) selectOnly(entry.path);
+                  menu.openAtPoint(e.clientX, e.clientY, e.currentTarget);
+                }}
+                className={[
+                  'files-row',
+                  isSelected ? 'is-selected' : null,
+                  entry.ignored ? 'files-row--ignored' : null,
+                ].filter(Boolean).join(' ')}
+                style={{ paddingInlineStart: `${row.level * 16}px` }}
+              >
+                {isDir ? (
+                  <span
+                    className="files-row__chevron"
+                    aria-hidden="true"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleRow(row);
+                    }}
+                  >
+                    {refreshing && dirs[entry.path]?.kind === 'loading' ? <Icon name="spinner" /> : <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} />}
+                  </span>
+                ) : null}
+                <Icon name={entry.kind === 'directory' ? 'folder' : entry.kind === 'symlink' ? 'link' : 'file'} />
+                <span className="files-row__name">{entry.name}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {session ? (
+        <Menu menu={menu} label={STRINGS.files.region(name)} items={menuItems} />
+      ) : null}
+    </div>
+  );
+}

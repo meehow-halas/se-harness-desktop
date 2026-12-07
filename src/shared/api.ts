@@ -36,6 +36,17 @@ export const IPC = {
   sessionResize: 'sessions:resize',
   sessionClose: 'sessions:close',
   sessionEvent: 'sessions:event',
+  shellsOpen: 'shells:open',
+  shellsState: 'shells:state',
+  shellsInput: 'shells:input',
+  shellsResize: 'shells:resize',
+  shellsClose: 'shells:close',
+  shellsEnd: 'shells:end',
+  shellsEvent: 'shells:event',
+  filesList: 'files:list',
+  filesWatch: 'files:watch',
+  filesUnwatch: 'files:unwatch',
+  filesChanged: 'files:changed',
   sessionStatus: 'sessions:status',
   sessionStatusList: 'sessions:status-list',
   sessionList: 'sessions:list',
@@ -50,6 +61,9 @@ export const IPC = {
   projectArchive: 'projects:archive',
   projectRestore: 'projects:restore',
   workspaceRestore: 'workspaces:restore',
+  // Permanent delete of an archived workspace (028): counts, then the delete.
+  workspaceDeleteCounts: 'workspaces:delete-counts',
+  workspaceDeleteHard: 'workspaces:delete-hard',
   projectArchivedList: 'projects:archived-list',
   sessionStoredOutput: 'sessions:stored-output',
   sessionRename: 'sessions:rename',
@@ -259,6 +273,55 @@ export interface SehApi {
   app: AppApi;
   notifications: NotificationsApi;
   shell: ShellApi;
+  openShells: OpenShellsApi;
+  files: FilesApi;
+}
+
+// In-app shell (029): the scope whose shell this is. The shell key the renderer uses is `<kind>:<id>`.
+export type ShellScopeKind = 'session' | 'workspace' | 'project';
+export interface ShellScopeDto {
+  kind: ShellScopeKind;
+  id: string;
+}
+export type ShellStateDto = 'absent' | 'running' | 'exited';
+export interface ShellStartDto {
+  key: string;
+  reused: boolean;
+  cwd: string;
+}
+export type ShellAttachEvent =
+  | { kind: 'data'; key: string; data: string }
+  | { kind: 'exit'; key: string; exitCode: number };
+
+export interface OpenShellsApi {
+  open(scope: ShellScopeDto, cols: number, rows: number): Promise<ShellStartDto>;
+  state(scope: ShellScopeDto): Promise<ShellStateDto | null>;
+  input(key: string, data: string): void;
+  resize(key: string, cols: number, rows: number): void;
+  close(key: string): Promise<void>;
+  end(scope: ShellScopeDto): Promise<void>;
+  onEvent(listener: (event: ShellAttachEvent) => void): () => void;
+}
+
+// Read-only directory listing for the Files pane (031). relPath is relative to the scope's root; '' is the root.
+export type FileEntryKindDto = 'file' | 'directory' | 'symlink';
+export interface FileEntryDto {
+  name: string;
+  path: string;
+  absolutePath: string;
+  kind: FileEntryKindDto;
+  ignored: boolean;
+}
+// A folder changed on disk while it is expanded (031: non-recursive watch of expanded folders only).
+export interface FilesChangedEvent {
+  scopeKey: string;
+  path: string;
+}
+export interface FilesApi {
+  list(scope: ShellScopeDto, relPath: string): Promise<FileEntryDto[]>;
+  watch(scope: ShellScopeDto, relPath: string): Promise<void>;
+  unwatch(scope: ShellScopeDto, relPath: string): Promise<void>;
+  onChanged(listener: (event: FilesChangedEvent) => void): () => void;
 }
 
 // Opens a link in the system browser. Only http and https links are opened (006 D9, Cmd/Ctrl+click in the terminal).
@@ -328,6 +391,8 @@ export interface OrchestrationViewDto {
 
 export interface SessionDto {
   id: string;
+  // The session's own directory (029 shells use it); null: the workspace's, else the project's.
+  directory?: string | null;
   workspaceId: string;
   harnessProfileId: string;
   name: string;
@@ -520,6 +585,9 @@ export interface ProjectsApi {
   // Hard delete (014): counts for the confirmation, then the delete with the typed name.
   deleteCounts(projectId: string): Promise<ProjectDeleteCountsDto>;
   deleteProject(projectId: string, typedName: string): Promise<ProjectDeleteResultDto>;
+  // Permanent delete of an archived workspace (028): counts for the confirmation, then the delete.
+  workspaceDeleteCounts(workspaceId: string): Promise<WorkspaceDeleteCountsDto>;
+  deleteWorkspace(workspaceId: string): Promise<WorkspaceDeleteCountsDto>;
   archiveList(projectId: string): Promise<ArchiveListGroupDto[]>;
   storedOutput(sessionId: string): Promise<StoredOutputDto | null>;
   // Archive and restore (019). Archive stops running sessions first; restore never starts a process.
@@ -527,6 +595,12 @@ export interface ProjectsApi {
   archivedList(): Promise<ArchivedProjectDto[]>;
   restoreProject(projectId: string): Promise<RestoreResultDto>;
   restoreWorkspace(workspaceId: string): Promise<RestoreResultDto>;
+}
+
+// Permanent delete of an archived workspace (028): its sessions and archived sessions (the counts removed).
+export interface WorkspaceDeleteCountsDto {
+  sessions: number;
+  archived: number;
 }
 
 // Archived projects list (019): newest archive first. Counts are those archived together with the project.

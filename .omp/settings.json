@@ -1,0 +1,30 @@
+{
+  "skills": {
+    "ignoredSkills": [
+      "claude/_setit-se",
+      "claude/_planit",
+      "claude/_designit",
+      "claude/_doit",
+      "claude/_checkit",
+      "claude/_runit",
+      "claude/_shipit",
+      "claude/_scopeit",
+      "claude/_grillit",
+      "claude/_learnthelesson",
+      "claude/_testit",
+      "claude/_startit",
+      "agents/_setit-se",
+      "agents/_planit",
+      "agents/_designit",
+      "agents/_doit",
+      "agents/_checkit",
+      "agents/_runit",
+      "agents/_shipit",
+      "agents/_scopeit",
+      "agents/_grillit",
+      "agents/_learnthelesson",
+      "agents/_testit",
+      "agents/_startit"
+    ]
+  }
+}

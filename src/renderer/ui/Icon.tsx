@@ -1,5 +1,8 @@
 import {
   Activity,
+  File as FileIcon,
+  Link2,
+  RefreshCw,
   Archive,
   ArchiveRestore,
   ArrowLeft,
@@ -24,6 +27,7 @@ import {
   Settings,
   Square,
   SquareTerminal,
+  Trash2,
   TriangleAlert,
   X,
   type LucideIcon,
@@ -59,11 +63,15 @@ export const ICONS = {
   check: Check,
   folder: FolderOpen,
   restore: ArchiveRestore,
+  trash: Trash2,
   search: Search,
   spinner: LoaderCircle,
   fit: Maximize,
   terminal: SquareTerminal,
   off: CircleOff,
+  file: FileIcon,
+  link: Link2,
+  refresh: RefreshCw,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

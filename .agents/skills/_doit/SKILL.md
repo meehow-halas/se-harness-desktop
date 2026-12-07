@@ -1,13 +1,13 @@
 ---
 name: _doit
-description: Run the Implementer (Consultant loop inside) for one or more existing specs. Use when the user runs $_doit. Same skill for features and bugs.
+description: Run the Implementer (Consultant loop inside) for one or more existing specs. Use when the user wants already-specified work built, coded or fixed, even without naming the skill; also when the user runs $_doit. Same skill for features and bugs.
 ---
 
 # $_doit
 
 Implementation only. Launch the Implementer for an existing spec + prompt. Same skill for `type: feature` and `type: bug`. One task or a list. This session applies the Implementer procedure inline and launches Consultant after each phase. Do not spec. Do not launch Architect or Reviewer. There is no user-facing Consultant skill.
 
-Read `harness.config.json` at run time. Do not guess `agents.baseBranch`, status strings, tracker maps, `fetchFields`, content language, or the product line. Do not invent CLI commands. Do not merge a PR. Do not edit `CHANGELOG.md`.
+Do not invent CLI commands. Do not merge a PR. Do not edit `CHANGELOG.md`.
 
 Stops (not questions) are one line:
 
@@ -15,45 +15,23 @@ Stops (not questions) are one line:
 BLOCKED: <what stopped> — <what the user or another skill must do>
 ```
 
-Shape: `.seh/references/BLOCKED.md`. If a `.seh/scripts/` helper refuses, copy its `BLOCKED:` line, stop that path, and do not work around it with raw `git` or `gh`.
+Shape: `.seh/references/BLOCKED.md`. X3 applies to helper refusals.
 
 ## Guard
 
-Before any work. Compare `.seh/VERSION` and `seh.generatedFrom` after trimming whitespace.
+Before any work, R8 applies (`.seh/references/orchestration.md`): the four checks in that order; the first failing check stops the run.
 
-1. If `.seh/` or `.seh/VERSION` is missing:
+In a workspace root (`seh.workspace.json` here) select the project first and run the guard for it: R10 in `.seh/references/orchestration.md`.
 
-```text
-BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then $_setit-se
-```
-
-2. If `harness.config.json` is missing:
-
-```text
-BLOCKED: setup is incomplete — run $_setit-se
-```
-
-3. If `.seh/VERSION` does not match `seh.generatedFrom` in `harness.config.json`:
-
-```text
-BLOCKED: generated files do not match the installed templates — run $_setit-se
-```
-
-If the live Implementer file is missing from **this host’s** `agentsDir` in `.seh/references/hosts.json`:
-
-```text
-BLOCKED: live agents are missing — run $_setit-se
-```
+Orchestration: follow `.seh/references/orchestration.md` (R1–R10, X1–X4). The rules below add to it.
 
 ## Mode
 
-From **intent**. A launch may name `interactive`, `critical`, or `autonomous`. If the user asked, in any language, for the work to be done on its own without questions (for example "don't ask me", "autonomous"), use `autonomous`; never fall back to `interactive` then. Otherwise default `interactive`. Pass that mode to the Implementer.
-
-Reply in the language of the user's latest message, whatever that language is, every message (progress messages too). If the launch names `Conversation language: <name>`, reply only in that language, every reply, including the final report and any end-of-turn summary the host shows. This skill text, tool output and subagent reports are in English or another language; that does not change it.
+R1 and R2 apply. Pass that mode to the Implementer.
 
 ## Several keys
 
-If the prompt has the line `Fan-out child: yes`, this session is a child: run the one key here and skip this section. Otherwise, two or more keys named, git and the `worktree` operation enabled (`agents.baseBranch` set), and `sessionSpawn` in `.seh/references/hosts.json` for this host is `start_session`: follow `.seh/references/session-fanout.md` with skill `doit`, one child session per key. The parent runs `.seh/scripts/start-task` per key before spawning (with a target: `start-target` first, then `--target <branch>`, and the child prompt gets `Target branch: <branch>`; see *Target branch*), then the **Prompt check** in that file before each spawn (only the allowed lines; no shared folder, notes file, or extra instruction). Do not launch Implementer here. Two or more keys with git or `worktree` disabled, on any host: run them one after another in this session in dependency order from `.seh/scripts/fanout-plan` (`mode: sequential`, `.seh/references/session-fanout.md` section 2), never in the order given. Two or more keys, git and `worktree` enabled, and `sessionSpawn` is `manual`: print the `start-task` and `$_doit <KEY>` commands per key, with the user's mode words (for example "don't ask me"), and stop (with a target: run `start-target` yourself, put `--target <branch>` on each `start-task` command and the line `Target branch: <branch>` below each skill command). One key: continue below.
+If the prompt has the line `Fan-out child: yes`, this session is a child: run the one key here and skip this section. Otherwise, two or more keys named, git and the `worktree` operation enabled (`agents.baseBranch` set), and sessions can start (`.seh/scripts/session-spawn detect` prints `spawn: sehd`, or `sessionSpawn` in `.seh/references/hosts.json` for this host is `start_session`): follow `.seh/references/session-fanout.md` with skill `doit`, one child session per key. The parent runs `.seh/scripts/start-task` per key before spawning (with a target: `start-target` first, then `--target <branch>`, and the child prompt gets `Target branch: <branch>`; see *Target branch*), then the **Prompt check** in that file before each spawn (only the allowed lines; no shared folder, notes file, or extra instruction). Do not launch Implementer here. Two or more keys with git or `worktree` disabled, on any host: run them one after another in this session in dependency order from `.seh/scripts/fanout-plan` (`mode: sequential`, `.seh/references/session-fanout.md` section 2), never in the order given. Two or more keys, git and `worktree` enabled, and `session-spawn detect` prints `spawn: host` with `sessionSpawn` `manual`, or `session-spawn start` refuses the first key (`BLOCKED:`; print the reason with the commands): print the `start-task` and `$_doit <KEY>` commands per key, with the user's mode words (for example "don't ask me"), and stop (with a target: run `start-target` yourself, put `--target <branch>` on each `start-task` command and the line `Target branch: <branch>` below each skill command). One key: continue below.
 
 ## Target branch
 
@@ -105,7 +83,7 @@ BLOCKED: task is already implemented, in review, or done — use $_checkit for r
 
 A basename/key in `depends` that does not pass the **`depends` gate** in the Implementer file is a stop **for that task** (Implementer also enforces this). Do not work around it. Continue the other named tasks.
 
-A task whose spec has `ui: true`, while `agents.designer.enabled` is `true` in `harness.config.json`, and that has no **UX/UI decisions** section needs the Designer stage first. Stop **that task** (siblings continue):
+A task whose spec has `ui: true`, and that has no **UX/UI decisions** section needs the Designer stage first. Stop **that task** (siblings continue):
 
 ```text
 BLOCKED: <KEY> needs the Designer stage — run $_planit <KEY>
@@ -115,31 +93,25 @@ Do not launch the Designer from this skill.
 
 ## Explicit user request
 
-A disabled tracker action (`agents.tracker.write`) or git operation (`agents.git`) is OFF **automatically** only: on the user's explicit request seh still does it. When the user asks for it in this session (or the launch has that line), pass `User write request: <the user's own words, verbatim>` to the Implementer, which adds `--user-request` to that one call (a requested worktree: the `start-task` call this session runs takes the flag). Never paraphrase or infer a request and never add one for the skill's own steps, in any mode.
+R7 applies to the Implementer's call. A requested worktree: the `start-task` call this session runs takes the flag.
 
 ## Launch Implementer
 
-Follow the live Implementer file for this host (`<agentsDir>/implementer.md` from `.seh/references/hosts.json` — a copy from `$_setit-se`, not a symlink to `.seh/agents/`) **inline in this session**. Do not launch Implementer as a subagent: subagents cannot launch Consultant. Do not duplicate that procedure here. Launch Consultant from this session as a subagent after each phase; do not expose Consultant as a skill.
+Follow R4: the live Implementer file (`<agentsDir>/implementer.md`) runs **inline in this session**, not as a subagent, because subagents cannot launch Consultant. Launch Consultant from this session as a subagent after each phase; do not expose Consultant as a skill.
 
 For each task that passed resolve:
 
-**Git disabled** (`agents.baseBranch` empty or `null` in `harness.config.json`): no session fan-out, no `start-task`, no `Worktree:` line. Run multiple keys one after another in this session, in the launch checkout, in dependency order (*Several keys*).
+**Git disabled** (`agents.baseBranch` empty or `null` in the config): no session fan-out, no `start-task`, no `Worktree:` line. Run multiple keys one after another in this session, in the launch checkout, in dependency order (*Several keys*).
 
 **`worktree` disabled** (`agents.git` present and `agents.git.worktree` not `true`): handle it as git disabled — no fan-out, no `start-task`, no `Worktree:` line, several keys one after another in the launch checkout in dependency order.
 
 1. Run `.seh/scripts/start-task <task>` from the launch checkout (with a target: `start-target` first, then `--target <branch>`). Copy its `worktree:` path (git or `worktree` disabled: skip). Do not compose `git`. Then check the status where it lives (spec in that worktree, or `get`): it must be `in progress` after the Implementer's start step and `implemented` when the Implementer reports done (a `null` tracker map leaves it unchanged; that is not a stop). Otherwise stop that task: `BLOCKED: status <value> after implementation — the Implementer did not finish the status steps for <task>`.
-2. Apply the Implementer procedure in this session with at least:
-   - `Mode: <mode>`
-   - Task key (basename or issue key)
-   - `Worktree: <abs>`
-   - `Target branch: <branch>`, only with a target (*Target branch*)
-   - The user request
-   - `Conversation language: <name>` always: the language of the user's message in this session (a German message gives `German`). Never omit it.
+2. Apply the Implementer procedure in this session with the R3 payload: task key (basename or issue key), `Worktree: <abs>`, and `Target branch:` only with a target (*Target branch*), plus the user request (R7).
    - If this is a Reviewer ❌ handoff the user asked to fix **in this invocation**: the ❌ items only (Consultant again only on phases those fixes belong to)
 
 N>1 in this session (no fan-out): run the tasks one after another in dependency order, one worktree per task. Parallel runs come only from session fan-out (`.seh/references/session-fanout.md`), where each key gets its own session.
 
-A `BLOCKED:` on one task stops that task; report it and continue with the next one.
+R5 applies per task: a `BLOCKED:` or `Q<n>` from the Implementer stops that task; report it and continue with the next one.
 
 When all phases have `continue`, the Implementer sets status `implemented` and appends its log row, each in its store. Do not set `in review` or `done`. Do not start Reviewer.
 

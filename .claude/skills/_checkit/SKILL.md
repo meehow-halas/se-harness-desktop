@@ -1,6 +1,6 @@
 ---
 name: _checkit
-description: One Reviewer round per named task (review against the spec). An accepted review ends with the enabled git operations and status done. Use when the user runs /_checkit.
+description: One Reviewer round per named task, checked against its spec. An accepted review ends with the enabled git operations and status done. Use when the user wants finished work checked, reviewed, verified against the spec, or accepted, even without naming the skill; also when the user runs /_checkit.
 ---
 
 # /_checkit
@@ -9,7 +9,7 @@ One Reviewer round per named task: review the code against the spec. Do not chai
 
 Prefer reporting ❌ and offering `/_doit`. Do not chain into Implementer unless this invocation is a review ❌ handoff the user **asked to fix here**. `/_runit` owns the fix-round loop.
 
-Read `harness.config.json` at run time. Do not guess `agents.baseBranch`, status strings, tracker maps, `fetchFields`, content language, or the product line. Do not invent CLI commands.
+Do not invent CLI commands.
 
 Stops (not questions) are one line:
 
@@ -17,47 +17,25 @@ Stops (not questions) are one line:
 BLOCKED: <what stopped> — <what the user or another skill must do>
 ```
 
-Shape: `.seh/references/BLOCKED.md`. If a `.seh/scripts/` helper refuses, copy its `BLOCKED:` line, stop that path, and do not work around it with raw `git` or `gh`.
+Shape: `.seh/references/BLOCKED.md`. X3 applies to helper refusals.
 
 ## Guard
 
-Before any work. Compare `.seh/VERSION` and `seh.generatedFrom` after trimming whitespace.
+Before any work, R8 applies (`.seh/references/orchestration.md`): the four checks in that order; the first failing check stops the run.
 
-1. If `.seh/` or `.seh/VERSION` is missing:
+In a workspace root (`seh.workspace.json` here) select the project first and run the guard for it: R10 in `.seh/references/orchestration.md`.
 
-```text
-BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then /_setit-se
-```
-
-2. If `harness.config.json` is missing:
-
-```text
-BLOCKED: setup is incomplete — run /_setit-se
-```
-
-3. If `.seh/VERSION` does not match `seh.generatedFrom` in `harness.config.json`:
-
-```text
-BLOCKED: generated files do not match the installed templates — run /_setit-se
-```
-
-If the live Reviewer file is missing from **this host’s** `agentsDir` in `.seh/references/hosts.json`:
-
-```text
-BLOCKED: live agents are missing — run /_setit-se
-```
+Orchestration: follow `.seh/references/orchestration.md` (R1–R10, X1–X4). The rules below add to it.
 
 ## Mode
 
-From **intent**. A launch may name `interactive`, `critical`, or `autonomous`. If the user asked, in any language, for the work to be done on its own without questions (for example "don't ask me", "autonomous"), use `autonomous`; never fall back to `interactive` then. Otherwise default `interactive`. Pass that mode to the Reviewer.
-
-Reply in the language of the user's latest message, whatever that language is, every message (progress messages too), including the final report and any end-of-turn summary the host shows. If the launch names `Conversation language: <name>`, that name decides, even when this skill text, tool output or a subagent report is in another language. Never switch to another language. The launch passes `Conversation language:` to the Reviewer; if the user's message is in German, that is German.
+R1 and R2 apply. This skill launches the Reviewer only.
 
 This skill does not update a task branch from base. Merging the base into a task branch is a tool the Reviewer uses only to resolve a conflict while auto-merging (`/_shipit`). A user who asks for it alone gets `BLOCKED: updating a branch from base is not a seh step — merge the base into <branch> yourself, or resolve the conflict in the PR`. This skill does not compose `git` or `gh`.
 
 ## Several keys
 
-If the prompt has the line `Fan-out child: yes`, this session is a child: run the one key here and skip this section. Otherwise, two or more keys named, git and the `worktree` operation enabled (`agents.baseBranch` set), and `sessionSpawn` in `.seh/references/hosts.json` for this host is `start_session`: follow `.seh/references/session-fanout.md` with skill `checkit`, one child session per key. The parent runs `.seh/scripts/start-task <task> --existing` per key before spawning (a `BLOCKED:` key is not spawned); do not launch Reviewer here. Two or more keys with git or `worktree` disabled, on any host: run them one after another in this session in dependency order from `.seh/scripts/fanout-plan` (`mode: sequential`, `.seh/references/session-fanout.md` section 2), never in the order given. Two or more keys, git and `worktree` enabled, and `sessionSpawn` is `manual`: print the commands per key, with the user's mode words (for example "don't ask me"), and stop. One key: continue below.
+If the prompt has the line `Fan-out child: yes`, this session is a child: run the one key here and skip this section. Otherwise, two or more keys named, git and the `worktree` operation enabled (`agents.baseBranch` set), and sessions can start (`.seh/scripts/session-spawn detect` prints `spawn: sehd`, or `sessionSpawn` in `.seh/references/hosts.json` for this host is `start_session`): follow `.seh/references/session-fanout.md` with skill `checkit`, one child session per key. The parent runs `.seh/scripts/start-task <task> --existing` per key before spawning (a `BLOCKED:` key is not spawned); do not launch Reviewer here. Two or more keys with git or `worktree` disabled, on any host: run them one after another in this session in dependency order from `.seh/scripts/fanout-plan` (`mode: sequential`, `.seh/references/session-fanout.md` section 2), never in the order given. Two or more keys, git and `worktree` enabled, and `session-spawn detect` prints `spawn: host` with `sessionSpawn` `manual`, or `session-spawn start` refuses the first key (`BLOCKED:`; print the reason with the commands): print the commands per key, with the user's mode words (for example "don't ask me"), and stop. One key: continue below.
 
 ## Target branch
 
@@ -86,7 +64,7 @@ If spec or prompt is missing for a named task, stop **that** task and continue t
 BLOCKED: spec and prompt are missing — run /_planit or /_runit
 ```
 
-A task whose spec has `ui: true`, while `agents.designer.enabled` is `true` in `harness.config.json`, and that has no **UX/UI decisions** section needs the Designer stage first. Stop **that task** (siblings continue):
+A task whose spec has `ui: true`, and that has no **UX/UI decisions** section needs the Designer stage first. Stop **that task** (siblings continue):
 
 ```text
 BLOCKED: <KEY> needs the Designer stage — run /_planit <KEY>
@@ -100,27 +78,20 @@ Read the status where it lives (tracker for a bound task with `status` ON, compa
 
 ## Explicit user request
 
-A disabled tracker action (`agents.tracker.write`) or git operation (`agents.git`) is OFF **automatically** only: on the user's explicit request seh still does it. When the user asks for it in this session (or the launch has that line), pass `User write request: <the user's own words, verbatim>` to the Reviewer, which adds `--user-request` to that one call (a requested worktree: the `start-task` call this session runs takes the flag). Never paraphrase or infer a request and never add one for the skill's own steps, in any mode.
+R7 applies to the Reviewer's call. A requested worktree: the `start-task` call this session runs takes the flag.
 
 ## Launch Reviewer
 
-This skill is the parent. Follow the live Reviewer file for this host (`<agentsDir>/reviewer.md` from `.seh/references/hosts.json` — a copy from `/_setit-se`, not a symlink to `.seh/agents/`). Do not duplicate that procedure here.
+This skill is the parent. Follow R4 for the live Reviewer file (`<agentsDir>/reviewer.md`).
 
 For each resolved task:
 
-**Git disabled** (`agents.baseBranch` empty or `null` in `harness.config.json`): no session fan-out, no `start-task`, no `Worktree:` line. Run multiple keys one after another in this session, in the launch checkout, in dependency order (*Several keys*).
+**Git disabled** (`agents.baseBranch` empty or `null` in the config): no session fan-out, no `start-task`, no `Worktree:` line. Run multiple keys one after another in this session, in the launch checkout, in dependency order (*Several keys*).
 
 **`worktree` disabled** (`agents.git` present and `agents.git.worktree` not `true`): handle it as git disabled — no fan-out, no `start-task`, no `Worktree:` line, several keys one after another in the launch checkout in dependency order.
 
 1. Run `.seh/scripts/start-task <task> --existing` from the launch checkout if a worktree is not already printed for it (git or `worktree` disabled: skip). Always pass `--existing`: review needs work that already exists, so no new branch is created; on `BLOCKED:` stop that task. Copy `worktree:`. Do not compose `git`.
-2. Launch Reviewer with at least:
-   - `Mode: <mode>`
-   - Task key
-   - `Worktree: <abs>`
-   - `Target branch: <branch>`, only when the task has a logged target
-   - The user request
-   - `Conversation language: <name>` always: the language of the user's message in this session (a German message gives `German`). Never omit it, never leave it to the reviewer's guess.
-   - `User acceptance: <the user's own words>` when the user has accepted this task's review (for example "I accept", in the user's language). Copy the words exactly; never paraphrase or infer acceptance. If the user did not accept, omit the line.
+2. Launch Reviewer with the R3 payload (task key, `Worktree: <abs>`, and `Target branch:` only when the task has a logged target), the user request (R7), and `User acceptance:` (X2) only when the user accepted this task's review.
 
 N>1: in parallel when the runtime allows; otherwise sequential worktrees. Interactive acceptance is **per task**; do not accept the whole list with one yes. A `Q<n>` or `BLOCKED:` on one task does not stop siblings.
 
@@ -130,7 +101,7 @@ Do not merge. After a clean accepted review, the Reviewer may open a PR; this sk
 
 ## After Reviewer finishes
 
-Report each task key, ✅/⚠️/❌, status, `worktree:` (git and `worktree` enabled only), and any script `OK` / `UNCHANGED` / `BLOCKED:` lines.
+Read each status from its store (R6), then report each task key, ✅/⚠️/❌, status, `worktree:` (git and `worktree` enabled only), and any script `OK` / `UNCHANGED` / `BLOCKED:` lines.
 
 - Open ❌ → offer `/_doit` (those items only, same list) or `/_runit` for a single task. Do not start them unless the user already asked to fix in this invocation.
 - Clean review accepted → the Reviewer ran the enabled git operations and set `done` (git or `worktree` disabled: no commit or PR, only the change record and `done`). Report the PR URL when there is one; with an operation disabled, pass on what the Reviewer says is left to the user (uncommitted worktree path and branch, local commit, or pushed branch without PR). Nothing left for this skill; the user merges on GitHub, and that does not reopen the task.

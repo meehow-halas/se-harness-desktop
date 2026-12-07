@@ -51,11 +51,26 @@ describe('matchShortcut (018 table)', () => {
     ['mac Cmd+Alt+K is not an app chord', press('KeyK', { metaKey: true, altKey: true }), 'mac'],
     ['mac Cmd+Ctrl+K is not an app chord', press('KeyK', { metaKey: true, ctrlKey: true }), 'mac'],
     ['mac Cmd+Shift+N is not New session', press('KeyN', { metaKey: true, shiftKey: true }), 'mac'],
-    ['mac Cmd+Shift+F is search', press('KeyF', { metaKey: true, shiftKey: true }), 'mac'],
   ])('%s', (_label, event, platform) => {
-    const match = matchShortcut(event, platform as 'mac' | 'linux');
-    if (_label.includes('Shift+F is search')) expect(match).toEqual({ action: 'search' });
-    else expect(match).toBeNull();
+    expect(matchShortcut(event, platform as 'mac' | 'linux')).toBeNull();
+  });
+
+  it.each([
+    ['mac Cmd+Shift+F is Files', press('KeyF', { metaKey: true, shiftKey: true }), 'mac', { action: 'files' }],
+    ['linux Ctrl+Shift+E is Files', press('KeyE', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'files' }],
+    ['linux Ctrl+Shift+F is search, not Files', press('KeyF', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'search' }],
+    ['mac Cmd+Shift+E is not Files', press('KeyE', { metaKey: true, shiftKey: true }), 'mac', null],
+    ['linux Ctrl+E is not Files', press('KeyE', { ctrlKey: true }), 'linux', null],
+  ])('%s (031 Files chord)', (_label, event, platform, expected) => {
+    expect(matchShortcut(event, platform as 'mac' | 'linux')).toEqual(expected);
+  });
+
+  it('lists the Files chord per platform', () => {
+    expect(chordsFor('files', 'mac')).toEqual(['⇧⌘F']);
+    expect(chordsFor('files', 'linux')).toEqual(['Ctrl+Shift+E']);
+    expect(chordsFor('search', 'mac')).toEqual(['⌘F']);
+    expect(electronAccelerator('files', 'mac')).toBe('Shift+Cmd+F');
+    expect(electronAccelerator('search', 'mac')).toBe('Cmd+F');
   });
 });
 
@@ -100,26 +115,53 @@ describe('session targets', () => {
     expect(frameOrder(frames).map((f) => f.id)).toEqual(['a', 'b', 'c']);
   });
 
-  const order = [
-    { id: 's1', workspaceId: 'w1' },
-    { id: 's2', workspaceId: 'w1' },
-    { id: 's3', workspaceId: 'w2' },
+  // Workspace B comes first in tile order, so a hardcoded first workspace fails.
+  const scoped = [
+    { id: 'b1', workspaceId: 'wB' },
+    { id: 'a1', workspaceId: 'wA' },
+    { id: 'a2', workspaceId: 'wA' },
+    { id: 'a3', workspaceId: 'wA' },
+    { id: 'c1', workspaceId: 'wC' },
   ];
+  const step = (openSessionId: string, direction: 1 | -1, openWorkspaceId: string | null = null) =>
+    cycleSessionTarget({ order: scoped, openSessionId, openWorkspaceId, currentWorkspaceId: 'wB', direction })?.id ?? null;
 
-  it('cycles across the whole project and wraps', () => {
-    const next = (openSessionId: string | null) =>
-      cycleSessionTarget({ order, openSessionId, currentWorkspaceId: 'w1', direction: 1 })?.id;
-    expect(next('s1')).toBe('s2');
-    expect(next('s2')).toBe('s3');
-    expect(next('s3')).toBe('s1');
-    expect(cycleSessionTarget({ order, openSessionId: 's1', currentWorkspaceId: 'w1', direction: -1 })?.id).toBe('s3');
+  it('with a session open, cycles only within its workspace, in tile order, and wraps', () => {
+    expect(step('a1', 1, 'wA')).toBe('a2');
+    expect(step('a2', 1, 'wA')).toBe('a3');
+    expect(step('a3', 1, 'wA')).toBe('a1');
+    expect(step('a1', -1, 'wA')).toBe('a3');
+  });
+
+  it('uses the open session workspace, not the canvas selection', () => {
+    expect(cycleSessionTarget({ order: scoped, openSessionId: 'a1', openWorkspaceId: 'wA', currentWorkspaceId: 'wC', direction: 1 })?.id).toBe('a2');
+  });
+
+  it('a one-session workspace keeps its only session open', () => {
+    expect(step('c1', 1, 'wC')).toBe('c1');
+    expect(step('c1', -1, 'wC')).toBe('c1');
+  });
+
+  it('an open session missing from the loaded list goes to the first or last loaded session of its workspace', () => {
+    expect(step('gone', 1, 'wA')).toBe('a1');
+    expect(step('gone', -1, 'wA')).toBe('a3');
+  });
+
+  it('an open session missing from the list with no loaded session in its workspace does nothing', () => {
+    expect(step('gone', 1, 'wZ')).toBeNull();
+    expect(step('gone', -1, null)).toBeNull();
   });
 
   it('from the canvas: next takes the first and previous the last session of the current workspace', () => {
-    expect(cycleSessionTarget({ order, openSessionId: null, currentWorkspaceId: 'w1', direction: 1 })?.id).toBe('s1');
-    expect(cycleSessionTarget({ order, openSessionId: null, currentWorkspaceId: 'w1', direction: -1 })?.id).toBe('s2');
-    expect(cycleSessionTarget({ order, openSessionId: null, currentWorkspaceId: 'w9', direction: 1 })?.id).toBe('s1');
-    expect(cycleSessionTarget({ order: [], openSessionId: null, currentWorkspaceId: 'w1', direction: 1 })).toBeNull();
+    const order3 = [
+      { id: 's1', workspaceId: 'w1' },
+      { id: 's2', workspaceId: 'w1' },
+      { id: 's3', workspaceId: 'w2' },
+    ];
+    expect(cycleSessionTarget({ order: order3, openSessionId: null, openWorkspaceId: null, currentWorkspaceId: 'w1', direction: 1 })?.id).toBe('s1');
+    expect(cycleSessionTarget({ order: order3, openSessionId: null, openWorkspaceId: null, currentWorkspaceId: 'w1', direction: -1 })?.id).toBe('s2');
+    expect(cycleSessionTarget({ order: order3, openSessionId: null, openWorkspaceId: null, currentWorkspaceId: 'w9', direction: 1 })?.id).toBe('s1');
+    expect(cycleSessionTarget({ order: [], openSessionId: null, openWorkspaceId: null, currentWorkspaceId: 'w1', direction: 1 })).toBeNull();
   });
 
   it('next needing input crosses projects in tree order, wraps and skips the open session', () => {

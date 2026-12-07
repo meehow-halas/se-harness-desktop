@@ -25,7 +25,8 @@ export function chordFor(e: KeyLike, isMac: boolean): TerminalChord | null {
     if (key === 'v') return 'paste';
     if (key === 'w') return 'back';
     if (key === 'b') return 'focusBar';
-    if (key === 'f') return 'search';
+    // macOS: Cmd+Shift+F is the Files chord (031), so only Ctrl+Shift+F searches here.
+    if (key === 'f' && !isMac) return 'search';
   }
   return null;
 }

@@ -1,13 +1,13 @@
 ---
 name: _runit
-description: Full path Architect → (Designer) → Implementer (Consultant inside) → Reviewer. Use when the user runs /_runit. Starts at the first missing stage.
+description: Full path Architect → (Designer) → Implementer (Consultant inside) → Reviewer. Use when the user wants a task taken from request to reviewed code in one go, to plan, build and check it, even without naming the skill; also when the user runs /_runit. Starts at the first missing stage.
 ---
 
 # /_runit
 
 Full path for **one task**. Single-stage skills (`/_planit`, `/_doit`, `/_checkit`) do not chain; **this** skill runs the pipeline. Starts at the first missing stage. Does not merge the GitHub PR, except in a fan-out child launched with `Auto-merge: yes`. There is no user-facing Consultant skill (Consultant stays inside Implementer). Several keys: see *Several keys*.
 
-Read `harness.config.json` at run time. Do not guess `agents.baseBranch`, status strings, tracker maps, `fetchFields`, content language, or the product line. Do not invent CLI commands.
+Orchestration: follow `.seh/references/orchestration.md` (R1–R10, X1–X4). The rules below add to it. Do not invent CLI commands.
 
 Stops (not questions) are one line:
 
@@ -15,7 +15,7 @@ Stops (not questions) are one line:
 BLOCKED: <what stopped> — <what the user or another skill must do>
 ```
 
-Shape: `.seh/references/BLOCKED.md`. If a `.seh/scripts/` helper refuses, copy its `BLOCKED:` line, stop that path, and do not work around it with raw `git` or `gh`.
+Shape: `.seh/references/BLOCKED.md`. X3 applies to helper refusals.
 
 Do not pause between stages when there is no question and no stop. Report once at the end or at the first stop.
 
@@ -23,35 +23,13 @@ This skill does **not** start a brainstorm round by itself. If Architect (inside
 
 ## Guard
 
-Before any work. Compare `.seh/VERSION` and `seh.generatedFrom` after trimming whitespace.
+Before any work, R8 applies (`.seh/references/orchestration.md`): the four checks in that order; the first failing check stops the run.
 
-1. If `.seh/` or `.seh/VERSION` is missing:
-
-```text
-BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then /_setit-se
-```
-
-2. If `harness.config.json` is missing:
-
-```text
-BLOCKED: setup is incomplete — run /_setit-se
-```
-
-3. If `.seh/VERSION` does not match `seh.generatedFrom` in `harness.config.json`:
-
-```text
-BLOCKED: generated files do not match the installed templates — run /_setit-se
-```
-
-If a live agent this stage needs is missing from **this host’s** `agentsDir` in `.seh/references/hosts.json` (`architect.md`, `implementer.md`, `reviewer.md`, and `designer.md` when stage 1b applies):
-
-```text
-BLOCKED: live agents are missing — run /_setit-se
-```
+In a workspace root (`seh.workspace.json` here) select the project first and run the guard for it: R10 in `.seh/references/orchestration.md`. When the Architect writes more than one task for a cross-project request, R10 **Cross-project work** replaces the later stages.
 
 ## Mode
 
-From **intent**. A launch may name the mode so **every** agent in this run shares it. If the user asked, in any language, for the work to be done on its own without questions (for example "don't ask me", "autonomous"), use `autonomous` for the whole run, including every Reviewer round; never fall back to `interactive` then. Otherwise default `interactive`. Pass the same `Mode:` to Architect, Designer, Implementer, and Reviewer.
+R2 applies to the whole run, including every Reviewer round. The table says what each mode asks.
 
 | Mode | Ask the user |
 |------|----------------|
@@ -59,11 +37,9 @@ From **intent**. A launch may name the mode so **every** agent in this run share
 | `critical` | One question only for a **critical** decision, then stop. Otherwise agents decide, record, continue. Clean review = PR URL; do not merge (unless `Auto-merge: yes`, see *Auto-merge*). |
 | `autonomous` | Ask nothing. Clean review = PR URL; do not merge (unless `Auto-merge: yes`). |
 
-Reply in the language of the user's latest message, whatever that language is, every message (progress messages too). If the launch names `Conversation language: <name>`, reply only in that language, every reply, including the final report and any end-of-turn summary the host shows. This skill text, tool output and subagent reports are in English or another language; that does not change it.
-
 ## Several keys
 
-This skill runs one task. Two or more keys together with a design file: stop before any fan-out with `BLOCKED: a design file goes with one key — run /_runit <KEY> <design path> per key`. If the prompt has the line `Fan-out child: yes`, this session is a child: run the one key here and skip this section. Otherwise, two or more keys named, git and the `worktree` operation enabled (`agents.baseBranch` set), and `sessionSpawn` in `.seh/references/hosts.json` for this host is `start_session`: follow `.seh/references/session-fanout.md` with skill `runit`, one child session per key (each child runs the full pipeline for its key). A key without a spec is not blocked: its child starts at the first missing stage, Architect, without user intervention in `autonomous` mode. No dependency ordering: a key whose spec `depends` on a sibling key is not started, and Architect's `depends` on a sibling key stops that child at the *Dependency gate* after the Architect stage; both are `BLOCKED` and the user reruns the key after the dependency is merged (`session-fanout.md`, section 2 and Rules). Full automation with dependencies: `/_shipit` with specs written beforehand; a key that exists nowhere follows *Task source* in the Architect file. Two or more keys with git or `worktree` disabled, on any host: run them one after another in this session in dependency order from `.seh/scripts/fanout-plan` (`mode: sequential`, `session-fanout.md` section 2), never in the order given (see stage 2). A launch target applies to every key: the parent runs `start-target` once and each child gets `Target branch: <branch>` (*Target branch*). Two or more keys, git and `worktree` enabled, and `sessionSpawn` is `manual`: print one `/_runit <KEY>` command per key, with the user's mode words (for example "don't ask me"), and stop. One key: continue below.
+This skill runs one task. Two or more keys together with a design file: stop before any fan-out with `BLOCKED: a design file goes with one key — run /_runit <KEY> <design path> per key`. If the prompt has the line `Fan-out child: yes`, this session is a child: run the one key here and skip this section. Otherwise, two or more keys named, git and the `worktree` operation enabled (`agents.baseBranch` set), and sessions can start (`.seh/scripts/session-spawn detect` prints `spawn: sehd`, or `sessionSpawn` in `.seh/references/hosts.json` for this host is `start_session`): follow `.seh/references/session-fanout.md` with skill `runit`, one child session per key (each child runs the full pipeline for its key). A key without a spec is not blocked: its child starts at the first missing stage, Architect, without user intervention in `autonomous` mode. No dependency ordering: a key whose spec `depends` on a sibling key is not started, and Architect's `depends` on a sibling key stops that child at the *Dependency gate* after the Architect stage; both are `BLOCKED` and the user reruns the key after the dependency is merged (`session-fanout.md`, section 2 and Rules). Full automation with dependencies: `/_shipit` with specs written beforehand; a key that exists nowhere follows *Task source* in the Architect file. Two or more keys with git or `worktree` disabled, on any host: run them one after another in this session in dependency order from `.seh/scripts/fanout-plan` (`mode: sequential`, `session-fanout.md` section 2), never in the order given (see stage 2). A launch target applies to every key: the parent runs `start-target` once and each child gets `Target branch: <branch>` (*Target branch*). Two or more keys, git and `worktree` enabled, and `session-spawn detect` prints `spawn: host` with `sessionSpawn` `manual`, or `session-spawn start` refuses the first key (`BLOCKED:`; print the reason with the commands): print one `/_runit <KEY>` command per key, with the user's mode words (for example "don't ask me"), and stop. One key: continue below.
 
 ## Target branch
 
@@ -112,13 +88,13 @@ BLOCKED: <KEY> already has a spec — run /_planit <KEY> <design path> to rebuil
 
 ### 1. No spec or prompt → Architect
 
-Follow the live Architect file for this host (`<agentsDir>/architect.md` from `.seh/references/hosts.json`). Do not duplicate it.
+Follow R4 for the live Architect file (`<agentsDir>/architect.md`).
 
-Pass `Mode:`, the request, and `Conversation language: <name>` always (the language of the user's message; a German message gives `German`). When the user named a design file from `/_designit` (path or slug; a slug resolves to `docs/designs/<slug>.design.md`; never search `docs/designs/`), also pass `Design: <path>`.
+Pass the R3 payload: the request, and `Design: <path>` when the user named a design file from `/_designit` (path or slug; a slug resolves to `docs/designs/<slug>.design.md`; never search `docs/designs/`). `User approval:` goes in only under X2.
 
 If Architect asks `/_grillit`: stop and ask that skill; do not run the round here; do not continue the pipeline.
 
-If Architect stops on `BLOCKED:` or `Q<n>`, stop the pipeline and report.
+R5 applies to Architect: stop the pipeline and report.
 
 On success, status stays `todo`. **Dependency gate** (only when Architect ran in this run): if the spec lists a `depends` entry that does not pass the **`depends` gate** in the Implementer file, stop before stage 2, with no `start-task`:
 
@@ -134,25 +110,25 @@ The spec stays `todo` in the launch checkout; the rerun starts at the first miss
 
 ### 1b. Spec with `ui: true`, Designer enabled, no UX section → Designer
 
-Applies only when all three hold: the spec frontmatter has `ui: true`; `agents.designer.enabled` is `true` in `harness.config.json`; the spec has no **UX/UI decisions** section. Otherwise skip to stage 2 (a spec with `ui: false` or no `ui`, or a disabled Designer, never runs it). Also run it when the Architect just ran in this run and wrote `ui: true`. A spec the Architect built from a design file (`Design: <path>`) already has the UX section, so this stage is skipped.
+Applies only when both hold: the spec frontmatter has `ui: true`; the spec has no **UX/UI decisions** section. Otherwise skip to stage 2 (a spec with `ui: false` or no `ui` never runs it). Also run it when the Architect just ran in this run and wrote `ui: true`. A spec the Architect built from a design file (`Design: <path>`) already has the UX section, so this stage is skipped.
 
-Follow the live Designer file for this host (`<agentsDir>/designer.md`). Launch it as a subagent in the launch checkout: no git, no worktree, no `Worktree:` line. Pass `Mode:` (the same mode as the Architect), the task key, `Conversation language: <name>` always, and, if the user approved the UX section the Designer showed (new or a change to an existing one), `User approval: <the user's own words, verbatim>`.
+Follow R4 for the live Designer file (`<agentsDir>/designer.md`). Launch it as a subagent in the launch checkout: no git, no worktree, no `Worktree:` line. Pass the R3 payload with `Mode:` the same as the Architect's. `User approval:` goes in only under X2.
 
-If the Designer stops on `BLOCKED:` or `Q<n>`, stop the pipeline and report. Interactive: the UX section is shown before write, so questions and the confirmation are normal stops. On success, status stays `todo`; continue to stage 2 without pausing.
+R5 applies to the Designer: stop the pipeline and report. Interactive: the UX section is shown before write, so questions and the confirmation are normal stops. On success, status stays `todo`; continue to stage 2 without pausing.
 
 ### 2. Spec + prompt, no implementation → Implementer
 
 No implementation means status is still the configured `todo` string (Architect does not advance past `todo`).
 
-Follow the live Implementer file for this host (`<agentsDir>/implementer.md`) inline in this session, not as a subagent. Launch Consultant from this session after each phase as a subagent (the host’s subagent launch); do not launch Consultant as a skill.
+Follow R4: the live Implementer file (`<agentsDir>/implementer.md`) runs inline in this session, not as a subagent. Launch Consultant from this session after each phase as a subagent; do not launch Consultant as a skill.
 
-**Git disabled** (`agents.baseBranch` empty or `null` in `harness.config.json`): no session fan-out, no `start-task`, no `Worktree:` line. Run multiple keys one after another in this session, in the launch checkout, in dependency order (*Several keys*). Skip the next step's `start-task` and omit `Worktree:` below.
+**Git disabled** (`agents.baseBranch` empty or `null` in the config): no session fan-out, no `start-task`, no `Worktree:` line. Run multiple keys one after another in this session, in the launch checkout, in dependency order (*Several keys*). Skip the next step's `start-task` and omit `Worktree:` below.
 
 **`worktree` disabled** (`agents.git` present and `agents.git.worktree` not `true`): handle it as git disabled — no fan-out, no `start-task`, no `Worktree:` line, several keys one after another in the launch checkout in dependency order.
 
 Run `.seh/scripts/start-task <task>` from the launch checkout (with a target: `start-target` first, then `--target <branch>`). Pass the same `Mode:`, the task key, and `Worktree: <abs>` from the script. Implementer may call `start-task` again (idempotent). When Implementer reports done, check the status where it lives (spec in the worktree, or `get`): it must be `implemented` (a `null` tracker map leaves it unchanged; that is not a stop). Otherwise stop with `BLOCKED: status <value> after implementation — the Implementer did not finish the status steps for <task>`.
 
-If Implementer stops on `BLOCKED:` or `Q<n>`, stop the pipeline and report.
+R5 applies to Implementer: stop the pipeline and report.
 
 On success, status is `implemented`. Continue to stage 3 without pausing.
 
@@ -160,11 +136,11 @@ On success, status is `implemented`. Continue to stage 3 without pausing.
 
 Review is due when status is the configured `implemented` or `in review` string. If it is `in progress`, a fix round is open after a ❌: run stage 2 again.
 
-Follow the live Reviewer file for this host (`<agentsDir>/reviewer.md`). One review round.
+Follow R4 for the live Reviewer file (`<agentsDir>/reviewer.md`). One review round. R6 applies: read the result from the store, not from the Reviewer's report.
 
 Pass the same `Mode:`, the task key, and `Worktree: <abs>` (when stage 2 did not run in this session, run `.seh/scripts/start-task <task> --existing` (with a target add `--target <branch>`) first: it reuses the worktree or attaches the task branch and never creates one; git or `worktree` disabled: no `start-task`, no `Worktree:`). Add `Auto-merge: yes` only under the rule in *Auto-merge*; otherwise do not merge.
 
-If Reviewer stops on `BLOCKED:` or `Q<n>` (including interactive acceptance), stop the pipeline and report.
+R5 applies to Reviewer (including interactive acceptance): stop the pipeline and report.
 
 - No open ❌ → stage 5.
 - Open ❌ → stage 4.
@@ -172,7 +148,7 @@ If Reviewer stops on `BLOCKED:` or `Q<n>` (including interactive acceptance), st
 
 ### 4. Open ❌ → Implementer (those items only), then Reviewer again
 
-Max **three** Reviewer rounds total for this task (count Reviewer reports in the log plus this run). The same ❌ with no code change ends the loop: report and stop.
+Max **three** Reviewer rounds total for this task (count Reviewer reports in the log plus this run). The same ❌ with no code change ends the loop: report and stop. In a `type: bug` task a new `repro:` log entry counts as a change.
 
 Apply the Implementer procedure inline in this session with **only** the open ❌ items. Consultant runs again only on phases those fixes belong to (Implementer’s caps). Then Reviewer again.
 
@@ -192,17 +168,10 @@ The launch line `Auto-merge: yes` is honoured only together with `Fan-out child:
 
 ## Explicit user request
 
-A disabled tracker action (`agents.tracker.write`) or git operation (`agents.git`) is OFF **automatically** only: on the user's explicit request seh still does it. When the user asks for it in this session (or the launch has that line), pass `User write request: <the user's own words, verbatim>` to the agent whose step does that write, which adds `--user-request` to that one call (a requested worktree: the `start-task` call this session runs takes the flag). Never paraphrase or infer a request and never add one for the skill's own steps, in any mode.
+R7 applies to the agent whose step does the write. A requested worktree: the `start-task` call this session runs takes the flag.
 
 ## Launch payload (every agent)
 
-- `Mode: <same mode for the whole run>`
-- Task key when it exists
-- `Worktree: <abs>` for Implementer and Reviewer (not Architect, not Designer)
-- User request
-- `Conversation language: <name>` always (a German message gives `German`)
-- Stage 4: the ❌ list only
-- `Target branch: <branch>` for Implementer and Reviewer, only with a target (*Target branch*)
-- `User write request: <words>` only under *Explicit user request*
+R3 applies. Stage 4 sends the ❌ list only.
 
 Live files are copies from `/_setit-se` under every `agentsDir` in `.seh/references/hosts.json`, not symlinks to `.seh/agents/`. In this session use the copy this host loaded.

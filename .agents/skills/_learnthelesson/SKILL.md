@@ -1,15 +1,15 @@
 ---
 name: _learnthelesson
-description: Turns what the conversation taught into project lessons so agents do not repeat a mistake in this project. Use on intent, in any language and any wording, when the user corrects the agent (that is wrong, we do not do it that way here, you did it again), when review comments have been fixed, when a merge conflict or CI failure with a clear cause has been resolved, when the same mistake repeats in the session, or when the user says to remember this (zapamiętaj to, from now on always or never do X). Also use to list, change, remove or merge lessons, and when the user runs $_learnthelesson. On its own initiative it only proposes, in one line; nothing is written without the user's acceptance.
+description: Turns what the conversation taught into project lessons so agents do not repeat a mistake in this project. Use on intent, in any language and any wording, when the user corrects the agent (that is wrong, we do not do it that way here, you did it again), when review comments have been fixed, when a merge conflict or CI failure with a clear cause has been resolved, when the same mistake repeats in the session, or when the user says to remember this (for example: from now on always or never do X). Also use to list, change, remove or merge lessons, and when the user runs $_learnthelesson. On its own initiative it only proposes, in one line; nothing is written without the user's acceptance.
 ---
 
 # $_learnthelesson
 
 Turn what this conversation taught into project lessons, stored where they work best for their purpose. Nothing is written without the user's acceptance.
 
-Talk to the user in the language of their latest message. Write lesson files, the index, and every rule line you add elsewhere in **English**, whatever `agents.contentLanguage` says.
+Talk to the user per R1 in `.seh/references/orchestration.md` (the language of their latest message). Write lesson files, the index, and every rule line you add elsewhere in **English**, whatever `agents.contentLanguage` says.
 
-Read `harness.config.json` at run time. Do not invent CLI commands. Never commit, push, or run any other git write. Never write outside the project: no home directory, no host memory, no machine-wide rules.
+Read the config at run time through `.seh/scripts/config` (X4 in `.seh/references/orchestration.md`; `agents.lessons.enabled` may be set in the user’s local file). Role rules are written to `harness.config.json`. Do not invent CLI commands. Never commit, push, or run any other git write. Never write outside the project: no home directory, no host memory, no machine-wide rules.
 
 Stops (not questions) are one line:
 
@@ -22,6 +22,14 @@ Shape: `.seh/references/BLOCKED.md`.
 ## Guard
 
 Before any work. Check in the order below; the first failing check stops the run. Compare `.seh/VERSION` and `seh.generatedFrom` after trimming whitespace.
+
+In a workspace root (`seh.workspace.json` here) select the project first and run the guard for it: R10 in `.seh/references/orchestration.md`. Then:
+
+- Each lesson belongs to one project: its `docs/lessons/`, `harness.config.json` role rules and `docs/designs/`; "outside the project" in this skill means outside that project, apart from what the script renders in the root. A lesson for several projects is one row and one file per project; the acceptance table names the project.
+- **Check what already exists** also reads the root `seh-*` rules.
+- The root is not a repo, so `gh` gets the repository explicitly: owner and repo from the pull request URL, else from `git -C <project dir> remote get-url origin`; `gh pr view <n> -R <owner>/<repo> --comments` and `gh api repos/<owner>/<repo>/pulls/<n>/comments`.
+- **Render** runs `.seh/scripts/lessons-render` in the root, once, without `--project`; never inside a project.
+- A proactive offer names the project. **Disabled lessons** is read per project.
 
 1. If `.seh/` or `.seh/VERSION` is missing:
 
