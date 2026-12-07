@@ -17,6 +17,7 @@ Open the list with **Cmd+/** (Linux: **Ctrl+Shift+/**), or **Help > Keyboard Sho
 | Next session needing input | Cmd+Shift+J |
 | Search in terminal | Cmd+F |
 | Focus session bar | Cmd+Shift+B |
+| Switch focus between session and side pane | Cmd+` (macOS) / Ctrl+` (Linux) |
 | Zoom in / Zoom out / Reset zoom to 100% | Cmd+= / Cmd+- / Cmd+0 |
 | Copy / Paste (terminal) | Cmd+C / Cmd+V |
 

@@ -5,6 +5,7 @@
 ### Added
 
 - 031-browse-project-workspace-and-session-files-in-the-side-pane (2026-12-07): Browse project, workspace and session files in the side pane
+- 033-switch-focus-between-the-harness-and-the-side-pane (2026-12-07): Cmd+` (macOS) / Ctrl+` (Linux) moves focus between the session and the side pane (Terminal or Files) and leaves the pane open; in Replace it shows the session, in a hidden pane it shows the pane. Session menu item added.
 - 032-preview-files-in-the-side-pane (2026-12-07): Files side pane previews the selected file: text, Markdown (Source / Formatted), JSON (Pretty / Raw), CSV (Table / Raw, 5 000-row cap), source code with syntax colours and images; binary, too-large and unreadable files show metadata only. Previewer on the left, tree on the right, split draggable and saved. Cmd+J toggles the Terminal pane on macOS. New dependencies: markdown-it, dompurify, highlight.js.
 
 ### Changed

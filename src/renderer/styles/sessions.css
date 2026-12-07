@@ -1250,13 +1250,31 @@ button.archive-restore {
 }
 
 /* Files pane (031): a read-only tree in the side pane. */
+/* Compact segmented control (like the project tabs): the selected kind is a raised chip on a recessed track. */
 .side-pane__kinds {
   display: inline-flex;
-  gap: var(--space-1);
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--color-track);
+  box-shadow: var(--shadow-pressed);
 }
-.side-pane__kinds [aria-pressed="true"] {
+.side-pane__kinds > button.ghost {
+  min-height: 0;
+  height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-muted);
+  font: var(--text-caption);
+  box-shadow: none;
+}
+.side-pane__kinds > button.ghost[aria-pressed="true"] {
+  background: var(--gradient-selected);
   color: var(--color-fg);
   font-weight: var(--weight-strong);
+  box-shadow: var(--selection-tab);
 }
 .files-panel {
   display: flex;

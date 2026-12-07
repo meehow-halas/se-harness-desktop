@@ -47,6 +47,12 @@ export const STRINGS = {
     failed: (reason: string): string => `Could not delete the workspace. ${reason}. Nothing was removed.`,
     deleted: (name: string): string => `Workspace "${name}" deleted permanently.`,
   },
+  // Focus chord (033, Cmd+` on macOS, Ctrl+` on Linux): the announcement names the destination.
+  switchFocus: {
+    harness: 'Focus: harness',
+    terminal: 'Focus: Terminal',
+    files: 'Focus: Files',
+  },
   shell: {
     open: 'Open shell',
     hide: 'Hide shell',
