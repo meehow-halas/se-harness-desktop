@@ -64,10 +64,11 @@ export class ClaudeTurnTracker {
   private close(sessionId: string): void {
     const turn = this.open.get(sessionId);
     if (!turn) return;
+    const last = this.latest.get(sessionId);
+    // No snapshot yet (the first turn of a resumed process): the turn stays open, and the next snapshot closes it.
+    if (!last) return;
     if (turn.timer !== null) this.ports.clearTimer(turn.timer);
     this.open.delete(sessionId);
-    const last = this.latest.get(sessionId);
-    if (!last) return;
     const delta = turn.baseline === null ? deltaFromZero(last) : turnDelta(turn.baseline, last);
     const ctx = this.ports.lookup(sessionId);
     if (!delta || !ctx) return;

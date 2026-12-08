@@ -103,6 +103,17 @@ describe('Claude turn records (013)', () => {
     expect(h.stored).toEqual([]);
   });
 
+  it('a first turn whose snapshot comes after the 2 s window is still recorded, from zero', () => {
+    const h = harness();
+    h.tracker.onPromptSubmit('s1');
+    h.tracker.onStop('s1');
+    h.advance(CLOSE_AFTER_STOP_MS);
+    expect(h.stored).toEqual([]);
+    h.tracker.onStatusline('s1', snap(0.25, 40, 7));
+    expect(h.stored).toHaveLength(1);
+    expect(h.stored[0]).toMatchObject({ sessionId: 's1', inputTokens: 40, outputTokens: 7 });
+  });
+
   it('an unknown session writes nothing', () => {
     const h = harness();
     h.tracker.onStatusline('other', { ...snap(0, 0, 0), session_id: 'other' });
