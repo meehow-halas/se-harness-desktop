@@ -133,6 +133,28 @@ describe('shortcut list and menu (one map)', () => {
     expect(electronAccelerator('switchFocus', 'mac')).toBe('Cmd+`');
   });
 
+  // 038 R7, D7: the side-pane mode chord.
+  it('matches Cmd+D on mac and Ctrl+Shift+D on Linux for the side-pane mode, and nothing else on D', () => {
+    expect(matchShortcut(press('KeyD', { metaKey: true }), 'mac')).toEqual({ action: 'toggleSidePaneMode' });
+    expect(matchShortcut(press('KeyD', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'toggleSidePaneMode' });
+    // Ctrl+D stays EOF for the harness on both platforms.
+    expect(matchShortcut(press('KeyD', { ctrlKey: true }), 'linux')).toBeNull();
+    expect(matchShortcut(press('KeyD', { ctrlKey: true }), 'mac')).toBeNull();
+    expect(matchShortcut(press('KeyD', { metaKey: true, shiftKey: true }), 'mac')).toBeNull();
+    expect(matchShortcut(press('KeyD', { metaKey: true, altKey: true }), 'mac')).toBeNull();
+  });
+
+  it('lists the side-pane mode chord in the Terminal group and the menu, enabled only with a session open', () => {
+    const rowOf = (platform: 'mac' | 'linux') =>
+      shortcutGroups(platform).find((g) => g.title === 'Terminal')?.rows.find((r) => r.label === 'Toggle side-pane mode');
+    expect(rowOf('mac')?.chords).toEqual(['⌘D']);
+    expect(rowOf('linux')?.chords).toEqual(['Ctrl+Shift+D']);
+    expect(electronAccelerator('toggleSidePaneMode', 'mac')).toBe('Cmd+D');
+    expect(parseMenuCommand('toggleSidePaneMode')).toEqual({ action: 'toggleSidePaneMode' });
+    expect(menuItemEnabled('toggleSidePaneMode', { sessionOpen: true, canvas: false, hasWorkspace: true })).toBe(true);
+    expect(menuItemEnabled('toggleSidePaneMode', { sessionOpen: false, canvas: true, hasWorkspace: true })).toBe(false);
+  });
+
   it('parses menu commands and rejects unknown or out-of-range ones', () => {
     expect(parseMenuCommand('backToCanvas')).toEqual({ action: 'backToCanvas' });
     expect(parseMenuCommand('jumpSession:7')).toBeNull();

@@ -93,6 +93,12 @@ export function returnView(
   return centreOn(view, frameFits ? frame : tile, viewport);
 }
 
+// The view after focusing a workspace frame from the tree or the palette (038 R2, Q1, Q8): the return rule with the frame
+// as its own tile. A fully visible frame keeps the view; otherwise the view pans, zoom unchanged, to centre it.
+export function revealView(view: CanvasView, frame: WorldRect, viewport: { width: number; height: number }): CanvasView {
+  return returnView(view, frame, frame, viewport);
+}
+
 // Centre a world rectangle in the viewport at the current zoom.
 export function centreOn(
   view: CanvasView,

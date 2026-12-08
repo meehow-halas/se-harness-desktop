@@ -59,6 +59,7 @@ export function appMenuTemplate(send: (command: string) => void, state: MenuStat
         item('Switch Between Session and Terminal', 'toggleShell'),
         item('Browse Files', 'files'),
         item('Switch Focus Between Session and Side Pane', 'switchFocus'),
+        item('Toggle Side Pane Mode', 'toggleSidePaneMode'),
       ],
     },
     {

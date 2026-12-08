@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centreOn, fullyVisible, gridBackground, returnView, screenToWorld, wheelZoom, zoomAround, type CanvasView } from '../../src/renderer/projects/canvasView';
+import { centreOn, fullyVisible, gridBackground, returnView, revealView, screenToWorld, wheelZoom, zoomAround, type CanvasView } from '../../src/renderer/projects/canvasView';
 
 describe('return to canvas (035 req. 8)', () => {
   const viewport = { width: 1000, height: 600 };
@@ -131,5 +131,33 @@ describe('canvas line grid (023)', () => {
   it('starts at the pan offset and keeps its spacing while panning', () => {
     expect(gridBackground(at(100, 300, -80)).backgroundPosition).toBe('300px -80px');
     expect(sizes(at(100, 300, -80))).toEqual(sizes(at(100)));
+  });
+});
+
+describe('focus a workspace frame from the tree (038 R2)', () => {
+  const viewport = { width: 1200, height: 700 };
+
+  it('keeps zoom and offset when the frame is fully visible', () => {
+    const view: CanvasView = { panX: -130, panY: 45, zoom: 150 };
+    const frame = { x: 120, y: 20, width: 300, height: 200 };
+    expect(fullyVisible(view, frame, viewport)).toBe(true);
+    expect(revealView(view, frame, viewport)).toEqual(view);
+  });
+
+  it('pans a partly visible frame until it is fully visible, zoom unchanged', () => {
+    const view: CanvasView = { panX: 0, panY: 0, zoom: 100 };
+    const frame = { x: 1100, y: 600, width: 300, height: 200 }; // sticks out right and bottom
+    expect(fullyVisible(view, frame, viewport)).toBe(false);
+    const next = revealView(view, frame, viewport);
+    expect(next.zoom).toBe(100);
+    expect(fullyVisible(next, frame, viewport)).toBe(true);
+  });
+
+  it('pans an off-screen frame until it is fully visible', () => {
+    const view: CanvasView = { panX: 50, panY: -20, zoom: 50 };
+    const frame = { x: -4000, y: 3000, width: 400, height: 300 };
+    const next = revealView(view, frame, viewport);
+    expect(next.zoom).toBe(50);
+    expect(fullyVisible(next, frame, viewport)).toBe(true);
   });
 });

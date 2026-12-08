@@ -20,6 +20,7 @@ import { claimedHeight, collapsedFrameHeight, columnsFor, findClusterPosition, f
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { ShellPanel } from '../shells/ShellPanel';
 import { SidePane } from '../shells/SidePane';
+import { shellButtonLabel, shellButtonTooltip } from '../shells/sidePaneHints';
 import { FilesPanel } from '../files/FilesPanel';
 import { FILES_DRAG_TYPE, insertText, parseDraggedPaths } from '../files/filesModel';
 import {
@@ -35,8 +36,13 @@ import {
   parseLayout,
   pointerWidthPct,
   DEFAULT_LAYOUT,
+  DEFAULT_SIDE_PANE_MODE,
+  SIDE_PANE_MODE_KEY,
   shellWidthClamped,
+  sidePaneModeFrom,
+  toggledMode,
   widthBounds,
+  withDefaultMode,
   type SessionLayout,
 } from '../shells/sessionLayout';
 import type { ShellScopeDto } from '../../shared/api';
@@ -518,11 +524,13 @@ export function ProjectsView() {
       return;
     }
     let active = true;
-    window.seh.settings.get(layoutKey(id)).then(
-      (stored) => {
+    // The app's default mode applies while the session has no mode of its own (038 R5); an unreadable default is split.
+    const defaultMode = window.seh.settings.get(SIDE_PANE_MODE_KEY, DEFAULT_SIDE_PANE_MODE).then(sidePaneModeFrom, () => DEFAULT_SIDE_PANE_MODE);
+    Promise.all([window.seh.settings.get(layoutKey(id)), defaultMode]).then(
+      ([stored, mode]) => {
         if (!active) return;
         const saved = parseLayout(stored);
-        const base = enteredLayout(saved);
+        const base = enteredLayout(withDefaultMode(saved, mode));
         const pendingKind = pendingKindRef.current;
         pendingKindRef.current = null;
         const value = pendingShowRef.current === id ? { ...base, shellShown: true, kind: pendingKind ?? base.kind } : base;
@@ -716,11 +724,13 @@ export function ProjectsView() {
   }
 
   // Replace ↔ Split (D12): the shell stays shown and gets focus.
+  // The mode button and the mode chord (038 R6, R7): the other mode becomes the session's own. With the pane hidden the
+  // chord changes the mode only; the next show uses it (D8).
   function toggleSplitLayout(): void {
     if (sessionLayoutNow === null) return;
-    const shownSplit = displayedMode(sessionLayoutNow, bodyPx) === 'split';
-    updateSessionLayout({ mode: shownSplit ? 'replace' : 'split' });
-    focusShellTerminal();
+    const next = toggledMode(sessionLayoutNow, displayedMode(sessionLayoutNow, bodyPx));
+    updateSessionLayout({ mode: next.mode, modeOwn: next.modeOwn });
+    if (sessionLayoutNow.shellShown) focusPaneContent(sessionLayoutNow.kind);
   }
 
   // Width of the shell pane in Split, kept inside the 25–75 % range and the 320 px minimum (D14).
@@ -980,6 +990,8 @@ export function ProjectsView() {
       togglePaneKind('files');
     } else if (action === 'switchFocus') {
       switchFocusPane();
+    } else if (action === 'toggleSidePaneMode') {
+      toggleSplitLayout();
     }
   }
 
@@ -1142,14 +1154,10 @@ export function ProjectsView() {
       expandProject(target.projectId);
       showSession(target.session, target.projectId);
     } else if (target?.kind === 'workspace') {
-      // 022: the same path as selecting the workspace in the tree (004): centre and focus its frame, also once the
+      // 022: the same path as selecting the workspace in the tree (004, 038 R2): show and focus its frame, also once the
       // frames of another project have loaded.
-      setDetailsProjectId(null);
-      setArchivedOpen(false);
-      setHistoryOpen(false);
-      setOpenSession(null);
       expandProject(target.workspace.projectId);
-      selectWorkspace(target.workspace);
+      showWorkspace(target.workspace);
     } else if (target?.kind === 'archived') {
       // 022: the 006 D15 entry path: project details on the Archive tab, the session selected, its output in the dialog.
       setOpenSession(null);
@@ -1576,6 +1584,28 @@ export function ProjectsView() {
     setFocusRequest({ id: ws.id, nonce: nextFocusNonce() });
   }
 
+  // The canvas in place of the open session view, project details and the archive view (038 Q5).
+  function showCanvas() {
+    setDetailsProjectId(null);
+    setArchivedOpen(false);
+    setHistoryOpen(false);
+    setOpenSession(null);
+  }
+
+  // A workspace picked in the tree or the palette (038 R2): the canvas shows with its frame selected and focused.
+  function showWorkspace(ws: WorkspaceDto) {
+    showCanvas();
+    selectWorkspace(ws);
+  }
+
+  // A project picked in the tree (038 R3): the canvas shows with that project selected; the click still expands or
+  // collapses it.
+  function showProject(projectId: string, toggle: boolean) {
+    showCanvas();
+    setSelection({ kind: 'project', id: projectId });
+    if (toggle) setExpanded((list) => expandedAfterClick(list, projectId, selectedProject?.id === projectId));
+  }
+
   // New workspace: first free spot in the visible area, then the canvas pans to it (004 D-placement).
   async function createWorkspace(project: ProjectDto, input: { name: string; harnessProfileId: string; directory: string | null }) {
     const size = viewportSize();
@@ -1909,11 +1939,11 @@ export function ProjectsView() {
     } else if (e.key === 'Enter' && (e.target as Element).getAttribute('role') === 'treeitem') {
       // Only a row: Enter on another button in the tree ("...", Retry) stays that button's.
       e.preventDefault();
-      if (node.kind === 'project') setSelection({ kind: 'project', id: node.id });
+      if (node.kind === 'project') showProject(node.id, false);
       // A session row opens from its own press handler (TreeSessionRow), so Enter is not handled twice here.
       else if (node.kind === 'workspace') {
         const ws = listedIn(node.projectId)?.find((w) => w.id === node.id);
-        if (ws) selectWorkspace(ws);
+        if (ws) showWorkspace(ws);
       }
     }
   }
@@ -2054,10 +2084,7 @@ export function ProjectsView() {
                       countText={liveSummary(summary?.projects[project.id]).text}
                       menuItems={projectMenuItems((action) => onProjectMenu(project, action), !shellOk({ kind: 'project', id: project.id }))}
                       onFocus={() => setTreeFocus(key)}
-                      onActivate={() => {
-                        setSelection({ kind: 'project', id: project.id });
-                        setExpanded((list) => expandedAfterClick(list, project.id, selectedProject?.id === project.id));
-                      }}
+                      onActivate={() => showProject(project.id, true)}
                     >
                       {project.directoryMissing ? <DirectoryWarning /> : null}
                       <TreeSlots
@@ -2106,7 +2133,7 @@ export function ProjectsView() {
                                 countText={liveSummary(summary?.workspaces[ws.id]).text}
                                 menuItems={workspaceMenuItems((action) => onWorkspaceMenu(project, ws, action, 'tree'), !shellOk({ kind: 'workspace', id: ws.id }))}
                                 onFocus={() => setTreeFocus(wkey)}
-                                onActivate={() => selectWorkspace(ws)}
+                                onActivate={() => showWorkspace(ws)}
                               >
                                 {ws.directoryMissing ? <DirectoryWarning /> : null}
                                 <TreeSlots
@@ -2229,7 +2256,7 @@ export function ProjectsView() {
                   const shellScope: ShellScopeDto = { kind: 'session', id: openNow.id };
                   const pressed = sessionLayoutNow?.shellShown === true;
                   const enabled = shellOk(shellScope);
-                  const label = pressed ? STRINGS.shell.hide : STRINGS.shell.open;
+                  const label = shellButtonLabel(pressed);
                   return (
                     <Button
                       type="button"
@@ -2237,7 +2264,7 @@ export function ProjectsView() {
                       aria-label={label}
                       aria-pressed={pressed}
                       aria-disabled={!enabled}
-                      title={enabled ? label : STRINGS.shell.noDirectory}
+                      title={enabled ? shellButtonTooltip(pressed, platform) : STRINGS.shell.noDirectory}
                       onPress={() => {
                         if (pressed) hideShell();
                         else if (enabled) openShell(shellScope, openNow.name);
@@ -2361,7 +2388,7 @@ export function ProjectsView() {
                           onKindChange={switchPaneKind}
                           name={openNow.name}
                           hideLabel={sessionLayoutNow?.kind === 'files' ? STRINGS.files.hide : STRINGS.shell.hide}
-                          split={{ pressed: sessionLayoutNow !== null && displayedMode(sessionLayoutNow, bodyPx) === 'split', onToggle: toggleSplitLayout }}
+                          split={{ isSplit: sessionLayoutNow !== null && displayedMode(sessionLayoutNow, bodyPx) === 'split', onToggle: toggleSplitLayout }}
                           className={split ? 'side-pane--split' : 'side-pane--full'}
                           style={split ? { flexBasis: `${widthPct}%` } : undefined}
                           onHide={hideSessionShell}

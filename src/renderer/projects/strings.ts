@@ -66,6 +66,11 @@ export const STRINGS = {
     tryAgain: 'Try again',
     failed: (reason: string): string => `Can't start a shell. ${reason}`,
     resize: 'Resize shell',
+    // The mode button names the action (038 D5).
+    toFullView: 'Switch to full view',
+    toSplitView: 'Switch to split view',
+    // The two modes by name (038 D2: Settings > General > Side pane).
+    fullView: 'Full view',
     splitView: 'Split view',
   },
   // Tree session rows and workspace chevrons (035).

@@ -9,6 +9,8 @@ export type PaneKind = 'shell' | 'files';
 
 export interface SessionLayout {
   mode: ShellLayoutMode;
+  // The user changed the mode in this session (038 R5): its own mode is kept. Otherwise the app's default mode applies.
+  modeOwn: boolean;
   // The kind the pane shows while shown (031). The kind is kept while the pane is hidden.
   kind: PaneKind;
   // The shell pane's share of the body width (Split), in percent.
@@ -17,7 +19,15 @@ export interface SessionLayout {
   shellShown: boolean;
 }
 
-export const DEFAULT_LAYOUT: SessionLayout = { mode: 'replace', kind: 'shell', shellWidthPct: 50, shellShown: false };
+// The app-wide default side-pane mode (038 R5, Q7, Q9), stored in the app settings key-value store. Split view unless set.
+export const SIDE_PANE_MODE_KEY = 'sidePane.defaultMode';
+export const DEFAULT_SIDE_PANE_MODE: ShellLayoutMode = 'split';
+
+export function sidePaneModeFrom(value: unknown): ShellLayoutMode {
+  return value === 'replace' || value === 'split' ? value : DEFAULT_SIDE_PANE_MODE;
+}
+
+export const DEFAULT_LAYOUT: SessionLayout = { mode: DEFAULT_SIDE_PANE_MODE, modeOwn: false, kind: 'shell', shellWidthPct: 50, shellShown: false };
 
 // Each pane is at least this wide (D14).
 export const MIN_PANE_PX = 320;
@@ -33,11 +43,14 @@ export function layoutKey(sessionId: string): string {
 // Stored values are checked before use: anything unknown falls back to the defaults.
 export function parseLayout(value: JsonValue | undefined): SessionLayout {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return DEFAULT_LAYOUT;
-  const mode = value.mode === 'split' || value.mode === 'replace' ? value.mode : DEFAULT_LAYOUT.mode;
+  const storedMode = value.mode === 'split' || value.mode === 'replace' ? value.mode : null;
+  const mode = storedMode ?? DEFAULT_LAYOUT.mode;
+  // A layout stored before 038 has no `modeOwn`: its stored mode is kept as its own (Q4).
+  const modeOwn = typeof value.modeOwn === 'boolean' ? value.modeOwn : storedMode !== null;
   const width = typeof value.shellWidthPct === 'number' && Number.isFinite(value.shellWidthPct) ? value.shellWidthPct : DEFAULT_LAYOUT.shellWidthPct;
   const shown = typeof value.shellShown === 'boolean' ? value.shellShown : DEFAULT_LAYOUT.shellShown;
   const kind: PaneKind = value.kind === 'files' ? 'files' : 'shell';
-  return { mode, kind, shellWidthPct: clampPct(width), shellShown: shown };
+  return { mode, modeOwn, kind, shellWidthPct: clampPct(width), shellShown: shown };
 }
 
 export function clampPct(pct: number): number {
@@ -66,6 +79,17 @@ export function displayedWidthPct(layout: SessionLayout, bodyPx: number): number
   return Math.min(bounds.max, Math.max(bounds.min, layout.shellWidthPct));
 }
 
+// The layout with the mode that applies (038 R5): the session's own mode, else the app's default mode.
+export function withDefaultMode(layout: SessionLayout, defaultMode: ShellLayoutMode): SessionLayout {
+  return layout.modeOwn || layout.mode === defaultMode ? layout : { ...layout, mode: defaultMode };
+}
+
+// The mode button and the mode chord (038 R6, R7): the other mode, from now on the session's own. `shown` is the mode
+// displayed now (Split shows as full view when the body is too narrow). Visibility, kind and width stay as they are.
+export function toggledMode(layout: SessionLayout, shown: ShellLayoutMode): SessionLayout {
+  return { ...layout, mode: shown === 'split' ? 'replace' : 'split', modeOwn: true };
+}
+
 // Entering a session (D4): Replace always starts on the session terminal; Split keeps the stored visibility.
 export function enteredLayout(layout: SessionLayout): SessionLayout {
   return layout.mode === 'replace' ? { ...layout, shellShown: false } : layout;
@@ -91,7 +115,7 @@ export function keyWidthPct(current: number, key: string): number | null {
 
 // The stored form (D13): a plain object, so the settings store accepts it as JSON.
 export function layoutJson(layout: SessionLayout): JsonValue {
-  return { mode: layout.mode, kind: layout.kind, shellWidthPct: layout.shellWidthPct, shellShown: layout.shellShown };
+  return { mode: layout.mode, modeOwn: layout.modeOwn, kind: layout.kind, shellWidthPct: layout.shellWidthPct, shellShown: layout.shellShown };
 }
 
 // The focus chord (033, Cmd+` on macOS, Ctrl+` on Linux): what it does now. `split` is the displayed mode, `inPane` whether focus is in the pane.

@@ -1,7 +1,7 @@
 ---
 id: 038-sidebar-session-naming-and-side-pane-ux-fixes
 title: Sidebar, session naming and side-pane UX fixes
-status: todo
+status: done
 type: bug
 depends: []
 relates: []
