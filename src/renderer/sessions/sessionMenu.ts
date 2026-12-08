@@ -3,23 +3,25 @@ import type { MenuItem } from '../ui/Menu';
 import { STRINGS } from '../projects/strings';
 import { SEND_NOW_LABEL } from './orchestrationView';
 
-export type SessionTileAction = 'open' | 'search' | 'shell' | 'rename' | 'end' | 'delete' | 'sendNow';
+export type SessionTileAction = 'open' | 'search' | 'shell' | 'rename' | 'end' | 'delete' | 'sendNow' | 'resume';
 
 // Menu items (006 D4): Open, Search history, Rename; End session only for live sessions.
-// Send now (016 D3) comes first, only while wake events are pending.
-export function menuActionsFor(status: SessionStatusDto, pendingEvents = 0): SessionTileAction[] {
+// Send now (016 D3) comes first, only while wake events are pending. Resume (036) only for an ended-by-user session
+// that can resume; lost and exited sessions resume on open and have no item.
+export function menuActionsFor(status: SessionStatusDto, pendingEvents = 0, resumable = false): SessionTileAction[] {
   const sendNow: SessionTileAction[] = pendingEvents > 0 ? ['sendNow'] : [];
+  const resume: SessionTileAction[] = status === 'killed' && resumable ? ['resume'] : [];
   // Delete session (014) is last, after a separator in the menu; it is offered for every session.
   const actions: SessionTileAction[] =
     status === 'running'
       ? ['open', 'search', 'shell', 'rename', 'end', 'delete']
-      : ['open', 'search', 'shell', 'rename', 'delete'];
+      : ['open', 'search', 'shell', 'rename', ...resume, 'delete'];
   return [...sendNow, ...actions];
 }
 
 // The menu of the open session view (017): the session is open already, and a lost one has no history to search.
-export function openViewActionsFor(status: SessionStatusDto, pendingEvents = 0): SessionTileAction[] {
-  return menuActionsFor(status, pendingEvents).filter((a) => a !== 'open' && !(a === 'search' && status === 'lost'));
+export function openViewActionsFor(status: SessionStatusDto, pendingEvents = 0, resumable = false): SessionTileAction[] {
+  return menuActionsFor(status, pendingEvents, resumable).filter((a) => a !== 'open' && !(a === 'search' && status === 'lost'));
 }
 
 const LABEL: Record<SessionTileAction, string> = {
@@ -30,6 +32,7 @@ const LABEL: Record<SessionTileAction, string> = {
   end: 'End session…',
   delete: 'Delete session…',
   sendNow: SEND_NOW_LABEL,
+  resume: 'Resume',
 };
 
 // `chords`: the chord to show per action, only where it does the same thing here (018): the open view's Search history.

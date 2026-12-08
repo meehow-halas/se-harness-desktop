@@ -221,4 +221,11 @@ export const migrations: readonly Migration[] = [
       CREATE UNIQUE INDEX harness_profiles_one_default ON harness_profiles(is_default) WHERE is_default = 1;
     `,
   },
+  {
+    version: 14,
+    name: 'agent session id',
+    // The coding agent's own session id (036) for Claude Code and omp sessions, used to resume the conversation.
+    // NULL for cursor-agent, custom profiles and sessions started before this version.
+    up: `ALTER TABLE sessions ADD COLUMN agent_session_id TEXT;`,
+  },
 ];

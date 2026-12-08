@@ -159,6 +159,7 @@ const api: SehApi = {
     },
     start: (input: SessionStartDto) => ipcRenderer.invoke(IPC.sessionStart, input),
     end: (sessionId: string) => ipcRenderer.invoke(IPC.sessionEnd, sessionId),
+    resume: (sessionId: string, cols: number, rows: number) => ipcRenderer.invoke(IPC.sessionResume, sessionId, cols, rows),
     archive: (sessionId: string) => ipcRenderer.invoke(IPC.sessionArchive, sessionId),
     rename: (sessionId: string, name: string) => ipcRenderer.invoke(IPC.sessionRename, sessionId, name),
     sendNow: (sessionId: string) => ipcRenderer.invoke(IPC.sessionSendNow, sessionId),

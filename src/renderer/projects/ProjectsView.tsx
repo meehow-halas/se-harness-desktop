@@ -53,6 +53,7 @@ import { ShortcutListDialog } from './ShortcutListDialog';
 import { endedBannerText, type SessionTileAction } from '../sessions/SessionTile';
 import { pendingNotices, sendFailedText } from '../sessions/orchestrationView';
 import { LostView } from '../sessions/LostView';
+import { useSessionResume } from '../sessions/useSessionResume';
 import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
 import { ArchiveProjectDialog, DeleteProjectDialog, DeleteSessionDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
 import { ArchivedProjectsView } from './ArchivedProjectsView';
@@ -786,6 +787,9 @@ export function ProjectsView() {
     } else if (action === 'shell') {
       setOpenSession(session);
       openShell({ kind: 'session', id: session.id }, session.name);
+    } else if (action === 'resume') {
+      setOpenSession(session);
+      resume.start(session.id);
     } else if (action === 'rename') setSessionDialog({ kind: 'rename', session });
     else if (action === 'delete') setSessionDialog({ kind: 'delete', session });
     else setSessionDialog({ kind: 'end', session });
@@ -1173,6 +1177,13 @@ export function ProjectsView() {
   const sessionsLoad = sessionsState(sessionsRead, workspacesFor);
   const [sessionsError, setSessionsError] = useState('');
   const [sessionsReload, setSessionsReload] = useState(0);
+  // Resume (036): lost and exited sessions resume when opened; a killed one resumes by its Resume button or menu item.
+  const resume = useSessionResume(openNow, (resumed) => {
+    setSessionsReload((n) => n + 1);
+    setOpenSession((open) => (open?.id === resumed.id ? resumed : open));
+  });
+  const resumeBusy = resume.state.kind === 'resuming' && openNow !== null && resume.state.id === openNow.id;
+  const resumeFailure = resume.state.kind === 'failed' && openNow !== null && resume.state.id === openNow.id ? resume.state : null;
   // Status summary (011): refreshed when a session's status changes and on each sessions reload.
   const [summary, setSummary] = useState<StatusSummaryDto | null>(null);
   // Cost per project, workspace, session (015): refreshed on each usage change pushed by the main process.
@@ -2251,7 +2262,7 @@ export function ProjectsView() {
                   menu={openMenu}
                   label="Session actions"
                   items={sessionMenuItems(
-                    openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0),
+                    openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0, openNow.resumable === true),
                     (action) => onTileAction(openNow, action),
                     { search: primaryChord('search', platform) },
                     !shellOk({ kind: 'session', id: openNow.id }),
@@ -2261,7 +2272,26 @@ export function ProjectsView() {
               {endedBannerText(openNow) !== null ? (
                 <p role="status" className="open-view__banner">
                   {endedBannerText(openNow)}
+                  {openNow.status === 'killed' && openNow.resumable === true ? (
+                    <>
+                      {' '}
+                      <Button
+                        type="button"
+                        className="primary"
+                        aria-busy={resumeBusy}
+                        isDisabled={resumeBusy}
+                        onPress={() => resume.start(openNow.id)}
+                      >
+                        Resume
+                      </Button>
+                    </>
+                  ) : null}
                 </p>
+              ) : null}
+              {resumeFailure !== null ? (
+                <Banner tone="error" role="alert">
+                  {`Could not resume this session: ${resumeFailure.reason}. Opening the session again tries again.`}
+                </Banner>
               ) : null}
               {(() => {
                 // Replace: one view at a time, the other kept mounted (its process and scrollback stay). Split: side by side.
@@ -2288,11 +2318,13 @@ export function ProjectsView() {
                           session={openNow}
                           lastScreen={thumbnails[openSession.id] ?? null}
                           onOpenDetails={() => openDetails(selectedProject?.id ?? openNow.workspaceId, openNow.id)}
+                          resuming={resumeBusy}
                         />
                       ) : (
                         <TerminalView
                           ref={terminalRef}
-                          key={openSession.id}
+                          // A resume changes the status: the view remounts so it attaches to the new session.
+                          key={`${openSession.id}:${openNow.status}`}
                           sessionId={openSession.id}
                           name={openSession.name}
                           screenReaderMode={screenReaderMode}

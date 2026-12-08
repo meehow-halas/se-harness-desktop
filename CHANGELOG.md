@@ -6,6 +6,12 @@
 
 - 035-session-rows-under-collapsible-workspaces-in-the-sidebar (2026-12-07): Session rows under collapsible workspaces in the sidebar tree, with aligned status tracks and one Tab stop per row
 
+## [0.10.0] - 2026-12-08
+
+### Added
+
+- 036-resume-coding-agent-sessions-after-reboot (2026-12-08): Claude Code and omp sessions store the coding agent's own session id (`agent_session_id`, migration 14) and start with `--session-id`. An ended, not archived session with a stored id resumes in the same session row with `--resume`: lost and exited sessions resume when opened, a session ended with End session resumes by a Resume button or menu item. Failures show the reason in an error banner; no retry loop.
+
 ## [0.9.0] - 2026-12-07
 
 ### Added

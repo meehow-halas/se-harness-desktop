@@ -53,6 +53,7 @@ export const IPC = {
   sessionList: 'sessions:list',
   sessionStart: 'sessions:start',
   sessionEnd: 'sessions:end',
+  sessionResume: 'sessions:resume',
   sessionArchive: 'sessions:archive',
   workspaceArchive: 'workspaces:archive',
   projectDeleteCounts: 'projects:delete-counts',
@@ -408,6 +409,8 @@ export interface SessionDto {
   exitCode: number | null;
   createdAt: string;
   endedAt: string | null;
+  // 036: ended, not archived, with a stored coding-agent id: Resume can restart it.
+  resumable?: boolean;
   orchestration?: OrchestrationViewDto;
 }
 
@@ -458,6 +461,8 @@ export interface SessionsApi {
   onThumbnail(listener: (event: SessionThumbnailEvent) => void): () => void;
   start(input: SessionStartDto): Promise<SessionDto>;
   end(sessionId: string): Promise<SessionDto>;
+  // Restarts an ended session on its stored coding-agent conversation, in the same row (036). Rejects with the reason.
+  resume(sessionId: string, cols: number, rows: number): Promise<SessionDto>;
   // Soft delete (014): stores the scrollback, ends the process, removes the tmux session. Not restorable.
   archive(sessionId: string): Promise<void>;
   rename(sessionId: string, name: string): Promise<SessionDto>;

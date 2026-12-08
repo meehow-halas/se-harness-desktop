@@ -319,6 +319,8 @@ async function bootstrap(): Promise<void> {
             : undefined,
           theme.resolved(),
         ),
+      // 036: a resumed conversation's counters start again; the turn tracker drops its pre-resume baseline.
+      conversationResumed: (sessionId) => claudeTurns.forget(sessionId),
       started: (sessionId, builtIn, provider, cwd, statusOff) =>
         monitor.started(
           sessionId,
