@@ -1,7 +1,7 @@
 ---
 id: 036-resume-coding-agent-sessions-after-reboot
 title: Resume coding-agent sessions after reboot
-status: implemented
+status: done
 type: feature
 depends: []
 relates: []

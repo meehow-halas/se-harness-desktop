@@ -4,6 +4,7 @@
 
 ### Changed
 
+- 036-resume-coding-agent-sessions-after-reboot (2026-12-08): Resume Claude Code and omp sessions on their stored conversation after reboot or exit (auto on open for lost/exited, Resume for ended)
 - 035-session-rows-under-collapsible-workspaces-in-the-sidebar (2026-12-07): Session rows under collapsible workspaces in the sidebar tree, with aligned status tracks and one Tab stop per row
 
 ### Fixed
