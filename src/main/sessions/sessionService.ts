@@ -51,8 +51,9 @@ export interface SessionStatusPort {
   environment(sessionId: string): Readonly<Record<string, string>>;
   // The session has ended: its token stops working.
   invalidate(sessionId: string): void;
-  // Extra harness arguments for a session of this built-in kind (009: --settings / --hook injection).
-  harnessArgs?(builtIn: string | null): string[];
+  // Extra harness arguments for a session of this built-in kind (009: --settings / --hook injection). `launch` is how
+  // the session's harness runs (037: omp's effective config is read with the same binary, env and cwd); may be async.
+  harnessArgs?(builtIn: string | null, launch: HarnessLaunch): string[] | Promise<string[]>;
   // The tmux session was created: the status is `starting` (009).
   // `statusOff`: the session cannot be tracked (016 Cursor child without hook entries): shown as Status off.
   started?(sessionId: string, builtIn: string | null, provider: string | null, cwd: string, statusOff: boolean): void;
@@ -60,6 +61,14 @@ export interface SessionStatusPort {
   conversationResumed?(sessionId: string): void;
   // The app restarted and the session still runs (016): its hooks are tracked again, status `unknown` until the next event.
   resumed?(sessionId: string, builtIn: string | null, provider: string | null, cwd: string): void;
+}
+
+// The session's harness as it will run: resolved binary, the profile's own args, the command env, the directory.
+export interface HarnessLaunch {
+  command: string;
+  args: readonly string[];
+  env: Readonly<Record<string, string>>;
+  cwd: string;
 }
 
 export interface StartSessionInput {
@@ -158,14 +167,13 @@ export class SessionService {
     const passed = this.passedEnv();
     // 036: Claude Code and omp get an app-chosen session id, so the conversation can be resumed later.
     const agentSessionId = agentIdFlagKind(profile.builtIn) ? this.newAgentId() : null;
+    const env = { ...passed, ...profile.env, ...(input.env ?? {}) };
+    const hookArgs =
+      (await this.deps.status?.harnessArgs?.(profile.builtIn, { command: profile.resolvedPath, args: profile.args, env, cwd })) ?? [];
     const command = buildSessionCommand({
       command: profile.resolvedPath,
-      args: [
-        ...profile.args,
-        ...(this.deps.status?.harnessArgs?.(profile.builtIn) ?? []),
-        ...(agentSessionId !== null ? ['--session-id', agentSessionId] : []),
-      ],
-      env: { ...passed, ...profile.env, ...(input.env ?? {}) },
+      args: [...profile.args, ...hookArgs, ...(agentSessionId !== null ? ['--session-id', agentSessionId] : [])],
+      env,
       templates: { model: profile.modelTemplate, prompt: profile.promptTemplate },
       model: values.model,
       prompt: values.prompt,
@@ -297,16 +305,14 @@ export class SessionService {
     if (profile.resolvedPath === null) throw new Error(`${profile.name} is not found on this machine.`);
 
     const passed = this.passedEnv();
+    // Only the profile env: the env of the original start (input.env) is not stored, and resume does not replay it.
+    const env = { ...passed, ...profile.env };
+    const hookArgs =
+      (await this.deps.status?.harnessArgs?.(profile.builtIn, { command: profile.resolvedPath, args: profile.args, env, cwd })) ?? [];
     const command = buildSessionCommand({
       command: profile.resolvedPath,
-      args: [
-        ...profile.args,
-        ...(this.deps.status?.harnessArgs?.(profile.builtIn) ?? []),
-        '--resume',
-        agentSessionId,
-      ],
-      // Only the profile env: the env of the original start (input.env) is not stored, and resume does not replay it.
-      env: { ...passed, ...profile.env },
+      args: [...profile.args, ...hookArgs, '--resume', agentSessionId],
+      env,
       templates: { model: profile.modelTemplate, prompt: profile.promptTemplate },
       model: session.model,
       // Never the initial prompt on a resume (036).

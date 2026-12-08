@@ -4,6 +4,8 @@
 
 ### Changed
 
+- 037-live-git-branch-status-line-in-omp-and-claude-code-sessions (2026-12-08): omp and Claude Code sessions show a muted git branch line (`⑂ <name>`, or `⑂ detached <sha7>`) for the project's checkout. omp updates it after a checkout in another shell, with no user message, and its own git footer segment is hidden through a per-run `--config` overlay (`statusLine.segmentOptions.git`); Claude Code redraws it every second when the user has no statusline command of their own. Version 0.11.0.
+- 039-update-two-stale-tests-that-fail-on-clean-head (2026-12-08): Updated two stale tests to the intended 272 px default frame width and the 032 view-* icon set
 - 036-resume-coding-agent-sessions-after-reboot (2026-12-08): Resume Claude Code and omp sessions on their stored conversation after reboot or exit (auto on open for lost/exited, Resume for ended)
 - 035-session-rows-under-collapsible-workspaces-in-the-sidebar (2026-12-07): Session rows under collapsible workspaces in the sidebar tree, with aligned status tracks and one Tab stop per row
 
