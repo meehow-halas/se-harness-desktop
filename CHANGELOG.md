@@ -6,6 +6,10 @@
 
 - 035-session-rows-under-collapsible-workspaces-in-the-sidebar (2026-12-07): Session rows under collapsible workspaces in the sidebar tree, with aligned status tracks and one Tab stop per row
 
+### Fixed
+
+- Deleting a workspace while its session view is open closes that view, so the empty-workspace state no longer shows over a session of the archived workspace
+
 ## [0.10.0] - 2026-12-08
 
 ### Added

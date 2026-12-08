@@ -2537,6 +2537,8 @@ export function ProjectsView() {
             const target = next[index] ?? next[index - 1] ?? null;
             setWorkspaces(next);
             setSessionsReload((n) => n + 1);
+            // The workspace's sessions moved to the archive with it: an open session of it closes its view.
+            setOpenSession((open) => (open !== null && open.workspaceId === ws.id ? null : open));
             if (target) setSelection({ kind: 'workspace', id: target.id, projectId: target.projectId });
             else if (selectedProject) setSelection({ kind: 'project', id: selectedProject.id });
             // The dialog hands focus back to its opener when it closes; the frame focus is set after that, one frame later.
