@@ -10,7 +10,7 @@
 
 ### Added
 
-- 036-resume-coding-agent-sessions-after-reboot (2026-12-08): Claude Code and omp sessions store the coding agent's own session id (`agent_session_id`, migration 14) and start with `--session-id`. An ended, not archived session with a stored id resumes in the same session row with `--resume`: lost and exited sessions resume when opened, a session ended with End session resumes by a Resume button or menu item. Failures show the reason in an error banner; no retry loop.
+- 036-resume-coding-agent-sessions-after-reboot (2026-12-08): Claude Code and omp sessions store the coding agent's own session id (`agent_session_id`, migration 14) and start with `--session-id`. An ended, not archived session with a stored id resumes in the same session row with `--resume`: lost and exited sessions resume when opened, a session ended with End session resumes by a Resume button or menu item. Failures show the reason in an error banner; no retry loop. `SEH_TMUX_SOCKET` sets the name of the app's tmux server (default `seh`), so a test run can use its own server.
 
 ## [0.9.0] - 2026-12-07
 
