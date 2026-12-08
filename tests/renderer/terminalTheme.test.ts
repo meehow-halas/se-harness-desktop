@@ -20,6 +20,12 @@ describe('open terminal look (017)', () => {
     expect(look.theme).toEqual(Object.fromEntries(Object.entries(expected).map(([k, v]) => [k, `value of --term-${v}`])));
   });
 
+  // With scrollback the fit addon subtracts xterm's scrollbar width from the columns, leaving an empty strip at the
+  // right edge beside tmux's own scrollbar.
+  it('keeps no xterm scrollback, so no width is reserved for an xterm scrollbar', () => {
+    expect(terminalLook(read).scrollback).toBe(0);
+  });
+
   it('follows changes of the theme attribute until stopped', () => {
     const seen: unknown[] = [];
     let fire = (): void => undefined;

@@ -30,6 +30,25 @@ export interface NewSessionInput {
   env?: Readonly<Record<string, string>>;
 }
 
+// Global options that only newer tmux versions know (`since`: the first version, as major + minor / 100).
+// pane-scrollbars (tmux 3.6): the history lives in tmux (the terminal shows tmux's screen, with no scrollback of its own),
+// so tmux draws the vertical scrollbar of each pane.
+export const OPTIONAL_GLOBAL_OPTIONS: readonly { key: string; value: string; since: number }[] = [
+  { key: 'pane-scrollbars', value: 'on', since: 3.06 },
+];
+
+// pane-scrollbars-style came with pane-scrollbars (tmux 3.6).
+const SCROLLBAR_STYLE_SINCE = 3.06;
+
+// Shared by every TmuxServer: the binary is the same for the whole process.
+let tmuxVersionRead: Promise<number | null> | null = null;
+
+// `tmux 3.8`, `tmux 3.6a`, `tmux next-3.7` → 3.08, 3.06, 3.07; null when no version is found.
+export function parseTmuxVersion(text: string): number | null {
+  const m = /(\d+)\.(\d+)/.exec(text);
+  return m ? Number(m[1]) + Number(m[2]) / 100 : null;
+}
+
 // Wraps the tmux CLI on the app's dedicated server (`tmux -L <socket>`). Arguments go as argv, never through a shell.
 export class TmuxServer {
   // Why the last server check failed; null when tmux is not installed (003 reports that). Unset before any failure.
@@ -120,11 +139,13 @@ export class TmuxServer {
 
   // One tmux invocation: the server (when absent) starts with the first command, which runs with stdio ignored.
   // Options and hooks come before new-session in the same chain, so they are set before the harness can exit.
-  createSession(input: NewSessionInput): Promise<void> {
+  async createSession(input: NewSessionInput): Promise<void> {
     const chain: string[] = ['start-server'];
     for (const opt of input.serverOptions) {
       chain.push(';', 'set-option', opt.scope === 'server' ? '-s' : '-g', opt.key, opt.value);
     }
+    // Options of newer tmux versions join the chain only where tmux knows them: an unknown option would stop the start.
+    for (const [key, value] of await this.newerOptions()) chain.push(';', 'set-option', '-g', key, value);
     for (const hook of input.hooks) {
       chain.push(';', 'set-hook', '-g', hook.event, hook.command);
     }
@@ -148,7 +169,7 @@ export class TmuxServer {
     );
     // A server started by this chain copied the client's environment into its global one: remove the values there.
     for (const key of keys) chain.push(';', 'set-environment', '-g', '-u', key);
-    return new Promise((resolve, reject) => {
+    return new Promise<void>((resolve, reject) => {
       const child = spawn('tmux', this.argv(chain), { stdio: 'ignore', env: { ...process.env, ...env } });
       child.on('error', reject);
       child.on('close', (code) => {
@@ -158,11 +179,51 @@ export class TmuxServer {
     });
   }
 
+  // The installed tmux version (`tmux -V`), read once per process; null when it cannot be read.
+  private version(): Promise<number | null> {
+    tmuxVersionRead ??= new Promise((resolve) => {
+      execFile('tmux', ['-V'], { encoding: 'utf8' }, (err, stdout) => resolve(err === null ? parseTmuxVersion(String(stdout)) : null));
+    });
+    return tmuxVersionRead;
+  }
+
+  // Options of newer tmux versions for a server that is already running (started by an earlier app run): without it,
+  // they would wait for the next session start. With no server there is nothing to set.
+  async applyNewerOptions(): Promise<void> {
+    if ((await this.serverState()) !== 'running') return;
+    for (const [key, value] of await this.newerOptions()) await this.run(['set-option', '-g', key, value]);
+  }
+
+  // The scrollbar colours of the app theme (tmux 3.6+): kept for the next server start and set on a running server.
+  async setScrollbarStyle(style: string): Promise<void> {
+    this.scrollbarStyle = style;
+    const version = await this.version();
+    if (version === null || version < SCROLLBAR_STYLE_SINCE) return;
+    if ((await this.serverState()) !== 'running') return;
+    await this.run(['set-option', '-g', 'pane-scrollbars-style', style]);
+  }
+
+  private scrollbarStyle: string | null = null;
+
+  // The options of newer tmux versions this tmux knows, as key / value pairs.
+  private async newerOptions(): Promise<[string, string][]> {
+    const version = await this.version();
+    if (version === null) return [];
+    const options: [string, string][] = OPTIONAL_GLOBAL_OPTIONS.filter((opt) => version >= opt.since).map((opt) => [opt.key, opt.value]);
+    if (this.scrollbarStyle !== null && version >= SCROLLBAR_STYLE_SINCE) options.push(['pane-scrollbars-style', this.scrollbarStyle]);
+    return options;
+  }
+
   // The app theme's terminal colours (017) for every window of a running server. With no server there is nothing to
   // set: the next start sets it.
   async setWindowStyle(style: string): Promise<void> {
     if ((await this.serverState()) !== 'running') return;
     await this.exec(['set-option', '-g', 'window-style', style]);
+  }
+
+  // One window option of a session's window (`set-option -w`), for example a shell's own window-style.
+  setWindowOption(name: string, key: string, value: string): Promise<TmuxResult> {
+    return this.run(['set-option', '-w', '-t', `=${name}:`, key, value]);
   }
 
   killSession(name: string): Promise<TmuxResult> {

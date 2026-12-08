@@ -74,6 +74,8 @@
   --color-grad-header-selected-bottom: #e6e6e6;
   --color-grad-sidebar-top: #ebebeb;
   --color-grad-sidebar-bottom: #f0f0f0;
+  /* The side pane's background: the sidebar tone as one solid colour (the pane's terminal cannot draw a gradient). */
+  --color-side-pane-bg: #eeeeee;
   --color-grad-surface-top: #ffffff;
   --color-grad-surface-bottom: #fafafa;
   /* Terminal palette (006, official Dracula / Alucard since 023): tile previews and the open view map ANSI names here */
@@ -203,6 +205,8 @@
   --color-grad-header-selected-bottom: #333333;
   --color-grad-sidebar-top: #1e1e1e;
   --color-grad-sidebar-bottom: #141414;
+  /* The side pane's background: the sidebar tone as one solid colour (the pane's terminal cannot draw a gradient). */
+  --color-side-pane-bg: #191919;
   --color-grad-surface-top: #2e2e2e;
   --color-grad-surface-bottom: #262626;
   /* Terminal palette (006, official Dracula / Alucard since 023): tile previews and the open view map ANSI names here */

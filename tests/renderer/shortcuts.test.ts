@@ -133,6 +133,43 @@ describe('shortcut list and menu (one map)', () => {
     expect(electronAccelerator('switchFocus', 'mac')).toBe('Cmd+`');
   });
 
+  // 038 R7, D7: the side-pane mode chord.
+  it('matches Cmd+D on mac and Ctrl+Shift+D on Linux for the side-pane mode, and nothing else on D', () => {
+    expect(matchShortcut(press('KeyD', { metaKey: true }), 'mac')).toEqual({ action: 'toggleSidePaneMode' });
+    expect(matchShortcut(press('KeyD', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'toggleSidePaneMode' });
+    // Ctrl+D stays EOF for the harness on both platforms.
+    expect(matchShortcut(press('KeyD', { ctrlKey: true }), 'linux')).toBeNull();
+    expect(matchShortcut(press('KeyD', { ctrlKey: true }), 'mac')).toBeNull();
+    expect(matchShortcut(press('KeyD', { metaKey: true, shiftKey: true }), 'mac')).toBeNull();
+    expect(matchShortcut(press('KeyD', { metaKey: true, altKey: true }), 'mac')).toBeNull();
+  });
+
+  it('lists the side-pane mode chord in the Terminal group and the menu, enabled only with a session open', () => {
+    const rowOf = (platform: 'mac' | 'linux') =>
+      shortcutGroups(platform).find((g) => g.title === 'Terminal')?.rows.find((r) => r.label === 'Toggle side-pane mode');
+    expect(rowOf('mac')?.chords).toEqual(['⌘D']);
+    expect(rowOf('linux')?.chords).toEqual(['Ctrl+Shift+D']);
+    expect(electronAccelerator('toggleSidePaneMode', 'mac')).toBe('Cmd+D');
+    expect(parseMenuCommand('toggleSidePaneMode')).toEqual({ action: 'toggleSidePaneMode' });
+    expect(menuItemEnabled('toggleSidePaneMode', { sessionOpen: true, canvas: false, hasWorkspace: true })).toBe(true);
+    expect(menuItemEnabled('toggleSidePaneMode', { sessionOpen: false, canvas: true, hasWorkspace: true })).toBe(false);
+  });
+
+  // A workspace or project pane that fills the body: back, Terminal and Files act on it; session-only items do not.
+  it('enables back, Terminal and Files in the menu for a full-body workspace or project pane', () => {
+    const pane = { sessionOpen: false, canvas: false, hasWorkspace: true, paneOpen: true };
+    for (const action of ['backToCanvas', 'toggleShell', 'files'] as const) {
+      expect(menuItemEnabled(action, pane)).toBe(true);
+      expect(menuItemEnabled(action, { ...pane, paneOpen: false })).toBe(false);
+    }
+    for (const action of ['search', 'focusBar', 'switchFocus', 'toggleSidePaneMode', 'zoomIn'] as const) {
+      expect(menuItemEnabled(action, pane)).toBe(false);
+    }
+    expect(isMenuStateDto(pane)).toBe(true);
+    expect(isMenuStateDto({ sessionOpen: false, canvas: true, hasWorkspace: false })).toBe(true);
+    expect(isMenuStateDto({ ...pane, paneOpen: 'yes' })).toBe(false);
+  });
+
   it('parses menu commands and rejects unknown or out-of-range ones', () => {
     expect(parseMenuCommand('backToCanvas')).toEqual({ action: 'backToCanvas' });
     expect(parseMenuCommand('jumpSession:7')).toBeNull();

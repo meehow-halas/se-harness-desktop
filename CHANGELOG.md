@@ -4,6 +4,7 @@
 
 ### Changed
 
+- 038-sidebar-session-naming-and-side-pane-ux-fixes (2026-12-08): Sidebar workspace/project clicks return to the canvas, tag-wrapped first prompts name sessions, pointer cursor on clickable items, default side-pane mode setting, side-pane mode chord (⌘D / Ctrl+Shift+D) and chords in tooltips
 - 037-live-git-branch-status-line-in-omp-and-claude-code-sessions (2026-12-08): omp and Claude Code sessions show a muted git branch line (`⑂ <name>`, or `⑂ detached <sha7>`) for the project's checkout. omp updates it after a checkout in another shell, with no user message, and its own git footer segment is hidden through a per-run `--config` overlay (`statusLine.segmentOptions.git`); Claude Code redraws it every second when the user has no statusline command of their own. Version 0.11.0.
 - 039-update-two-stale-tests-that-fail-on-clean-head (2026-12-08): Updated two stale tests to the intended 272 px default frame width and the 032 view-* icon set
 - 036-resume-coding-agent-sessions-after-reboot (2026-12-08): Resume Claude Code and omp sessions on their stored conversation after reboot or exit (auto on open for lost/exited, Resume for ended)
@@ -12,6 +13,12 @@
 ### Fixed
 
 - Deleting a workspace while its session view is open closes that view, so the empty-workspace state no longer shows over a session of the archived workspace
+- The omp git branch line is indented one column, in line with omp's status bar above it
+- The side pane's dividers (session | pane, Files preview | tree) use the sidebar's border colour, and the side pane, its terminal and Files split use the sidebar's tone in both themes (a shell's tmux window no longer paints the app terminal colour over it)
+- Browse files and Open shell for a workspace or project fill the whole viewport instead of a strip at the top
+- On a workspace or project shell / Files pane, the Terminal and Files chords switch or close the pane and Cmd+W closes it, as in a session (also in the macOS menu)
+- Session and shell terminals show a vertical scrollbar (tmux pane scrollbars, tmux 3.6 or later; older tmux keeps working without one), also on a tmux server left running by an earlier app run; in the light theme the track is a little darker than the terminal and the slider clearly darker than the track
+- No empty strip at the right edge of a terminal: xterm no longer reserves room for a scrollbar of its own, and tmux's scrollbar sits at the edge (no right padding, the width left over after whole columns goes to the left), and half the left padding (6 px)
 - Archiving a workspace or project stops its running sessions and records them as ended before they are archived. A session whose exit was not yet recorded no longer blocks permanent delete of the archived workspace ("has a running session")
 
 ## [0.10.0] - 2026-12-08

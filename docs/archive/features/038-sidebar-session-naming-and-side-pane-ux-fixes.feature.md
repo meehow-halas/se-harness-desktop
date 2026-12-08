@@ -1,7 +1,7 @@
 ---
 id: 038-sidebar-session-naming-and-side-pane-ux-fixes
 title: Sidebar, session naming and side-pane UX fixes
-status: todo
+status: done
 type: bug
 depends: []
 relates: []
@@ -80,6 +80,28 @@ Environment for all items: the desktop app on macOS; Linux chords are given but 
 - Known gaps: the Terminal and Files switch in the side pane (⌘J / ⌘⇧F on macOS), the Open/Hide shell button in the session bar, the mode button (R6).
 - Chords come from the shared shortcut table, never hardcoded text.
 
+### R9. omp branch line aligned (found in testing)
+
+- The live git branch line under the omp status bar starts in the same column as the status bar row above it. omp trims plain spaces from status text, so the indent is one U+2800 (braille blank).
+
+### R10. Side-pane tone and splitters (found in testing)
+
+- Every draggable splitter (session | pane, both Files splitters) uses the sidebar border colour (`--color-border`).
+- The side pane's background equals the sidebar tone in both themes (`--color-side-pane-bg`), and the terminal inside the pane uses it too. A shell's tmux window drops the server-wide `window-style` (`window-style default` on that window), so tmux does not paint the theme's terminal colour over it.
+
+### R11. Workspace / project pane on the whole area (found in testing)
+
+- "Browse files" (and the shell) of a workspace or project, opened from the sidebar menu, fills the whole view area, not a strip at the top.
+- On that pane the session chords work: ⌘J / ⌘⇧F switch or close it, ⌘W and Back to canvas close it, also from the macOS menu (menu state `paneOpen`).
+
+### R12. Terminal vertical scrollbar (found in testing)
+
+- Session and shell terminals show a vertical scrollbar that can be grabbed. The history lives in tmux, so it is tmux's pane scrollbar (`pane-scrollbars on`, tmux 3.6 or later); older tmux starts sessions as before, without one.
+- It is set at a session start and, at app start, on a tmux server left running by an earlier run.
+- xterm keeps no scrollback of its own (`scrollback: 0`), so no width is reserved for an xterm scrollbar.
+- The scrollbar sits at the right edge: no right padding, the width left over after whole columns goes to the left; left padding is 6 px.
+- Light theme: track `#e3e3e3` (a little darker than the terminal and the side pane), slider `#bdbdbd`. Dark theme: tmux's own colours. The colours follow the app theme on a running server.
+
 ## Acceptance criteria
 
 - A first prompt `<agent-message from="x">Fix the login bug</agent-message>` names the session "Fix the login bug"; a prompt `Use <div> here` keeps its name "Use <div> here"; a wrapped `/clear` does not name the session.
@@ -103,6 +125,11 @@ Environment for all items: the desktop app on macOS; Linux chords are given but 
 - UX: The zoom menu items ("Zoom in", "Zoom out", "Reset zoom to 100%") and each session menu item with a chord show the chord at the end of the row; menu items with no chord show none.
 - UX: Every chord text in the changed controls comes from the shared shortcut table. No shortcut literal appears in the component strings.
 - Tests: unit tests for naming (R1), layout default (R5), the chord table (R7) and the tooltip text (R6, R8) fail if the behaviour breaks; existing tests keep passing.
+- The omp branch status line starts with U+2800, so it lines up with the status bar row (R9).
+- In both themes the pane terminal's `--term-bg` equals `--color-side-pane-bg`, other terminals keep theirs; a new or reused shell window gets `window-style default` (R10).
+- A workspace or project pane has height 100%; with it open, ⌘J, ⌘⇧F, ⌘W and Back to canvas are enabled in the menu and act on it (R11).
+- On tmux 3.6+, `pane-scrollbars` is `on` after a session start and after app start on a running server; the light theme sets `pane-scrollbars-style` `bg=#e3e3e3,fg=#bdbdbd,width=1,pad=0`, the dark theme tmux's colours (R12).
+- The terminal view has no right padding, 6 px left padding, and xterm scrollback 0 (R12).
 
 ## Architectural decisions
 
@@ -117,6 +144,8 @@ Environment for all items: the desktop app on macOS; Linux chords are given but 
 - Q9: the default side-pane mode is split view, set in a new settings card "Side pane" (user: "w Ustawienie trybu domyślnego: nowa karta 'Side pane' tryb domyslny to split view", confirmed "Tak, split view").
 - Do not change the Terminal/Files chords, the focus chord or the Replace/Split layout geometry rules (width limits, 320 px minimum).
 - Do not change omp hook behaviour or the hook payloads.
+- Q10 (testing): R9–R12 came from the user's live check after acceptance and belong to this change (PR #25), not a new task. The omp hook gets only the indent of its own status text (R9); its payloads are unchanged.
+- Q11 (testing): newer tmux options are version-gated (`tmux -V`, read once per process), because tmux refuses an unknown option and would stop the whole start chain.
 
 ## UX/UI decisions
 

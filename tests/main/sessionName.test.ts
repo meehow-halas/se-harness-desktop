@@ -78,3 +78,46 @@ describe('auto name from the first prompt (021)', () => {
     expect(promptFromPayload('Add tests')).toBeNull();
   });
 });
+
+describe('auto name from a tag-wrapped first prompt (038 R1)', () => {
+  it('names the session from the text inside a wrapper tag', () => {
+    expect(deriveAutoName('<agent-message from="a84162f337">Fix the login bug</agent-message>')).toBe('Fix the login bug');
+  });
+
+  it('unwraps nested wrapper tags', () => {
+    const prompt: string = '<outer kind="x"><inner-note a=\'1\' b="2">Review the parser</inner-note></outer>';
+    expect(deriveAutoName(prompt)).toBe('Review the parser');
+  });
+
+  it('unwraps a multi-line wrapped prompt and takes its first line', () => {
+    const prompt: string = '<agent-message from="x">\n\n  Plan the release\nthen tag it\n</agent-message>\n';
+    expect(deriveAutoName(prompt)).toBe('Plan the release');
+  });
+
+  it('applies the 40-character rule to the unwrapped text', () => {
+    const inner: string = 'word '.repeat(24).trim();
+    const name = deriveAutoName(`<agent-message from="x">${inner}</agent-message>`);
+    expect(name).toBe(deriveAutoName(inner));
+    expect(name?.startsWith('<')).toBe(false);
+  });
+
+  it('keeps tags inside the user text', () => {
+    expect(deriveAutoName('Use <div> here')).toBe('Use <div> here');
+    expect(deriveAutoName('<b>bold</b> is wrong here')).toBe('<b>bold</b> is wrong here');
+  });
+
+  it('does not unwrap when the first tag closes before the end of the prompt', () => {
+    expect(deriveAutoName('<b>one</b> and <b>two</b>')).toBe('<b>one</b> and <b>two</b>');
+  });
+
+  it('does not unwrap when the closing tag does not match the opening one', () => {
+    expect(deriveAutoName('<agent-message>text</other>')).toBe('<agent-message>text</other>');
+  });
+
+  it('does not name the session from a wrapped slash command, wake message or empty text', () => {
+    expect(deriveAutoName('<agent-message from="x">/clear</agent-message>')).toBeNull();
+    expect(deriveAutoName('<agent-message from="x">[sehd] wake</agent-message>')).toBeNull();
+    expect(deriveAutoName('<agent-message from="x">   </agent-message>')).toBeNull();
+    expect(deriveAutoName('<agent-message from="x"></agent-message>')).toBeNull();
+  });
+});

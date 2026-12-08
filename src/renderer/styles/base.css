@@ -122,6 +122,45 @@ button:disabled {
   box-shadow: none;
 }
 
+/* Pointer cursor (038 D1, R4): every enabled clickable element shows the pointer over its whole area, children
+   included, so text and icons inside an item do not show the text or default cursor. Disabled items keep theirs;
+   resize and drag handles and text inputs are not in this list. The roles are the D1 list (buttons, menu items, links,
+   tabs, clickable rows); keep the three selector lists below in step. A handle placed inside one of these items would
+   inherit the pointer and needs its own rule. */
+:is(
+  button,
+  [role='menuitem'],
+  [role='menuitemradio'],
+  [role='menuitemcheckbox'],
+  a[href],
+  [role='tab'],
+  [role='treeitem'],
+  [role='option'],
+  [role='radio']
+):not(:disabled):not([aria-disabled='true']):not([data-disabled]) {
+  cursor: pointer;
+}
+
+:is(
+  button,
+  [role='menuitem'],
+  [role='menuitemradio'],
+  [role='menuitemcheckbox'],
+  a[href],
+  [role='tab'],
+  [role='treeitem'],
+  [role='option'],
+  [role='radio']
+):not(:disabled):not([aria-disabled='true']):not([data-disabled]) :not(input, textarea, select, [contenteditable='true']) {
+  cursor: inherit;
+}
+
+/* A text field inside a clickable item (a rename field in a row) keeps the text cursor. */
+:is(button, [role='menuitem'], [role='treeitem'], [role='option'], [role='tab'])
+  :is(input:not([type='checkbox'], [type='radio'], [type='button']), textarea, [contenteditable='true']) {
+  cursor: text;
+}
+
 button.primary {
   background: var(--gradient-primary);
   color: var(--color-on-accent);

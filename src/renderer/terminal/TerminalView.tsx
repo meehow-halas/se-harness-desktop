@@ -168,7 +168,8 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
 
     // On macOS, Option+drag selects in the terminal (not tmux); see selectionModifierText.
     const root = document.documentElement;
-    const readToken = (token: string): string => getComputedStyle(root).getPropertyValue(token);
+    // Tokens are read where the terminal sits, so a container may set its own (the side pane's --term-bg).
+    const readToken = (token: string): string => getComputedStyle(container).getPropertyValue(token);
     const term = new Terminal({
       ...terminalLook(readToken),
       screenReaderMode,

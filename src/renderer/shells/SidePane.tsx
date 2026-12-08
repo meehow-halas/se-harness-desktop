@@ -3,6 +3,9 @@ import { STRINGS } from '../projects/strings';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import type { PaneKind } from './sessionLayout';
+import { platformOf } from '../../shared/shortcuts';
+import { isMacPlatform } from '../terminal/chords';
+import { kindLabel, kindTooltip, modeButtonLabel } from './sidePaneHints';
 
 // The generic side pane (029 D15, 031): one slot with a kind (Terminal or Files) and its bar. The bar's title is a
 // Terminal | Files switch when `onKindChange` is given (031 D3); the content is chosen by the caller.
@@ -22,8 +25,9 @@ export function SidePane({
   kind: SidePaneKind;
   name: string;
   hideLabel: string;
-  // Present only for a session's pane: the Replace / Split toggle (D12). Absent for a full-body pane.
-  split?: { pressed: boolean; onToggle(): void };
+  // Present only for a session's pane: the Replace / Split toggle (D12). `split` is the displayed mode; the button names
+  // the other one (038 D5). Absent for a full-body pane.
+  split?: { isSplit: boolean; onToggle(): void };
   // Present when the pane may switch kind (031 D3): the bar shows the Terminal | Files switch.
   onKindChange?(kind: SidePaneKind): void;
   className?: string;
@@ -32,16 +36,19 @@ export function SidePane({
   onHide(): void;
   children: ReactNode;
 }) {
-  const kindButton = (value: SidePaneKind, label: string) => (
+  const platform = platformOf(isMacPlatform());
+  const kindButton = (value: SidePaneKind) => (
     <Button
       type="button"
       className="ghost compact"
       aria-pressed={kind === value}
+      title={kindTooltip(value, platform)}
       onPress={() => onKindChange?.(value)}
     >
-      {label}
+      {kindLabel(value)}
     </Button>
   );
+  const modeLabel = split ? modeButtonLabel(split.isSplit, platform) : '';
   return (
     <section
       className={['side-pane', className].filter(Boolean).join(' ')}
@@ -52,8 +59,8 @@ export function SidePane({
       <div className="side-pane__bar">
         {onKindChange ? (
           <span className="side-pane__kinds" role="group" aria-label={STRINGS.files.switchLabel}>
-            {kindButton('shell', STRINGS.files.terminal)}
-            {kindButton('files', STRINGS.files.title)}
+            {kindButton('shell')}
+            {kindButton('files')}
           </span>
         ) : (
           <span className="side-pane__title">{kind === 'files' ? STRINGS.files.title : STRINGS.shell.title}</span>
@@ -63,9 +70,8 @@ export function SidePane({
           <Button
             type="button"
             className="icon-button compact"
-            aria-label={STRINGS.shell.splitView}
-            aria-pressed={split.pressed}
-            title={STRINGS.shell.splitView}
+            aria-label={modeLabel}
+            title={modeLabel}
             onPress={split.onToggle}
           >
             <Icon name="terminal" />

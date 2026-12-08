@@ -208,13 +208,19 @@ button.session-tile__open:focus-visible {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  /* The padding is here, not on the xterm host: the fit addon measures the host's full box. */
-  padding: var(--space-2) var(--space-3);
+  /* The padding is here, not on the xterm host: the fit addon measures the host's full box. None on the right: tmux's
+     scrollbar is the last column and sits at the edge. */
+  padding: var(--space-2) 0 var(--space-2) calc(var(--space-3) / 2);
 }
 
 .terminal-view__xterm {
   flex: 1;
   min-height: 0;
+}
+
+/* The width left over after whole columns goes to the left, so nothing is left beside the scrollbar. */
+.terminal-view__xterm .xterm-screen {
+  margin-left: auto;
 }
 
 .terminal-view__overlays {
@@ -1184,7 +1190,8 @@ button.archive-restore {
   bottom: 0;
   left: 50%;
   width: 1px;
-  background: var(--border, currentColor);
+  /* The same hairline colour as the sidebar's edge (.pane-splitter). */
+  background: var(--color-border);
   transform: translateX(-50%);
 }
 
@@ -1203,11 +1210,17 @@ button.archive-restore {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  /* The side pane takes the sidebar's tone; its terminal and Files split read --term-bg, so it is set here too. */
+  --term-bg: var(--color-side-pane-bg);
+  background: var(--color-side-pane-bg);
 }
 
 .side-pane--full {
   flex: 1;
   width: 100%;
+  /* A full-body pane of a workspace or project sits in the viewport, which is not a flex container: it fills its height
+     like .open-view does. */
+  height: 100%;
 }
 
 .side-pane--split {
