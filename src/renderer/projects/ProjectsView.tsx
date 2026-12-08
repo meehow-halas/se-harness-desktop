@@ -422,6 +422,8 @@ export function ProjectsView() {
   const [openSession, setOpenSession] = useState<SessionDto | null>(null);
   // The in-app shell shown now (029): docked under a session, or full-body for a workspace or project.
   const [shellView, setShellView] = useState<{ scope: ShellScopeDto; name: string; kind: PaneKind } | null>(null);
+  // A workspace or project shell / Files pane fills the body (no session view is open).
+  const fullPaneShown = openSession === null && shellView !== null && shellView.scope.kind !== 'session';
   // The harness drop outline shows only while an app drag from session Files hovers it (031 D15).
   const [harnessDropActive, setHarnessDropActive] = useState(false);
   // The open session's layout (029 D13): loaded when the session view opens; null until then.
@@ -614,7 +616,10 @@ export function ProjectsView() {
   // Terminal and Files chords (031): the same rule in Replace and Split, and for the full-body pane. Focus follows the
   // pane's content when shown, and returns to the harness when hidden.
   function togglePaneKind(kind: PaneKind): void {
-    if (openSession === null) return;
+    if (openSession === null) {
+      toggleFullPaneKind(kind);
+      return;
+    }
     if (sessionLayoutNow === null) {
       pendingShowRef.current = openSession.id;
       pendingKindRef.current = kind;
@@ -712,6 +717,20 @@ export function ProjectsView() {
     e.preventDefault();
     const paths = parseDraggedPaths(e.dataTransfer.getData(FILES_DRAG_TYPE));
     if (paths.length > 0) terminalRef.current?.paste(insertText(paths));
+  }
+
+  // Terminal and Files chords on a workspace or project pane that fills the body: the same rule as in a session (031),
+  // where hiding the pane closes it.
+  function toggleFullPaneKind(kind: PaneKind): void {
+    if (!fullPaneShown || shellView === null) return;
+    const next = togglePane({ ...DEFAULT_LAYOUT, kind: shellView.kind, shellShown: true }, kind);
+    if (!next.shellShown) {
+      hideShell();
+      return;
+    }
+    setShellView({ ...shellView, kind: next.kind });
+    setAnnouncement(STRINGS.files.shown(kind === 'files' ? STRINGS.files.title : STRINGS.shell.title));
+    focusPaneContent(kind);
   }
 
   function hideShell() {
@@ -950,8 +969,12 @@ export function ProjectsView() {
       const ws = ctx.projectWorkspaces.find((w) => w.id === ctx.currentId);
       if (ws) void quickStart(ws);
     } else if (action === 'backToCanvas') {
+      // A workspace or project pane that fills the body closes, as its Back button does.
+      if (!openSession) {
+        if (fullPaneShown) hideShell();
+        return;
+      }
       // With focus in a shown shell, the chord hides that shell only (029 D4); otherwise it leaves the session view.
-      if (!openSession) return;
       const shellFocused = !!document.activeElement?.closest('.side-pane');
       if (shellFocused && sessionLayoutNow?.shellShown === true) hideSessionShell();
       else closeOpenView(true);
@@ -998,7 +1021,10 @@ export function ProjectsView() {
   // Session view (029 D1, D4): the shortcut shows or hides the shell pane whatever has focus. Showing it moves focus to
   // the shell terminal; hiding it moves focus to the session terminal.
   function toggleSessionShell(): void {
-    if (openSession === null) return;
+    if (openSession === null) {
+      toggleFullPaneKind('shell');
+      return;
+    }
     if (sessionLayoutNow === null) {
       pendingShowRef.current = openSession.id;
       return;
@@ -1368,11 +1394,13 @@ export function ProjectsView() {
 
   // The menu's disabled items follow the window (018): an open session, the canvas, a current workspace.
   const openSessionId = openSession?.id ?? null;
-  const canvasShown = openSession === null && detailsProjectId === null && !archivedOpen;
+  const canvasShown = openSession === null && detailsProjectId === null && !archivedOpen && !fullPaneShown;
   const hasWorkspaceNow = appContext().currentId !== null;
   useEffect(() => {
-    void window.seh.app.setMenuState({ sessionOpen: openSessionId !== null, canvas: canvasShown, hasWorkspace: hasWorkspaceNow }).catch(() => undefined);
-  }, [openSessionId, canvasShown, hasWorkspaceNow]);
+    void window.seh.app
+      .setMenuState({ sessionOpen: openSessionId !== null, canvas: canvasShown, hasWorkspace: hasWorkspaceNow, paneOpen: fullPaneShown })
+      .catch(() => undefined);
+  }, [openSessionId, canvasShown, hasWorkspaceNow, fullPaneShown]);
 
   const profileName = useCallback(
     (id: string): string => profiles.find((p) => p.id === id)?.name ?? 'Unknown harness',

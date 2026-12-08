@@ -13,6 +13,12 @@
 ### Fixed
 
 - Deleting a workspace while its session view is open closes that view, so the empty-workspace state no longer shows over a session of the archived workspace
+- The omp git branch line is indented one column, in line with omp's status bar above it
+- The side pane's dividers (session | pane, Files preview | tree) use the sidebar's border colour, and the side pane, its terminal and Files split use the sidebar's tone in both themes (a shell's tmux window no longer paints the app terminal colour over it)
+- Browse files and Open shell for a workspace or project fill the whole viewport instead of a strip at the top
+- On a workspace or project shell / Files pane, the Terminal and Files chords switch or close the pane and Cmd+W closes it, as in a session (also in the macOS menu)
+- Session and shell terminals show a vertical scrollbar (tmux pane scrollbars, tmux 3.6 or later; older tmux keeps working without one), also on a tmux server left running by an earlier app run; in the light theme the track is a little darker than the terminal and the slider clearly darker than the track
+- No empty strip at the right edge of a terminal: xterm no longer reserves room for a scrollbar of its own, and tmux's scrollbar sits at the edge (no right padding, the width left over after whole columns goes to the left), and half the left padding (6 px)
 - Archiving a workspace or project stops its running sessions and records them as ended before they are archived. A session whose exit was not yet recorded no longer blocks permanent delete of the archived workspace ("has a running session")
 
 ## [0.10.0] - 2026-12-08

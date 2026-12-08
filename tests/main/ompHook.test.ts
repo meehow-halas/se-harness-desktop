@@ -65,7 +65,7 @@ describe('omp status hook module (009)', () => {
     it('a repository root shows the branch at session start', () => {
       git(root, 'init', '-q', '-b', 'main', root);
       const { status, pi, ctx } = sessionAt(root);
-      expect(status).toEqual(['⑂ main']);
+      expect(status).toEqual(['\u2800⑂ main']);
       pi.handlers.get('session_shutdown')?.({}, ctx);
     });
 
@@ -74,7 +74,7 @@ describe('omp status hook module (009)', () => {
       const sub = join(root, 'src', 'deep');
       mkdirSync(sub, { recursive: true });
       const { status, pi, ctx } = sessionAt(sub);
-      expect(status).toEqual(['⑂ main']);
+      expect(status).toEqual(['\u2800⑂ main']);
       pi.handlers.get('session_shutdown')?.({}, ctx);
     });
 
@@ -84,9 +84,9 @@ describe('omp status hook module (009)', () => {
       const wt = join(root, 'wt-feature');
       git(root, 'worktree', 'add', '-q', '-b', 'feat-wt', wt);
       const { status, pi, ctx } = sessionAt(wt);
-      expect(status).toEqual(['⑂ feat-wt']);
+      expect(status).toEqual(['\u2800⑂ feat-wt']);
       git(wt, 'checkout', '-q', '-b', 'feat-wt-2');
-      await vi.waitFor(() => expect(status.at(-1)).toBe('⑂ feat-wt-2'), { timeout: 3000, interval: 50 });
+      await vi.waitFor(() => expect(status.at(-1)).toBe('\u2800⑂ feat-wt-2'), { timeout: 3000, interval: 50 });
       pi.handlers.get('session_shutdown')?.({}, ctx);
     });
 
@@ -95,8 +95,8 @@ describe('omp status hook module (009)', () => {
       git(root, 'commit', '-q', '--allow-empty', '-m', 'first');
       const { status, pi, ctx } = sessionAt(root);
       git(root, 'checkout', '-q', '-b', 'other');
-      await vi.waitFor(() => expect(status.at(-1)).toBe('⑂ other'), { timeout: 3000, interval: 50 });
-      expect(status).toEqual(['⑂ main', '⑂ other']);
+      await vi.waitFor(() => expect(status.at(-1)).toBe('\u2800⑂ other'), { timeout: 3000, interval: 50 });
+      expect(status).toEqual(['\u2800⑂ main', '\u2800⑂ other']);
       pi.handlers.get('session_shutdown')?.({}, ctx);
     });
 
@@ -106,7 +106,7 @@ describe('omp status hook module (009)', () => {
       const sha = git(root, 'rev-parse', 'HEAD');
       git(root, 'checkout', '-q', '--detach');
       const { status, pi, ctx } = sessionAt(root);
-      expect(status).toEqual([`⑂ detached ${sha.slice(0, 7)}`]);
+      expect(status).toEqual([`\u2800⑂ detached ${sha.slice(0, 7)}`]);
       pi.handlers.get('session_shutdown')?.({}, ctx);
     });
 
@@ -120,7 +120,7 @@ describe('omp status hook module (009)', () => {
       const ctx = { cwd: root, ui: { theme, setStatus: (_k: string, t: string | undefined) => status.push(t) } };
       pi.handlers.get('session_start')?.({}, ctx);
       expect(calls).toEqual([['muted', '⑂ main']]);
-      expect(status).toEqual(['<muted>⑂ main</muted>']);
+      expect(status).toEqual(['\u2800<muted>⑂ main</muted>']);
       pi.handlers.get('session_shutdown')?.({}, ctx);
 
       const broken: Array<string | undefined> = [];
@@ -129,14 +129,14 @@ describe('omp status hook module (009)', () => {
       const throwing = { fg: (): string => { throw new Error('no theme'); } };
       const ctx2 = { cwd: root, ui: { theme: throwing, setStatus: (_k: string, t: string | undefined) => broken.push(t) } };
       pi2.handlers.get('session_start')?.({}, ctx2);
-      expect(broken).toEqual(['⑂ main']);
+      expect(broken).toEqual(['\u2800⑂ main']);
       pi2.handlers.get('session_shutdown')?.({}, ctx2);
     });
 
     it('without a theme API the text is plain, with no ANSI escape codes', () => {
       git(root, 'init', '-q', '-b', 'main', root);
       const { status, pi, ctx } = sessionAt(root);
-      expect(status).toEqual(['⑂ main']);
+      expect(status).toEqual(['\u2800⑂ main']);
       expect(status[0]).not.toMatch(/\u001b/);
       pi.handlers.get('session_shutdown')?.({}, ctx);
     });
@@ -154,7 +154,7 @@ describe('omp status hook module (009)', () => {
       pi.handlers.get('session_shutdown')?.({}, ctx);
       git(root, 'checkout', '-q', '-b', 'after-shutdown');
       await new Promise((resolve) => setTimeout(resolve, 400));
-      expect(status).toEqual(['⑂ main']);
+      expect(status).toEqual(['\u2800⑂ main']);
     });
 
     it('a subagent starts no watcher and sets no status', async () => {

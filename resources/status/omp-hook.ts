@@ -108,6 +108,10 @@ function statusUiOf(ctx: unknown): StatusUi | undefined {
 // The directory watch: git replaces HEAD by rename, so the directory is watched and only its HEAD events are read. Several
 // events for one change are merged by a short timer (unref, so it does not keep omp alive); setStatus runs only on change.
 const BRANCH_STATUS_KEY = 'seh-git-branch';
+// omp draws hook statuses from column 0, below its status bar, which starts one column in: the line is indented to match.
+// omp trims the status text (sanitizeStatusText), so a plain space is dropped; U+2800 (Braille blank) is one empty cell
+// that trim and the control-character filters keep.
+const BRANCH_INDENT = '\u2800';
 const BRANCH_DEBOUNCE_MS = 100;
 
 // Returns the stop function: closes the watcher and drops a pending debounce timer, so no setStatus follows the stop.
@@ -120,7 +124,7 @@ function startBranchWatch(gitDir: string, ui: StatusUi): () => void {
     const line = branchLine(gitDir);
     if (line === null || line === shown) return;
     shown = line;
-    ui.setStatus?.(BRANCH_STATUS_KEY, muted(ui, line));
+    ui.setStatus?.(BRANCH_STATUS_KEY, BRANCH_INDENT + muted(ui, line));
   };
   refresh();
   let watcher: FSWatcher | null = null;

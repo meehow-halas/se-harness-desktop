@@ -36,7 +36,7 @@ export interface ShellProjectLookup {
 }
 
 export interface ShellServiceDeps {
-  tmux: Pick<TmuxServer, 'hasSession' | 'panes' | 'createSession' | 'killSession' | 'attachArgs' | 'sessionNames'>;
+  tmux: Pick<TmuxServer, 'hasSession' | 'panes' | 'createSession' | 'killSession' | 'attachArgs' | 'sessionNames' | 'setWindowOption'>;
   sessions: { get(id: string): ShellSessionLookup | null };
   projects: {
     getWorkspace(id: string): ShellWorkspaceLookup | null;
@@ -126,7 +126,10 @@ export class ShellService {
     const name = shellTmuxName(scope);
     const state = await this.state(scope);
     if (state === null) throw new Error('tmux did not answer; no shell was started.');
-    if (state === 'running') return { tmuxName: name, reused: true, cwd };
+    if (state === 'running') {
+      await this.useAppBackground(name);
+      return { tmuxName: name, reused: true, cwd };
+    }
     if (state === 'exited') {
       // The dead pane is replaced by a new shell; the old session is removed first.
       const removed = await this.deps.tmux.killSession(name);
@@ -142,7 +145,15 @@ export class ShellService {
       serverOptions: SERVER_OPTIONS,
       hooks: [],
     });
+    await this.useAppBackground(name);
     return { tmuxName: name, reused: false, cwd };
+  }
+
+  // The server-wide window-style paints every cell of a session with the app theme's terminal colours. A shell's window
+  // uses the default colours instead, so the side pane's own terminal background shows (its --term-bg). A refusal
+  // leaves the server style in place: the shell still works.
+  private async useAppBackground(name: string): Promise<void> {
+    await this.deps.tmux.setWindowOption(name, 'window-style', 'default').catch(() => undefined);
   }
 
   // The login shell, run through `exec env …` like a session command. No SEHD_* and no sehd bin dir.

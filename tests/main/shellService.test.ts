@@ -17,10 +17,12 @@ function fakeTmux() {
   const paneMap = new Map<string, FakePane>();
   const created: NewSessionInput[] = [];
   const killed: string[] = [];
+  const windowOptions: [string, string, string][] = [];
   let tmuxDown = false;
   const tmux = {
     created,
     killed,
+    windowOptions,
     paneMap,
     setDown(down: boolean) {
       tmuxDown = down;
@@ -42,6 +44,10 @@ function fakeTmux() {
     async killSession(name: string) {
       killed.push(name);
       paneMap.delete(name);
+      return { code: 0, stdout: '', stderr: '' };
+    },
+    async setWindowOption(name: string, key: string, value: string) {
+      windowOptions.push([name, key, value]);
       return { code: 0, stdout: '', stderr: '' };
     },
     attachArgs(name: string) {
@@ -118,6 +124,28 @@ describe('ShellService (029)', () => {
   const session: ShellScope = { kind: 'session', id: 'sess-1' };
   const workspace: ShellScope = { kind: 'workspace', id: 'ws-1' };
   const project: ShellScope = { kind: 'project', id: 'proj-1' };
+
+  // The side pane's terminal background shows only when tmux does not paint the shell window with the app style.
+  it('gives a new and a reused shell window the default colours, not the server window-style', async () => {
+    const { service, tmux } = build();
+    const first = await service.start(workspace);
+    expect(first.reused).toBe(false);
+    expect(tmux.windowOptions).toEqual([[shellTmuxName(workspace), 'window-style', 'default']]);
+    const again = await service.start(workspace);
+    expect(again.reused).toBe(true);
+    expect(tmux.windowOptions).toEqual([
+      [shellTmuxName(workspace), 'window-style', 'default'],
+      [shellTmuxName(workspace), 'window-style', 'default'],
+    ]);
+  });
+
+  it('starts the shell even when tmux refuses the window style', async () => {
+    const { service, tmux } = build();
+    tmux.setWindowOption = async () => {
+      throw new Error('no such option');
+    };
+    expect((await service.start(project)).cwd).toBe(dirs.project);
+  });
 
   it('derives the tmux name from the scope kind and id', () => {
     expect(shellTmuxName(session)).toBe('seh-shell-session-sess-1');

@@ -155,6 +155,21 @@ describe('shortcut list and menu (one map)', () => {
     expect(menuItemEnabled('toggleSidePaneMode', { sessionOpen: false, canvas: true, hasWorkspace: true })).toBe(false);
   });
 
+  // A workspace or project pane that fills the body: back, Terminal and Files act on it; session-only items do not.
+  it('enables back, Terminal and Files in the menu for a full-body workspace or project pane', () => {
+    const pane = { sessionOpen: false, canvas: false, hasWorkspace: true, paneOpen: true };
+    for (const action of ['backToCanvas', 'toggleShell', 'files'] as const) {
+      expect(menuItemEnabled(action, pane)).toBe(true);
+      expect(menuItemEnabled(action, { ...pane, paneOpen: false })).toBe(false);
+    }
+    for (const action of ['search', 'focusBar', 'switchFocus', 'toggleSidePaneMode', 'zoomIn'] as const) {
+      expect(menuItemEnabled(action, pane)).toBe(false);
+    }
+    expect(isMenuStateDto(pane)).toBe(true);
+    expect(isMenuStateDto({ sessionOpen: false, canvas: true, hasWorkspace: false })).toBe(true);
+    expect(isMenuStateDto({ ...pane, paneOpen: 'yes' })).toBe(false);
+  });
+
   it('parses menu commands and rejects unknown or out-of-range ones', () => {
     expect(parseMenuCommand('backToCanvas')).toEqual({ action: 'backToCanvas' });
     expect(parseMenuCommand('jumpSession:7')).toBeNull();

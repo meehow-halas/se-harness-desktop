@@ -22,9 +22,13 @@ export function terminalTheme(read: ReadToken): ITheme {
   return theme;
 }
 
-export function terminalLook(read: ReadToken): Pick<ITerminalOptions, 'theme' | 'fontFamily' | 'fontSize' | 'minimumContrastRatio'> {
+export function terminalLook(
+  read: ReadToken,
+): Pick<ITerminalOptions, 'theme' | 'fontFamily' | 'fontSize' | 'minimumContrastRatio' | 'scrollback'> {
   // The minimum contrast covers colours the harness sends directly (023); xterm.js halves it for dim text.
-  return { theme: terminalTheme(read), fontFamily: read('--font-mono').trim(), fontSize: 13, minimumContrastRatio: 4.5 };
+  // No xterm scrollback: the history lives in tmux (with its own scrollbar), and with scrollback the fit addon keeps
+  // an empty strip for xterm's scrollbar at the right edge.
+  return { theme: terminalTheme(read), fontFamily: read('--font-mono').trim(), fontSize: 13, minimumContrastRatio: 4.5, scrollback: 0 };
 }
 
 type Observer = new (callback: () => void) => {

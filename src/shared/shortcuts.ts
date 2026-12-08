@@ -253,6 +253,8 @@ export interface MenuStateDto {
   canvas: boolean;
   // A current workspace exists (New session acts only here).
   hasWorkspace: boolean;
+  // A workspace or project shell / Files pane fills the body (back, Terminal and Files act on it). Absent: false.
+  paneOpen?: boolean;
 }
 
 export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): boolean {
@@ -263,10 +265,11 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
     case 'previousSession':
       return state.sessionOpen || state.hasWorkspace;
     case 'backToCanvas':
-    case 'search':
-    case 'focusBar':
     case 'toggleShell':
     case 'files':
+      return state.sessionOpen || state.paneOpen === true;
+    case 'search':
+    case 'focusBar':
     case 'switchFocus':
     case 'toggleSidePaneMode':
       return state.sessionOpen;
@@ -282,7 +285,12 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
 export function isMenuStateDto(value: unknown): value is MenuStateDto {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
-  return typeof v.sessionOpen === 'boolean' && typeof v.canvas === 'boolean' && typeof v.hasWorkspace === 'boolean';
+  return (
+    typeof v.sessionOpen === 'boolean' &&
+    typeof v.canvas === 'boolean' &&
+    typeof v.hasWorkspace === 'boolean' &&
+    (v.paneOpen === undefined || typeof v.paneOpen === 'boolean')
+  );
 }
 
 // Fit all is the canvas's: the palette asks for it with this window event (018).

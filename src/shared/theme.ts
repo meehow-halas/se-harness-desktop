@@ -25,6 +25,13 @@ export function tmuxWindowStyle(theme: ResolvedTheme): string {
   return `bg=${THEME_COLOURS[theme].termBg},fg=${THEME_COLOURS[theme].termFg}`;
 }
 
+// The tmux `pane-scrollbars-style` value (tmux 3.6+): bg is the track, fg the slider. Light: a track a little darker
+// than the terminal and the side pane, a slider clearly darker than the track. Dark: tmux's own colours.
+export function tmuxScrollbarStyle(theme: ResolvedTheme): string {
+  const colours = theme === 'light' ? 'bg=#e3e3e3,fg=#bdbdbd' : 'bg=themedarkgrey,fg=themelightgrey';
+  return `${colours},width=1,pad=0`;
+}
+
 // The light / dark mode report of terminal mode 2031. xterm.js does not send it, so the app does.
 export function colourSchemeReport(theme: ResolvedTheme): string {
   return `\x1b[?997;${theme === 'dark' ? 1 : 2}n`;

@@ -72,7 +72,7 @@ import { type InputClassifier, WakeEngine, inputLineEmpty, parseInputClassifier,
 import { offerCursorHooks } from './status/cursorHooksFile';
 import { parseClaudeAdapterConfig } from './status/adapterConfig';
 import { AppTheme } from './appTheme';
-import { THEME_COLOURS, THEME_KEY, tmuxWindowStyle } from '../shared/theme';
+import { THEME_COLOURS, THEME_KEY, tmuxScrollbarStyle, tmuxWindowStyle } from '../shared/theme';
 import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath } from './status/harnessArgs';
 import { ompConfigOverlayArgs } from './status/ompOverlay';
 import { TmuxServer } from './sessions/tmuxServer';
@@ -211,6 +211,7 @@ async function bootstrap(): Promise<void> {
   const events = new EventLog(path.join(app.getPath('userData'), 'tmux-events.log'));
   events.skipExisting();
   const tmux = new TmuxServer(TMUX_SOCKET);
+  void tmux.applyNewerOptions().catch(() => undefined);
   // Status endpoint (008): one socket for every session's hooks; each session has its own token (hashed in the database, 016 restart).
   const statusRouter = new StatusRouter({ log: (line) => console.warn(line), tokens: new SqliteTokenStore(db) });
   const statusSocket = path.join(app.getPath('userData'), 'run', 'status.sock');
@@ -400,7 +401,9 @@ async function bootstrap(): Promise<void> {
     send: (event) => mainWindow?.webContents.send(IPC.filesChanged, event),
   });
   theme.follow({
-    styleTerminals: (style) => tmux.setWindowStyle(style),
+    // The scrollbar colours follow the same theme as the window-style (resolved now, so both end on the last one).
+    styleTerminals: (style) =>
+      Promise.all([tmux.setWindowStyle(style), tmux.setScrollbarStyle(tmuxScrollbarStyle(theme.resolved()))]),
     notifyOpenTerminal: (data) => attach.report(data),
     paintWindow: (resolved) => {
       for (const win of BrowserWindow.getAllWindows()) win.setBackgroundColor(THEME_COLOURS[resolved].canvas);
