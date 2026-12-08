@@ -29,7 +29,10 @@ export function claudeSettingsJson(statusLine?: { helperPath: string; userComman
   const themed = theme === undefined ? {} : { theme };
   if (statusLine === undefined) return JSON.stringify({ hooks, ...themed });
   const command = `sh ${shellQuote(statusLine.helperPath)} ${shellQuote(statusLine.userCommand)}`;
-  return JSON.stringify({ hooks, statusLine: { type: 'command', command }, ...themed });
+  // 037: without the user's own command the helper shows the branch line; Claude Code has no event for a branch change,
+  // so the line is redrawn every second. A user's own statusline gets no refreshInterval and runs as before.
+  const refresh = statusLine.userCommand === '' ? { refreshInterval: 1 } : {};
+  return JSON.stringify({ hooks, statusLine: { type: 'command', command, ...refresh }, ...themed });
 }
 
 // POSIX single-quote quoting: a value with a quote is written as '\'' so the shell reads it back unchanged.

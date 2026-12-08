@@ -270,8 +270,11 @@ describe('icon names (026 D11)', () => {
     'check-circle', 'alert-circle', 'stop', 'question', 'warning', 'info', 'clock', 'archive', 'search', 'spinner', 'fit',
     'terminal', 'off',
   ];
-  it('IconName is today’s set plus restore, check, folder, trash and the Files pane icons (028 D11, 031)', () => {
-    expect(Object.keys(ICONS).sort()).toEqual([...TODAY, 'restore', 'check', 'folder', 'trash', 'file', 'link', 'refresh'].sort());
+  it('IconName is today’s set plus restore, check, folder, trash, the Files pane icons and the preview view icons (028 D11, 031, 032)', () => {
+    const PREVIEW_VIEWS: IconName[] = ['view-source', 'view-formatted', 'view-pretty', 'view-raw', 'view-table'];
+    expect(Object.keys(ICONS).sort()).toEqual(
+      [...TODAY, 'restore', 'check', 'folder', 'trash', 'file', 'link', 'refresh', ...PREVIEW_VIEWS].sort(),
+    );
   });
 });
 

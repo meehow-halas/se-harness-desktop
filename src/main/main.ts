@@ -74,6 +74,7 @@ import { parseClaudeAdapterConfig } from './status/adapterConfig';
 import { AppTheme } from './appTheme';
 import { THEME_COLOURS, THEME_KEY, tmuxWindowStyle } from '../shared/theme';
 import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath } from './status/harnessArgs';
+import { ompConfigOverlayArgs } from './status/ompOverlay';
 import { TmuxServer } from './sessions/tmuxServer';
 import { runPtySmoke, SMOKE_MARKER } from './packagingSmoke';
 import { ensureSingleInstance } from './singleInstance';
@@ -311,8 +312,8 @@ async function bootstrap(): Promise<void> {
         statusRouter.invalidateSession(sessionId);
         monitor.ended(sessionId);
       },
-      harnessArgs: (builtIn) =>
-        harnessHookArgs(
+      harnessArgs: async (builtIn, launch) => [
+        ...harnessHookArgs(
           builtIn,
           ompModule,
           builtIn === 'claude-code'
@@ -320,6 +321,12 @@ async function bootstrap(): Promise<void> {
             : undefined,
           theme.resolved(),
         ),
+        // 037 (Q6): omp's own git segment is hidden with a --config overlay; the pane gets the session env on top of
+        // the app's, so the read does too.
+        ...(builtIn === 'omp'
+          ? await ompConfigOverlayArgs({ ...launch, env: { ...getSessionEnv(), ...launch.env } }, app.getPath('userData'))
+          : []),
+      ],
       // 036: a resumed conversation's counters start again; the turn tracker drops its pre-resume baseline.
       conversationResumed: (sessionId) => claudeTurns.forget(sessionId),
       started: (sessionId, builtIn, provider, cwd, statusOff) =>

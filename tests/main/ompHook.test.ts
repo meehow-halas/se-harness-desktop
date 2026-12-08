@@ -1,7 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import sehStatusHook from '../../resources/status/omp-hook';
 import { OMP_HOOK_EVENTS } from '../../src/main/status/harnessArgs';
 
@@ -10,7 +11,8 @@ const recorded = vi.hoisted(() => ({
   spawned: [] as Array<{ file: string; args: string[]; stdin: string[] }>,
 }));
 
-vi.mock('node:child_process', () => ({
+vi.mock('node:child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:child_process')>()),
   spawn: (file: string, args: string[]) => {
     const stdin: string[] = [];
     recorded.spawned.push({ file, args, stdin });
@@ -37,8 +39,140 @@ describe('omp status hook module (009)', () => {
   it('registers exactly the events the omp adapter maps (same list as the app side)', () => {
     const pi = registeredPi();
     sehStatusHook(pi);
-    // message_end is only collected for the usage (013), it is not sent on its own.
-    expect([...pi.handlers.keys()].sort()).toEqual([...OMP_HOOK_EVENTS, 'message_end'].sort());
+    // message_end is only collected for the usage (013), it is not sent on its own. session_start (037) sets the branch line.
+    expect([...pi.handlers.keys()].sort()).toEqual([...OMP_HOOK_EVENTS, 'message_end', 'session_start'].sort());
+  });
+
+  describe('branch status line (037)', () => {
+    const git = (cwd: string, ...args: string[]): string =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8' }).trim();
+    let root: string;
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), 'seh-omp-git-'));
+    });
+    afterEach(() => {
+      rmSync(root, { recursive: true, force: true });
+    });
+    function sessionAt(cwd: string | undefined): { status: Array<string | undefined>; pi: ReturnType<typeof registeredPi>; ctx: unknown } {
+      const status: Array<string | undefined> = [];
+      const pi = registeredPi();
+      sehStatusHook(pi);
+      const ctx = { cwd, ui: { setStatus: (key: string, text: string | undefined) => status.push(key === 'seh-git-branch' ? text : `?${key}`) } };
+      pi.handlers.get('session_start')?.({}, ctx);
+      return { status, pi, ctx };
+    }
+
+    it('a repository root shows the branch at session start', () => {
+      git(root, 'init', '-q', '-b', 'main', root);
+      const { status, pi, ctx } = sessionAt(root);
+      expect(status).toEqual(['⑂ main']);
+      pi.handlers.get('session_shutdown')?.({}, ctx);
+    });
+
+    it('a subdirectory shows the branch of the enclosing repository', () => {
+      git(root, 'init', '-q', '-b', 'main', root);
+      const sub = join(root, 'src', 'deep');
+      mkdirSync(sub, { recursive: true });
+      const { status, pi, ctx } = sessionAt(sub);
+      expect(status).toEqual(['⑂ main']);
+      pi.handlers.get('session_shutdown')?.({}, ctx);
+    });
+
+    it('a linked worktree shows its own branch, and a checkout there updates it', async () => {
+      git(root, 'init', '-q', '-b', 'main', root);
+      git(root, 'commit', '-q', '--allow-empty', '-m', 'first');
+      const wt = join(root, 'wt-feature');
+      git(root, 'worktree', 'add', '-q', '-b', 'feat-wt', wt);
+      const { status, pi, ctx } = sessionAt(wt);
+      expect(status).toEqual(['⑂ feat-wt']);
+      git(wt, 'checkout', '-q', '-b', 'feat-wt-2');
+      await vi.waitFor(() => expect(status.at(-1)).toBe('⑂ feat-wt-2'), { timeout: 3000, interval: 50 });
+      pi.handlers.get('session_shutdown')?.({}, ctx);
+    });
+
+    it('a checkout in another shell updates the line without any user message, once per change', async () => {
+      git(root, 'init', '-q', '-b', 'main', root);
+      git(root, 'commit', '-q', '--allow-empty', '-m', 'first');
+      const { status, pi, ctx } = sessionAt(root);
+      git(root, 'checkout', '-q', '-b', 'other');
+      await vi.waitFor(() => expect(status.at(-1)).toBe('⑂ other'), { timeout: 3000, interval: 50 });
+      expect(status).toEqual(['⑂ main', '⑂ other']);
+      pi.handlers.get('session_shutdown')?.({}, ctx);
+    });
+
+    it('a detached HEAD shows the first 7 characters of the commit', () => {
+      git(root, 'init', '-q', '-b', 'main', root);
+      git(root, 'commit', '-q', '--allow-empty', '-m', 'first');
+      const sha = git(root, 'rev-parse', 'HEAD');
+      git(root, 'checkout', '-q', '--detach');
+      const { status, pi, ctx } = sessionAt(root);
+      expect(status).toEqual([`⑂ detached ${sha.slice(0, 7)}`]);
+      pi.handlers.get('session_shutdown')?.({}, ctx);
+    });
+
+    it('with a theme API the text is drawn by theme.fg in the muted colour; a failing theme falls back to plain text', () => {
+      git(root, 'init', '-q', '-b', 'main', root);
+      const calls: Array<[string, string]> = [];
+      const status: Array<string | undefined> = [];
+      const theme = { fg: (colour: string, text: string): string => (calls.push([colour, text]), `<${colour}>${text}</${colour}>`) };
+      const pi = registeredPi();
+      sehStatusHook(pi);
+      const ctx = { cwd: root, ui: { theme, setStatus: (_k: string, t: string | undefined) => status.push(t) } };
+      pi.handlers.get('session_start')?.({}, ctx);
+      expect(calls).toEqual([['muted', '⑂ main']]);
+      expect(status).toEqual(['<muted>⑂ main</muted>']);
+      pi.handlers.get('session_shutdown')?.({}, ctx);
+
+      const broken: Array<string | undefined> = [];
+      const pi2 = registeredPi();
+      sehStatusHook(pi2);
+      const throwing = { fg: (): string => { throw new Error('no theme'); } };
+      const ctx2 = { cwd: root, ui: { theme: throwing, setStatus: (_k: string, t: string | undefined) => broken.push(t) } };
+      pi2.handlers.get('session_start')?.({}, ctx2);
+      expect(broken).toEqual(['⑂ main']);
+      pi2.handlers.get('session_shutdown')?.({}, ctx2);
+    });
+
+    it('without a theme API the text is plain, with no ANSI escape codes', () => {
+      git(root, 'init', '-q', '-b', 'main', root);
+      const { status, pi, ctx } = sessionAt(root);
+      expect(status).toEqual(['⑂ main']);
+      expect(status[0]).not.toMatch(/\u001b/);
+      pi.handlers.get('session_shutdown')?.({}, ctx);
+    });
+
+    it('outside a repository nothing is set and nothing is thrown', () => {
+      const { status, pi, ctx } = sessionAt(root);
+      expect(status).toEqual([]);
+      pi.handlers.get('session_shutdown')?.({}, ctx);
+    });
+
+    it('after session_shutdown the watcher is closed: a later checkout sets nothing', async () => {
+      git(root, 'init', '-q', '-b', 'main', root);
+      git(root, 'commit', '-q', '--allow-empty', '-m', 'first');
+      const { status, pi, ctx } = sessionAt(root);
+      pi.handlers.get('session_shutdown')?.({}, ctx);
+      git(root, 'checkout', '-q', '-b', 'after-shutdown');
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(status).toEqual(['⑂ main']);
+    });
+
+    it('a subagent starts no watcher and sets no status', async () => {
+      git(root, 'init', '-q', '-b', 'main', root);
+      git(root, 'commit', '-q', '--allow-empty', '-m', 'first');
+      const dir = mkdtempSync(join(tmpdir(), 'seh-omp-sub-git-'));
+      writeFileSync(join(dir, 'parent.jsonl'), '');
+      mkdirSync(join(dir, 'parent'));
+      const status: Array<string | undefined> = [];
+      const pi = registeredPi();
+      sehStatusHook(pi);
+      const child = { cwd: root, sessionManager: { getSessionFile: () => join(dir, 'parent', 'Child.jsonl') }, ui: { setStatus: (_k: string, t: string | undefined) => status.push(t) } };
+      pi.handlers.get('session_start')?.({}, child);
+      git(root, 'checkout', '-q', '-b', 'sub-change');
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(status).toEqual([]);
+      rmSync(dir, { recursive: true, force: true });
+    });
   });
 
   it('sends each event to sehd-hook as `omp <event>`, with willContinue for agent_end', () => {

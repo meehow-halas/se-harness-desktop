@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { runMigrations } from '../../src/main/db/migrate';
 import type { Db } from '../../src/main/db/database';
 import { EventLog } from '../../src/main/sessions/eventLog';
-import { SessionService, type SessionServiceDeps } from '../../src/main/sessions/sessionService';
+import { SessionService, type HarnessLaunch, type SessionServiceDeps } from '../../src/main/sessions/sessionService';
 import { SessionStore } from '../../src/main/sessions/sessionStore';
 import { TmuxServer } from '../../src/main/sessions/tmuxServer';
 import { StatusRouter } from '../../src/main/status/router';
@@ -773,6 +773,36 @@ describe('harness status injection (009)', () => {
     expect(argv.indexOf('--settings')).toBeGreaterThan(argv.indexOf('--profile-arg'));
     expect(argv[argv.indexOf('--settings') + 1]).toBe('{"kind":"claude-code"}');
     expect(started).toEqual([[session.id, 'claude-code']]);
+  });
+
+  it('gives the harness launch (binary, profile args, command env, directory) to harnessArgs and awaits async args (037)', async () => {
+    const launches: HarnessLaunch[] = [];
+    const { svc } = makeService(
+      {
+        status: {
+          environment: (id) => ({ SEHD_TOKEN: `t-${id}` }),
+          invalidate: () => undefined,
+          harnessArgs: async (_builtIn, launch) => {
+            launches.push(launch);
+            await new Promise((r) => setTimeout(r, 50));
+            return ['--config=/data/omp-overlay/x.yml'];
+          },
+        },
+      },
+      { builtIn: 'omp', args: ['--profile', 'p-9'], env: { OMP_PROFILE: 'work-3' } },
+    );
+    const argvFile = path.join(dir, 'argv');
+    await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await waitFor(() => (fs.existsSync(argvFile) ? true : null));
+    expect(argvOf(argvFile)).toContain('--config=/data/omp-overlay/x.yml');
+    expect(launches).toHaveLength(1);
+    const [launch] = launches;
+    expect(launch.args).toEqual(['--profile', 'p-9']);
+    expect(launch.cwd).toBe(WORKSPACE_DIR());
+    expect(launch.env.OMP_PROFILE).toBe('work-3');
+    expect(launch.env.SEHD_TEST).toBe('marker-42');
+    expect(launch.env.UNRELATED).toBeUndefined();
+    expect(launch.command).toBe(profile({ builtIn: 'omp' }).resolvedPath);
   });
 
   it('does not mark a session starting when tmux refused to create it', async () => {
