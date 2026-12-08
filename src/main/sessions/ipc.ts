@@ -22,7 +22,7 @@ export function isSessionId(value: unknown): value is string {
 // Only the lookups and actions the IPC layer uses; a test can supply exactly these.
 export type SessionLookup = Pick<
   SessionService,
-  'get' | 'attachCommand' | 'list' | 'start' | 'end' | 'rename' | 'capture' | 'jumpTo'
+  'get' | 'attachCommand' | 'list' | 'start' | 'end' | 'resume' | 'rename' | 'capture' | 'jumpTo'
 >;
 
 // The thumbnail operations the IPC layer uses.
@@ -48,6 +48,8 @@ export function toSessionDto(session: Session): SessionDto {
     exitCode: session.exitCode,
     createdAt: session.createdAt,
     endedAt: session.endedAt,
+    // 036: an ended, not archived session with a stored coding-agent id can be resumed.
+    resumable: session.deletedAt === null && session.status !== 'running' && session.agentSessionId !== null,
   };
 }
 
@@ -116,6 +118,12 @@ export function registerSessionIpc(
       rows: dto.rows,
     });
     return toSessionDto(started);
+  });
+
+  ipc.handle(IPC.sessionResume, async (_e, id, cols, rows) => {
+    if (!isSessionId(id)) throw new Error('A session id is required');
+    if (!isSize(cols) || !isSize(rows)) throw new Error('cols and rows must be whole numbers between 1 and 1000');
+    return toSessionDto(await sessions.resume(id, { cols, rows }));
   });
 
   ipc.handle(IPC.sessionEnd, async (_e, id) => {

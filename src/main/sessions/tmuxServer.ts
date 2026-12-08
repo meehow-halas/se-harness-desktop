@@ -13,6 +13,8 @@ export interface PaneInfo {
   pid: number | null;
   dead: boolean;
   deadStatus: number | null;
+  // tmux pane id (`%12`): unique on the server, so an event of a replaced pane can be told apart (036). Null: unknown.
+  paneId: string | null;
 }
 
 export interface NewSessionInput {
@@ -75,7 +77,7 @@ export class TmuxServer {
   // tmux turns tabs in -F output into "_", so fields are separated by "|" (generated session names never contain it).
   // null when tmux did not answer (same meaning as sessionNames).
   async panes(): Promise<PaneInfo[] | null> {
-    const r = await this.run(['list-panes', '-a', '-F', '#{session_name}|#{pane_pid}|#{pane_dead}|#{pane_dead_status}']);
+    const r = await this.run(['list-panes', '-a', '-F', '#{session_name}|#{pane_pid}|#{pane_dead}|#{pane_dead_status}|#{pane_id}']);
     // No server on this socket yet is "no panes", not "tmux did not answer" (same rule as serverState).
     if (r.code !== 0 && /no server running|error connecting to .*No such file or directory/.test(r.stderr)) return [];
     if (r.code !== 0) return null;
@@ -83,12 +85,13 @@ export class TmuxServer {
       .split('\n')
       .filter((line) => line !== '')
       .map((line) => {
-        const [sessionName = '', pid = '', dead = '', status = ''] = line.split('|');
+        const [sessionName = '', pid = '', dead = '', status = '', paneId = ''] = line.split('|');
         return {
           sessionName,
           pid: /^\d+$/.test(pid) ? Number(pid) : null,
           dead: dead === '1',
           deadStatus: /^\d+$/.test(status) ? Number(status) : null,
+          paneId: /^%\d+$/.test(paneId) ? paneId : null,
         };
       });
   }

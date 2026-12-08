@@ -87,7 +87,8 @@ import { isMenuStateDto } from '../shared/shortcuts';
 import { onModelChange, trayMenu, trayModel, type TrayModel } from './notify/trayModel';
 import { showMainWindow } from './singleInstance';
 
-const TMUX_SOCKET = 'seh';
+// The app's own tmux server. `SEH_TMUX_SOCKET` (for tests on a separate server) replaces the default name.
+const TMUX_SOCKET = process.env.SEH_TMUX_SOCKET?.trim() || 'seh';
 const EVENT_DRAIN_MS = 1000;
 const RECONCILE_MS = 30_000;
 const THUMBNAIL_MS = 2_000;
@@ -319,6 +320,8 @@ async function bootstrap(): Promise<void> {
             : undefined,
           theme.resolved(),
         ),
+      // 036: a resumed conversation's counters start again; the turn tracker drops its pre-resume baseline.
+      conversationResumed: (sessionId) => claudeTurns.forget(sessionId),
       started: (sessionId, builtIn, provider, cwd, statusOff) =>
         monitor.started(
           sessionId,

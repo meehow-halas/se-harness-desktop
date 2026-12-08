@@ -125,7 +125,7 @@ export function SessionTile({
   const tip = !showBadge ? null : view.ended || !stale ? view.tooltip : `${view.tooltip} ${STALE_NOTE}.`;
   const tipId = `session-tile-tip-${session.id}`;
   const openButton = useRef<HTMLButtonElement>(null);
-  const items = menuActionsFor(session.status, orchestration?.pendingEvents ?? 0);
+  const items = menuActionsFor(session.status, orchestration?.pendingEvents ?? 0, session.resumable === true);
   const badge = orchestratorBadgeText(orchestration);
   const children = childrenText(orchestration?.liveChildren ?? 0);
   const pending = pendingText(orchestration?.pendingEvents ?? 0);

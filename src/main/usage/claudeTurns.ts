@@ -35,6 +35,15 @@ export class ClaudeTurnTracker {
     this.open.set(sessionId, { baseline: this.latest.get(sessionId) ?? null, timer: null });
   }
 
+  // The session was resumed (036): Claude's counters start again at zero in the resumed process, so the last snapshot
+  // of the earlier run is no baseline. The next turn counts from zero. A turn still open is dropped with its timer.
+  forget(sessionId: string): void {
+    const turn = this.open.get(sessionId);
+    if (turn && turn.timer !== null) this.ports.clearTimer(turn.timer);
+    this.open.delete(sessionId);
+    this.latest.delete(sessionId);
+  }
+
   // Statusline JSON (each refresh). A snapshot after Stop closes the pending turn at once.
   // The snapshot's session_id is Claude's own id: the route already names the app session, so it is not compared here.
   onStatusline(sessionId: string, payload: unknown): void {
@@ -55,10 +64,11 @@ export class ClaudeTurnTracker {
   private close(sessionId: string): void {
     const turn = this.open.get(sessionId);
     if (!turn) return;
+    const last = this.latest.get(sessionId);
+    // No snapshot yet (the first turn of a resumed process): the turn stays open, and the next snapshot closes it.
+    if (!last) return;
     if (turn.timer !== null) this.ports.clearTimer(turn.timer);
     this.open.delete(sessionId);
-    const last = this.latest.get(sessionId);
-    if (!last) return;
     const delta = turn.baseline === null ? deltaFromZero(last) : turnDelta(turn.baseline, last);
     const ctx = this.ports.lookup(sessionId);
     if (!delta || !ctx) return;

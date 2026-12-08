@@ -23,6 +23,8 @@ export interface Session {
   deletedAt: string | null;
   // The session's own working directory (006 D12); null: the workspace's directory.
   directory: string | null;
+  // The coding agent's own session id (036); null when the harness has none the app can resume.
+  agentSessionId: string | null;
 }
 
 export interface NewSession {
@@ -36,6 +38,7 @@ export interface NewSession {
   tmuxName: string;
   createdAt: string;
   directory: string | null;
+  agentSessionId: string | null;
 }
 
 interface SessionRow {
@@ -55,6 +58,7 @@ interface SessionRow {
   ended_at: string | null;
   deleted_at: string | null;
   directory: string | null;
+  agent_session_id: string | null;
 }
 
 const toSession = (r: SessionRow): Session => ({
@@ -74,6 +78,7 @@ const toSession = (r: SessionRow): Session => ({
   endedAt: r.ended_at,
   deletedAt: r.deleted_at,
   directory: r.directory,
+  agentSessionId: r.agent_session_id,
 });
 
 export class SessionStore {
@@ -113,8 +118,8 @@ export class SessionStore {
   insert(input: NewSession): Session {
     this.db
       .prepare(
-        `INSERT INTO sessions (id, workspace_id, harness_profile_id, name, name_source, model, initial_prompt, tmux_name, status, kill_requested, created_at, directory)
-         VALUES (@id, @workspaceId, @harnessProfileId, @name, @nameSource, @model, @initialPrompt, @tmuxName, 'running', 0, @createdAt, @directory)`,
+        `INSERT INTO sessions (id, workspace_id, harness_profile_id, name, name_source, model, initial_prompt, tmux_name, status, kill_requested, created_at, directory, agent_session_id)
+         VALUES (@id, @workspaceId, @harnessProfileId, @name, @nameSource, @model, @initialPrompt, @tmuxName, 'running', 0, @createdAt, @directory, @agentSessionId)`,
       )
       .run(input);
     const session = this.get(input.id);
@@ -145,6 +150,16 @@ export class SessionStore {
     this.db
       .prepare(`UPDATE sessions SET status = ?, exit_code = ?, exit_reason = ?, ended_at = ? WHERE id = ? AND status = 'running'`)
       .run('exited', outcome.exitCode, outcome.exitReason, endedAt, id);
+  }
+
+  // A resumed session is running again (036): the end fields are cleared, the id and the created time stay.
+  reopen(id: string): void {
+    this.db
+      .prepare(
+        `UPDATE sessions SET status = 'running', exit_code = NULL, exit_reason = NULL, ended_at = NULL, kill_requested = 0
+         WHERE id = ?`,
+      )
+      .run(id);
   }
 
   // Any exited session whose tmux session is gone becomes lost (no code), whatever its earlier reason.
