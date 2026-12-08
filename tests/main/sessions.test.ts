@@ -169,7 +169,11 @@ describe('tmux session start', () => {
     const { svc } = makeService();
     const tricky = `two words "quoted" it's $HOME \`x\``;
     await svc.start({ ...baseInput(), model: 'opus 5', initialPrompt: tricky });
-    const argv = await waitFor(async () => fs.existsSync(path.join(dir, 'argv')) && argvOf(path.join(dir, 'argv')));
+    // The stub truncates the file and then appends each argument: wait for all three, not for the first partial read.
+    const argv = await waitFor(async () => {
+      const read = fs.existsSync(path.join(dir, 'argv')) ? argvOf(path.join(dir, 'argv')) : null;
+      return read && read.length === 3 ? read : null;
+    });
     expect(argv).toEqual(['--model', 'opus 5', tricky]);
     const env = await waitFor(async () => fs.existsSync(path.join(dir, 'env')) && fs.readFileSync(path.join(dir, 'env'), 'utf8'));
     expect(env.trim()).toBe('marker-42');
@@ -332,7 +336,10 @@ describe('exit detection', () => {
   // A real interactive bash ignores SIGTERM, so End session has to go further than that.
   async function startShell(svc: SessionService, script: string[]) {
     const session = await svc.start(baseInput());
-    await waitFor(async () => (await tmuxServer.paneText(session.tmuxName))?.includes('$'));
+    // Wait for the shell to run a command, not for a prompt character: the prompt is `$` for a user and `#` for root.
+    // Arithmetic makes the marker's output differ from its typed text, so only the output matches.
+    await tmuxServer.exec(['send-keys', '-t', `=${session.tmuxName}:`, 'echo ready-$((1+1))', 'Enter']);
+    await waitFor(async () => (await tmuxServer.paneText(session.tmuxName))?.includes('ready-2'));
     for (const line of script) await tmuxServer.exec(['send-keys', '-t', `=${session.tmuxName}:`, line, 'Enter']);
     return session;
   }
