@@ -1,0 +1,11 @@
+# Feature log
+
+| date | agent | action | note |
+|------|-------|--------|------|
+| 2026-12-08 | architect | user decision | Q1: one visibility rule for a sidebar workspace click (session screen and canvas): pan only when the frame is not fully visible. User: "Tak, jedna reguła" |
+| 2026-12-08 | architect | user decision | Q2: mode chord ⌘D (macOS), Ctrl+Shift+D (Linux). User: "Tak, rekomendacja" |
+| 2026-12-08 | architect | approval | Title, spec and prompt approved. User: "Tak, zatwierdzam" |
+| 2026-12-08 | architect | spec | First spec and prompt; type bug, ui: true, depends/relates none, status todo.<br>Q3: mode button names the action ("Switch to …"), aria-pressed dropped.<br>Q4: stored layouts from before the change keep their stored mode.<br>Q5: workspace/project click closes session view, details and archive (palette path).<br>Q6: tag unwrapping in shared name rule; existing names not repaired.<br>Q7: default mode in app settings key-value store; no IPC/schema change.<br>Q8: visible-frame check reuses panForReturn/returnView logic. |
+| 2026-12-08 | architect | user decision | Q9: default side-pane mode is split view (was full view), in a new settings card "Side pane". User: "w Ustawienie trybu domyślnego: nowa karta 'Side pane' tryb domyslny to split view"; confirmed: "Tak, split view" |
+| 2026-12-08 | designer | ux decisions | D1: global pointer rule in base.css, :disabled/[aria-disabled] excluded, children inherit — R4.<br>D2: "Side pane" card after Terminal (GeneralView.tsx:183), hidden until loaded; SegmentedControl, default split — R5, Q9.<br>D3: one literal description string, aria-describedby — override discoverable.<br>D4: saves on change, revert plus existing error banner — GeneralView pattern.<br>D5: mode button name = tooltip via withChord; only it loses aria-pressed; D6 merged in (id unused) — Q3, R8.<br>D7: "Toggle side-pane mode" in shortcuts.ts Terminal group — R7.<br>D8: hidden pane: chord changes mode silently — R7.<br>D9: Terminal/Files/shell tooltips "Label (chord)", shell "Open shell (⌘J)" — 020 D4.<br>D10: chord on menu items, list: ZoomControl.tsx:41-43, sessionMenu.ts:48 — R8. |
+| 2026-12-08 | designer | critique revision | Revised after critic (must: D10 list, D3 string; should: D1, D2, D7, D9; nit: D6 merged). User: "Tak, popraw". All items applied, none rejected. |
