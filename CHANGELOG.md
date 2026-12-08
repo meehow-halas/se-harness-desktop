@@ -12,6 +12,8 @@
 
 ### Fixed
 
+- Resumed sessions are no longer ended by a pane-died event of the replaced pane: the pane-died hook records the pane pid, and a resumed row matches its own pane by pid, since a restarted tmux server reuses pane ids (%0)
+- The agentResume tests restore the standard harness stub before each test, so one test's stub no longer leaks into the next
 - Deleting a workspace while its session view is open closes that view, so the empty-workspace state no longer shows over a session of the archived workspace
 - The omp git branch line is indented one column, in line with omp's status bar above it
 - The side pane's dividers (session | pane, Files preview | tree) use the sidebar's border colour, and the side pane, its terminal and Files split use the sidebar's tone in both themes (a shell's tmux window no longer paints the app terminal colour over it)

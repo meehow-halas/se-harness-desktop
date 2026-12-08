@@ -501,14 +501,14 @@ describe('event log', () => {
     expect(log.drain()).toEqual([]);
     fs.appendFileSync(file, '\n');
     // A line without a pane id (written before 036) has no pane id.
-    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'a', exitStatus: 3, paneId: null }]);
+    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'a', exitStatus: 3, paneId: null, panePid: null }]);
   });
 
   it('reads the pane id of a pane-died line', () => {
     const file = logFile('pane-id');
-    fs.writeFileSync(file, 'pane-died a 3 %42\n');
+    fs.writeFileSync(file, 'pane-died a 3 %42 4242\n');
     const log = new EventLog(file);
-    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'a', exitStatus: 3, paneId: '%42' }]);
+    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'a', exitStatus: 3, paneId: '%42', panePid: 4242 }]);
   });
 
   it('joins a multibyte character split across two reads', () => {
@@ -528,7 +528,7 @@ describe('event log', () => {
     const log = new EventLog(file);
     expect(log.drain()).toEqual([{ kind: 'session-closed', sessionName: 'a' }]);
     fs.writeFileSync(file, 'pane-died b 0\n');
-    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'b', exitStatus: 0, paneId: null }]);
+    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'b', exitStatus: 0, paneId: null, panePid: null }]);
   });
 
   it('skipExisting ignores what was in the file before start', () => {
@@ -547,7 +547,7 @@ describe('event log', () => {
     const log = new EventLog(file);
     expect(log.drain()).toEqual([]);
     fs.writeFileSync(file, 'pane-died b 0\n');
-    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'b', exitStatus: 0, paneId: null }]);
+    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'b', exitStatus: 0, paneId: null, panePid: null }]);
   });
 });
 

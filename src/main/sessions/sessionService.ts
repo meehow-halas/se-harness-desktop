@@ -102,6 +102,12 @@ const PASSED_ENV_KEYS = (key: string): boolean => key === 'PATH' || key === 'LAN
 const END_GRACE_MS = { term: 5000, hup: 2000, kill: 2000 } as const;
 const END_POLL_MS = 50;
 
+// The pane a resumed session runs in (036). Its pid, not its id, identifies it: a restarted tmux server reuses ids (%0).
+interface ResumedPane {
+  paneId: string;
+  pid: number;
+}
+
 // Built-in harnesses whose CLI accepts `--session-id` and `--resume <uuid>` (036): Claude Code and omp.
 export function agentIdFlagKind(builtIn: string | null): boolean {
   return builtIn === 'claude-code' || builtIn === 'omp';
@@ -114,10 +120,10 @@ export class SessionService {
   private readonly signal: (pid: number, signal: NodeJS.Signals) => void;
   // Starts run one at a time, so each default name counts the rows the previous start inserted.
   private startQueue: Promise<unknown> = Promise.resolve();
-  // Resumed tmux sessions of this app run (036), by tmux name: the id of the new pane, or null while it is unknown.
+  // Resumed tmux sessions of this app run (036), by tmux name: the new pane (id and pid), or null while it is unknown.
   // Once a name is here, only pane-died events of that exact pane end its row; a session-closed (from the replaced
   // session, which carries no pane id) never does. Reconciliation still finds a lost or dead resumed session.
-  private readonly resumedPanes = new Map<string, string | null>();
+  private readonly resumedPanes = new Map<string, ResumedPane | null>();
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.now = deps.now ?? (() => new Date().toISOString());
@@ -342,7 +348,7 @@ export class SessionService {
     }
     // The new pane's id is needed before the row is running again (036, review C1.1). Until it is read, no pane-died counts.
     this.resumedPanes.set(session.tmuxName, null);
-    this.resumedPanes.set(session.tmuxName, await this.newPaneId(session.tmuxName));
+    this.resumedPanes.set(session.tmuxName, await this.newPane(session.tmuxName));
     this.deps.store.reopen(id);
     // Resumable sessions are Claude Code and omp (never status off, which is the cursor-agent child case): tracked.
     this.deps.status?.started?.(id, profile.builtIn, profile.provider, cwd, false);
@@ -350,12 +356,12 @@ export class SessionService {
     return this.require(id);
   }
 
-  // The id of the pane of a just created tmux session. tmux answers at once; a few tries cover a slow answer. Null when it
-  // cannot be read: the resumed row then takes no pane-died, and reconciliation decides.
-  private async newPaneId(tmuxName: string): Promise<string | null> {
+  // The id and pid of the pane of a just created tmux session. tmux answers at once; a few tries cover a slow answer. Null
+  // when either cannot be read: the resumed row then takes no pane-died, and reconciliation decides.
+  private async newPane(tmuxName: string): Promise<ResumedPane | null> {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const pane = (await this.deps.tmux.panes())?.find((p) => p.sessionName === tmuxName);
-      if (pane?.paneId) return pane.paneId;
+      if (pane?.paneId && pane.pid !== null) return { paneId: pane.paneId, pid: pane.pid };
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     return null;
@@ -414,6 +420,12 @@ export class SessionService {
   }
 
   // Reads the hook event file and applies its events to running sessions.
+  // A pane-died event counts for a resumed name only when it names the resumed pane's pid (an event without a pid never does).
+  private isResumedPane(tmuxName: string, panePid: number | null): boolean {
+    const pane = this.resumedPanes.get(tmuxName);
+    return pane !== null && pane !== undefined && panePid === pane.pid;
+  }
+
   drainEvents(): void {
     for (const event of this.deps.events.drain()) {
       const session = this.deps.store.listLive().find((s) => s.tmuxName === event.sessionName);
@@ -421,7 +433,7 @@ export class SessionService {
       // A resumed name (036): only the resumed pane's own exit ends the row; the replaced session's events are ignored.
       const resumed = this.resumedPanes.has(session.tmuxName);
       if (event.kind === 'pane-died') {
-        if (resumed && event.paneId !== this.resumedPanes.get(session.tmuxName)) continue;
+        if (resumed && !this.isResumedPane(session.tmuxName, event.panePid)) continue;
         this.endRow(session.id, { exitCode: event.exitStatus, exitReason: session.killRequested ? 'killed' : null });
       } else {
         if (resumed) continue;

@@ -85,22 +85,21 @@ async function killServer(): Promise<void> {
   await waitFor(async () => (await tmuxServer.serverState()) === 'absent');
 }
 
+// The standard stub: records its argv and, with STUB_SLEEP, stays alive like a running harness.
+function writeStub(body: string[] = [
+  ': > "$STUB_ARGV"',
+  'for a in "$@"; do printf "%s\\0" "$a" >> "$STUB_ARGV"; done',
+  'if [ -n "$STUB_SLEEP" ]; then sleep 1000; fi',
+  'exit 0',
+]): void {
+  fs.writeFileSync(stub, ['#!/bin/sh', ...body, ''].join('\n'), { mode: 0o755 });
+}
+
 beforeAll(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'seh-resume-'));
   argvFile = path.join(dir, 'argv');
   stub = path.join(dir, 'stub');
-  fs.writeFileSync(
-    stub,
-    [
-      '#!/bin/sh',
-      ': > "$STUB_ARGV"',
-      'for a in "$@"; do printf "%s\\0" "$a" >> "$STUB_ARGV"; done',
-      'if [ -n "$STUB_SLEEP" ]; then sleep 1000; fi',
-      'exit 0',
-      '',
-    ].join('\n'),
-    { mode: 0o755 },
-  );
+  writeStub();
   db = new Database(':memory:');
   runMigrations(db);
   db.exec(`
@@ -118,6 +117,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await killServer();
+  // A test may replace the stub (the cwd test does); every test starts from the standard one.
+  writeStub();
   fs.rmSync(argvFile, { force: true });
   db.exec('DELETE FROM sessions');
 });
@@ -270,14 +271,16 @@ describe('resume', () => {
 
     const { svc: second } = makeService({ env: { STUB_ARGV: argvFile, STUB_SLEEP: '1' } });
     await second.resume(s.id, { cols: 100, rows: 30 });
-    const current = (await tmuxServer.panes())?.find((p) => p.sessionName === s.tmuxName)?.paneId;
-    expect(current).toMatch(/^%\d+$/);
+    const current = (await tmuxServer.panes())?.find((p) => p.sessionName === s.tmuxName);
+    expect(current?.paneId).toMatch(/^%\d+$/);
+    expect(current?.pid).toEqual(expect.any(Number));
 
-    fs.appendFileSync(path.join(dir, 'events.log'), `pane-died ${s.tmuxName} 0 %999999\n`);
+    // Another pane's exit: its pid differs from the resumed pane's (a stale event from the replaced pane is the same case).
+    fs.appendFileSync(path.join(dir, 'events.log'), `pane-died ${s.tmuxName} 0 %999999 999999\n`);
     second.drainEvents();
     expect(store.get(s.id)?.status).toBe('running');
 
-    fs.appendFileSync(path.join(dir, 'events.log'), `pane-died ${s.tmuxName} 5 ${current ?? ''}\n`);
+    fs.appendFileSync(path.join(dir, 'events.log'), `pane-died ${s.tmuxName} 5 ${current?.paneId ?? ''} ${current?.pid ?? ''}\n`);
     second.drainEvents();
     expect(store.get(s.id)).toMatchObject({ status: 'exited', exitCode: 5, exitReason: null });
   });
