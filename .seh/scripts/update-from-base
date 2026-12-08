@@ -1,0 +1,72 @@
+#!/bin/sh
+# update-from-base <task> [--target <branch>]
+# Merge agents.baseBranch into the task branch. Stop on conflicts.
+# --target: merge that branch instead, from origin when origin has it.
+# No rebase, reset, or force. Does not merge the GitHub pull request.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=1
+. "$(dirname "$0")/lib-project.sh"
+
+git_gate
+require_git
+require_task "${1-}"
+task=$1
+shift
+usage='usage: update-from-base <task> [--target <branch>]'
+target=
+has_target=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --target)
+      if [ $# -lt 2 ]; then
+        blocked "missing value for --target" "$usage"
+      fi
+      target=$2
+      has_target=yes
+      shift 2
+      ;;
+    *)
+      blocked "unexpected arguments" "$usage"
+      ;;
+  esac
+done
+
+read_base_branch
+require_not_base "$task" "$SEH_BASE_BRANCH"
+if [ -n "$has_target" ]; then
+  use_target "$target"
+fi
+base=$SEH_BASE_BRANCH
+branch=$(task_branch "$task")
+require_on_task "$branch"
+
+if [ -n "$has_target" ]; then
+  # Task PRs are merged into the target on origin: the local one stays behind.
+  if ! resolve_target_ref "$base" update-from-base; then
+    blocked_missing_target "$base"
+  fi
+  from=$SEH_REF
+else
+  if ! local_branch_exists "$base"; then
+    blocked "base branch $base does not exist locally" "check out or fetch that branch, or set agents.baseBranch in /_setit-se"
+  fi
+  from=$base
+fi
+
+if git merge-base --is-ancestor "$from" HEAD 2>/dev/null; then
+  unchanged "branch: $branch" "base: $base"
+fi
+
+if merge_out=$(git merge --no-edit "$from" 2>&1); then
+  sha=$(git rev-parse --short HEAD)
+  ok "branch: $branch" "base: $base" "commit: $sha"
+fi
+unset merge_out
+
+unmerged=$(git diff --name-only --diff-filter=U 2>/dev/null || true)
+if [ -n "$unmerged" ]; then
+  blocked "merge of $base into $task has conflicts" "resolve the conflicts, then run commit-task $task -- <resolved files>"
+fi
+
+blocked "merge of $base into $task failed" "fix the working tree, then retry update-from-base"

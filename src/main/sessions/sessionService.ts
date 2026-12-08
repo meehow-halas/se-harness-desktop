@@ -33,6 +33,8 @@ export interface SessionServiceDeps {
   baseEnv: () => NodeJS.ProcessEnv;
   now?: () => string;
   newId?: () => string;
+  // The coding agent's session id (036). Optional: a UUID v4 by default.
+  newAgentId?: () => string;
   signal?: (pid: number, signal: NodeJS.Signals) => void;
   // How long End session waits for the pane to die after each signal.
   endGraceMs?: Readonly<Record<'term' | 'hup' | 'kill', number>>;
@@ -49,13 +51,24 @@ export interface SessionStatusPort {
   environment(sessionId: string): Readonly<Record<string, string>>;
   // The session has ended: its token stops working.
   invalidate(sessionId: string): void;
-  // Extra harness arguments for a session of this built-in kind (009: --settings / --hook injection).
-  harnessArgs?(builtIn: string | null): string[];
+  // Extra harness arguments for a session of this built-in kind (009: --settings / --hook injection). `launch` is how
+  // the session's harness runs (037: omp's effective config is read with the same binary, env and cwd); may be async.
+  harnessArgs?(builtIn: string | null, launch: HarnessLaunch): string[] | Promise<string[]>;
   // The tmux session was created: the status is `starting` (009).
   // `statusOff`: the session cannot be tracked (016 Cursor child without hook entries): shown as Status off.
   started?(sessionId: string, builtIn: string | null, provider: string | null, cwd: string, statusOff: boolean): void;
+  // The session was resumed on its stored conversation (036): counters that the earlier run reported are no baseline.
+  conversationResumed?(sessionId: string): void;
   // The app restarted and the session still runs (016): its hooks are tracked again, status `unknown` until the next event.
   resumed?(sessionId: string, builtIn: string | null, provider: string | null, cwd: string): void;
+}
+
+// The session's harness as it will run: resolved binary, the profile's own args, the command env, the directory.
+export interface HarnessLaunch {
+  command: string;
+  args: readonly string[];
+  env: Readonly<Record<string, string>>;
+  cwd: string;
 }
 
 export interface StartSessionInput {
@@ -89,16 +102,33 @@ const PASSED_ENV_KEYS = (key: string): boolean => key === 'PATH' || key === 'LAN
 const END_GRACE_MS = { term: 5000, hup: 2000, kill: 2000 } as const;
 const END_POLL_MS = 50;
 
+// The pane a resumed session runs in (036). Its pid, not its id, identifies it: a restarted tmux server reuses ids (%0).
+interface ResumedPane {
+  paneId: string;
+  pid: number;
+}
+
+// Built-in harnesses whose CLI accepts `--session-id` and `--resume <uuid>` (036): Claude Code and omp.
+export function agentIdFlagKind(builtIn: string | null): boolean {
+  return builtIn === 'claude-code' || builtIn === 'omp';
+}
+
 export class SessionService {
   private readonly now: () => string;
   private readonly newId: () => string;
+  private readonly newAgentId: () => string;
   private readonly signal: (pid: number, signal: NodeJS.Signals) => void;
   // Starts run one at a time, so each default name counts the rows the previous start inserted.
   private startQueue: Promise<unknown> = Promise.resolve();
+  // Resumed tmux sessions of this app run (036), by tmux name: the new pane (id and pid), or null while it is unknown.
+  // Once a name is here, only pane-died events of that exact pane end its row; a session-closed (from the replaced
+  // session, which carries no pane id) never does. Reconciliation still finds a lost or dead resumed session.
+  private readonly resumedPanes = new Map<string, ResumedPane | null>();
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.now = deps.now ?? (() => new Date().toISOString());
     this.newId = deps.newId ?? (() => randomUUID());
+    this.newAgentId = deps.newAgentId ?? (() => randomUUID());
     this.signal = deps.signal ?? ((pid, sig) => process.kill(pid, sig));
   }
 
@@ -140,18 +170,16 @@ export class SessionService {
     const givenName = input.name?.trim() ? input.name.trim() : null;
     const name = givenName ?? `${profile.name} ${this.deps.store.countForWorkspace(workspace.id) + 1}`;
 
-    const base = this.deps.baseEnv();
-    const passed: Record<string, string> = {};
-    for (const [key, value] of Object.entries(base)) {
-      if (value !== undefined && PASSED_ENV_KEYS(key)) passed[key] = value;
-    }
-    // sehd (016) comes first on PATH so agents find it; the login-shell PATH follows unchanged.
-    const binDir = this.deps.status?.binDir;
-    if (binDir !== undefined) passed.PATH = passed.PATH ? `${binDir}:${passed.PATH}` : binDir;
+    const passed = this.passedEnv();
+    // 036: Claude Code and omp get an app-chosen session id, so the conversation can be resumed later.
+    const agentSessionId = agentIdFlagKind(profile.builtIn) ? this.newAgentId() : null;
+    const env = { ...passed, ...profile.env, ...(input.env ?? {}) };
+    const hookArgs =
+      (await this.deps.status?.harnessArgs?.(profile.builtIn, { command: profile.resolvedPath, args: profile.args, env, cwd })) ?? [];
     const command = buildSessionCommand({
       command: profile.resolvedPath,
-      args: [...profile.args, ...(this.deps.status?.harnessArgs?.(profile.builtIn) ?? [])],
-      env: { ...passed, ...profile.env, ...(input.env ?? {}) },
+      args: [...profile.args, ...hookArgs, ...(agentSessionId !== null ? ['--session-id', agentSessionId] : [])],
+      env,
       templates: { model: profile.modelTemplate, prompt: profile.promptTemplate },
       model: values.model,
       prompt: values.prompt,
@@ -187,6 +215,7 @@ export class SessionService {
       tmuxName,
       createdAt: this.now(),
       directory: override,
+      agentSessionId,
     };
     try {
       const inserted = this.deps.store.insert(row);
@@ -240,9 +269,113 @@ export class SessionService {
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'ESRCH') throw err;
       }
-      if (await this.paneStopped(id, session.tmuxName, pane.pid, waitMs)) return this.require(id);
+      if (await this.paneStopped(id, session.tmuxName, pane.pid, waitMs)) return this.settledAfterStop(id);
     }
     throw new Error('The process is still running, or tmux did not confirm that it stopped.');
+  }
+
+  // The pane is gone or dead, but its exit event may not be drained yet. A row left running would be invisible to
+  // reconciliation once the caller archives it (listLive skips archived rows), so it is recorded here.
+  private async settledAfterStop(id: string): Promise<Session> {
+    if (this.require(id).status === 'running') await this.reconcile();
+    return this.require(id);
+  }
+
+  // Resume (036): restarts the harness on its stored conversation in the same session row. Goes through the start queue.
+  resume(id: string, size: { cols: number; rows: number }): Promise<Session> {
+    const run = this.startQueue.then(() => this.resumeOne(id, size));
+    this.startQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async resumeOne(id: string, size: { cols: number; rows: number }): Promise<Session> {
+    const session = this.deps.store.get(id);
+    if (!session) throw new Error(`Session ${id} does not exist`);
+    if (session.deletedAt !== null) throw new Error('This session is archived and cannot be resumed.');
+    if (session.status === 'running') throw new Error('This session is still running.');
+    if (session.agentSessionId === null) throw new Error('This session has no stored conversation to resume.');
+    const agentSessionId = session.agentSessionId;
+
+    const guard = await this.deps.guard();
+    if (!guard.allowed) throw new Error(`${guard.reason} ${guard.command}`);
+
+    const workspace = this.deps.projects.getWorkspace(session.workspaceId);
+    if (!workspace) throw new Error('The workspace of this session does not exist.');
+    const project = this.deps.projects.getProject(workspace.projectId);
+    const cwd = session.directory ?? workspace.directory ?? project?.directory ?? null;
+    if (cwd === null || !isExistingDirectory(cwd)) throw new Error(`The session directory does not exist: ${cwd ?? '(none)'}`);
+
+    const profile = this.deps.profiles.get(session.harnessProfileId);
+    if (!profile) throw new Error('The harness profile does not exist.');
+    if (!agentIdFlagKind(profile.builtIn)) throw new Error(`${profile.name} cannot resume a conversation.`);
+    if (profile.resolvedPath === null) throw new Error(`${profile.name} is not found on this machine.`);
+
+    const passed = this.passedEnv();
+    // Only the profile env: the env of the original start (input.env) is not stored, and resume does not replay it.
+    const env = { ...passed, ...profile.env };
+    const hookArgs =
+      (await this.deps.status?.harnessArgs?.(profile.builtIn, { command: profile.resolvedPath, args: profile.args, env, cwd })) ?? [];
+    const command = buildSessionCommand({
+      command: profile.resolvedPath,
+      args: [...profile.args, ...hookArgs, '--resume', agentSessionId],
+      env,
+      templates: { model: profile.modelTemplate, prompt: profile.promptTemplate },
+      model: session.model,
+      // Never the initial prompt on a resume (036).
+      prompt: null,
+    });
+
+    // A dead tmux session of this row (remain-on-exit) is replaced under the same name. Its result is not checked: a
+    // lost session has no tmux session to kill, and createSession reports a name that is still taken.
+    await this.deps.tmux.killSession(session.tmuxName);
+    // The old pane's pane-died event may still be queued. The row is ended, so drainEvents skips it now; once the row
+    // is reopened it would end the new session with the old exit.
+    this.drainEvents();
+    try {
+      await this.deps.tmux.createSession({
+        name: session.tmuxName,
+        cols: size.cols,
+        rows: size.rows,
+        cwd,
+        command,
+        serverOptions: this.serverOptions(),
+        hooks: hookCommands(this.deps.events.file),
+        env: this.deps.status?.environment(id) ?? {},
+      });
+    } catch (err) {
+      this.deps.status?.invalidate(id);
+      throw new Error(`The session could not be started: ${(err as Error).message}`);
+    }
+    // The new pane's id is needed before the row is running again (036, review C1.1). Until it is read, no pane-died counts.
+    this.resumedPanes.set(session.tmuxName, null);
+    this.resumedPanes.set(session.tmuxName, await this.newPane(session.tmuxName));
+    this.deps.store.reopen(id);
+    // Resumable sessions are Claude Code and omp (never status off, which is the cursor-agent child case): tracked.
+    this.deps.status?.started?.(id, profile.builtIn, profile.provider, cwd, false);
+    this.deps.status?.conversationResumed?.(id);
+    return this.require(id);
+  }
+
+  // The id and pid of the pane of a just created tmux session. tmux answers at once; a few tries cover a slow answer. Null
+  // when either cannot be read: the resumed row then takes no pane-died, and reconciliation decides.
+  private async newPane(tmuxName: string): Promise<ResumedPane | null> {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const pane = (await this.deps.tmux.panes())?.find((p) => p.sessionName === tmuxName);
+      if (pane?.paneId && pane.pid !== null) return { paneId: pane.paneId, pid: pane.pid };
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return null;
+  }
+
+  // Environment every harness start gets (001 login-shell variables, 016 sehd on PATH).
+  private passedEnv(): Record<string, string> {
+    const passed: Record<string, string> = {};
+    for (const [key, value] of Object.entries(this.deps.baseEnv())) {
+      if (value !== undefined && PASSED_ENV_KEYS(key)) passed[key] = value;
+    }
+    const binDir = this.deps.status?.binDir;
+    if (binDir !== undefined) passed.PATH = passed.PATH ? `${binDir}:${passed.PATH}` : binDir;
+    return passed;
   }
 
   // Waits until the signalled process no longer runs in the pane. False when that was not seen in time.
@@ -287,13 +420,23 @@ export class SessionService {
   }
 
   // Reads the hook event file and applies its events to running sessions.
+  // A pane-died event counts for a resumed name only when it names the resumed pane's pid (an event without a pid never does).
+  private isResumedPane(tmuxName: string, panePid: number | null): boolean {
+    const pane = this.resumedPanes.get(tmuxName);
+    return pane !== null && pane !== undefined && panePid === pane.pid;
+  }
+
   drainEvents(): void {
     for (const event of this.deps.events.drain()) {
       const session = this.deps.store.listLive().find((s) => s.tmuxName === event.sessionName);
       if (!session || session.status !== 'running') continue;
+      // A resumed name (036): only the resumed pane's own exit ends the row; the replaced session's events are ignored.
+      const resumed = this.resumedPanes.has(session.tmuxName);
       if (event.kind === 'pane-died') {
+        if (resumed && !this.isResumedPane(session.tmuxName, event.panePid)) continue;
         this.endRow(session.id, { exitCode: event.exitStatus, exitReason: session.killRequested ? 'killed' : null });
       } else {
+        if (resumed) continue;
         this.endRow(session.id, { exitCode: null, exitReason: 'lost' });
       }
     }

@@ -1,0 +1,125 @@
+# Orchestration contract
+
+This contract is for the main session that runs a work skill (`/_runit`, `/_doit`, `/_checkit`, `/_shipit`, `/_planit`, `/_designit`, `/_grillit`, `/_scopeit`, `/_learnthelesson`, `/_testit`, `/_startit`) and launches seh agents. It is not an agent and adds no role. A rule the skill states as skill-specific wins over this file; every other rule here applies as written. Skill names are written `/_<skill>`; install renders the prefix.
+
+## R1 Reply language
+
+Reply in the language of the user's latest message, every message, including the final report and end-of-turn summary. If the launch names `Conversation language: <name>`, reply only in that language and never switch. Pass `Conversation language: <name>` (the language of the user's latest message) to every agent, always.
+
+## R2 Mode
+
+Mode from intent: `autonomous` if the user asked, in any language, for work without questions (e.g. "don't ask me"); `critical` if the user named critical or asked to be asked only about critical decisions; otherwise `interactive`. A launch line may name the mode. Pass the same `Mode:` to every agent in the run; never fall back to `interactive` after `autonomous` was asked.
+
+## R3 Launch payload
+
+One list for every agent launch: `Mode:`; task key; `Conversation language: <name>` (always); `Worktree: <abs>` (Implementer and Reviewer only); `Target branch: <branch>` (only with a target); `Design: <path>` (Architect, only when the user named one); `User approval: <words>` (Architect for an existing-spec overwrite, Designer); `Critique: <report>` (Designer, second run only, the Critic's report verbatim); `Spec key:` and `Spec UX section:` (Critic only); `Design file: <path>` (Critic, designit); `User acceptance: <words>` (Reviewer); `User write request: <words>` (only under R7); `Project: <name>` and `Project dir: <abs>` (only in a workspace, R10). Nothing else. The Consultant launch is not in this list: its payload is in the Implementer file (*Phases and Consultant*).
+
+## R4 Follow the live agent file
+
+Follow the live `<agentsDir>/<role>.md` for this host (a copy, not a symlink); do not duplicate its procedure. Implementer runs inline in the launching session. Architect, Designer, Critic, Reviewer and Consultant run as subagents (the Critic is launched by the skill, never by the Designer); the launching session launches Consultant after each Implementer phase.
+
+## R5 Stop on BLOCKED / Q<n>
+
+If an agent ends with `BLOCKED:` or a question `Q<n>`, stop this key's pipeline, relay the line, and do not answer for the user. Other keys in the same run keep going.
+
+## R6 Read state from the store
+
+When an agent reports done, read its status and artifacts from their store (file or `get`) before reporting; the agent's report alone is not proof. A value other than the expected one stops that key: `BLOCKED: status <value> after <stage> — <what the user must do>`.
+
+## R7 Explicit user request
+
+When the user asks in this session (or the launch carries it) for a disabled tracker action or git operation, pass `User write request: <the user's words, verbatim>` to the agent whose step does that write. Never paraphrase, never infer, never for the skill's own steps.
+
+## R8 Guard
+
+Before any work, compare `.seh/VERSION` with `seh.generatedFrom` and with the live-agents marker `.seh/local/agents-version`, after trimming whitespace. Check in this order; the first failing check stops the run.
+
+1. If `.seh/` or `.seh/VERSION` is missing:
+
+```text
+BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then /_setit-se
+```
+
+2. If `harness.config.json` is missing:
+
+```text
+BLOCKED: setup is incomplete — run /_setit-se
+```
+
+3. If `.seh/VERSION` does not match `seh.generatedFrom` in `harness.config.json`:
+
+```text
+BLOCKED: generated files do not match the installed templates — run /_setit-se
+```
+
+4. If `.seh/local/agents-version` is missing, or its trimmed contents do not equal `.seh/VERSION` (a pull brought a new `.seh/`; the local agents were generated from an older one):
+
+```text
+BLOCKED: live agents are out of date — run /_setit-se
+```
+
+5. If the skill launches an agent and that agent's live file (from this host's row in `.seh/references/hosts.json`, `agentsDir`) is missing:
+
+```text
+BLOCKED: live agents are missing — run /_setit-se
+```
+
+## R9 Fan-out child line
+
+If the prompt has `Fan-out child: yes`, run only the one key here and skip the multi-key procedure, including `start-task` and `start_session` for other keys. Otherwise follow `references/session-fanout.md`.
+
+## R10 Workspace
+
+Applies only when the session's directory holds `seh.workspace.json`: the **workspace root**, one seh install for several projects, each a separate git repo. Without that file nothing in R10 applies. In a workspace R10 wins over what skills and agents say about paths, the guard and script calls.
+
+**Registry.** Run `node .seh/scripts/workspace.cjs projects .` first. On failure stop: `BLOCKED: seh.workspace.json: <what it printed> — run /_setit-se`.
+
+**Project selection**, before the guard. In this order: `<project>/<key>` names it; else the request names a project, names a path under one project directory, or its content points to exactly one; else a bare key that exactly one project holds (spec basename, `tracker:` line or task worktree). Otherwise ask one question listing the project names; `autonomous`: `BLOCKED: project is ambiguous — name it as <project>/<key> or by name (<names>)`. A request that needs several projects selects each project the user named; ask before adding another (`autonomous`: leave it out and say so). Never guess. An unknown name is `BLOCKED:` with the project names.
+
+**Guard.** R8 runs for each selected project: `.seh/VERSION` and live agents in the root; `harness.config.json` and `seh.generatedFrom` in the project directory. The fix is always `/_setit-se` in the root. A stop for one project does not stop the keys of others.
+
+**Paths.** After selection, every project path a skill or agent names (`harness.config.json`, `harness.credentials.local.json`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, `docs/…`, application code, "the launch checkout", "the repo") is in that project's directory, or in the task worktree. `.seh/`, `seh.workspace.json`, the host directories and `harness.config.local.json` (one for all projects) stay in the root. Read the project's `AGENTS.md` before working there: not every host loads it. Search hits under `.seh/` are not project code. Scoped rules may not attach to a shell read: read files with the file tool.
+
+**Task names.** `<project>/<basename>` (or `<project>/<issue key>`) in what the user and reports see and in `depends` across projects. Branch, worktree, file names and `Worktree:` use the basename. Numbers are per project.
+
+**Scripts and git.** Call `.seh/scripts/` from the root with `--project <name>` right after the script name (`.seh/scripts/start-task --project api <task>`). Where the step runs from a task worktree, also `--worktree <abs>` (`.seh/scripts/return-to-base --project api --worktree <abs>`); relative path arguments then resolve there. This covers `jira`, `ado` and `config`. Not scoped: `check-update`, `fanout-plan` (qualified keys) and `lessons-render` (no arguments, in the root). Address git as `git -C <dir>`, never `cd <dir> && git`. A task worktree is under the project's git common dir (`git -C <project dir> rev-parse --path-format=absolute --git-common-dir`, then `seh-worktrees/<task>`). Project tests and checks run in the project directory or its worktree, in a subshell (`(cd <dir> && <check>)`): the session's shell stays in the root, where `.seh/scripts/` resolves.
+
+**`depends`**, for skills and agents alike. An unqualified entry, or one prefixed with the task's own project, is in that project: the **`depends` gate** of the agent files as written, on the unprefixed key. An entry `<project>/<key>` of another project: run `.seh/scripts/dep-state <project>/<key>`; it passes only on `satisfied: yes`. With a target branch, first run `.seh/scripts/start-target --project <project> <branch> --check`: only on `exists: yes` add `--target <branch>` to `dep-state`; any other answer (`exists: no`, git disabled, `BLOCKED:`) means no `--target`. A `BLOCKED:` from `dep-state` or an unknown project is a stop.
+
+**Launch.** Every agent launch, Consultant included, adds `Project: <name>` and `Project dir: <abs>`; an inline Implementer takes the same two values. One pair per launch, except an Architect launch for a cross-project request: one pair per selected project.
+
+**Cross-project work.** The Architect splits it into one task per selected project, with `depends: <project>/<basename>` across them. `/_planit` runs the Designer for each of those specs that needs it. `/_runit` runs one task: when the Architect wrote more than one, stop after it, report the tasks and their `depends`, and offer `/_shipit` with the qualified keys, or `/_runit <project>/<key>` one by one in dependency order.
+
+**Several keys** may span projects and always follow `.seh/references/session-fanout.md`, section 7, which decides per project from that project's git settings and replaces the skill's own enabled / disabled test. Commands printed for the user carry qualified keys.
+
+### Agents in a project
+
+For an agent whose launch names `Project: <name>` and `Project dir: <abs>`:
+
+- **Paths**, **Task names** and **Scripts and git** above apply. Read `harness.config.json` and `AGENTS.md` in the project directory (or the task worktree); its setup stop compares `seh.generatedFrom` there with the root `.seh/VERSION`. The config of one project says nothing about another.
+- **`depends`** above applies.
+- **Architect.** Write each task into its own project, with that project's config, tracker, `next-task` and content language. With several pairs, split into one task per project, record cross-project order in `depends` as `<project>/<basename>`, and `link` only tasks of one project. Never write into a project no pair names: when the work needs one, that is a `Q<n>` (`autonomous`: record in the log and the report that the project needs a task; write nothing there).
+
+A launch in a workspace root without those two lines: `BLOCKED: the launch names no project — relaunch with Project: and Project dir:`.
+
+## X1 Offer the next step
+
+End with the next step as an offer (`/_<skill>`). Do not start it.
+
+## X2 Approval words verbatim
+
+Pass `User approval:` or `User acceptance:` only with the user's own words, copied verbatim. Never paraphrase or infer approval.
+
+## X3 Helper refusals
+
+If a `.seh/scripts/` helper refuses, copy its `BLOCKED:` line, stop that path, and do not work around it with raw `git`, `gh`, or `curl`.
+
+## X4 Config at run time
+
+Read config values at run time through `.seh/scripts/config` (`config` prints all, `config get <key>` one value; an unset key prints nothing, exit 3). It merges `harness.config.json` with the user’s `harness.config.local.json`. Do not guess `agents.baseBranch`, status strings, tracker maps, content language, or the product line. To **write** one of the keys a local file may set (`.seh/references/harness.config.md` → **Local override**): ask the user project or local, show the current value and the file `config where <key>` names, and write that one key into the chosen file (in a workspace “local” is the root file). Every other key is written to `harness.config.json`.
+
+## X5 Plain language
+
+Applies to `/_scopeit`, `/_planit`, `/_designit`, `/_grillit`, `/_testit` and `/_startit`: their users are often not programmers. In every message, question, report and next-step offer use everyday words, in the reply language (R1). Leave developer jargon out (worktree, branch, commit, push, pull request (PR), merge, frontmatter, fan-out, session, host, tracker, basename, spec, PRD, config and the like). A technical term the user needs gets a short explanation in the same sentence, for example "the spec (the task description)". The instructions in a skill are written for you: do not copy their terms to the user.
+
+Unchanged: `OK` / `UNCHANGED` / `BLOCKED:` lines (relay them as they are), file paths, commands, status and field values, `Q<n>` / `D<n>` ids, and what is written into specs, prompts and logs.

@@ -153,8 +153,9 @@ function savedView(projectId: string): { panX: number; panY: number; zoom: numbe
 }
 
 describe('palette results in ProjectsView (022)', () => {
-  it('a session of another project opens; Back to canvas shows that project with its frame centred', async () => {
+  it('a session of another project opens; Back to canvas shows that project and does not move its view (035 req. 8, 9)', async () => {
     await mount();
+    const viewBeforeOpen = savedView('p2');
     await pick('lab-runner', 'lab-runner');
     expect(container.textContent).toContain('This session ended and has no live terminal.');
     const back = container.querySelector<HTMLButtonElement>('button[aria-label="Back to canvas"]');
@@ -165,16 +166,57 @@ describe('palette results in ProjectsView (022)', () => {
     // The canvas shows Lab's frame and its session tile.
     expect(container.querySelector('[data-workspace-id="w2"]')).not.toBeNull();
     expect(container.querySelector('[data-session-id="s2"]')).not.toBeNull();
-    // Focus returns to the session's tile (006 D15), which is visible: its frame was centred.
+    // Focus returns to the session's tile (006 D15).
     const focusedTile = (): string | null | undefined => document.activeElement?.closest('[data-session-id]')?.getAttribute('data-session-id');
     await waitFor(() => focusedTile() === 's2');
     expect(document.activeElement?.closest('[data-session-id]')?.getAttribute('data-session-id')).toBe('s2');
-    // Frame w2 (centre 1992, 912, drawn height 224) centred at the default zoom; the jsdom viewport is 0 px.
-    const view = savedView('p2');
-    expect(view).toBeDefined();
-    const scale = (view?.zoom ?? 100) / 100;
-    expect(view?.panX).toBeCloseTo(-(1600 + 784 / 2) * scale, 3);
-    expect(view?.panY).toBeCloseTo(-(800 + 224 / 2) * scale, 3);
+    // The palette no longer centres the frame. The view moves on return only when the tile is not fully visible; jsdom
+    // has no layout (every rect is 0 px, so the tile counts as visible) and the pan maths is unit-tested in canvasView.
+    expect(savedView('p2')).toEqual(viewBeforeOpen);
+  });
+
+  // Layout is not in jsdom: these stubs give the host, the tile and the frame their screen rectangles (035 req. 8).
+  function stubRects(tile: { left: number; top: number; width: number; height: number }, frame: { left: number; top: number; width: number; height: number }) {
+    return vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const box = (r: { left: number; top: number; width: number; height: number }) => ({ ...r, right: r.left + r.width, bottom: r.top + r.height, x: r.left, y: r.top, toJSON: () => r });
+      if (this.matches('article.session-tile[data-session-id="s2"]')) return box(tile) as DOMRect;
+      if (this.matches('[data-workspace-id="w2"]')) return box(frame) as DOMRect;
+      return box({ left: 0, top: 0, width: 1000, height: 600 }) as DOMRect;
+    });
+  }
+
+  it('palette opens pan on return only when the tile is partly outside the viewport (035 req. 8)', async () => {
+    // Tile sticks out of the 1000 px wide viewport; the frame (400 x 224) fits, so it is centred with zoom unchanged.
+    const spy = stubRects({ left: 1100, top: 100, width: 240, height: 152 }, { left: 900, top: 40, width: 400, height: 224 });
+    try {
+      await mount();
+      await pick('lab-runner', 'lab-runner');
+      const back = container.querySelector<HTMLButtonElement>('button[aria-label="Back to canvas"]');
+      if (!back) throw new Error('no Back to canvas');
+      await act(async () => back.click());
+      await settle();
+      await waitFor(() => savedView('p2') !== undefined);
+      // Frame centre world (1100, 152) lands on the viewport centre (500, 300) at zoom 100.
+      expect(savedView('p2')).toEqual({ panX: -600, panY: 148, zoom: 100 });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('palette opens leave the view unchanged when the tile is fully visible (035 req. 8)', async () => {
+    const spy = stubRects({ left: 100, top: 100, width: 240, height: 152 }, { left: 50, top: 40, width: 400, height: 224 });
+    try {
+      await mount();
+      const viewBeforeOpen = savedView('p2');
+      await pick('lab-runner', 'lab-runner');
+      const back = container.querySelector<HTMLButtonElement>('button[aria-label="Back to canvas"]');
+      if (!back) throw new Error('no Back to canvas');
+      await act(async () => back.click());
+      await settle();
+      expect(savedView('p2')).toEqual(viewBeforeOpen);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('a workspace of another project shows its canvas with that frame centred and focused', async () => {

@@ -31,6 +31,17 @@ describe('matchShortcut (018 table)', () => {
     ['mac Cmd+=', press('Equal', { metaKey: true }), 'mac', { action: 'zoomIn' }],
     ['linux Ctrl+0', press('Digit0', { ctrlKey: true }), 'linux', { action: 'zoomReset' }],
     ['mac Cmd+3 is no app chord (jump to session was removed)', press('Digit3', { metaKey: true }), 'mac', null],
+    ['mac Cmd+J toggles the Terminal pane', press('KeyJ', { metaKey: true }), 'mac', { action: 'toggleShell' }],
+    ['mac Cmd+Shift+T still toggles the Terminal pane', press('KeyT', { metaKey: true, shiftKey: true }), 'mac', { action: 'toggleShell' }],
+    ['mac Ctrl+J is no app chord (the terminal line feed)', press('KeyJ', { ctrlKey: true }), 'mac', null],
+    ['linux Ctrl+J is no app chord (the terminal line feed)', press('KeyJ', { ctrlKey: true }), 'linux', null],
+    ['linux Meta+J is no app chord (Cmd+J is macOS only)', press('KeyJ', { metaKey: true }), 'linux', null],
+    ['mac Cmd+` switches focus between session and side pane', press('Backquote', { metaKey: true }), 'mac', { action: 'switchFocus' }],
+    ['linux Ctrl+` switches focus between session and side pane', press('Backquote', { ctrlKey: true }), 'linux', { action: 'switchFocus' }],
+    ['mac Cmd+Shift+` is no app chord', press('Backquote', { metaKey: true, shiftKey: true }), 'mac', null],
+    ['linux Ctrl+Shift+` is no app chord', press('Backquote', { ctrlKey: true, shiftKey: true }), 'linux', null],
+    ['mac Ctrl+` is no app chord on macOS', press('Backquote', { ctrlKey: true }), 'mac', null],
+    ['mac Cmd+Alt+` is no app chord', press('Backquote', { metaKey: true, altKey: true }), 'mac', null],
   ])('%s', (_label, event, platform, expected) => {
     expect(matchShortcut(event, platform as 'mac' | 'linux')).toEqual(expected);
   });
@@ -90,11 +101,73 @@ describe('shortcut list and menu (one map)', () => {
     expect(JSON.stringify(shortcutGroups('mac'))).not.toContain('Ctrl+');
   });
 
+  it('lists ⌘J first for the Terminal switch on mac, Linux keeps Ctrl+Shift+T only', () => {
+    expect(chordsFor('toggleShell', 'mac')).toEqual(['⌘J', '⇧⌘T']);
+    expect(chordsFor('toggleShell', 'linux')).toEqual(['Ctrl+Shift+T']);
+    expect(chordsFor('files', 'linux')).toEqual(['Ctrl+Shift+E']);
+  });
+
+  it('uses Cmd+J as the menu accelerator of the Terminal switch on mac', () => {
+    expect(electronAccelerator('toggleShell', 'mac')).toBe('Cmd+J');
+    expect(electronAccelerator('toggleShell', 'linux')).toBeUndefined();
+  });
+
   it('builds Electron accelerators from the same table', () => {
     expect(electronAccelerator('palette', 'mac')).toBe('Cmd+K');
     expect(electronAccelerator('nextNeedsInput', 'mac')).toBe('Shift+Cmd+J');
     expect(electronAccelerator('nextSession', 'mac')).toBe('Ctrl+Tab');
     expect(electronAccelerator('palette', 'linux')).toBeUndefined();
+  });
+
+  it('the focus switch (033) is a menu command enabled only with a session view open', () => {
+    expect(parseMenuCommand('switchFocus')).toEqual({ action: 'switchFocus' });
+    const onSession = { sessionOpen: true, canvas: false, hasWorkspace: true };
+    const onCanvas = { sessionOpen: false, canvas: true, hasWorkspace: true };
+    expect(menuItemEnabled('switchFocus', onSession)).toBe(true);
+    expect(menuItemEnabled('switchFocus', onCanvas)).toBe(false);
+  });
+
+  it('shows the focus switch chord as ⌘` on mac and Ctrl+` on Linux, with Cmd+` as the menu accelerator', () => {
+    expect(chordsFor('switchFocus', 'mac')).toEqual(['⌘`']);
+    expect(chordsFor('switchFocus', 'linux')).toEqual(['Ctrl+`']);
+    expect(electronAccelerator('switchFocus', 'mac')).toBe('Cmd+`');
+  });
+
+  // 038 R7, D7: the side-pane mode chord.
+  it('matches Cmd+D on mac and Ctrl+Shift+D on Linux for the side-pane mode, and nothing else on D', () => {
+    expect(matchShortcut(press('KeyD', { metaKey: true }), 'mac')).toEqual({ action: 'toggleSidePaneMode' });
+    expect(matchShortcut(press('KeyD', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'toggleSidePaneMode' });
+    // Ctrl+D stays EOF for the harness on both platforms.
+    expect(matchShortcut(press('KeyD', { ctrlKey: true }), 'linux')).toBeNull();
+    expect(matchShortcut(press('KeyD', { ctrlKey: true }), 'mac')).toBeNull();
+    expect(matchShortcut(press('KeyD', { metaKey: true, shiftKey: true }), 'mac')).toBeNull();
+    expect(matchShortcut(press('KeyD', { metaKey: true, altKey: true }), 'mac')).toBeNull();
+  });
+
+  it('lists the side-pane mode chord in the Terminal group and the menu, enabled only with a session open', () => {
+    const rowOf = (platform: 'mac' | 'linux') =>
+      shortcutGroups(platform).find((g) => g.title === 'Terminal')?.rows.find((r) => r.label === 'Toggle side-pane mode');
+    expect(rowOf('mac')?.chords).toEqual(['⌘D']);
+    expect(rowOf('linux')?.chords).toEqual(['Ctrl+Shift+D']);
+    expect(electronAccelerator('toggleSidePaneMode', 'mac')).toBe('Cmd+D');
+    expect(parseMenuCommand('toggleSidePaneMode')).toEqual({ action: 'toggleSidePaneMode' });
+    expect(menuItemEnabled('toggleSidePaneMode', { sessionOpen: true, canvas: false, hasWorkspace: true })).toBe(true);
+    expect(menuItemEnabled('toggleSidePaneMode', { sessionOpen: false, canvas: true, hasWorkspace: true })).toBe(false);
+  });
+
+  // A workspace or project pane that fills the body: back, Terminal and Files act on it; session-only items do not.
+  it('enables back, Terminal and Files in the menu for a full-body workspace or project pane', () => {
+    const pane = { sessionOpen: false, canvas: false, hasWorkspace: true, paneOpen: true };
+    for (const action of ['backToCanvas', 'toggleShell', 'files'] as const) {
+      expect(menuItemEnabled(action, pane)).toBe(true);
+      expect(menuItemEnabled(action, { ...pane, paneOpen: false })).toBe(false);
+    }
+    for (const action of ['search', 'focusBar', 'switchFocus', 'toggleSidePaneMode', 'zoomIn'] as const) {
+      expect(menuItemEnabled(action, pane)).toBe(false);
+    }
+    expect(isMenuStateDto(pane)).toBe(true);
+    expect(isMenuStateDto({ sessionOpen: false, canvas: true, hasWorkspace: false })).toBe(true);
+    expect(isMenuStateDto({ ...pane, paneOpen: 'yes' })).toBe(false);
   });
 
   it('parses menu commands and rejects unknown or out-of-range ones', () => {

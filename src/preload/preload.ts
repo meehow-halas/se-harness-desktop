@@ -119,6 +119,7 @@ const api: SehApi = {
   },
   files: {
     list: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesList, scope, relPath),
+    readPreview: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesReadPreview, scope, relPath),
     watch: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesWatch, scope, relPath),
     unwatch: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesUnwatch, scope, relPath),
     onChanged: (listener: (event: FilesChangedEvent) => void) => {
@@ -158,6 +159,7 @@ const api: SehApi = {
     },
     start: (input: SessionStartDto) => ipcRenderer.invoke(IPC.sessionStart, input),
     end: (sessionId: string) => ipcRenderer.invoke(IPC.sessionEnd, sessionId),
+    resume: (sessionId: string, cols: number, rows: number) => ipcRenderer.invoke(IPC.sessionResume, sessionId, cols, rows),
     archive: (sessionId: string) => ipcRenderer.invoke(IPC.sessionArchive, sessionId),
     rename: (sessionId: string, name: string) => ipcRenderer.invoke(IPC.sessionRename, sessionId, name),
     sendNow: (sessionId: string) => ipcRenderer.invoke(IPC.sessionSendNow, sessionId),

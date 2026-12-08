@@ -1,6 +1,7 @@
 ---
 name: _setit-se
 description: First-time seh setup and later parameter changes. Use when the user wants the harness installed or set up, or a project setting changed (models, base branch, packs, AGENTS.md, Jira / Azure DevOps tracker), even without naming the skill; also when the user runs /_setit-se.
+disable-model-invocation: true
 ---
 
 # /_setit-se
@@ -65,7 +66,7 @@ Do not overwrite keys the user did not confirm. Do not regenerate generated file
 
 `agents.roles.<role>.model` must be an object whose keys are every `id` in `.seh/references/hosts.json`. Each value is a non-empty string, except on a row with `agentFormat` `codex-toml`, where `""` is valid and means **no change**: the live agent has no `model` and Codex uses the session model. A JSON string is not a map. Do not copy another host’s model onto a live file.
 
-Interview defaults come from that host row’s `modelSuggest` (`architect` / `designer` / `implementer` / `consultant` / `reviewer`). If that field is missing, ask without a suggestion. Do not translate one host’s model id into another’s. Do not `if (id === "claude-code")` for suggestion text.
+Interview defaults come from that host row’s `modelSuggest` (`architect` / `designer` / `implementer` / `consultant` / `reviewer` / `critic`). If that field is missing, ask without a suggestion. Do not translate one host’s model id into another’s. Do not `if (id === "claude-code")` for suggestion text.
 
 If generation needs a model and `agents.roles.<key>.model[<host.id>]` is missing (or empty on a row that is not `codex-toml`):
 
@@ -75,7 +76,7 @@ BLOCKED: role model missing for host <id> — run /_setit-se
 
 On a `codex-toml` row the helper text adds: a model name is passed through as given and its availability depends on the account; reply `none` (or `no change`) for a role to omit `model` and inherit the session model. Store `""` for it. Tell the user once that the suggested ids come from the docs and are unverified for their account.
 
-**Per-host confirm (first run, legacy, missing host).** For each **selected** host (table order), prefill all five roles for that host’s `id`, show a table (architect / designer / implementer / consultant / reviewer → model), then **one question per host**: whether to change any of those models. Skip / no = accept the table. Yes = the user may reply once with overrides (e.g. `architect: opus`); apply only named roles; leave the rest from prefill. If parsing is unclear, one follow-up question only. Do not stamp live `model:` until every host is confirmed.
+**Per-host confirm (first run, legacy, missing host).** For each **selected** host (table order), prefill all six roles for that host’s `id`, show a table (architect / designer / implementer / consultant / reviewer / critic → model), then **one question per host**: whether to change any of those models. Skip / no = accept the table. Yes = the user may reply once with overrides (e.g. `architect: opus`); apply only named roles; leave the rest from prefill. If parsing is unclear, one follow-up question only. Do not stamp live `model:` until every host is confirmed.
 
 **Show each table once.** The table and its question appear once, in the question itself. Do not repeat the same table or the same question in a message before it, after it, or in the closing summary. The same rule applies to every confirmation in this skill (project name, tracker, language, tracker offer): one message per question, no re-printed copies.
 
@@ -87,11 +88,11 @@ Change any role models for <host label>? Reply skip or no to keep the table as s
 
 **Reply mapping.** Accept the table: `skip`, `no`, empty / Enter, or clear “keep / ok / leave as shown” intent in the user's language. Apply overrides: `yes`, `change`, an affirmative in the user's language, or a `role: model` list without yes. If you asked a keep-framed question by mistake and the user answered as if keeping (e.g. an affirmative with no override list), accept the table; do not ask again for overrides.
 
-**Missing role (config from before the Designer).** `agents.roles.designer` is absent while the other roles have complete maps. Treat it like a missing host key for that one role: for each **selected** host (table order; an unselected row takes `modelSuggest` silently, see **Harness selection**), prefill `designer` from that row’s `modelSuggest.designer` (when absent, from `modelSuggest.implementer`; when also absent, ask without a suggestion), show the table of that role, and ask one **change** question per host in the shape above. Skip / no = accept the table. Write the map when every host is confirmed.
+**Missing role (config from before the Designer).** `agents.roles.designer` is absent while the other roles have complete maps. Treat it like a missing host key for that one role: for each **selected** host (table order; an unselected row takes `modelSuggest` silently, see **Harness selection**), prefill `designer` from that row’s `modelSuggest.designer` (when absent, from `modelSuggest.implementer`; when also absent, ask without a suggestion), show the table of that role, and ask one **change** question per host in the shape above. Skip / no = accept the table. Write the map when every host is confirmed. The same applies to `critic` when `agents.roles.critic` is absent (config from before 3.1.0), prefilled from `modelSuggest.critic` (when absent, from `modelSuggest.reviewer`).
 
 **Legacy string.** If `model` is a string, the map is incomplete. Prefill every role on every host `id` with that string. Then use **per-host confirm** on each selected host (mention `modelSuggest` for that host in helper text when a role’s suggest differs from the prefill). Write the map when all hosts are confirmed.
 
-**Missing host key.** Same **per-host confirm** when a **selected** host’s `id` is not in the map (for example a new row after upgrade). An unselected row missing from the map takes `modelSuggest` silently. Prefill that host’s five roles from that row’s `modelSuggest` when present; if `modelSuggest` is missing for a role, ask for that role in the follow-up for that host only.
+**Missing host key.** Same **per-host confirm** when a **selected** host’s `id` is not in the map (for example a new row after upgrade). An unselected row missing from the map takes `modelSuggest` silently. Prefill that host’s six roles from that row’s `modelSuggest` when present; if `modelSuggest` is missing for a role, ask for that role in the follow-up for that host only.
 
 ---
 
@@ -141,7 +142,7 @@ Write all four booleans: `agents.git` = `{ "worktree", "commit", "push", "pr" }`
 
 ### Agent files in git
 
-The live agent files carry this user’s role models; `seh install` lists them in `.gitignore`. On every run in a git repository, after generation, check with `git ls-files -- <the five agent files of every row>`. When some are tracked, ask once whether to remove them from the index (`git rm --cached`; the files stay on disk, the user commits the removal; every developer then generates them with this skill). On no: say that a different local model will show in `git status`.
+The live agent files carry this user’s role models; `seh install` lists them in `.gitignore`. On every run in a git repository, after generation, check with `git ls-files -- <the six agent files of every row>`. When some are tracked, ask once whether to remove them from the index (`git rm --cached`; the files stay on disk, the user commits the removal; every developer then generates them with this skill). On no: say that a different local model will show in `git status`.
 
 ---
 
@@ -168,7 +169,7 @@ Do not write `harness.config.json` or generate live files until these are confir
 
 **Harnesses (first question, before any model question).** Ask **Harness selection** (below); the answer is written to `agents.harnesses`. Only then:
 
-**Roles.** Only architect, designer, implementer, consultant, reviewer. No other roles. No brainstorm-facilitator model question. For each **selected** host (`agents.harnesses`, `.seh/references/hosts.json` table order), use **per-host confirm** from **Role model maps** (including **Question wording** and **Reply mapping**): prefill each role from that row’s `modelSuggest.<role>` when present; one question per selected host with the five-role table and optional overrides. An unselected row gets its map from `modelSuggest` with no question. Write `agents.roles.<role>.model` as a map keyed by host `id` for every row in `hosts.json`. Each value must be a non-empty string. Do not translate one host’s model id into another’s.
+**Roles.** Only architect, designer, critic, implementer, consultant, reviewer. No other roles. No brainstorm-facilitator model question. For each **selected** host (`agents.harnesses`, `.seh/references/hosts.json` table order), use **per-host confirm** from **Role model maps** (including **Question wording** and **Reply mapping**): prefill each role from that row’s `modelSuggest.<role>` when present; one question per selected host with the six-role table and optional overrides. An unselected row gets its map from `modelSuggest` with no question. Write `agents.roles.<role>.model` as a map keyed by host `id` for every row in `hosts.json`. Each value must be a non-empty string. Do not translate one host’s model id into another’s.
 
 **`agents.contentLanguage`.** Language of files and tracker text. Ask once. Suggest the conversation language.
 
@@ -243,18 +244,20 @@ BLOCKED: seh install has not been run here — run seh install (npx se-harness i
 
 If any role `model` is still a string, a map is missing a `hosts.json` `id`, or `agents.roles.designer` is missing, finish **Role model maps** first (a missing `designer` role uses **Missing role**). Do not regenerate live agents until every role has a complete map.
 
-If `.seh/VERSION` (trimmed) does not equal `seh.generatedFrom`: regenerate live agents, work skills, and rule packs from `.seh/` (same copy rules as first run), set `seh.generatedFrom` to `.seh/VERSION`, and tell the user the installed package templates changed. That message must name the work-skill renames: `/seh-feature` and `/seh-shipit` are now `/_runit`; `/seh-setup` is `/_setit-se`, `/seh-planit` is `/_planit`, `/seh-doit` is `/_doit`, `/seh-checkit` is `/_checkit`, `/seh-brainstorm` is `/_grillit`; leftover live `seh-*` skill directories were removed from every `skillsDir`. Do not rewrite `AGENTS.md` or `CLAUDE.md`; mention they may still contain the old name. Then continue below.
+If `.seh/VERSION` (trimmed) does not equal `seh.generatedFrom`: regenerate live agents, work skills, and rule packs from `.seh/` (same copy rules as first run), set `seh.generatedFrom` to `.seh/VERSION`, and tell the user the installed package templates changed and that the diff of `.seh/` and the generated files goes into one PR. That message must name the work-skill renames: `/seh-feature` and `/seh-shipit` are now `/_runit`; `/seh-setup` is `/_setit-se`, `/seh-planit` is `/_planit`, `/seh-doit` is `/_doit`, `/seh-checkit` is `/_checkit`, `/seh-brainstorm` is `/_grillit`; leftover live `seh-*` skill directories were removed from every `skillsDir`. Do not rewrite `AGENTS.md` or `CLAUDE.md`; mention they may still contain the old name. Then continue below.
 
 **Missing generated files (repair).** VERSION and prefix may be equal while a host tree is still incomplete, for example after a package added a host row or `commandsDir` without a version change, or after someone deleted a file. Check every row in `.seh/references/hosts.json`:
 
-- the five agents in its `agentsDir`, each in this host's format from **Live agents** (for example an OpenCode copy that still has `name:` or `tools:`, or lacks `mode: subagent`, counts as missing);
+- the six agents in its `agentsDir`, each in this host's format from **Live agents** (for example an OpenCode copy that still has `name:` or `tools:`, or lacks `mode: subagent`, counts as missing);
 - `<skillsDir>/<prefix><name>/SKILL.md` for every work-skill template present in `.seh/skills/`, with `disable-model-invocation: true` where **Work skills** requires it for this host (never on `learnthelesson`);
-- on a `codex-toml` row, the five `<role>.toml` files instead of `.md`, and `agents/openai.yaml` for every work skill except `learnthelesson` when `skillHide` is `openai-yaml`;
-- on an `omp-md` row, the five `<role>.md` files in the `omp-md` shape from **Live agents** (a copy with a `tools:` line that is not OMP names counts as missing);
+- on a `codex-toml` row, the six `<role>.toml` files instead of `.md`, and `agents/openai.yaml` for every work skill except `learnthelesson` when `skillHide` is `openai-yaml`;
+- on an `omp-md` row, the six `<role>.md` files in the `omp-md` shape from **Live agents** (a copy with a `tools:` line that is not OMP names counts as missing);
 - on a row with `skillDedupe` `omp-settings`, the `.omp/settings.json` alias list from **Work skills** (a missing alias counts as missing);
 - when `commandsDir` is set, `<commandsDir>/<prefix><name>.md` for those same skills, matching what the current `.seh/references/host-command.md` renders (a command without the `Host:` line counts as missing).
 
 If any of these is missing, regenerate live agents, work skills, and host commands for **every** row, with the same copy rules as first run. Tell the user in one line which paths were missing. Do not show the rename message and do not regenerate rule packs for this reason. Then run **Lesson rules** (see **Generation**); when it changes the `agents-md` section, use the acceptance step of **Rule packs**. Then continue below.
+
+**Local agents out of date (later run).** When `.seh/VERSION` equals `seh.generatedFrom` but `.seh/local/agents-version` is missing or differs from `.seh/VERSION` (a pull brought a newer `.seh/`), regenerate only the live agents (same copy rules as first run) and write the marker. This is the one exception to “do not regenerate generated files as a silent first-run repeat” above: it regenerates the live agents only, silently, and tells the user in one sentence that the local agents were refreshed. Change no committed file (`.seh/`, `harness.config.json`, work skills, rule packs, host commands). Ask nothing.
 
 **Status migration (once, on a later run).** If `agents.statuses` has the key `code review` and no `implemented` key, the flow changed. Rename it to `implemented` (key and value) in config and tell the user. Do not edit spec files. List every spec under `docs/features/` (or the mapped tracker) whose `status:` is `code review`, and tell the user to set it to `implemented`, or to `in review` if a review is running. `in review` stays valid.
 
@@ -365,21 +368,22 @@ Loop **every** object in `.seh/references/hosts.json` `hosts`. Drive paths and f
 
 ### Live agents
 
-Copy `.seh/agents/` files into **each** `agentsDir`. **Copies, not symlinks.**
+Copy `.seh/agents/` files into **each** `agentsDir`. **Copies, not symlinks.** After every agent generation (first run, a version change, a role model change, the local-agents refresh above), write the trimmed `.seh/VERSION` to `.seh/local/agents-version` (create `.seh/local/` if missing). That file is per clone and git-ignored; the orchestration guard reads it.
 
 | Source | Live file | Role key |
 |--------|-----------|----------|
 | `.seh/agents/architect.md` | `<agentsDir>/architect.md` | `architect` |
 | `.seh/agents/designer.md` | `<agentsDir>/designer.md` | `designer` |
+| `.seh/agents/critic.md` | `<agentsDir>/critic.md` | `critic` |
 | `.seh/agents/implementer.md` | `<agentsDir>/implementer.md` | `implementer` |
 | `.seh/agents/consultant.md` | `<agentsDir>/consultant.md` | `consultant` |
 | `.seh/agents/reviewer.md` | `<agentsDir>/reviewer.md` | `reviewer` |
 
 Set frontmatter `model:` from the effective `agents.roles.<key>.model[<host.id>]` (`.seh/scripts/config get agents.roles.<key>.model.<host.id>`; every `model` named in this section is that value). If that entry is missing or empty, stop with `BLOCKED: role model missing for host <id> — run /_setit-se`. Do not copy another host’s model. Leave `name`, `description`, and `tools` as in the template, except on OpenCode (below). Claude Code and Cursor keep `tools:`.
 
-When the host `id` is `cursor` and the role is `consultant`, also set `readonly: true`. Do not set `readonly` on architect, designer, implementer, or reviewer.
+When the host `id` is `cursor` and the role is `consultant` or `critic`, also set `readonly: true`. Do not set `readonly` on architect, designer, implementer, or reviewer.
 
-When the host `id` is `opencode`, remove the `name:` and `tools:` lines from each of the five copies and set `mode: subagent`. OpenCode takes the agent name from the file name. It skips an agent file whose `tools:` is a comma list ("agent file skipped"), so the copy must not carry it. Keep `description` and `model`. When the host `id` is `opencode` and the role is `consultant`, also set:
+When the host `id` is `opencode`, remove the `name:` and `tools:` lines from each of the six copies and set `mode: subagent`. OpenCode takes the agent name from the file name. It skips an agent file whose `tools:` is a comma list ("agent file skipped"), so the copy must not carry it. Keep `description` and `model`. When the host `id` is `opencode` and the role is `consultant` or `critic`, also set:
 
 ```yaml
 permissions:
@@ -390,25 +394,25 @@ permissions:
 
 Do not set those `permissions` on architect, designer, implementer, or reviewer.
 
-**`agentFormat` `codex-toml`** (today Codex). Do not copy the markdown. For each of the five roles run, from the project root:
+**`agentFormat` `codex-toml`** (today Codex). Do not copy the markdown. For each of the six roles run, from the project root:
 
 ```text
 node .seh/references/codex-adapters.cjs agent .seh/agents/<role>.md [--model <value>] [--read-only]
 ```
 
-and write its stdout to `<agentsDir>/<role>.toml` (`.codex/agents/`). Pass `--model` only when `agents.roles.<role>.model[<host.id>]` is a non-empty string; otherwise omit it and the file has no `model`. Pass `--read-only` for `consultant` (a read-only sentence is prepended to the instructions). A Codex subagent inherits the parent sandbox, so the file cannot enforce read-only: tell the user once that Consultant read-only is instruction text only. Do not set `model_reasoning_effort` or any other field. The helper prints `BLOCKED:` and exits non-zero on a template it cannot convert: relay that line and stop. A row with `agentFormat` `codex-toml` never gets the `.md` copy, Cursor `readonly`, or the OpenCode edits above. Remove a stale `<agentsDir>/<role>.md` that seh wrote earlier only if it is one of the five role names.
+and write its stdout to `<agentsDir>/<role>.toml` (`.codex/agents/`). Pass `--model` only when `agents.roles.<role>.model[<host.id>]` is a non-empty string; otherwise omit it and the file has no `model`. Pass `--read-only` for `consultant` and `critic` (a read-only sentence is prepended to the instructions). A Codex subagent inherits the parent sandbox, so the file cannot enforce read-only: tell the user once that Consultant and Critic read-only is instruction text only. Do not set `model_reasoning_effort` or any other field. The helper prints `BLOCKED:` and exits non-zero on a template it cannot convert: relay that line and stop. A row with `agentFormat` `codex-toml` never gets the `.md` copy, Cursor `readonly`, or the OpenCode edits above. Remove a stale `<agentsDir>/<role>.md` that seh wrote earlier only if it is one of the six role names.
 
-**`agentFormat` `omp-md`** (today OMP). Do not copy the markdown. For each of the five roles run, from the project root:
+**`agentFormat` `omp-md`** (today OMP). Do not copy the markdown. For each of the six roles run, from the project root:
 
 ```text
 node .seh/references/omp-adapters.cjs agent .seh/agents/<role>.md --model <value>
 ```
 
-and write its stdout to `<agentsDir>/<role>.md` (`.omp/agents/`). `<value>` is `agents.roles.<role>.model[<host.id>]`, which must be a non-empty string (the helper prints `BLOCKED:` and exits non-zero without it: relay that line and stop). The helper maps the template tools to OMP names (`Read` → `read`, `Glob` → `glob`, `Grep` → `grep`, `Bash` → `bash`, `Write` → `write`, `Edit` → `edit`, `WebSearch` → `web_search`, `WebFetch` → `read`); an unknown tool name is `BLOCKED:` too. OMP has no read-only field: Consultant is read-only by the absence of `edit` and `write` plus instruction text, and the PRD does not promise more. The seh `reviewer` agent overrides OMP's bundled `reviewer` in this repo (accepted). A row with `agentFormat` `omp-md` never gets the Cursor `readonly`, the OpenCode edits, or the Codex TOML above. On a confirmed role `model` cell change, regenerate that one file with the helper and the new value.
+and write its stdout to `<agentsDir>/<role>.md` (`.omp/agents/`). `<value>` is `agents.roles.<role>.model[<host.id>]`, which must be a non-empty string (the helper prints `BLOCKED:` and exits non-zero without it: relay that line and stop). The helper maps the template tools to OMP names (`Read` → `read`, `Glob` → `glob`, `Grep` → `grep`, `Bash` → `bash`, `Write` → `write`, `Edit` → `edit`, `WebSearch` → `web_search`, `WebFetch` → `read`); an unknown tool name is `BLOCKED:` too. OMP has no read-only field: Consultant and Critic are read-only by the absence of `edit` and `write` plus instruction text, and the PRD does not promise more. The seh `reviewer` agent overrides OMP's bundled `reviewer` in this repo (accepted). A row with `agentFormat` `omp-md` never gets the Cursor `readonly`, the OpenCode edits, or the Codex TOML above. On a confirmed role `model` cell change, regenerate that one file with the helper and the new value.
 
-Do not add a sixth agent. Do not copy brainstorm templates from `.seh/brainstorm/` into any `agentsDir`.
+Do not add a seventh agent. Do not copy brainstorm templates from `.seh/brainstorm/` into any `agentsDir`.
 
-On VERSION mismatch regeneration: replace those five live files in **every** `agentsDir` from `.seh/agents/` and re-apply `model:` from `agents.roles.<key>.model[<host.id>]` (and Cursor `readonly` on consultant, OpenCode without `name` / `tools` plus `mode: subagent` and consultant `permissions`) from **current** config.
+On VERSION mismatch regeneration: replace those six live files in **every** `agentsDir` from `.seh/agents/` and re-apply `model:` from `agents.roles.<key>.model[<host.id>]` (and Cursor `readonly` on consultant and critic, OpenCode without `name` / `tools` plus `mode: subagent` and consultant and critic `permissions`) from **current** config.
 
 On a confirmed role `model` cell change only: rewrite that one file’s `model:` line in **that** host’s `agentsDir`. On a `codex-toml` row, regenerate that one role’s `.toml` with the helper instead (set to `""` = file without `model`).
 

@@ -1,6 +1,6 @@
 ---
-description: UX/UI — touch and i18n
-globs: **/*.tsx, **/*.jsx, **/*.vue, **/*.svelte, **/*.html, **/*.razor, **/*.cshtml
+description: ux-a11y-touch-i18n
+globs: **/*.tsx,**/*.jsx,**/*.vue,**/*.svelte,**/*.html,**/*.razor,**/*.cshtml
 alwaysApply: false
 ---
 

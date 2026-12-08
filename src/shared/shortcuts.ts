@@ -17,6 +17,8 @@ export type ShortcutAction =
   | 'focusBar'
   | 'toggleShell'
   | 'files'
+  | 'switchFocus'
+  | 'toggleSidePaneMode'
   | 'zoomIn'
   | 'zoomOut'
   | 'zoomReset';
@@ -50,9 +52,15 @@ export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
   { action: 'settings', code: 'Comma', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'search', code: 'KeyF', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
   { action: 'focusBar', code: 'KeyB', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
+  // 032: Cmd+J on macOS only (Claude Code's Ctrl+J stays a line feed). Placed first so it is the shown chord.
+  { action: 'toggleShell', code: 'KeyJ', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' }, platforms: ['mac'] },
   { action: 'toggleShell', code: 'KeyT', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   { action: 'files', code: 'KeyF', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'yes', linux: 'no' }, platforms: ['mac'] },
   { action: 'files', code: 'KeyE', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'yes', linux: 'yes' }, platforms: ['linux'] },
+  // 033: Cmd+` on macOS, Ctrl+` on Linux. Moves focus between the harness and the side pane.
+  { action: 'switchFocus', code: 'Backquote', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
+  // 038 R7: Cmd+D on macOS, Ctrl+Shift+D on Linux (Ctrl+D is EOF for the harness). Full view ⇄ split view.
+  { action: 'toggleSidePaneMode', code: 'KeyD', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
   { action: 'zoomIn', code: 'Equal', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomOut', code: 'Minus', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomReset', code: 'Digit0', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
@@ -105,6 +113,7 @@ const KEY_LABELS: Record<string, string> = {
   BracketLeft: '[',
   BracketRight: ']',
   Tab: 'Tab',
+  Backquote: '`',
 };
 
 function keyLabel(code: string): string {
@@ -192,6 +201,8 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
         row('Focus session bar', chordsFor('focusBar', platform)),
         row('Switch between session and shell', chordsFor('toggleShell', platform)),
         row('Switch between session and files', chordsFor('files', platform)),
+        row('Switch focus between session and side pane', chordsFor('switchFocus', platform)),
+        row('Toggle side-pane mode', chordsFor('toggleSidePaneMode', platform)),
         row('Copy', [copy]),
         row('Paste', [paste]),
       ],
@@ -228,7 +239,7 @@ export function menuCommandFor(action: ShortcutAction): string {
 export function parseMenuCommand(command: string): { action: ShortcutAction } | null {
   const known: readonly ShortcutAction[] = [
     'shortcutList', 'palette', 'newSession', 'backToCanvas', 'nextSession', 'previousSession',
-    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'files', 'zoomIn', 'zoomOut', 'zoomReset',
+    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'files', 'switchFocus', 'toggleSidePaneMode', 'zoomIn', 'zoomOut', 'zoomReset',
   ];
   const action = known.find((k) => k === command);
   return action === undefined ? null : { action };
@@ -242,6 +253,8 @@ export interface MenuStateDto {
   canvas: boolean;
   // A current workspace exists (New session acts only here).
   hasWorkspace: boolean;
+  // A workspace or project shell / Files pane fills the body (back, Terminal and Files act on it). Absent: false.
+  paneOpen?: boolean;
 }
 
 export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): boolean {
@@ -252,10 +265,13 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
     case 'previousSession':
       return state.sessionOpen || state.hasWorkspace;
     case 'backToCanvas':
-    case 'search':
-    case 'focusBar':
     case 'toggleShell':
     case 'files':
+      return state.sessionOpen || state.paneOpen === true;
+    case 'search':
+    case 'focusBar':
+    case 'switchFocus':
+    case 'toggleSidePaneMode':
       return state.sessionOpen;
     case 'zoomIn':
     case 'zoomOut':
@@ -269,7 +285,12 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
 export function isMenuStateDto(value: unknown): value is MenuStateDto {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
-  return typeof v.sessionOpen === 'boolean' && typeof v.canvas === 'boolean' && typeof v.hasWorkspace === 'boolean';
+  return (
+    typeof v.sessionOpen === 'boolean' &&
+    typeof v.canvas === 'boolean' &&
+    typeof v.hasWorkspace === 'boolean' &&
+    (v.paneOpen === undefined || typeof v.paneOpen === 'boolean')
+  );
 }
 
 // Fit all is the canvas's: the palette asks for it with this window event (018).

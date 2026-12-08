@@ -133,16 +133,19 @@ export function ProjectDetailsView({
     if (expanded !== null) void window.seh.uiState.set(expandedKey, expanded);
   }, [expanded, expandedKey]);
 
-  // A session opened from the 006 D15 button starts selected (014), and its workspace opens.
+  // A session opened from the 006 D15 button starts selected (014), and its workspace opens. Once only: closing the
+  // dialog must not reopen it.
+  const initialOpened = useRef(false);
   useEffect(() => {
-    if (load.state !== 'ready' || initialSessionId === null || viewing !== null) return;
+    if (initialOpened.current || load.state !== 'ready' || initialSessionId === null) return;
     const owner = load.groups.find((g) => g.sessions.some((s) => s.id === initialSessionId));
     const found = owner?.sessions.find((s) => s.id === initialSessionId);
     if (!owner || !found) return;
+    initialOpened.current = true;
     setViewing(found);
     setTab('archive');
     setExpanded((prev) => (prev === null || prev.includes(owner.workspaceId) ? prev : [...prev, owner.workspaceId]));
-  }, [load, initialSessionId, viewing]);
+  }, [load, initialSessionId]);
 
   const groups = useMemo(() => (load.state === 'ready' ? load.groups : []), [load]);
   const views = useMemo(() => archiveGroupsFor(groups, query, status), [groups, query, status]);

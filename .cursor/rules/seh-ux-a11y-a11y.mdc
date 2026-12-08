@@ -1,6 +1,6 @@
 ---
-description: UX/UI — accessibility
-globs: **/*.tsx, **/*.jsx, **/*.vue, **/*.svelte, **/*.html, **/*.razor, **/*.cshtml
+description: ux-a11y-a11y
+globs: **/*.tsx,**/*.jsx,**/*.vue,**/*.svelte,**/*.html,**/*.razor,**/*.cshtml
 alwaysApply: false
 ---
 

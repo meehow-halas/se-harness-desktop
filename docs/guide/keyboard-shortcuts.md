@@ -17,10 +17,17 @@ Open the list with **Cmd+/** (Linux: **Ctrl+Shift+/**), or **Help > Keyboard Sho
 | Next session needing input | Cmd+Shift+J |
 | Search in terminal | Cmd+F |
 | Focus session bar | Cmd+Shift+B |
+| Switch focus between session and side pane | Cmd+` (macOS) / Ctrl+` (Linux) |
 | Zoom in / Zoom out / Reset zoom to 100% | Cmd+= / Cmd+- / Cmd+0 |
 | Copy / Paste (terminal) | Cmd+C / Cmd+V |
 
 On Linux, use Ctrl in place of Cmd, and Ctrl+Shift where the table shows Shift. The app's list is authoritative.
+
+## Sidebar tree
+
+- Tab moves through every visible row (project, workspace, session) in order; the chevrons and "..." are not Tab stops. Up/Down move across rows; Shift+F10, the Menu key or a right click opens a row's menu.
+- Right expands a collapsed workspace; Left collapses an expanded one. On a session row, Left moves focus to its workspace.
+- Enter on a session opens it; Enter on a workspace selects it and centres its frame.
 
 ## Command palette and global search
 

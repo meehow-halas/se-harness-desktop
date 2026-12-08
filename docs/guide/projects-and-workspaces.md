@@ -17,6 +17,15 @@
 2. Enter **Name** and pick **Harness**.
 3. Click **Save**.
 
+## Sessions in the sidebar tree
+
+- Each workspace row has a chevron before its name. Click it (**Expand <workspace>** / **Collapse <workspace>**) to show or hide the workspace's sessions. Clicking the name selects the workspace and centres its frame.
+- A new workspace starts collapsed. Adding its first session expands it once; later sessions do not change that.
+- Each session row shows its name, its status (icon and label) and an **Unread** mark. Click it, or press Enter on it, to open the session.
+- The tree and the canvas frame collapse are separate: collapsing a frame on the canvas does not change the tree.
+- Opening a session from the tree, the palette or a needs-input button and then returning to the canvas pans the view only when the session's tile is not fully visible. The zoom does not change. Opening a session from its tile leaves the view as it was.
+- Keyboard: Up/Down move across projects, workspaces and sessions. Right expands a workspace, Left collapses it, and Left on a session moves to its workspace.
+
 ## Move and resize a workspace
 
 - Drag the workspace frame on the canvas, or use the workspace menu's **Position and size…** (fields **X**, **Y**, **Columns**, **Height (px)**).
@@ -38,6 +47,9 @@ Back to the [guide index](index.md).
 - src/renderer/projects/ArchivedProjectsView.tsx
 - src/renderer/sessions/SessionDialogs.tsx
 - src/renderer/projects/ProjectsView.tsx
+- src/renderer/projects/TreeSessionRow.tsx
+- src/renderer/projects/TreeRow.tsx
+- src/renderer/projects/canvasView.ts
 - src/shared/canvasLayout.ts
 - src/main/projects/archiveRestore.ts
 - src/main/harness/service.ts

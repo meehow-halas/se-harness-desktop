@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LAYOUT,
   displayedMode,
+  focusSwitch,
   displayedWidthPct,
   enteredLayout,
   keyWidthPct,
@@ -9,7 +10,12 @@ import {
   layoutJson,
   parseLayout,
   pointerWidthPct,
+  SIDE_PANE_MODE_KEY,
+  sidePaneModeFrom,
   togglePane,
+  toggledMode,
+  withDefaultMode,
+  type SessionLayout,
   shellWidthClamped,
   widthBounds,
 } from '../../src/renderer/shells/sessionLayout';
@@ -24,6 +30,7 @@ describe('session shell layout', () => {
   it('reads a stored object and falls back to the defaults for anything unknown', () => {
     expect(parseLayout({ mode: 'split', shellWidthPct: 60, shellShown: true })).toEqual({
       mode: 'split',
+      modeOwn: true,
       kind: 'shell',
       shellWidthPct: 60,
       shellShown: true,
@@ -31,7 +38,7 @@ describe('session shell layout', () => {
     // 031: a stored kind is read; an unknown one reads as shell.
     expect(parseLayout({ mode: 'replace', kind: 'files', shellWidthPct: 50, shellShown: true }).kind).toBe('files');
     expect(parseLayout({ mode: 'replace', kind: 'preview', shellWidthPct: 50, shellShown: true }).kind).toBe('shell');
-    expect(layoutJson({ ...DEFAULT_LAYOUT, kind: 'files' })).toEqual({ mode: 'replace', kind: 'files', shellWidthPct: 50, shellShown: false });
+    expect(layoutJson({ ...DEFAULT_LAYOUT, kind: 'files' })).toEqual({ mode: 'split', modeOwn: false, kind: 'files', shellWidthPct: 50, shellShown: false });
     expect(parseLayout(undefined)).toEqual(DEFAULT_LAYOUT);
     expect(parseLayout('split')).toEqual(DEFAULT_LAYOUT);
     expect(parseLayout({ mode: 'stack', shellWidthPct: 'wide', shellShown: 'yes' })).toEqual(DEFAULT_LAYOUT);
@@ -102,5 +109,68 @@ describe('togglePane (031 chords)', () => {
   it('switches kind and keeps it shown when it shows the other kind, keeping mode and width', () => {
     const shownShell = { ...hidden, mode: 'split' as const, shellWidthPct: 40, shellShown: true };
     expect(togglePane(shownShell, 'files')).toEqual({ ...shownShell, kind: 'files', shellShown: true });
+  });
+});
+
+describe('focus switch (033)', () => {
+  const split = { ...DEFAULT_LAYOUT, mode: 'split' as const, kind: 'shell' as const, shellShown: true };
+  it.each([
+    ['split, pane shown, focus in harness → to the pane', split, true, false, 'to-pane'],
+    ['split, pane shown, focus in pane → to the harness', split, true, true, 'to-harness'],
+    ['replace, pane shown → harness and pane hidden', { ...split, mode: 'replace' as const }, false, true, 'hide-pane'],
+    ['replace, pane shown, focus in harness → harness and pane hidden', { ...split, mode: 'replace' as const }, false, false, 'hide-pane'],
+    ['pane hidden in split → show the pane', { ...split, shellShown: false }, true, false, 'show-pane'],
+    ['pane hidden in replace → show the pane', { ...split, mode: 'replace' as const, shellShown: false }, false, false, 'show-pane'],
+  ])('%s', (_label, layout, isSplit, inPane, expected) => {
+    expect(focusSwitch(layout, isSplit, inPane)).toBe(expected);
+  });
+});
+
+// 038 R5, Q4, Q9: the app-wide default mode applies to sessions that have not changed their own mode.
+describe('default side-pane mode (038 R5)', () => {
+  it('reads the stored setting, split view when unset or unknown', () => {
+    expect(SIDE_PANE_MODE_KEY).toBe('sidePane.defaultMode');
+    expect(sidePaneModeFrom(undefined)).toBe('split');
+    expect(sidePaneModeFrom('stack')).toBe('split');
+    expect(sidePaneModeFrom('replace')).toBe('replace');
+    expect(sidePaneModeFrom('split')).toBe('split');
+  });
+
+  it('gives a session with no stored layout the default mode', () => {
+    const fresh: SessionLayout = parseLayout(undefined);
+    expect(fresh.modeOwn).toBe(false);
+    expect(withDefaultMode(fresh, 'replace').mode).toBe('replace');
+    expect(withDefaultMode(fresh, 'split').mode).toBe('split');
+  });
+
+  it('follows a later change of the setting while the session has no mode of its own', () => {
+    const stored: SessionLayout = parseLayout(layoutJson(withDefaultMode(parseLayout(undefined), 'split')));
+    expect(stored.modeOwn).toBe(false);
+    expect(withDefaultMode(stored, 'replace').mode).toBe('replace');
+  });
+
+  it('keeps the session mode once the user changed it, whatever the setting says later', () => {
+    const fresh: SessionLayout = withDefaultMode(parseLayout(undefined), 'split');
+    const changed: SessionLayout = toggledMode(fresh, 'split');
+    expect(changed).toMatchObject({ mode: 'replace', modeOwn: true });
+    const reread: SessionLayout = parseLayout(layoutJson(changed));
+    expect(withDefaultMode(reread, 'split').mode).toBe('replace');
+    expect(withDefaultMode(toggledMode(reread, 'replace'), 'replace').mode).toBe('split');
+  });
+
+  it('keeps the stored mode of a layout saved before 038 (no modeOwn field)', () => {
+    const old: SessionLayout = parseLayout({ mode: 'replace', kind: 'shell', shellWidthPct: 50, shellShown: false });
+    expect(old.modeOwn).toBe(true);
+    expect(withDefaultMode(old, 'split').mode).toBe('replace');
+  });
+
+  it('changes only the mode: visibility, kind and width stay', () => {
+    const hiddenFiles: SessionLayout = { mode: 'split', modeOwn: false, kind: 'files', shellWidthPct: 40, shellShown: false };
+    expect(toggledMode(hiddenFiles, 'split')).toEqual({ ...hiddenFiles, mode: 'replace', modeOwn: true });
+  });
+
+  it('toggles from the displayed mode: a split shown as full view switches to split', () => {
+    const narrowSplit: SessionLayout = { mode: 'split', modeOwn: true, kind: 'shell', shellWidthPct: 50, shellShown: true };
+    expect(toggledMode(narrowSplit, 'replace').mode).toBe('split');
   });
 });

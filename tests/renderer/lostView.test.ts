@@ -36,6 +36,14 @@ describe('LostView (006 D15)', () => {
     expect(html).not.toContain('row-06');
   });
 
+  it('while an automatic resume runs, says so with aria-busy and keeps the stored screen (036)', () => {
+    const html = renderToStaticMarkup(createElement(LostView, { session: lost, lastScreen: screen(2), resuming: true }));
+    expect(html).toContain('Resuming session…');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).not.toContain('This session ended and has no live terminal.');
+    expect(html).toContain('row-02');
+  });
+
   it('says there is no stored screen when there is none, and shows no terminal', () => {
     const html = renderToStaticMarkup(createElement(LostView, { session: lost, lastScreen: null }));
     expect(html).toContain('No stored screen for this session.');

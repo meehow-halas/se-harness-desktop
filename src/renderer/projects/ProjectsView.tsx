@@ -20,12 +20,14 @@ import { claimedHeight, collapsedFrameHeight, columnsFor, findClusterPosition, f
 import { TerminalView, type TerminalHandle } from '../terminal/TerminalView';
 import { ShellPanel } from '../shells/ShellPanel';
 import { SidePane } from '../shells/SidePane';
+import { shellButtonLabel, shellButtonTooltip } from '../shells/sidePaneHints';
 import { FilesPanel } from '../files/FilesPanel';
 import { FILES_DRAG_TYPE, insertText, parseDraggedPaths } from '../files/filesModel';
 import {
   displayedMode,
   displayedWidthPct,
   enteredLayout,
+  focusSwitch,
   keyWidthPct,
   layoutJson,
   layoutKey,
@@ -34,8 +36,13 @@ import {
   parseLayout,
   pointerWidthPct,
   DEFAULT_LAYOUT,
+  DEFAULT_SIDE_PANE_MODE,
+  SIDE_PANE_MODE_KEY,
   shellWidthClamped,
+  sidePaneModeFrom,
+  toggledMode,
   widthBounds,
+  withDefaultMode,
   type SessionLayout,
 } from '../shells/sessionLayout';
 import type { ShellScopeDto } from '../../shared/api';
@@ -52,6 +59,7 @@ import { ShortcutListDialog } from './ShortcutListDialog';
 import { endedBannerText, type SessionTileAction } from '../sessions/SessionTile';
 import { pendingNotices, sendFailedText } from '../sessions/orchestrationView';
 import { LostView } from '../sessions/LostView';
+import { useSessionResume } from '../sessions/useSessionResume';
 import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
 import { ArchiveProjectDialog, DeleteProjectDialog, DeleteSessionDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
 import { ArchivedProjectsView } from './ArchivedProjectsView';
@@ -64,7 +72,7 @@ import { formatCost } from '../cost/costFormat';
 import { TreeStatus, liveSummary, treeStatusDescId } from '../status/TreeStatus';
 import { useCostSummaries, valueFor } from '../cost/useCostSummary';
 import { CursorHooksConsentDialog } from '../status/CursorHooksConsentDialog';
-import { centreOn, DEFAULT_VIEW, visibleWorld, type CanvasView } from './canvasView';
+import { centreOn, DEFAULT_VIEW, returnView, scaleOf, screenToWorld, visibleWorld, type CanvasView } from './canvasView';
 import { PositionDialog, ProjectDialog, WorkspaceDialog, type PositionValues } from './dialogs';
 import { STRINGS } from './strings';
 import { TreeRow } from './TreeRow';
@@ -76,7 +84,8 @@ import { quickStartFor } from '../sessions/quickStart';
 import { viewportCells } from '../sessions/viewportCells';
 import { Banner } from '../ui/Banner';
 import { LoadError, PendingWorkspaces, sessionsState, type SessionsRead } from './loadStates';
-import { expandedAfterClick, treeError, treeWorkspaces } from './treeModel';
+import { expandedAfterClick, firstSessionAdded, treeError, treeWorkspaces, workspaceToggled } from './treeModel';
+import { TreeSessionRow } from './TreeSessionRow';
 import { SkeletonRows } from '../ui/Skeleton';
 import { Icon, type IconName } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
@@ -86,6 +95,8 @@ import { Button } from '../ui/Button';
 // Persisted UI state keys (001 ui_state): selection, expansion, tree width, per-project canvas view.
 const KEY_SELECTED = 'projects.selected';
 const KEY_EXPANDED = 'projects.expanded';
+// Expanded workspaces in the tree (035 req. 5): kept apart from the canvas frame collapse (020).
+const KEY_EXPANDED_WORKSPACES = 'projects.expandedWorkspaces';
 const KEY_TREE_WIDTH = 'projects.treeWidth';
 const viewKey = (projectId: string): string => `canvas.view.${projectId}`;
 // Workspace ids drawn collapsed to their header (020), per project.
@@ -217,6 +228,7 @@ export function ProjectsView() {
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
+  const [expandedWorkspaces, setExpandedWorkspaces] = useState<string[]>([]);
   const [treeWidth, setTreeWidth] = useState(DEFAULT_TREE_WIDTH);
   const [views, setViews] = useState<Record<string, CanvasView>>({});
   const [collapsedByProject, setCollapsedByProject] = useState<Record<string, string[]>>({});
@@ -248,6 +260,9 @@ export function ProjectsView() {
 
   // Sessions of the loaded workspaces, their last thumbnails, and the one open terminal (006).
   const [sessionsByWorkspace, setSessionsByWorkspace] = useState<Record<string, SessionDto[]>>({});
+  // The open session came from outside the canvas (sidebar, palette, needs input, shortcuts): returning pans the view
+  // when its tile is not fully visible (035 req. 8). A session opened from its tile leaves the view alone.
+  const returnPan = useRef<string | null>(null);
   // DOM focus after a delete (014): set by the delete handlers, applied after the render.
   const [domFocus, setDomFocus] = useState<{ selector: string; nonce: number } | null>(null);
   useEffect(() => {
@@ -407,6 +422,8 @@ export function ProjectsView() {
   const [openSession, setOpenSession] = useState<SessionDto | null>(null);
   // The in-app shell shown now (029): docked under a session, or full-body for a workspace or project.
   const [shellView, setShellView] = useState<{ scope: ShellScopeDto; name: string; kind: PaneKind } | null>(null);
+  // A workspace or project shell / Files pane fills the body (no session view is open).
+  const fullPaneShown = openSession === null && shellView !== null && shellView.scope.kind !== 'session';
   // The harness drop outline shows only while an app drag from session Files hovers it (031 D15).
   const [harnessDropActive, setHarnessDropActive] = useState(false);
   // The open session's layout (029 D13): loaded when the session view opens; null until then.
@@ -415,6 +432,28 @@ export function ProjectsView() {
   const pendingShowRef = useRef<string | null>(null);
   // The kind asked for while the layout loads (031): Files from the palette, the menu or the chord.
   const pendingKindRef = useRef<PaneKind | null>(null);
+  // Focus chord (033): the side-pane element that last had focus (in memory, per open view), and a pane focus that waits
+  // until the pane is mounted (Replace or hidden pane).
+  const lastPaneFocus = useRef<{ sessionId: string; el: HTMLElement } | null>(null);
+  const pendingPaneFocus = useRef<PaneKind | null>(null);
+  useEffect(() => {
+    // A pending focus belongs to the session it was asked in: a session change drops it.
+    pendingPaneFocus.current = null;
+    if (openSession === null) return;
+    const sessionId = openSession.id;
+    function onFocusIn(e: FocusEvent): void {
+      if (!(e.target instanceof HTMLElement) || e.target.closest('.side-pane') === null) return;
+      lastPaneFocus.current = { sessionId, el: e.target };
+    }
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, [openSession]);
+  useEffect(() => {
+    const kind = pendingPaneFocus.current;
+    if (kind === null || sessionLayoutNow === null || !sessionLayoutNow.shellShown) return;
+    pendingPaneFocus.current = null;
+    focusPaneTarget(kind);
+  });
   // The body's width (for the 320 px rule) and the splitter's drag value while a drag is running.
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const bodyObserver = useRef<ResizeObserver | null>(null);
@@ -487,11 +526,13 @@ export function ProjectsView() {
       return;
     }
     let active = true;
-    window.seh.settings.get(layoutKey(id)).then(
-      (stored) => {
+    // The app's default mode applies while the session has no mode of its own (038 R5); an unreadable default is split.
+    const defaultMode = window.seh.settings.get(SIDE_PANE_MODE_KEY, DEFAULT_SIDE_PANE_MODE).then(sidePaneModeFrom, () => DEFAULT_SIDE_PANE_MODE);
+    Promise.all([window.seh.settings.get(layoutKey(id)), defaultMode]).then(
+      ([stored, mode]) => {
         if (!active) return;
         const saved = parseLayout(stored);
-        const base = enteredLayout(saved);
+        const base = enteredLayout(withDefaultMode(saved, mode));
         const pendingKind = pendingKindRef.current;
         pendingKindRef.current = null;
         const value = pendingShowRef.current === id ? { ...base, shellShown: true, kind: pendingKind ?? base.kind } : base;
@@ -575,7 +616,10 @@ export function ProjectsView() {
   // Terminal and Files chords (031): the same rule in Replace and Split, and for the full-body pane. Focus follows the
   // pane's content when shown, and returns to the harness when hidden.
   function togglePaneKind(kind: PaneKind): void {
-    if (openSession === null) return;
+    if (openSession === null) {
+      toggleFullPaneKind(kind);
+      return;
+    }
     if (sessionLayoutNow === null) {
       pendingShowRef.current = openSession.id;
       pendingKindRef.current = kind;
@@ -601,6 +645,46 @@ export function ProjectsView() {
         document.querySelector<HTMLElement>('.side-pane .xterm-helper-textarea')?.focus();
       }
     });
+  }
+
+  // Focus into the pane (033 D2): the element that last had focus in it, if still mounted; else the kind's default target.
+  function focusPaneTarget(kind: PaneKind): void {
+    requestAnimationFrame(() => {
+      const remembered = lastPaneFocus.current;
+      if (remembered !== null && remembered.sessionId === openSession?.id && remembered.el.isConnected && remembered.el.closest('.side-pane') !== null) {
+        remembered.el.focus();
+        return;
+      }
+      focusPaneContent(kind);
+    });
+  }
+
+  // Focus chord (033): Split with the pane shown moves focus between harness and pane (pane kind, width, mode unchanged).
+  // Replace with the pane shown switches the body to the harness and hides the pane. A hidden pane is shown with its
+  // stored kind and focused once mounted.
+  function switchFocusPane(): void {
+    if (openSession === null || sessionLayoutNow === null) return;
+    const layout = sessionLayoutNow;
+    const inPane = (document.activeElement?.closest('.side-pane') ?? null) !== null;
+    const plan = focusSwitch(layout, displayedMode(layout, bodyPx) === 'split', inPane);
+    if (plan === 'to-harness' || plan === 'hide-pane') {
+      if (plan === 'hide-pane') updateSessionLayout({ shellShown: false });
+      setAnnouncement(STRINGS.switchFocus.harness);
+      requestAnimationFrame(() => terminalRef.current?.focus());
+      return;
+    }
+    if (plan === 'to-pane') {
+      setAnnouncement(paneFocusText(layout.kind));
+      focusPaneTarget(layout.kind);
+      return;
+    }
+    // show-pane: the pane mounts first; its focus waits for the layout effect above.
+    updateSessionLayout({ shellShown: true });
+    pendingPaneFocus.current = layout.kind;
+    setAnnouncement(paneFocusText(layout.kind));
+  }
+  function paneFocusText(kind: PaneKind): string {
+    return kind === 'files' ? STRINGS.switchFocus.files : STRINGS.switchFocus.terminal;
   }
 
   // The bar's Terminal | Files switch (031 D3): shows the other kind; the pressed kind is left as it is.
@@ -635,6 +719,20 @@ export function ProjectsView() {
     if (paths.length > 0) terminalRef.current?.paste(insertText(paths));
   }
 
+  // Terminal and Files chords on a workspace or project pane that fills the body: the same rule as in a session (031),
+  // where hiding the pane closes it.
+  function toggleFullPaneKind(kind: PaneKind): void {
+    if (!fullPaneShown || shellView === null) return;
+    const next = togglePane({ ...DEFAULT_LAYOUT, kind: shellView.kind, shellShown: true }, kind);
+    if (!next.shellShown) {
+      hideShell();
+      return;
+    }
+    setShellView({ ...shellView, kind: next.kind });
+    setAnnouncement(STRINGS.files.shown(kind === 'files' ? STRINGS.files.title : STRINGS.shell.title));
+    focusPaneContent(kind);
+  }
+
   function hideShell() {
     setShellView(null);
     if (openSession !== null) {
@@ -645,11 +743,13 @@ export function ProjectsView() {
   }
 
   // Replace ↔ Split (D12): the shell stays shown and gets focus.
+  // The mode button and the mode chord (038 R6, R7): the other mode becomes the session's own. With the pane hidden the
+  // chord changes the mode only; the next show uses it (D8).
   function toggleSplitLayout(): void {
     if (sessionLayoutNow === null) return;
-    const shownSplit = displayedMode(sessionLayoutNow, bodyPx) === 'split';
-    updateSessionLayout({ mode: shownSplit ? 'replace' : 'split' });
-    focusShellTerminal();
+    const next = toggledMode(sessionLayoutNow, displayedMode(sessionLayoutNow, bodyPx));
+    updateSessionLayout({ mode: next.mode, modeOwn: next.modeOwn });
+    if (sessionLayoutNow.shellShown) focusPaneContent(sessionLayoutNow.kind);
   }
 
   // Width of the shell pane in Split, kept inside the 25–75 % range and the 320 px minimum (D14).
@@ -696,6 +796,8 @@ export function ProjectsView() {
   }
 
   function onTileAction(session: SessionDto, action: SessionTileAction) {
+    // A session opened from its own tile does not move the canvas on return (035 req. 8).
+    returnPan.current = null;
     if (action === 'sendNow') {
       // Send now (016 D6): on failure the toast says why and the pending indicator stays (it is still queued).
       // Success is announced by the pending count going to zero (wakeAnnouncement), not here, so it is said once.
@@ -714,6 +816,9 @@ export function ProjectsView() {
     } else if (action === 'shell') {
       setOpenSession(session);
       openShell({ kind: 'session', id: session.id }, session.name);
+    } else if (action === 'resume') {
+      setOpenSession(session);
+      resume.start(session.id);
     } else if (action === 'rename') setSessionDialog({ kind: 'rename', session });
     else if (action === 'delete') setSessionDialog({ kind: 'delete', session });
     else setSessionDialog({ kind: 'end', session });
@@ -722,24 +827,51 @@ export function ProjectsView() {
   // Leaving the open view also closes the history panel: it belongs to one session's view.
   // The canvas may not have the tile in focus-ready state on the first frame after the view unmounts: retry a few frames
   // until the tile button is the active element.
-  function focusTileWhenReady(sessionId: string, byKeyboard: boolean, framesLeft: number): void {
+  // `beforeFocus` runs once, when the tile is in the DOM and before it takes focus (035 return pan).
+  function focusTileWhenReady(sessionId: string, byKeyboard: boolean, framesLeft: number, beforeFocus?: () => void): void {
     requestAnimationFrame(() => {
       const tile = document.querySelector<HTMLButtonElement>(`[data-session-id="${CSS.escape(sessionId)}"] .session-tile__open`);
+      if (tile !== null && beforeFocus) {
+        beforeFocus();
+        beforeFocus = undefined;
+      }
       tile?.focus(byKeyboard ? KEYBOARD_FOCUS : undefined);
       if (tile !== null && document.activeElement === tile) return;
-      if (framesLeft > 0) focusTileWhenReady(sessionId, byKeyboard, framesLeft - 1);
+      if (framesLeft > 0) focusTileWhenReady(sessionId, byKeyboard, framesLeft - 1, beforeFocus);
     });
+  }
+  // Return to canvas after a session opened outside it (035 req. 8): the view moves only when the tile is not fully
+  // visible at the current zoom. The rectangles are measured on screen, so the tile's and the frame's layout stay CSS's.
+  function panForReturn(view: CanvasView, sessionId: string, workspaceId: string): void {
+    const host = hostRef.current;
+    const tileEl = document.querySelector<HTMLElement>(`article.session-tile[data-session-id="${CSS.escape(sessionId)}"]`);
+    const frameEl = document.querySelector<HTMLElement>(`[data-workspace-id="${CSS.escape(workspaceId)}"]`);
+    if (!host || !tileEl || !frameEl) return;
+    const hostBox = host.getBoundingClientRect();
+    const scale = scaleOf(view);
+    const toWorld = (el: HTMLElement) => {
+      const box = el.getBoundingClientRect();
+      const topLeft = screenToWorld(view, { x: box.left - hostBox.left, y: box.top - hostBox.top });
+      return { x: topLeft.x, y: topLeft.y, width: box.width / scale, height: box.height / scale };
+    };
+    const next = returnView(view, toWorld(tileEl), toWorld(frameEl), { width: hostBox.width, height: hostBox.height });
+    if (next !== view) setView(next);
   }
   // byKeyboard: the chord returns focus to the tile with a focus ring; a click does not (focusVisible, Chromium 109+).
   function closeOpenView(byKeyboard = false) {
     const returnTo = openSession?.id ?? null;
+    const returnWorkspace = openSession?.workspaceId ?? null;
+    // Only the session that was opened from outside the canvas pans on return.
+    const pan = returnTo !== null && returnPan.current === returnTo;
+    returnPan.current = null;
     setOpenSession(null);
     setHistoryOpen(false);
     // The shell pane is part of the open view; its process keeps running after the view closes.
     setAnnouncement('Back on canvas');
     // Focus returns to the tile the session was opened from (006 D15); the canvas re-renders first, so wait a frame.
     if (returnTo !== null) {
-      focusTileWhenReady(returnTo, byKeyboard, FOCUS_RETRY_FRAMES);
+      const view = currentView;
+      focusTileWhenReady(returnTo, byKeyboard, FOCUS_RETRY_FRAMES, pan && returnWorkspace !== null ? () => panForReturn(view, returnTo, returnWorkspace) : undefined);
     }
   }
 
@@ -770,6 +902,7 @@ export function ProjectsView() {
     setSelection({ kind: 'workspace', id: session.workspaceId, projectId });
     setDetailsProjectId(null);
     setHistoryOpen(false);
+    returnPan.current = session.id;
     setOpenSession(session);
     setAnnouncement(`Terminal opened: ${session.name}`);
   }
@@ -836,8 +969,12 @@ export function ProjectsView() {
       const ws = ctx.projectWorkspaces.find((w) => w.id === ctx.currentId);
       if (ws) void quickStart(ws);
     } else if (action === 'backToCanvas') {
+      // A workspace or project pane that fills the body closes, as its Back button does.
+      if (!openSession) {
+        if (fullPaneShown) hideShell();
+        return;
+      }
       // With focus in a shown shell, the chord hides that shell only (029 D4); otherwise it leaves the session view.
-      if (!openSession) return;
       const shellFocused = !!document.activeElement?.closest('.side-pane');
       if (shellFocused && sessionLayoutNow?.shellShown === true) hideSessionShell();
       else closeOpenView(true);
@@ -874,13 +1011,20 @@ export function ProjectsView() {
       toggleSessionShell();
     } else if (action === 'files') {
       togglePaneKind('files');
+    } else if (action === 'switchFocus') {
+      switchFocusPane();
+    } else if (action === 'toggleSidePaneMode') {
+      toggleSplitLayout();
     }
   }
 
   // Session view (029 D1, D4): the shortcut shows or hides the shell pane whatever has focus. Showing it moves focus to
   // the shell terminal; hiding it moves focus to the session terminal.
   function toggleSessionShell(): void {
-    if (openSession === null) return;
+    if (openSession === null) {
+      toggleFullPaneKind('shell');
+      return;
+    }
     if (sessionLayoutNow === null) {
       pendingShowRef.current = openSession.id;
       return;
@@ -1032,19 +1176,14 @@ export function ProjectsView() {
     const id = item.id.slice(sep + 1);
     const target = paletteTarget(item.id, paletteTree.data, paletteTree.archived);
     if (target?.kind === 'session') {
-      // 022: the frame is centred behind the session view, so Back to canvas lands on a visible tile.
+      // 035 req. 9: no centring here. Back to canvas pans only when the tile is not fully visible (panForReturn).
       expandProject(target.projectId);
       showSession(target.session, target.projectId);
-      setFocusRequest({ ...target.centre, nonce: nextFocusNonce() });
     } else if (target?.kind === 'workspace') {
-      // 022: the same path as selecting the workspace in the tree (004): centre and focus its frame, also once the
+      // 022: the same path as selecting the workspace in the tree (004, 038 R2): show and focus its frame, also once the
       // frames of another project have loaded.
-      setDetailsProjectId(null);
-      setArchivedOpen(false);
-      setHistoryOpen(false);
-      setOpenSession(null);
       expandProject(target.workspace.projectId);
-      selectWorkspace(target.workspace);
+      showWorkspace(target.workspace);
     } else if (target?.kind === 'archived') {
       // 022: the 006 D15 entry path: project details on the Archive tab, the session selected, its output in the dialog.
       setOpenSession(null);
@@ -1072,6 +1211,13 @@ export function ProjectsView() {
   const sessionsLoad = sessionsState(sessionsRead, workspacesFor);
   const [sessionsError, setSessionsError] = useState('');
   const [sessionsReload, setSessionsReload] = useState(0);
+  // Resume (036): lost and exited sessions resume when opened; a killed one resumes by its Resume button or menu item.
+  const resume = useSessionResume(openNow, (resumed) => {
+    setSessionsReload((n) => n + 1);
+    setOpenSession((open) => (open?.id === resumed.id ? resumed : open));
+  });
+  const resumeBusy = resume.state.kind === 'resuming' && openNow !== null && resume.state.id === openNow.id;
+  const resumeFailure = resume.state.kind === 'failed' && openNow !== null && resume.state.id === openNow.id ? resume.state : null;
   // Status summary (011): refreshed when a session's status changes and on each sessions reload.
   const [summary, setSummary] = useState<StatusSummaryDto | null>(null);
   // Cost per project, workspace, session (015): refreshed on each usage change pushed by the main process.
@@ -1248,11 +1394,13 @@ export function ProjectsView() {
 
   // The menu's disabled items follow the window (018): an open session, the canvas, a current workspace.
   const openSessionId = openSession?.id ?? null;
-  const canvasShown = openSession === null && detailsProjectId === null && !archivedOpen;
+  const canvasShown = openSession === null && detailsProjectId === null && !archivedOpen && !fullPaneShown;
   const hasWorkspaceNow = appContext().currentId !== null;
   useEffect(() => {
-    void window.seh.app.setMenuState({ sessionOpen: openSessionId !== null, canvas: canvasShown, hasWorkspace: hasWorkspaceNow }).catch(() => undefined);
-  }, [openSessionId, canvasShown, hasWorkspaceNow]);
+    void window.seh.app
+      .setMenuState({ sessionOpen: openSessionId !== null, canvas: canvasShown, hasWorkspace: hasWorkspaceNow, paneOpen: fullPaneShown })
+      .catch(() => undefined);
+  }, [openSessionId, canvasShown, hasWorkspaceNow, fullPaneShown]);
 
   const profileName = useCallback(
     (id: string): string => profiles.find((p) => p.id === id)?.name ?? 'Unknown harness',
@@ -1299,6 +1447,7 @@ export function ProjectsView() {
     }
     setSelection({ kind: 'workspace', id: request.workspaceId, projectId: request.projectId });
     setExpanded((list) => (list.includes(request.projectId) ? list : [...list, request.projectId]));
+    returnPan.current = session.id;
     setOpenSession(session);
     setAnnouncement(`Terminal opened: ${session.name}`);
   }
@@ -1312,16 +1461,18 @@ export function ProjectsView() {
   const load = useCallback(async () => {
     setLoadState('loading');
     try {
-      const [projectList, profileList, savedSelection, savedExpanded, savedWidth] = await Promise.all([
+      const [projectList, profileList, savedSelection, savedExpanded, savedWidth, savedExpandedWorkspaces] = await Promise.all([
         window.seh.projects.list(),
         window.seh.harness.list(),
         window.seh.uiState.get(KEY_SELECTED),
         window.seh.uiState.get(KEY_EXPANDED),
         window.seh.uiState.get(KEY_TREE_WIDTH),
+        window.seh.uiState.get(KEY_EXPANDED_WORKSPACES),
       ]);
       setProjects(projectList);
       setProfiles(profileList);
       setExpanded(asStringArray(savedExpanded));
+      setExpandedWorkspaces(asStringArray(savedExpandedWorkspaces));
       setTreeWidth(typeof savedWidth === 'number' ? savedWidth : DEFAULT_TREE_WIDTH);
       const restored = asSelection(savedSelection);
       setSelection(restored);
@@ -1399,6 +1550,24 @@ export function ProjectsView() {
     void window.seh.uiState.set(KEY_EXPANDED, expanded).catch(() => undefined);
   }, [expanded, loadState]);
 
+  useEffect(() => {
+    if (loadState !== 'ready') return;
+    void window.seh.uiState.set(KEY_EXPANDED_WORKSPACES, expandedWorkspaces).catch(() => undefined);
+  }, [expandedWorkspaces, loadState]);
+
+  // A workspace whose first session was just added expands once (035 req. 4). Counts come from the canvas lists of the
+  // shown project and from the lists read for the other open projects; the last counts are kept per workspace.
+  const workspaceCounts = useRef<Record<string, number>>({});
+  useEffect(() => {
+    // Not before the saved expansion is read: load() replaces the list.
+    if (loadState !== 'ready') return;
+    const current: Record<string, number> = {};
+    for (const [id, list] of Object.entries({ ...knownSessions, ...sessionsByWorkspace })) current[id] = list.length;
+    const added = firstSessionAdded(workspaceCounts.current, current);
+    workspaceCounts.current = current;
+    if (added.length > 0) setExpandedWorkspaces((list) => [...list, ...added.filter((id) => !list.includes(id))]);
+  }, [knownSessions, sessionsByWorkspace, loadState]);
+
   const currentView = selectedProject ? (views[selectedProject.id] ?? DEFAULT_VIEW) : DEFAULT_VIEW;
 
   function setView(next: CanvasView) {
@@ -1441,6 +1610,28 @@ export function ProjectsView() {
   function selectWorkspace(ws: WorkspaceDto) {
     setSelection({ kind: 'workspace', id: ws.id, projectId: ws.projectId });
     setFocusRequest({ id: ws.id, nonce: nextFocusNonce() });
+  }
+
+  // The canvas in place of the open session view, project details and the archive view (038 Q5).
+  function showCanvas() {
+    setDetailsProjectId(null);
+    setArchivedOpen(false);
+    setHistoryOpen(false);
+    setOpenSession(null);
+  }
+
+  // A workspace picked in the tree or the palette (038 R2): the canvas shows with its frame selected and focused.
+  function showWorkspace(ws: WorkspaceDto) {
+    showCanvas();
+    selectWorkspace(ws);
+  }
+
+  // A project picked in the tree (038 R3): the canvas shows with that project selected; the click still expands or
+  // collapses it.
+  function showProject(projectId: string, toggle: boolean) {
+    showCanvas();
+    setSelection({ kind: 'project', id: projectId });
+    if (toggle) setExpanded((list) => expandedAfterClick(list, projectId, selectedProject?.id === projectId));
   }
 
   // New workspace: first free spot in the visible area, then the canvas pans to it (004 D-placement).
@@ -1687,19 +1878,65 @@ export function ProjectsView() {
   }, [layoutDrift, workspacesFor]);
   const listedIn = (projectId: string) => treeWorkspaces(projectId, workspacesFor, workspaces, readWorkspaces);
 
-  // Tree: roving focus across visible nodes. Up/Down move, Right/Left expand and collapse, Enter selects.
+  // The sessions of a workspace as its tree rows list them (035): the canvas list for the shown project, else the list
+  // read for the open project. Undefined until read.
+  const sessionsOf = (workspaceId: string): SessionDto[] | undefined => sessionsByWorkspace[workspaceId] ?? knownSessions[workspaceId];
+
+  // Tree: Up/Down move across visible nodes (projects, workspaces, and the session rows of expanded workspaces); Tab visits each row.
+  // Up/Down move; Right/Left expand and collapse; Left on a session moves to its workspace; Enter opens a session.
   const visibleNodes = useMemo(() => {
-    const out: Array<{ key: string; kind: 'project' | 'workspace'; id: string; projectId: string }> = [];
+    const out: Array<{ key: string; kind: 'project' | 'workspace' | 'session'; id: string; projectId: string; workspaceId?: string }> = [];
     for (const p of projects) {
       out.push({ key: `p:${p.id}`, kind: 'project', id: p.id, projectId: p.id });
       if (expanded.includes(p.id)) {
         for (const w of listedIn(p.id) ?? []) {
           out.push({ key: `w:${w.id}`, kind: 'workspace', id: w.id, projectId: p.id });
+          if (expandedWorkspaces.includes(w.id)) {
+            for (const s of sessionsOf(w.id) ?? []) {
+              out.push({ key: `s:${s.id}`, kind: 'session', id: s.id, projectId: p.id, workspaceId: w.id });
+            }
+          }
         }
       }
     }
     return out;
-  }, [projects, expanded, workspaces, workspacesFor, readWorkspaces]);
+    // sessionsOf reads the two session maps below; they are the inputs.
+  }, [projects, expanded, workspaces, workspacesFor, readWorkspaces, expandedWorkspaces, sessionsByWorkspace, knownSessions]);
+
+
+  // The focused row was archived or deleted (035 UX): focus goes to the next visible row, else to its workspace. Only when
+  // focus was lost (on body), so that a focus elsewhere (a dialog, the canvas) is not taken.
+  const lostFocus = useRef<{ index: number; workspaceKey: string | null } | null>(null);
+  useEffect(() => {
+    // A pending canvas focus request (palette, tree workspace, new frame) owns focus: do not move it to the tree.
+    if (focusRequest !== null) {
+      lostFocus.current = null;
+      return;
+    }
+    const index = visibleNodes.findIndex((n) => n.key === treeFocus);
+    if (index >= 0) {
+      const node = visibleNodes[index];
+      lostFocus.current = { index, workspaceKey: node.kind === 'session' && node.workspaceId ? `w:${node.workspaceId}` : node.key };
+      return;
+    }
+    const lost = lostFocus.current;
+    lostFocus.current = null;
+    if (lost === null || treeFocus === null) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    const next =
+      lost.index < visibleNodes.length
+        ? visibleNodes[lost.index]
+        : (visibleNodes.find((n) => n.key === lost.workspaceKey) ?? visibleNodes[visibleNodes.length - 1]);
+    if (next === undefined) return;
+    setTreeFocus(next.key);
+    document.getElementById(`tree-${next.key}`)?.focus();
+  }, [visibleNodes, treeFocus, focusRequest]);
+
+  function focusTreeNode(key: string) {
+    setTreeFocus(key);
+    document.getElementById(`tree-${key}`)?.focus();
+  }
 
   function onTreeKey(e: React.KeyboardEvent<HTMLUListElement>) {
     const index = visibleNodes.findIndex((n) => n.key === treeFocus);
@@ -1708,21 +1945,33 @@ export function ProjectsView() {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const next = visibleNodes[Math.min(visibleNodes.length - 1, Math.max(0, index + (e.key === 'ArrowDown' ? 1 : -1)))];
-      setTreeFocus(next.key);
-      document.getElementById(`tree-${next.key}`)?.focus();
+      focusTreeNode(next.key);
     } else if (e.key === 'ArrowRight' && node.kind === 'project') {
       e.preventDefault();
       if (!expanded.includes(node.id)) toggleExpanded(node.id);
+    } else if (e.key === 'ArrowRight' && node.kind === 'workspace') {
+      e.preventDefault();
+      if (!expandedWorkspaces.includes(node.id) && (sessionsOf(node.id)?.length ?? 0) > 0) {
+        setExpandedWorkspaces((list) => workspaceToggled(list, node.id));
+      }
     } else if (e.key === 'ArrowLeft' && node.kind === 'project') {
       e.preventDefault();
       if (expanded.includes(node.id)) toggleExpanded(node.id);
+    } else if (e.key === 'ArrowLeft' && node.kind === 'workspace') {
+      e.preventDefault();
+      if (expandedWorkspaces.includes(node.id)) setExpandedWorkspaces((list) => workspaceToggled(list, node.id));
+    } else if (e.key === 'ArrowLeft' && node.kind === 'session' && node.workspaceId) {
+      // The workspace collapses only on the next Left: this one moves focus to it.
+      e.preventDefault();
+      focusTreeNode(`w:${node.workspaceId}`);
     } else if (e.key === 'Enter' && (e.target as Element).getAttribute('role') === 'treeitem') {
       // Only a row: Enter on another button in the tree ("...", Retry) stays that button's.
       e.preventDefault();
-      if (node.kind === 'project') setSelection({ kind: 'project', id: node.id });
-      else {
+      if (node.kind === 'project') showProject(node.id, false);
+      // A session row opens from its own press handler (TreeSessionRow), so Enter is not handled twice here.
+      else if (node.kind === 'workspace') {
         const ws = listedIn(node.projectId)?.find((w) => w.id === node.id);
-        if (ws) selectWorkspace(ws);
+        if (ws) showWorkspace(ws);
       }
     }
   }
@@ -1857,16 +2106,13 @@ export function ProjectsView() {
                       title={project.directory ?? project.name}
                       selected={isSelected}
                       expanded={isOpen}
-                      tabbable={(treeFocus ?? visibleNodes[0]?.key) === key}
+                      level={1}
                       describedBy={treeStatusDescId('project', project.id)}
                       count={liveSummary(summary?.projects[project.id]).total}
                       countText={liveSummary(summary?.projects[project.id]).text}
                       menuItems={projectMenuItems((action) => onProjectMenu(project, action), !shellOk({ kind: 'project', id: project.id }))}
                       onFocus={() => setTreeFocus(key)}
-                      onActivate={() => {
-                        setSelection({ kind: 'project', id: project.id });
-                        setExpanded((list) => expandedAfterClick(list, project.id, selectedProject?.id === project.id));
-                      }}
+                      onActivate={() => showProject(project.id, true)}
                     >
                       {project.directoryMissing ? <DirectoryWarning /> : null}
                       <TreeSlots
@@ -1903,13 +2149,19 @@ export function ProjectsView() {
                                 name={ws.name}
                                 title={ws.directory ?? `${ws.name} (${profileName(ws.harnessProfileId)})`}
                                 selected={wSelected}
-                                tabbable={(treeFocus ?? visibleNodes[0]?.key) === wkey}
+                                level={2}
+                                chevron={{
+                                  expanded: expandedWorkspaces.includes(ws.id),
+                                  disabled: (sessionsOf(ws.id)?.length ?? 0) === 0,
+                                  label: expandedWorkspaces.includes(ws.id) ? STRINGS.sessionRows.collapse(ws.name) : STRINGS.sessionRows.expand(ws.name),
+                                  onToggle: () => setExpandedWorkspaces((list) => workspaceToggled(list, ws.id)),
+                                }}
                                 describedBy={treeStatusDescId('workspace', ws.id)}
                                 count={liveSummary(summary?.workspaces[ws.id]).total}
                                 countText={liveSummary(summary?.workspaces[ws.id]).text}
                                 menuItems={workspaceMenuItems((action) => onWorkspaceMenu(project, ws, action, 'tree'), !shellOk({ kind: 'workspace', id: ws.id }))}
                                 onFocus={() => setTreeFocus(wkey)}
-                                onActivate={() => selectWorkspace(ws)}
+                                onActivate={() => showWorkspace(ws)}
                               >
                                 {ws.directoryMissing ? <DirectoryWarning /> : null}
                                 <TreeSlots
@@ -1921,6 +2173,27 @@ export function ProjectsView() {
                                   costError={costError}
                                 />
                               </TreeRow>
+                              {expandedWorkspaces.includes(ws.id) ? (
+                                <ul role="group">
+                                  {(sessionsOf(ws.id) ?? []).map((s) => {
+                                    const skey = `s:${s.id}`;
+                                    return (
+                                      <li key={s.id} role="none">
+                                        <TreeSessionRow
+                                          sessionId={s.id}
+                                          name={s.name}
+                                          view={sessionStatusView(s, liveStatus[s.id])}
+                                          unread={summary?.unread.includes(s.id) ?? false}
+                                          selected={openId === s.id}
+                                          describedBy={`tree-session-desc-${s.id}`}
+                                          onFocus={() => setTreeFocus(skey)}
+                                          onActivate={() => void showRequested({ kind: 'session', sessionId: s.id, workspaceId: ws.id, projectId: project.id })}
+                                        />
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              ) : null}
                             </li>
                           );
                         })}
@@ -2011,7 +2284,7 @@ export function ProjectsView() {
                   const shellScope: ShellScopeDto = { kind: 'session', id: openNow.id };
                   const pressed = sessionLayoutNow?.shellShown === true;
                   const enabled = shellOk(shellScope);
-                  const label = pressed ? STRINGS.shell.hide : STRINGS.shell.open;
+                  const label = shellButtonLabel(pressed);
                   return (
                     <Button
                       type="button"
@@ -2019,7 +2292,7 @@ export function ProjectsView() {
                       aria-label={label}
                       aria-pressed={pressed}
                       aria-disabled={!enabled}
-                      title={enabled ? label : STRINGS.shell.noDirectory}
+                      title={enabled ? shellButtonTooltip(pressed, platform) : STRINGS.shell.noDirectory}
                       onPress={() => {
                         if (pressed) hideShell();
                         else if (enabled) openShell(shellScope, openNow.name);
@@ -2044,7 +2317,7 @@ export function ProjectsView() {
                   menu={openMenu}
                   label="Session actions"
                   items={sessionMenuItems(
-                    openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0),
+                    openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0, openNow.resumable === true),
                     (action) => onTileAction(openNow, action),
                     { search: primaryChord('search', platform) },
                     !shellOk({ kind: 'session', id: openNow.id }),
@@ -2054,7 +2327,26 @@ export function ProjectsView() {
               {endedBannerText(openNow) !== null ? (
                 <p role="status" className="open-view__banner">
                   {endedBannerText(openNow)}
+                  {openNow.status === 'killed' && openNow.resumable === true ? (
+                    <>
+                      {' '}
+                      <Button
+                        type="button"
+                        className="primary"
+                        aria-busy={resumeBusy}
+                        isDisabled={resumeBusy}
+                        onPress={() => resume.start(openNow.id)}
+                      >
+                        Resume
+                      </Button>
+                    </>
+                  ) : null}
                 </p>
+              ) : null}
+              {resumeFailure !== null ? (
+                <Banner tone="error" role="alert">
+                  {`Could not resume this session: ${resumeFailure.reason}. Opening the session again tries again.`}
+                </Banner>
               ) : null}
               {(() => {
                 // Replace: one view at a time, the other kept mounted (its process and scrollback stay). Split: side by side.
@@ -2081,11 +2373,13 @@ export function ProjectsView() {
                           session={openNow}
                           lastScreen={thumbnails[openSession.id] ?? null}
                           onOpenDetails={() => openDetails(selectedProject?.id ?? openNow.workspaceId, openNow.id)}
+                          resuming={resumeBusy}
                         />
                       ) : (
                         <TerminalView
                           ref={terminalRef}
-                          key={openSession.id}
+                          // A resume changes the status: the view remounts so it attaches to the new session.
+                          key={`${openSession.id}:${openNow.status}`}
                           sessionId={openSession.id}
                           name={openSession.name}
                           screenReaderMode={screenReaderMode}
@@ -2122,7 +2416,7 @@ export function ProjectsView() {
                           onKindChange={switchPaneKind}
                           name={openNow.name}
                           hideLabel={sessionLayoutNow?.kind === 'files' ? STRINGS.files.hide : STRINGS.shell.hide}
-                          split={{ pressed: sessionLayoutNow !== null && displayedMode(sessionLayoutNow, bodyPx) === 'split', onToggle: toggleSplitLayout }}
+                          split={{ isSplit: sessionLayoutNow !== null && displayedMode(sessionLayoutNow, bodyPx) === 'split', onToggle: toggleSplitLayout }}
                           className={split ? 'side-pane--split' : 'side-pane--full'}
                           style={split ? { flexBasis: `${widthPct}%` } : undefined}
                           onHide={hideSessionShell}
@@ -2298,6 +2592,8 @@ export function ProjectsView() {
             const target = next[index] ?? next[index - 1] ?? null;
             setWorkspaces(next);
             setSessionsReload((n) => n + 1);
+            // The workspace's sessions moved to the archive with it: an open session of it closes its view.
+            setOpenSession((open) => (open !== null && open.workspaceId === ws.id ? null : open));
             if (target) setSelection({ kind: 'workspace', id: target.id, projectId: target.projectId });
             else if (selectedProject) setSelection({ kind: 'project', id: selectedProject.id });
             // The dialog hands focus back to its opener when it closes; the frame focus is set after that, one frame later.

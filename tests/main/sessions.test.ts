@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { runMigrations } from '../../src/main/db/migrate';
 import type { Db } from '../../src/main/db/database';
 import { EventLog } from '../../src/main/sessions/eventLog';
-import { SessionService, type SessionServiceDeps } from '../../src/main/sessions/sessionService';
+import { SessionService, type HarnessLaunch, type SessionServiceDeps } from '../../src/main/sessions/sessionService';
 import { SessionStore } from '../../src/main/sessions/sessionStore';
 import { TmuxServer } from '../../src/main/sessions/tmuxServer';
 import { StatusRouter } from '../../src/main/status/router';
@@ -169,7 +169,11 @@ describe('tmux session start', () => {
     const { svc } = makeService();
     const tricky = `two words "quoted" it's $HOME \`x\``;
     await svc.start({ ...baseInput(), model: 'opus 5', initialPrompt: tricky });
-    const argv = await waitFor(async () => fs.existsSync(path.join(dir, 'argv')) && argvOf(path.join(dir, 'argv')));
+    // The stub truncates the file and then appends each argument: wait for all three, not for the first partial read.
+    const argv = await waitFor(async () => {
+      const read = fs.existsSync(path.join(dir, 'argv')) ? argvOf(path.join(dir, 'argv')) : null;
+      return read && read.length === 3 ? read : null;
+    });
     expect(argv).toEqual(['--model', 'opus 5', tricky]);
     const env = await waitFor(async () => fs.existsSync(path.join(dir, 'env')) && fs.readFileSync(path.join(dir, 'env'), 'utf8'));
     expect(env.trim()).toBe('marker-42');
@@ -332,7 +336,10 @@ describe('exit detection', () => {
   // A real interactive bash ignores SIGTERM, so End session has to go further than that.
   async function startShell(svc: SessionService, script: string[]) {
     const session = await svc.start(baseInput());
-    await waitFor(async () => (await tmuxServer.paneText(session.tmuxName))?.includes('$'));
+    // Wait for the shell to run a command, not for a prompt character: the prompt is `$` for a user and `#` for root.
+    // Arithmetic makes the marker's output differ from its typed text, so only the output matches.
+    await tmuxServer.exec(['send-keys', '-t', `=${session.tmuxName}:`, 'echo ready-$((1+1))', 'Enter']);
+    await waitFor(async () => (await tmuxServer.paneText(session.tmuxName))?.includes('ready-2'));
     for (const line of script) await tmuxServer.exec(['send-keys', '-t', `=${session.tmuxName}:`, line, 'Enter']);
     return session;
   }
@@ -500,7 +507,15 @@ describe('event log', () => {
     const log = new EventLog(file);
     expect(log.drain()).toEqual([]);
     fs.appendFileSync(file, '\n');
-    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'a', exitStatus: 3 }]);
+    // A line without a pane id (written before 036) has no pane id.
+    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'a', exitStatus: 3, paneId: null, panePid: null }]);
+  });
+
+  it('reads the pane id of a pane-died line', () => {
+    const file = logFile('pane-id');
+    fs.writeFileSync(file, 'pane-died a 3 %42 4242\n');
+    const log = new EventLog(file);
+    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'a', exitStatus: 3, paneId: '%42', panePid: 4242 }]);
   });
 
   it('joins a multibyte character split across two reads', () => {
@@ -520,7 +535,7 @@ describe('event log', () => {
     const log = new EventLog(file);
     expect(log.drain()).toEqual([{ kind: 'session-closed', sessionName: 'a' }]);
     fs.writeFileSync(file, 'pane-died b 0\n');
-    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'b', exitStatus: 0 }]);
+    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'b', exitStatus: 0, paneId: null, panePid: null }]);
   });
 
   it('skipExisting ignores what was in the file before start', () => {
@@ -539,7 +554,7 @@ describe('event log', () => {
     const log = new EventLog(file);
     expect(log.drain()).toEqual([]);
     fs.writeFileSync(file, 'pane-died b 0\n');
-    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'b', exitStatus: 0 }]);
+    expect(log.drain()).toEqual([{ kind: 'pane-died', sessionName: 'b', exitStatus: 0, paneId: null, panePid: null }]);
   });
 });
 
@@ -583,6 +598,17 @@ describe('hook events', () => {
     });
     expect(ended.exitCode).toBe(7);
     expect(ended.exitReason).toBeNull();
+  });
+
+  // The caller archives the session right after end() returns: archived rows are skipped by reconciliation, so the
+  // row must already be recorded as ended when end() resolves.
+  it('end() resolves with the row already ended, without a later reconcile', async () => {
+    const { svc } = makeService();
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await waitFor(async () => (await tmuxServer.panes()).find((p) => p.sessionName === session.tmuxName)?.pid);
+    const ended = await svc.end(session.id);
+    expect(ended.status).toBe('exited');
+    expect(ended.exitReason).toBe('killed');
   });
 
   it('End session ends as killed from the event file alone', async () => {
@@ -754,6 +780,36 @@ describe('harness status injection (009)', () => {
     expect(argv.indexOf('--settings')).toBeGreaterThan(argv.indexOf('--profile-arg'));
     expect(argv[argv.indexOf('--settings') + 1]).toBe('{"kind":"claude-code"}');
     expect(started).toEqual([[session.id, 'claude-code']]);
+  });
+
+  it('gives the harness launch (binary, profile args, command env, directory) to harnessArgs and awaits async args (037)', async () => {
+    const launches: HarnessLaunch[] = [];
+    const { svc } = makeService(
+      {
+        status: {
+          environment: (id) => ({ SEHD_TOKEN: `t-${id}` }),
+          invalidate: () => undefined,
+          harnessArgs: async (_builtIn, launch) => {
+            launches.push(launch);
+            await new Promise((r) => setTimeout(r, 50));
+            return ['--config=/data/omp-overlay/x.yml'];
+          },
+        },
+      },
+      { builtIn: 'omp', args: ['--profile', 'p-9'], env: { OMP_PROFILE: 'work-3' } },
+    );
+    const argvFile = path.join(dir, 'argv');
+    await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await waitFor(() => (fs.existsSync(argvFile) ? true : null));
+    expect(argvOf(argvFile)).toContain('--config=/data/omp-overlay/x.yml');
+    expect(launches).toHaveLength(1);
+    const [launch] = launches;
+    expect(launch.args).toEqual(['--profile', 'p-9']);
+    expect(launch.cwd).toBe(WORKSPACE_DIR());
+    expect(launch.env.OMP_PROFILE).toBe('work-3');
+    expect(launch.env.SEHD_TEST).toBe('marker-42');
+    expect(launch.env.UNRELATED).toBeUndefined();
+    expect(launch.command).toBe(profile({ builtIn: 'omp' }).resolvedPath);
   });
 
   it('does not mark a session starting when tmux refused to create it', async () => {

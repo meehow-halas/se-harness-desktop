@@ -1,6 +1,6 @@
 ---
-description: TypeScript — modules
-globs: **/*.ts, **/*.tsx
+description: typescript-modules
+globs: **/*.ts,**/*.tsx
 alwaysApply: false
 ---
 

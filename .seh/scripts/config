@@ -1,0 +1,43 @@
+#!/bin/sh
+# config [get|where <dotted.key>]
+# Read-only: harness.config.json merged with harness.config.local.json (in a
+# workspace: the root file). Skills, agents and people read the
+# config through this script.
+#   config               merged config as JSON
+#   config get <key>     value; strings raw, anything else JSON
+#   config where <key>   file that supplies the value
+# An unset key prints nothing and exits 3.
+# Invoked as .seh/scripts/config after seh install.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=0
+. "$(dirname "$0")/lib-project.sh"
+
+usage='usage: config [get|where <dotted.key>]'
+case ${1-} in
+  '')
+    [ $# -eq 0 ] || blocked "unexpected arguments" "$usage"
+    set -- show
+    ;;
+  get|where)
+    [ $# -eq 2 ] && [ -n "$2" ] || blocked "missing or extra arguments" "$usage"
+    ;;
+  *)
+    blocked "unknown command $1" "$usage"
+    ;;
+esac
+
+if ! command -v node >/dev/null 2>&1; then
+  blocked "node is not available" "install Node.js and retry config"
+fi
+
+_cmd=$1
+shift
+rc=0
+out=$(node "$SEH_LIB_DIR/config.cjs" "$_cmd" "$(project_root)" "$@") || rc=$?
+case $rc in
+  0) printf '%s\n' "$out" ;;
+  2) blocked "${out%%"$SEH_CONFIG_TAB"*}" "${out#*"$SEH_CONFIG_TAB"}" ;;
+  3) exit 3 ;;
+  *) blocked "could not read the config" "check the node error above" ;;
+esac

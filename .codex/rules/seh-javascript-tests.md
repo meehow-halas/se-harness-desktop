@@ -1,8 +1,8 @@
 ---
 paths:
-  - "brainstorming/poc/**/*.test.js"
-  - "brainstorming/poc/**/*.test.jsx"
-  - "brainstorming/poc/**/*.spec.js"
+  - "**/*.test.js"
+  - "**/*.test.jsx"
+  - "**/*.spec.js"
 ---
 
 # JavaScript tests

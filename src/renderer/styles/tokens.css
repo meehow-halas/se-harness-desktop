@@ -5,21 +5,21 @@
 
 :root,
 :root[data-theme='light'] {
-  /* Surface and text levels: Alucard (light) and Dracula (dark), 023 */
-  --color-canvas: #f6f9fc;
-  --color-sidebar: #eef3f8;
-  --color-frame: #eaf0f6;
+  /* Surface and text levels: neutral greys with a blue accent (034); ANSI stays Dracula / Alucard */
+  --color-canvas: #f7f7f7;
+  --color-sidebar: #f0f0f0;
+  --color-frame: #ededed;
   --color-surface: #ffffff;
-  --color-hover: #d6e4f2;
-  --color-hover-strong: #c5d8ec;
-  --color-selected: #cfe0f3;
-  --color-fg: #1c2530;
-  --color-muted: #4a5a6e;
-  --color-border: #d3dde8;
-  --color-border-strong: #6b7d93;
-  --color-accent: #2563b5;
-  --color-accent-hover: #1d4f94;
-  --color-accent-active: #173f78;
+  --color-hover: #e6e6e6;
+  --color-hover-strong: #dcdcdc;
+  --color-selected: #e3e3e3;
+  --color-fg: #141414;
+  --color-muted: #5c5c5c;
+  --color-border: #dedede;
+  --color-border-strong: #808080;
+  --color-accent: #1d5be3;
+  --color-accent-hover: #1a4fc4;
+  --color-accent-active: #1743a6;
   --color-on-accent: #ffffff;
   /* Status and danger */
   --color-need: #a34d14;
@@ -30,27 +30,36 @@
   --color-working-bg: #e2f0f5;
   --color-idle: #14710a;
   --color-idle-bg: #e3f0dc;
-  --color-neutral-bg: #eaf0f6;
+  --color-neutral-bg: #ededed;
   --color-danger-fill: #cb3a2a;
   --color-danger-hover: #b32f21;
   --color-danger-active: #9c281c;
   --color-on-danger: #ffffff;
   /* Canvas line grid (023): decorative, never a contrast-bearing element */
-  --color-grid: #e6edf5;
-  --color-grid-major: #d3dde8;
+  --color-grid: #ebebeb;
+  --color-grid-major: #dedede;
   /* Depth: shadows, dark top highlight and dialog backdrop, used through color-mix */
-  --color-shadow: #1c2530;
+  --color-shadow: #141414;
   --color-highlight: #ffffff;
-  --color-backdrop: #1c2530;
-  --color-track: #d3dde8;
-  --color-selected-row: #d6e6f7;
+  --color-backdrop: #141414;
+  --color-track: #dedede;
+  --color-selected-row: #dadada;
+  /* Syntax colours for the Files code view (032 D7): contrast 4.5:1 or more on --color-surface */
+  --syntax-keyword: #6f2fb0;
+  --syntax-string: #0a6b3a;
+  --syntax-comment: #55657a;
+  --syntax-number: #8a4500;
+  --syntax-function: #1f4fa8;
+  --syntax-type: #7a2e0b;
+  --syntax-builtin: #0b6276;
+  --syntax-variable: #8e1f2c;
   /* Gradient stops (023), top and bottom */
-  --color-grad-primary-top: #2563b5;
-  --color-grad-primary-bottom: #1f56a3;
-  --color-grad-primary-hover-top: #1d4f94;
-  --color-grad-primary-hover-bottom: #173f78;
-  --color-grad-primary-active-top: #173f78;
-  --color-grad-primary-active-bottom: #1d4f94;
+  --color-grad-primary-top: #1d5be3;
+  --color-grad-primary-bottom: #1a52d0;
+  --color-grad-primary-hover-top: #1a4fc4;
+  --color-grad-primary-hover-bottom: #1743a6;
+  --color-grad-primary-active-top: #1743a6;
+  --color-grad-primary-active-bottom: #1a4fc4;
   --color-grad-danger-top: #cb3a2a;
   --color-grad-danger-bottom: #b32f21;
   --color-grad-danger-hover-top: #bc3325;
@@ -58,20 +67,22 @@
   --color-grad-danger-active-top: #8a2318;
   --color-grad-danger-active-bottom: #9c281c;
   --color-grad-selected-top: #ffffff;
-  --color-grad-selected-bottom: #e3eefb;
+  --color-grad-selected-bottom: #e3e3e3;
   --color-grad-header-top: #ffffff;
-  --color-grad-header-bottom: #eaf0f6;
-  --color-grad-header-selected-top: #dbeafb;
-  --color-grad-header-selected-bottom: #e9f2fc;
-  --color-grad-sidebar-top: #e3eaf2;
-  --color-grad-sidebar-bottom: #eef3f8;
+  --color-grad-header-bottom: #ededed;
+  --color-grad-header-selected-top: #e0e0e0;
+  --color-grad-header-selected-bottom: #e6e6e6;
+  --color-grad-sidebar-top: #ebebeb;
+  --color-grad-sidebar-bottom: #f0f0f0;
+  /* The side pane's background: the sidebar tone as one solid colour (the pane's terminal cannot draw a gradient). */
+  --color-side-pane-bg: #eeeeee;
   --color-grad-surface-top: #ffffff;
-  --color-grad-surface-bottom: #f7fafd;
+  --color-grad-surface-bottom: #fafafa;
   /* Terminal palette (006, official Dracula / Alucard since 023): tile previews and the open view map ANSI names here */
-  --term-bg: #f6f9fc;
-  --term-fg: #1c2530;
-  --term-cursor: #1c2530;
-  --term-selection: #cfe0f3;
+  --term-bg: #ffffff;
+  --term-fg: #141414;
+  --term-cursor: #141414;
+  --term-selection: #e3e3e3;
   --term-black: #f6f9fc;
   --term-red: #cb3a2a;
   --term-green: #14710a;
@@ -125,22 +136,22 @@
 }
 
 :root[data-theme='dark'] {
-  /* Surface and text levels: Alucard (light) and Dracula (dark), 023 */
-  --color-canvas: #21222c;
-  --color-sidebar: #191a21;
-  --color-frame: #282a36;
-  --color-surface: #343746;
-  --color-hover: #424450;
-  --color-hover-strong: #4a4d60;
-  --color-selected: #44475a;
-  --color-fg: #f8f8f2;
-  --color-muted: #bcc2de;
-  --color-border: #3a3c4e;
-  --color-border-strong: #7a86b5;
-  --color-accent: #bd93f9;
-  --color-accent-hover: #caa6fa;
-  --color-accent-active: #d6acff;
-  --color-on-accent: #21222c;
+  /* Surface and text levels: neutral greys with a blue accent (034); ANSI stays Dracula / Alucard */
+  --color-canvas: #1a1a1a;
+  --color-sidebar: #141414;
+  --color-frame: #1f1f1f;
+  --color-surface: #262626;
+  --color-hover: #2f2f2f;
+  --color-hover-strong: #383838;
+  --color-selected: #333333;
+  --color-fg: #f2f2f2;
+  --color-muted: #a8a8a8;
+  --color-border: #2e2e2e;
+  --color-border-strong: #757575;
+  --color-accent: #6ba4ff;
+  --color-accent-hover: #8fb9ff;
+  --color-accent-active: #b0cfff;
+  --color-on-accent: #141414;
   /* Status and danger */
   --color-need: #ffb86c;
   --color-need-bg: #3d3328;
@@ -150,48 +161,59 @@
   --color-working-bg: #263845;
   --color-idle: #50fa7b;
   --color-idle-bg: #22392b;
-  --color-neutral-bg: #343746;
+  --color-neutral-bg: #333333;
   --color-danger-fill: #ff5555;
   --color-danger-hover: #ff6e6e;
   --color-danger-active: #ff8787;
-  --color-on-danger: #21222c;
+  --color-on-danger: #141414;
   /* Canvas line grid (023): decorative, never a contrast-bearing element */
-  --color-grid: #282a36;
-  --color-grid-major: #343746;
+  --color-grid: #1f1f1f;
+  --color-grid-major: #2a2a2a;
   /* Depth: shadows, dark top highlight and dialog backdrop, used through color-mix */
   --color-shadow: #000000;
-  --color-highlight: #f8f8f2;
+  --color-highlight: #f2f2f2;
   --color-backdrop: #000000;
-  --color-track: #191a21;
-  --color-selected-row: #4f4677;
+  --color-track: #161616;
+  --color-selected-row: #353535;
+  /* Syntax colours for the Files code view (032 D7): contrast 4.5:1 or more on --color-surface */
+  --syntax-keyword: #ff79c6;
+  --syntax-string: #f1fa8c;
+  --syntax-comment: #9aa5c4;
+  --syntax-number: #bd93f9;
+  --syntax-function: #50fa7b;
+  --syntax-type: #8be9fd;
+  --syntax-builtin: #ffb86c;
+  --syntax-variable: #f8f8f2;
   /* Gradient stops (023), top and bottom */
-  --color-grad-primary-top: #d6acff;
-  --color-grad-primary-bottom: #bd93f9;
-  --color-grad-primary-hover-top: #e4c6ff;
-  --color-grad-primary-hover-bottom: #caa6fa;
-  --color-grad-primary-active-top: #a87ee8;
-  --color-grad-primary-active-bottom: #bd93f9;
+  --color-grad-primary-top: #7fb0ff;
+  --color-grad-primary-bottom: #6ba4ff;
+  --color-grad-primary-hover-top: #9ac2ff;
+  --color-grad-primary-hover-bottom: #8fb9ff;
+  --color-grad-primary-active-top: #5f94ec;
+  --color-grad-primary-active-bottom: #6ba4ff;
   --color-grad-danger-top: #ff6e6e;
   --color-grad-danger-bottom: #ff5555;
   --color-grad-danger-hover-top: #ff8787;
   --color-grad-danger-hover-bottom: #ff6e6e;
   --color-grad-danger-active-top: #f25050;
   --color-grad-danger-active-bottom: #ff5555;
-  --color-grad-selected-top: #5c5189;
-  --color-grad-selected-bottom: #4f4677;
-  --color-grad-header-top: #3a3c4e;
-  --color-grad-header-bottom: #2e303e;
-  --color-grad-header-selected-top: #4b416b;
-  --color-grad-header-selected-bottom: #363350;
-  --color-grad-sidebar-top: #282534;
-  --color-grad-sidebar-bottom: #191a21;
-  --color-grad-surface-top: #343746;
-  --color-grad-surface-bottom: #2e303e;
+  --color-grad-selected-top: #3d3d3d;
+  --color-grad-selected-bottom: #333333;
+  --color-grad-header-top: #2e2e2e;
+  --color-grad-header-bottom: #262626;
+  --color-grad-header-selected-top: #3a3a3a;
+  --color-grad-header-selected-bottom: #333333;
+  --color-grad-sidebar-top: #1e1e1e;
+  --color-grad-sidebar-bottom: #141414;
+  /* The side pane's background: the sidebar tone as one solid colour (the pane's terminal cannot draw a gradient). */
+  --color-side-pane-bg: #191919;
+  --color-grad-surface-top: #2e2e2e;
+  --color-grad-surface-bottom: #262626;
   /* Terminal palette (006, official Dracula / Alucard since 023): tile previews and the open view map ANSI names here */
-  --term-bg: #282a36;
-  --term-fg: #f8f8f2;
-  --term-cursor: #f8f8f2;
-  --term-selection: #44475a;
+  --term-bg: #1a1a1a;
+  --term-fg: #f2f2f2;
+  --term-cursor: #f2f2f2;
+  --term-selection: #333333;
   --term-black: #21222c;
   --term-red: #ff5555;
   --term-green: #50fa7b;

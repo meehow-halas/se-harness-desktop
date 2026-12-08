@@ -1,6 +1,6 @@
 ---
 name: _shipit
-description: Run many specced tasks in parallel, one session per task, each $_runit with auto-merge; a dependent task starts after its dependency is merged. Use when the user wants several or all specced tasks implemented and merged at once, even without naming the skill; also when the user runs $_shipit.
+description: Run many specced tasks in parallel, one session per task, each /_runit with auto-merge; a dependent task starts after its dependency is merged. Use when the user wants several or all specced tasks implemented and merged at once, even without naming the skill; also when the user runs /_shipit.
 ---
 
 # $_shipit

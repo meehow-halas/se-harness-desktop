@@ -1,0 +1,143 @@
+#!/bin/sh
+# dep-state <project>/<key> [--target <branch>]
+# Workspace only, read-only: the depends gate for a task of another project,
+# read in that project's store with its config.
+# A spec status that does not pass in the checkout, or a missing spec, is also
+# read on the fetched base branch (the checkout may be behind a merge).
+# Output: OK, task:, status:, satisfied: yes|no. With --target, status: is the
+# pr-state answer and satisfied: means finished for that target.
+# Invoked as .seh/scripts/dep-state after seh install.
+
+. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/lib-workspace.sh"
+
+usage='usage: dep-state <project>/<key> [--target <branch>]'
+task=
+target=
+has_target=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --target)
+      if [ $# -lt 2 ] || [ -z "$2" ]; then
+        blocked "missing value for --target" "$usage"
+      fi
+      target=$2
+      has_target=yes
+      shift 2
+      ;;
+    -*)
+      blocked "unknown option $1" "$usage"
+      ;;
+    *)
+      if [ -n "$task" ]; then
+        blocked "expected exactly one task argument" "$usage"
+      fi
+      task=$1
+      shift
+      ;;
+  esac
+done
+
+case $task in
+  */*/*|/*|*/) blocked "invalid task $task" "$usage" ;;
+  */*) ;;
+  *) blocked "task is not <project>/<key>" "$usage" ;;
+esac
+project=${task%%/*}
+key=${task#*/}
+
+if ! ws=$(seh_find_workspace); then
+  blocked "dep-state needs a workspace" "run it in a directory with seh.workspace.json"
+fi
+seh_load_workspace "$ws"
+dir=$(seh_project_field "$project" 2) || seh_unknown_project "$project"
+
+# Sets facts to the workspace.cjs answer to "$@" (command, then refs), and rc.
+ask() {
+  _cmd=$1
+  shift
+  rc=0
+  facts=$(node "$SEH_SCRIPTS/workspace.cjs" "$_cmd" "$dir" "$key" "$@") || rc=$?
+}
+refuse() {
+  blocked "project $project: $1" "fix that task or run /_setit-se in the workspace root"
+}
+fact() {
+  printf '%s\n' "$facts" | sed -n "s/^$1=//p" | head -n 1
+}
+
+CDPATH= cd -- "$dir" || blocked "could not enter $dir" "check the project directory"
+require_local_config
+# Empty when git is disabled or the config cannot say: then only the checkout counts.
+base=$(_extract_base_branch "$(config_path)" 2>/dev/null) || base=
+
+# Sets out to the output of script $@, run in the project. Its BLOCKED: is ours.
+run() {
+  rc=0
+  out=$(sh "$SEH_SCRIPTS/$@") || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$out"
+    exit "$rc"
+  fi
+}
+answer() {
+  printf '%s\n' "$out" | sed -n "s/^$1: //p" | head -n 1
+}
+
+# With a target the pull request decides: the spec may exist only on a branch.
+if [ -n "$has_target" ]; then
+  ask basename
+  # The checkout names no other branch: a spec merged on origin may.
+  if [ "$rc" -eq 0 ] && [ "$facts" = "$key" ] && [ -n "$base" ] && [ ! -f "docs/features/$key.feature.md" ]; then
+    refs=
+    if resolve_target_ref "$target" dep-state; then
+      refs=$SEH_REF
+    fi
+    resolve_base_ref "$base" dep-state
+    ask basename $refs "$SEH_REF"
+  fi
+  [ "$rc" -eq 0 ] || refuse "$facts"
+  run pr-state "$facts" --target "$target"
+  state=$(answer state)
+  if [ -z "$state" ]; then
+    blocked "project $project: git is disabled, no pull request to judge" "run dep-state without --target"
+  fi
+  satisfied=no
+  if [ "$state" = "merged" ]; then
+    read_base_branch
+    if [ "$(answer base)" = "$target" ]; then
+      satisfied=yes
+    elif [ "$(answer base)" = "$SEH_BASE_BRANCH" ] && [ "$(answer in_target)" = "yes" ]; then
+      satisfied=yes
+    fi
+  fi
+  ok "task: $task" "status: $state" "satisfied: $satisfied"
+fi
+
+ask dependency
+# A merge on origin does not move the checkout: unless it already passes, or the
+# tracker answers, read the spec on the fetched base branch too.
+if [ -n "$base" ] && { [ "$rc" -ne 0 ] || [ "$(fact satisfied)" = "no" ]; }; then
+  local_rc=$rc
+  local_facts=$facts
+  resolve_base_ref "$base" dep-state
+  ask dependency "$SEH_REF"
+  if [ "$rc" -ne 0 ] || { [ "$local_rc" -eq 0 ] && [ "$(fact satisfied)" = "no" ]; }; then
+    rc=$local_rc
+    facts=$local_facts
+  fi
+fi
+[ "$rc" -eq 0 ] || refuse "$facts"
+
+if [ "$(fact source)" = "local" ]; then
+  ok "task: $task" "status: $(fact status)" "satisfied: $(fact satisfied)"
+fi
+
+# BEGIN opens the bodies: only the scalars above it count.
+run "$(fact tracker)" get "$(fact ticket)"
+status=$(printf '%s\n' "$out" | sed '/^BEGIN /,$d' | sed -n 's/^status: //p' | head -n 1)
+satisfied=no
+if [ "$status" = "$(fact blocker)" ]; then
+  satisfied=yes
+fi
+ok "task: $task" "status: $status" "satisfied: $satisfied"

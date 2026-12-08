@@ -47,6 +47,12 @@ export const STRINGS = {
     failed: (reason: string): string => `Could not delete the workspace. ${reason}. Nothing was removed.`,
     deleted: (name: string): string => `Workspace "${name}" deleted permanently.`,
   },
+  // Focus chord (033, Cmd+` on macOS, Ctrl+` on Linux): the announcement names the destination.
+  switchFocus: {
+    harness: 'Focus: harness',
+    terminal: 'Focus: Terminal',
+    files: 'Focus: Files',
+  },
   shell: {
     open: 'Open shell',
     hide: 'Hide shell',
@@ -60,7 +66,18 @@ export const STRINGS = {
     tryAgain: 'Try again',
     failed: (reason: string): string => `Can't start a shell. ${reason}`,
     resize: 'Resize shell',
+    // The mode button names the action (038 D5).
+    toFullView: 'Switch to full view',
+    toSplitView: 'Switch to split view',
+    // The two modes by name (038 D2: Settings > General > Side pane).
+    fullView: 'Full view',
     splitView: 'Split view',
+  },
+  // Tree session rows and workspace chevrons (035).
+  sessionRows: {
+    expand: (name: string): string => `Expand ${name}`,
+    collapse: (name: string): string => `Collapse ${name}`,
+    unread: 'Unread',
   },
   files: {
     title: 'Files',
@@ -95,5 +112,23 @@ export const STRINGS = {
     switchLabel: 'Terminal or Files',
     shown: (what: string): string => `${what} shown`,
     hidden: (what: string): string => `${what} hidden`,
+    previewRegion: (name: string): string => `Preview: ${name}`,
+    previewEmpty: 'Select a file to preview',
+    previewLoading: 'Loading preview…',
+    noPreview: 'No preview for this file',
+    tooLarge: (limit: string): string => `The file is larger than ${limit}, so it is not shown.`,
+    invalidJson: (message: string): string => `Invalid JSON: ${message}`,
+    fieldCountDiffers: 'Field count differs',
+    checkColumn: 'Check',
+    csvCap: (n: number): string => `Showing the first ${n} rows. Raw shows the whole file.`,
+    viewSource: 'Source',
+    viewFormatted: 'Formatted',
+    viewPretty: 'Pretty',
+    viewRaw: 'Raw',
+    viewTable: 'Table',
+    metaName: 'Name',
+    metaSize: 'Size',
+    metaModified: 'Modified',
+    previewSplitter: 'Resize the preview and the tree',
   },
 } as const;

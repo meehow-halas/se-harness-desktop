@@ -46,12 +46,14 @@ export const IPC = {
   filesList: 'files:list',
   filesWatch: 'files:watch',
   filesUnwatch: 'files:unwatch',
+  filesReadPreview: 'files:readPreview',
   filesChanged: 'files:changed',
   sessionStatus: 'sessions:status',
   sessionStatusList: 'sessions:status-list',
   sessionList: 'sessions:list',
   sessionStart: 'sessions:start',
   sessionEnd: 'sessions:end',
+  sessionResume: 'sessions:resume',
   sessionArchive: 'sessions:archive',
   workspaceArchive: 'workspaces:archive',
   projectDeleteCounts: 'projects:delete-counts',
@@ -317,8 +319,15 @@ export interface FilesChangedEvent {
   scopeKey: string;
   path: string;
 }
+// The previewer's content (032). Text is UTF-8; an image is a data URL built in the main process; a file with no
+// preview carries metadata only (binary or over the size limit) and never its bytes.
+export type FilePreviewDto =
+  | { kind: 'text'; text: string; size: number; mtimeMs: number }
+  | { kind: 'image'; mime: string; dataUrl: string; size: number; mtimeMs: number }
+  | { kind: 'none'; reason: 'binary' | 'too-large'; size: number; mtimeMs: number; limit: number };
 export interface FilesApi {
   list(scope: ShellScopeDto, relPath: string): Promise<FileEntryDto[]>;
+  readPreview(scope: ShellScopeDto, relPath: string): Promise<FilePreviewDto>;
   watch(scope: ShellScopeDto, relPath: string): Promise<void>;
   unwatch(scope: ShellScopeDto, relPath: string): Promise<void>;
   onChanged(listener: (event: FilesChangedEvent) => void): () => void;
@@ -400,6 +409,8 @@ export interface SessionDto {
   exitCode: number | null;
   createdAt: string;
   endedAt: string | null;
+  // 036: ended, not archived, with a stored coding-agent id: Resume can restart it.
+  resumable?: boolean;
   orchestration?: OrchestrationViewDto;
 }
 
@@ -450,6 +461,8 @@ export interface SessionsApi {
   onThumbnail(listener: (event: SessionThumbnailEvent) => void): () => void;
   start(input: SessionStartDto): Promise<SessionDto>;
   end(sessionId: string): Promise<SessionDto>;
+  // Restarts an ended session on its stored coding-agent conversation, in the same row (036). Rejects with the reason.
+  resume(sessionId: string, cols: number, rows: number): Promise<SessionDto>;
   // Soft delete (014): stores the scrollback, ends the process, removes the tmux session. Not restorable.
   archive(sessionId: string): Promise<void>;
   rename(sessionId: string, name: string): Promise<SessionDto>;

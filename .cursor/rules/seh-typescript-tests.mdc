@@ -1,6 +1,6 @@
 ---
-description: TypeScript — tests
-globs: **/*.test.ts, **/*.test.tsx, **/*.spec.ts
+description: typescript-tests
+globs: **/*.test.ts,**/*.test.tsx,**/*.spec.ts
 alwaysApply: false
 ---
 

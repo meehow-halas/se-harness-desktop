@@ -1,0 +1,25 @@
+{
+  "kind": "jira",
+  "write": null,
+  "url": "",
+  "user": "",
+  "projectKey": "",
+  "issueTypes": {
+    "feature": "",
+    "bug": ""
+  },
+  "fields": {
+    "spec": "",
+    "prompt": "",
+    "log": ""
+  },
+  "fetchFields": [],
+  "statuses": {
+    "todo": null,
+    "inProgress": null,
+    "codeReview": null,
+    "inReview": null,
+    "done": null,
+    "blocker": null
+  }
+}

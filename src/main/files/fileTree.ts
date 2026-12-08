@@ -30,6 +30,14 @@ export class FolderNotFoundError extends Error {
   }
 }
 
+// The file to preview does not exist, is not a regular file, or is hidden by the hidden-pattern setting.
+export class FileNotFoundError extends Error {
+  constructor(readonly file: string) {
+    super(`File not found: ${file}`);
+    this.name = 'FileNotFoundError';
+  }
+}
+
 // A path that is not inside the root, or goes through a symbolic link: refused by the main process.
 export class PathOutsideRootError extends Error {
   constructor(readonly relPath: string) {
@@ -111,6 +119,30 @@ export async function resolveListableDirectory(root: string, relPath: string): P
   }
   if (!st.isDirectory()) throw new FolderNotFoundError(absolute);
   return absolute;
+}
+
+// The file that may be previewed: inside the root, no symbolic link on the way, and a regular file that exists.
+export async function resolveReadableFile(root: string, relPath: string): Promise<string> {
+  const absolute = resolveInsideRoot(root, relPath);
+  await assertNoSymlinkOnPath(root, absolute);
+  let st;
+  try {
+    st = await lstat(absolute);
+  } catch {
+    throw new FileNotFoundError(absolute);
+  }
+  if (st.isSymbolicLink()) throw new PathOutsideRootError(relPath);
+  if (!st.isFile()) throw new FileNotFoundError(absolute);
+  return absolute;
+}
+
+// True when the path or any of its parent segments matches a hidden pattern: such an entry is not in the tree (031).
+export function isHiddenAnywhere(relPath: string, patterns: readonly string[]): boolean {
+  const segments = relPath.split('/').filter((seg) => seg !== '');
+  for (let i = 1; i <= segments.length; i += 1) {
+    if (isHiddenPath(segments.slice(0, i).join('/'), patterns)) return true;
+  }
+  return false;
 }
 
 // Git's view of the ignored entries of one directory, batched on stdin. Any git failure means "not ignored".

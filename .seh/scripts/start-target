@@ -1,0 +1,108 @@
+#!/bin/sh
+# start-target <branch> [--check]
+# Make sure the target branch of a run exists: reuse the local one, track the one
+# only origin has, or create it from agents.baseBranch. With push enabled a
+# branch not on origin is pushed. No force; the caller's checkout stays.
+# --check: read-only, "exists: yes|no" (local or origin) and, when it exists,
+# "commit:" with its tip (origin's, else the local one).
+# Invoked as .seh/scripts/start-target after seh install.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=0
+. "$(dirname "$0")/lib-project.sh"
+
+git_gate
+require_git
+usage='usage: start-target <branch> [--check]'
+branch=
+check=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --check)
+      check=yes
+      shift
+      ;;
+    -*)
+      blocked "unknown option $1" "$usage"
+      ;;
+    *)
+      if [ -n "$branch" ]; then
+        blocked "unexpected arguments" "$usage"
+      fi
+      branch=$1
+      shift
+      ;;
+  esac
+done
+if [ -z "$branch" ]; then
+  blocked "missing target branch name" "$usage"
+fi
+
+read_base_branch
+base=$SEH_BASE_BRANCH
+require_target "$branch"
+
+on_origin=no
+if origin_has_branch "$branch" start-target; then
+  on_origin=yes
+fi
+
+if [ -n "$check" ]; then
+  if [ "$on_origin" = "yes" ]; then
+    ok "branch: $branch" "exists: yes" "commit: $SEH_ORIGIN_SHA"
+  fi
+  if local_branch_exists "$branch"; then
+    sha=$(git rev-parse "refs/heads/$branch")
+    ok "branch: $branch" "exists: yes" "commit: $sha"
+  fi
+  ok "branch: $branch" "exists: no"
+fi
+
+push_on=no
+if git_op_enabled push; then
+  push_on=yes
+fi
+
+push_target() {
+  push_remote
+  if ! out=$(git push --quiet -u "$SEH_REMOTE" "refs/heads/$branch:refs/heads/$branch" 2>&1); then
+    blocked "push of $branch to $SEH_REMOTE failed ($out)" "fix the remote rejection without force, then retry start-target"
+  fi
+}
+
+# Report $1 (ok|unchanged) with created: $2.
+report() {
+  _status=$1
+  set -- "branch: $branch" "created: $2"
+  if [ "$push_on" = "no" ] && [ "$on_origin" = "no" ]; then
+    set -- "$@" "git: push disabled"
+  fi
+  "$_status" "$@"
+}
+
+if local_branch_exists "$branch"; then
+  if [ "$push_on" = "yes" ] && [ "$on_origin" = "no" ]; then
+    push_target
+    report ok no
+  fi
+  report unchanged no
+fi
+
+if [ "$on_origin" = "yes" ]; then
+  if ! out=$(git fetch --quiet origin "$branch" 2>&1); then
+    blocked "could not fetch origin/$branch ($out)" "check the remote and network, then retry start-target"
+  fi
+  if ! out=$(git branch --track "$branch" "origin/$branch" 2>&1); then
+    blocked "could not create $branch from origin/$branch ($out)" "fix the git error, then retry start-target"
+  fi
+  report ok no
+fi
+
+resolve_base_ref "$base" start-target
+if ! out=$(git branch --no-track "$branch" "$SEH_REF" 2>&1); then
+  blocked "could not create $branch from $SEH_REF ($out)" "name another branch or fix the git error, then retry start-target"
+fi
+if [ "$push_on" = "yes" ]; then
+  push_target
+fi
+report ok yes

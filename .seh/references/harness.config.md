@@ -1,0 +1,139 @@
+# `harness.config.json` skeleton
+
+Source of truth at run time is the live project-root `harness.config.json` (valid JSON). `/_setit-se` writes it from this skeleton plus answers. Agents and `.seh/scripts/` **read** it through `.seh/scripts/config`, which merges the user’s **Local override**.
+
+Parseable defaults: `harness.config.json` in this directory. External tracker shape: `harness.tracker.json` for Jira (`kind`: `"jira"`) or `harness.tracker.ado.json` for Azure DevOps Boards (`kind`: `"ado"`). Copy the matching object to `agents.tracker` only when that tracker is connected; omit `agents.tracker` on the files tracker. Exactly one external tracker per project — never Jira and ADO together. Legacy configs without `kind` are treated as Jira when `url` and `user` are present. Never put credentials in either file (tokens live in a local ignored file; never in git, never in chat).
+
+`seh.generatedFrom` is set by setup to the contents of `.seh/VERSION`. `seh.generatedPrefix` is set by setup to the contents of `.seh/PREFIX` (the skill-name prefix; may be empty). `agents.baseBranch` has no value until setup asks (suggested default `dev`). **Empty string or `null` disables git** for the harness: no worktrees, branches, commits or PRs; tasks run sequentially; the git scripts print `UNCHANGED` + `git: disabled` (except `next-task`: `OK` + `git: disabled`). Setup leaves it empty when the project has no git repo or the user answers “no git”. Optional role `rules`; reviewer may use `checklist`. `jiraOffer` is `declined` when they decline the first offer (`null` until then). `agents.brainstorm.consult` is `any` | `significant` (default if unset) | `broad`. `agents.git` (booleans `worktree`, `commit`, `push`, `pr`) says which git operations seh runs; setup asks it in one question when a base branch is set. With a base branch and no `agents.git` all four are `true` (a later `/_setit-se` asks once); with git disabled it is ignored. Chain `pr` ⇒ `push` ⇒ `commit` ⇒ `worktree`: an operation is enabled only when it and every one before it are `true`; a disabled one answers `UNCHANGED` + `git: <op> disabled`, and `/_shipit` needs all four. Off means not automatic: on the user's explicit request, `--user-request "<the user's words>"` on `start-task`, `commit-task`, `push-task` or `open-pr` runs that one operation for that call, also when an earlier one is off; with `worktree` off, a requested `commit-task` on the base branch creates the task branch in that checkout, switches to it and commits (empty value: `BLOCKED:`; words from this session or a launch line carrying them verbatim; seh never adds the flag for its own steps). It does not override git disabled, does not widen who may merge, and does not satisfy the `/_shipit` requirement. `agents.reportChange` (boolean) is asked by setup (proposal `true` when project-root `CHANGELOG.md` exists, else `false`; a later run asks once when the key is missing). At run time a missing key means `true`. `false` means agents write no change entries (the project may still keep a changelog by hand). `record-change` then writes nothing and `commit-task` does not add `CHANGELOG.md` by itself (it still commits it when listed); the flow does not stop. `record-change` puts entries under `## [Unreleased]` → `### Changed` (created above the first `## ` heading when missing). Members themselves are not this template’s job.
+
+`agents.lessons.enabled` (boolean) switches lesson recording by `/_learnthelesson`. A missing key means `true`. The first `/_setit-se` run does not ask about it and does not write it (leave the `lessons` block of this skeleton out of the live file); a later run changes it only when the user asks. It is read at run time: no regeneration. `false`: no proactive offers, recording is `BLOCKED: lessons are disabled — enable them in /_setit-se`, existing lessons stay loaded, listing and removal still work.
+
+Supported hosts are **not** a tree in this config. They live in `hosts.json` in this directory (`.seh/references/hosts.json` after install). Install and `/_setit-se` always write every row. Adding a host is a new row plus a path/frontmatter adapter (rules extension, agent format, `modelSuggest`). Codex is the fourth row: `agentFormat: "codex-toml"` (TOML agents via `codex-adapters.cjs`), `skillHide: "openai-yaml"` (work skills get `agents/openai.yaml`), `rulesIndex: "agents-md"` (a seh-managed section in `AGENTS.md` points at `rulesDir`), skills in `.agents/skills`, invoked as `$<prefix><name>`. OMP is the fifth row: `agentFormat: "omp-md"` (agents via `omp-adapters.cjs`), `skillHide: "frontmatter"`, `skillDedupe: "omp-settings"` (alias entries in `.omp/settings.json`), `rulesExt: ".mdc"`, `hooksShape: "omp-extension"`, skills in `.omp/skills`, invoked as `/<prefix><name>`.
+
+`agents.roles.<role>.model` is a map keyed by host `id`; roles are architect, designer, implementer, consultant, reviewer, critic. `/_setit-se` writes `model:` in that host’s `agentsDir` from that entry only. Do not copy another host’s model. On a `codex-toml` row an empty string `""` is valid and means no change: the live agent has no `model` and the session model is inherited. A legacy string is invalid for generation: migrate first (prefill every host, then confirm per host). `agents.brainstorm.model` uses the same map shape and is written by `/_grillit`, not `/_setit-se`.
+
+## Local override (`harness.config.local.json`)
+
+The user’s own settings: a partial config next to `harness.config.json`, ignored by git, never required. It overrides only these keys; any other key in it is `BLOCKED:` by name:
+
+| Key | Shape |
+|-----|-------|
+| `agents.git` | object with booleans `worktree`, `commit`, `push`, `pr`; may name only some |
+| `agents.roles.<role>.model` | map host `id` → string; may name only some hosts |
+| `agents.lessons.enabled` | boolean |
+| `agents.brainstorm.consult` | `any` \| `significant` \| `broad` |
+| `agents.brainstorm.model` | map host `id` → string |
+| `agents.commitTrailer` | string |
+| `agents.tracker.user` | string; applies only when `harness.config.json` has `agents.tracker` |
+
+Merge: objects merge deeply, arrays and other values replace, nothing can be removed. A partial `agents.git` on a project without that block keeps the other operations on. Team keys (`product`, `agents.baseBranch`, `agents.statuses`, the rest of `agents.tracker`, `agents.docs`, `packsIgnored`, `agents.contentLanguage`, role `rules` / `checklist`, `seh.*`, …) stay in `harness.config.json`.
+
+In a workspace the only local file is the root `harness.config.local.json`, for every project; one in a project is `BLOCKED:`. In a single project a task worktree uses the file of the launch checkout.
+
+Read: `.seh/scripts/config` (merged JSON), `config get <key>` (string raw, anything else JSON), `config where <key>` (file that supplies it). Unset key: no output, exit 3. In a workspace root add `--project <name>`.
+
+Credentials are not config: `harness.credentials.local.json`. The live agent files carry the effective role models, so `seh install` keeps them out of git.
+
+## Skeleton
+
+```json
+{
+  "seh": { "generatedFrom": "", "generatedPrefix": "" },
+  "product": "",
+  "packsIgnored": [],
+  "jiraOffer": null,
+  "agents": {
+    "docs": [],
+    "baseBranch": "",
+    "contentLanguage": "",
+    "statuses": {
+      "todo": "todo",
+      "in progress": "in progress",
+      "implemented": "implemented",
+      "in review": "in review",
+      "done": "done"
+    },
+    "roles": {
+      "architect": { "model": { "claude-code": "opus", "cursor": "cursor-grok-4.6-medium", "opencode": "anthropic/claude-opus-5-5", "codex": "gpt-6-sol" } },
+      "implementer": { "model": { "claude-code": "sonnet", "cursor": "cursor-grok-4.6-medium", "opencode": "anthropic/claude-sonnet-5-5", "codex": "gpt-6.1-sol" } },
+      "designer": { "model": { "claude-code": "sonnet", "cursor": "cursor-grok-4.6-medium", "opencode": "anthropic/claude-sonnet-5-5", "codex": "gpt-6.1-sol" } },
+      "consultant": { "model": { "claude-code": "haiku", "cursor": "composer-2.5", "opencode": "anthropic/claude-haiku-5-5", "codex": "gpt-6-luna" } },
+      "reviewer": { "model": { "claude-code": "sonnet", "cursor": "cursor-grok-4.6-medium", "opencode": "anthropic/claude-sonnet-5-5" } },
+      "critic": { "model": { "claude-code": "sonnet", "cursor": "cursor-grok-4.6-medium", "opencode": "anthropic/claude-sonnet-5-5", "codex": "gpt-6.1-sol" } }
+    },
+    "brainstorm": { "consult": "significant" },
+    "reportChange": true,
+    "lessons": { "enabled": true },
+    "git": { "worktree": true, "commit": true, "push": true, "pr": true }
+  }
+}
+```
+
+When Jira is connected, add `agents.tracker` from `harness.tracker.json` (includes `"kind": "jira"`). When Azure DevOps is connected, use `harness.tracker.ado.json` instead (`"kind": "ado"`; `organizationUrl`, `project`, `workItemTypes` — not Jira `url` / `user` / `projectKey`).
+
+Credentials in `harness.credentials.local.json`: `jiraToken` for Jira; `adoPat` for ADO (may coexist only when the other tracker is disconnected and the unused key is empty). Setup must not require both tokens active at once.
+
+`agents.tracker.write` holds the booleans `create`, `spec`, `prompt`, `log`, `status`; `/_setit-se` asks them in one question with nothing preselected (`null` in the skeletons: not answered yet, treated as a missing block). Reading the tracker (`meta`, `get`) is always on. An action that is ON writes to the work item / issue. An action that is OFF is not done automatically: it is `BLOCKED:` in the script with no HTTP and its artifact falls back to the files tracker (the user’s explicit request still runs it, see below):
+
+| Action | Verbs refused when OFF | When OFF |
+|--------|------------------------|----------|
+| `create` | `create`, `link` | No item; files basename, `tracker:` empty; binding by hand is allowed |
+| `spec` | `set spec` | `docs/features/<basename>.feature.md` |
+| `prompt` | `set prompt` | `docs/prompt/<basename>.prompt.md` |
+| `log` | `set log`, `comment` | `docs/feature-log/<basename>.log.md` |
+| `status` | `transition` | `status:` in local spec frontmatter (`agents.statuses`) |
+
+Log entries and comments are plain text, one per write; a markdown table in them is `BLOCKED:`. `jira` / `ado` convert spec and prompt from markdown to ADF / HTML on `set` and back on `get`, wherever they are mapped (except ADO `history`: sent as plain text).
+
+Mappings are asked only for enabled actions: status keys `todo`…`done` with `status`, `fields.spec` / `prompt` / `log` with the matching action, `issueTypes` / `workItemTypes` with `create`. `statuses.blocker` and `fetchFields` are always asked; `blocker` is required when a `depends` entry is read from the tracker (`null` = no such dependencies). A tracker config with no `write` block is `BLOCKED:` run `/_setit-se`. A config from before 2.0 has no `write` block: a later `/_setit-se` migrates its former read-only switch once (rule in that skill); scripts read only `write`. Same for Jira and ADO.
+
+Explicit user request: OFF means seh does not do the action automatically; when the user explicitly asks for it, seh does it. Pass `--user-request "<the user's words>"` to the write verb or `get`; it lifts the guard for that call only (empty value: `BLOCKED:`). The words come from the user in this session or from a launch line that carries them verbatim; seh never adds the flag for its own steps, in any mode. The write is a one-off copy: repo files stay the source, nothing is synced, local status is unchanged; ask before overwriting a non-empty target field. `get <key> --user-request` reads every part from the tracker. Missing mapping: list values from `meta`, ask, save it to config with the user's consent, run the action; the action stays OFF. A requested `create` binds the task (`tracker:`); a later switch to ON moves local content once and is `BLOCKED:` when both sides are non-empty.
+
+Jira skeleton:
+
+```json
+{
+  "kind": "jira",
+  "write": { "create": false, "spec": false, "prompt": false, "log": false, "status": false },
+  "url": "",
+  "user": "",
+  "projectKey": "",
+  "issueTypes": { "feature": "", "bug": "" },
+  "fields": { "spec": "", "prompt": "", "log": "" },
+  "fetchFields": [],
+  "statuses": {
+    "todo": null,
+    "inProgress": null,
+    "codeReview": null,
+    "inReview": null,
+    "done": null,
+    "blocker": null
+  }
+}
+```
+
+`null` on a tracker status means that step does not transition.
+
+ADO skeleton (`harness.tracker.ado.json`):
+
+```json
+{
+  "kind": "ado",
+  "write": { "create": false, "spec": false, "prompt": false, "log": false, "status": false },
+  "organizationUrl": "",
+  "project": "",
+  "workItemTypes": { "feature": "", "bug": "" },
+  "fields": { "spec": "", "prompt": "", "log": "" },
+  "fetchFields": [],
+  "statuses": {
+    "todo": null,
+    "inProgress": null,
+    "codeReview": null,
+    "inReview": null,
+    "done": null,
+    "blocker": null
+  }
+}
+```
+
+Field map values for ADO: a custom field reference name (`Custom.<Name>`), `description` (`System.Description`), `comment` (work item comments), or `history` (`System.History`).

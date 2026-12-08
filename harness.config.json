@@ -1,6 +1,6 @@
 {
   "seh": {
-    "generatedFrom": "3.0.0",
+    "generatedFrom": "3.1.0",
     "generatedPrefix": "_"
   },
   "product": "Electron desktop app for running several AI agent sessions in parallel",
@@ -57,6 +57,15 @@
         }
       },
       "reviewer": {
+        "model": {
+          "claude-code": "sonnet",
+          "cursor": "cursor-grok-4.6-medium",
+          "opencode": "anthropic/claude-sonnet-5-5",
+          "codex": "gpt-6.1-sol",
+          "omp": "anthropic/claude-sonnet-5-5"
+        }
+      },
+      "critic": {
         "model": {
           "claude-code": "sonnet",
           "cursor": "cursor-grok-4.6-medium",

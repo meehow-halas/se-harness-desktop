@@ -3,17 +3,25 @@ import { StringDecoder } from 'node:string_decoder';
 import { shellQuote } from './command';
 
 // tmux hooks append one line per event to this file; the app reads only what is new.
-// Lines: "pane-died <session> <exit status>" and "session-closed <session>".
+// Lines: "pane-died <session> <exit status> <pane id> <pane pid>" and "session-closed <session>". A pane-died line without
+// a pane id (written before 036) has paneId null; one without a pid (written before the pid was added) has panePid null.
+// The pid tells panes apart across tmux server restarts: a restarted server numbers its panes from %0 again (037-fix).
 
 export type TmuxEvent =
-  | { kind: 'pane-died'; sessionName: string; exitStatus: number | null }
+  | { kind: 'pane-died'; sessionName: string; exitStatus: number | null; paneId: string | null; panePid: number | null }
   | { kind: 'session-closed'; sessionName: string };
 
 export function parseEventLine(line: string): TmuxEvent | null {
-  const [kind = '', sessionName = '', status = ''] = line.trim().split(' ');
+  const [kind = '', sessionName = '', status = '', paneId = '', panePid = ''] = line.trim().split(' ');
   if (sessionName === '') return null;
   if (kind === 'pane-died') {
-    return { kind, sessionName, exitStatus: /^\d+$/.test(status) ? Number(status) : null };
+    return {
+      kind,
+      sessionName,
+      exitStatus: /^\d+$/.test(status) ? Number(status) : null,
+      paneId: /^%\d+$/.test(paneId) ? paneId : null,
+      panePid: /^\d+$/.test(panePid) ? Number(panePid) : null,
+    };
   }
   if (kind === 'session-closed') return { kind, sessionName };
   return null;
@@ -24,7 +32,7 @@ export function hookCommands(eventFile: string): { event: 'pane-died' | 'session
   const target = shellQuote(eventFile);
   const shell = {
     // Verified on tmux 3.8: #{session_name} is set in pane-died; #{hook_session_name} is set in session-closed.
-    'pane-died': `echo 'pane-died #{session_name} #{pane_dead_status}' >> ${target}`,
+    'pane-died': `echo 'pane-died #{session_name} #{pane_dead_status} #{pane_id} #{pane_pid}' >> ${target}`,
     'session-closed': `echo 'session-closed #{hook_session_name}' >> ${target}`,
   };
   return (['pane-died', 'session-closed'] as const).map((event) => ({

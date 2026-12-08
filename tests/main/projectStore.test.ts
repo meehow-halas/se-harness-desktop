@@ -70,7 +70,8 @@ describe('ProjectStore', () => {
   it('stores frame geometry on the workspace and rejects sizes off the 8 px grid', () => {
     const project = ctx.store.createProject({ name: 'P', harnessProfileId: 'p-claude', directory: null });
     const ws = ctx.store.createWorkspace(project.id, { name: 'W', harnessProfileId: 'p-claude', directory: null }, { x: 16, y: 24 });
-    expect(ws.width).toBe(784);
+    // A new frame is one tile column wide (f2eb4eb): 2·8 + 240 + 16.
+    expect(ws.width).toBe(272);
     expect(ws.height).toBe(224);
 
     ctx.store.setGeometry(ws.id, { x: 64, y: 96, width: 1040, height: 392 });

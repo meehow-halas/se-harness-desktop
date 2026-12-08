@@ -27,7 +27,7 @@ import {
   type Frame,
   type Rect,
 } from '../../shared/canvasLayout';
-import { centreOn, gridBackground, scaleOf, tileStale, zoomAround, type CanvasView, wheelZoom } from './canvasView';
+import { centreOn, gridBackground, revealView, scaleOf, tileStale, zoomAround, type CanvasView, wheelZoom } from './canvasView';
 import { STRINGS } from './strings';
 import { workspaceMenuItems, type WorkspaceAction } from './objectMenus';
 import { ZoomControl } from './ZoomControl';
@@ -248,8 +248,9 @@ export function Canvas(props: CanvasProps) {
     commitView(centreOn({ ...latestView.current, zoom }, bounds, size));
   }
 
-  // Focusing a frame (selection or keyboard) scrolls it into view. A request for a frame that is not loaded yet (another
-  // project still loading, 022) waits until the frame arrives; each request is applied once.
+  // Focusing a frame (selection or keyboard) brings it into view: a fully visible frame keeps the view (038 R2). A
+  // request for a frame that is not loaded yet (another project still loading, 022) waits until the frame arrives; each
+  // request is applied once.
   const handledNonce = useRef<number | null>(null);
   const focusHandledRef = useRef(onFocusHandled);
   focusHandledRef.current = onFocusHandled;
@@ -259,8 +260,8 @@ export function Canvas(props: CanvasProps) {
     if (!w) return;
     handledNonce.current = focusRequest.nonce;
     const size = viewportSize();
-    const next = centreOn(latestView.current, rectOf(w), size);
-    commitView(next);
+    const next = revealView(latestView.current, rectOf(w), size);
+    if (next !== latestView.current) commitView(next);
     frameRefs.current.get(w.id)?.focus({ preventScroll: true });
     focusHandledRef.current?.(focusRequest.nonce);
   }, [focusRequest?.nonce, byId]);

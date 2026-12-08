@@ -9,12 +9,19 @@ import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
 import { MAX_CHILDREN_ERROR, createSerialSaver, planMaxChildrenSave, type MaxChildrenSaveResult } from '../sessions/orchestrationView';
 import { Button } from '../ui/Button';
-import { Checkbox, NumberField } from '../ui/Forms';
+import { Checkbox, NumberField, SegmentedControl } from '../ui/Forms';
+import { STRINGS } from '../projects/strings';
+import { DEFAULT_SIDE_PANE_MODE, SIDE_PANE_MODE_KEY, sidePaneModeFrom, type ShellLayoutMode } from '../shells/sessionLayout';
+
+const SIDE_PANE_MODE_ITEMS: readonly { id: ShellLayoutMode; label: string }[] = [
+  { id: 'replace', label: STRINGS.shell.fullView },
+  { id: 'split', label: STRINGS.shell.splitView },
+];
 
 type Load =
   | { state: 'loading' }
   | { state: 'error'; message: string }
-  | { state: 'ready'; toggleOn: boolean; osReports: boolean; maxChildren: number; keepAwakeOn: boolean; keepAwakeState: KeepAwakeState };
+  | { state: 'ready'; toggleOn: boolean; osReports: boolean; maxChildren: number; keepAwakeOn: boolean; keepAwakeState: KeepAwakeState; sidePaneMode: ShellLayoutMode };
 
 // The line under the keep-awake checkbox (007). Nothing when the setting is off.
 export function keepAwakeStatusText(on: boolean, state: KeepAwakeState): string {
@@ -47,14 +54,15 @@ export function GeneralView() {
       window.seh.settings.get(MAX_CHILDREN_KEY, null),
       window.seh.settings.get(KEEP_AWAKE_KEY, false),
       window.seh.app.keepAwakeState(),
+      window.seh.settings.get(SIDE_PANE_MODE_KEY, DEFAULT_SIDE_PANE_MODE),
     ])
-      .then(([osReports, stored, maxStored, keepStored, keepState]) => {
+      .then(([osReports, stored, maxStored, keepStored, keepState, sidePaneStored]) => {
         if (cancelled) return;
         // The same clamp as the app uses when it starts a child, so the field shows the value that applies.
         const maxChildren = clampMaxChildren(maxStored);
         setMaxText(String(maxChildren));
         saverRef.current = createSerialSaver((value) => window.seh.settings.set(MAX_CHILDREN_KEY, value), maxChildren);
-        setLoad({ state: 'ready', toggleOn: stored === true, osReports, maxChildren, keepAwakeOn: keepStored === true, keepAwakeState: keepState });
+        setLoad({ state: 'ready', toggleOn: stored === true, osReports, maxChildren, keepAwakeOn: keepStored === true, keepAwakeState: keepState, sidePaneMode: sidePaneModeFrom(sidePaneStored) });
       })
       .catch((err: unknown) => {
         if (!cancelled) setLoad({ state: 'error', message: err instanceof Error ? err.message : 'Settings could not be read.' });
@@ -78,6 +86,18 @@ export function GeneralView() {
         setLoad((current) => (current.state === 'ready' ? { ...current, keepAwakeOn: previous } : current));
         setSaveError('Could not save this setting. Try again.');
       });
+  }
+
+  // Default side-pane mode (038 R5, D4): saved at once on change. On failure the control reverts and says so.
+  function onSidePaneMode(next: ShellLayoutMode) {
+    if (load.state !== 'ready' || next === load.sidePaneMode) return;
+    const previous = load.sidePaneMode;
+    setLoad({ ...load, sidePaneMode: next });
+    setSaveError(null);
+    window.seh.settings.set(SIDE_PANE_MODE_KEY, next).catch(() => {
+      setLoad((current) => (current.state === 'ready' && current.sidePaneMode === next ? { ...current, sidePaneMode: previous } : current));
+      setSaveError('Could not save this setting. Try again.');
+    });
   }
 
   // While the setting is on, the status line follows the assertion (007).
@@ -189,6 +209,20 @@ export function GeneralView() {
               {load.osReports
                 ? 'Your system reports assistive technology, so screen reader mode is on whatever this setting says.'
                 : 'Turn this on if you use a screen reader and your system does not report it.'}
+            </p>
+          </section>
+
+          <section aria-labelledby="side-pane-heading" className="card">
+            <h3 id="side-pane-heading">Side pane</h3>
+            <SegmentedControl
+              label="Default side-pane mode"
+              value={load.sidePaneMode}
+              onChange={onSidePaneMode}
+              items={SIDE_PANE_MODE_ITEMS}
+              describedBy="side-pane-help"
+            />
+            <p id="side-pane-help" className="help">
+              Used by sessions that have not changed their own mode.
             </p>
           </section>
           <HiddenPathsSetting />

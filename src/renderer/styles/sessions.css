@@ -208,13 +208,19 @@ button.session-tile__open:focus-visible {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  /* The padding is here, not on the xterm host: the fit addon measures the host's full box. */
-  padding: var(--space-2) var(--space-3);
+  /* The padding is here, not on the xterm host: the fit addon measures the host's full box. None on the right: tmux's
+     scrollbar is the last column and sits at the edge. */
+  padding: var(--space-2) 0 var(--space-2) calc(var(--space-3) / 2);
 }
 
 .terminal-view__xterm {
   flex: 1;
   min-height: 0;
+}
+
+/* The width left over after whole columns goes to the left, so nothing is left beside the scrollbar. */
+.terminal-view__xterm .xterm-screen {
+  margin-left: auto;
 }
 
 .terminal-view__overlays {
@@ -444,7 +450,7 @@ button.session-tile__open:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding-left: calc(var(--space-2) + var(--space-1));
+  padding-left: calc(var(--space-2) * 3);
 }
 
 /* Frame header status slot (011): up to 176 px; the counters truncate, the cost slot stays where it is. */
@@ -1184,7 +1190,8 @@ button.archive-restore {
   bottom: 0;
   left: 50%;
   width: 1px;
-  background: var(--border, currentColor);
+  /* The same hairline colour as the sidebar's edge (.pane-splitter). */
+  background: var(--color-border);
   transform: translateX(-50%);
 }
 
@@ -1203,11 +1210,17 @@ button.archive-restore {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  /* The side pane takes the sidebar's tone; its terminal and Files split read --term-bg, so it is set here too. */
+  --term-bg: var(--color-side-pane-bg);
+  background: var(--color-side-pane-bg);
 }
 
 .side-pane--full {
   flex: 1;
   width: 100%;
+  /* A full-body pane of a workspace or project sits in the viewport, which is not a flex container: it fills its height
+     like .open-view does. */
+  height: 100%;
 }
 
 .side-pane--split {
@@ -1220,16 +1233,11 @@ button.archive-restore {
   gap: 8px;
   min-height: var(--control-h-sm);
   padding: 4px 8px;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .side-pane__title {
   font-weight: var(--weight-strong);
-}
-
-.side-pane__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .side-pane__spacer {
@@ -1255,13 +1263,31 @@ button.archive-restore {
 }
 
 /* Files pane (031): a read-only tree in the side pane. */
+/* Compact segmented control (like the project tabs): the selected kind is a raised chip on a recessed track. */
 .side-pane__kinds {
   display: inline-flex;
-  gap: var(--space-1);
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--color-track);
+  box-shadow: var(--shadow-pressed);
 }
-.side-pane__kinds [aria-pressed="true"] {
+.side-pane__kinds > button.ghost {
+  min-height: 0;
+  height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-muted);
+  font: var(--text-caption);
+  box-shadow: none;
+}
+.side-pane__kinds > button.ghost[aria-pressed="true"] {
+  background: var(--color-surface);
   color: var(--color-fg);
   font-weight: var(--weight-strong);
+  box-shadow: var(--selection-tab);
 }
 .files-panel {
   display: flex;
@@ -1277,12 +1303,6 @@ button.archive-restore {
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
 }
-.files-panel__name {
-  color: var(--color-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .files-panel__banner,
 .files-panel__skeleton {
   display: flex;
@@ -1294,7 +1314,8 @@ button.archive-restore {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: var(--space-1) 0;
+  /* Room at the end for the refresh button, so rows do not run under it. */
+  padding: var(--space-1) var(--space-5) var(--space-1) 0;
 }
 .files-row {
   display: flex;
@@ -1347,4 +1368,252 @@ button.archive-restore {
 .open-view__session.is-drop-target {
   outline: 2px dashed var(--color-accent);
   outline-offset: -4px;
+}
+
+/* Files previewer (032): code view and syntax colours. Colours come from the --syntax-* tokens only (D7). */
+.files-preview__code .hljs-keyword,
+.files-preview__code .hljs-selector-tag,
+.files-preview__code .hljs-meta .hljs-keyword { color: var(--syntax-keyword); }
+.files-preview__code .hljs-string,
+.files-preview__code .hljs-regexp,
+.files-preview__code .hljs-template-tag { color: var(--syntax-string); }
+.files-preview__code .hljs-comment,
+.files-preview__code .hljs-quote,
+.files-preview__code .hljs-meta { color: var(--syntax-comment); }
+.files-preview__code .hljs-number,
+.files-preview__code .hljs-literal { color: var(--syntax-number); }
+.files-preview__code .hljs-title,
+.files-preview__code .hljs-function,
+.files-preview__code .hljs-section { color: var(--syntax-function); }
+.files-preview__code .hljs-type,
+.files-preview__code .hljs-class,
+.files-preview__code .hljs-name { color: var(--syntax-type); }
+.files-preview__code .hljs-built_in,
+.files-preview__code .hljs-attr,
+.files-preview__code .hljs-symbol { color: var(--syntax-builtin); }
+.files-preview__code .hljs-variable,
+.files-preview__code .hljs-tag,
+.files-preview__code .hljs-attribute { color: var(--syntax-variable); }
+
+/* Files area split (032): previewer left, tree right, a draggable separator between them. */
+.files-split {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+.files-split__preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 0 0 auto;
+}
+.files-split__tree {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+/* The Files split uses the same splitter as the session view (open-view__splitter). */
+.files-split {
+  background: var(--term-bg);
+  color: var(--term-fg);
+}
+.files-panel__tree {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+/* The refresh button sits in the tree's top corner and takes no row of its own (032). */
+.files-panel__refresh {
+  position: absolute;
+  top: var(--space-1);
+  /* Clear of the tree's scrollbar, which sits at the far edge of the column. */
+  inset-inline-end: 14px;
+  z-index: 1;
+}
+
+/* Previewer (032) */
+.files-preview {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+.files-preview--empty,
+.files-preview__centered-block,
+.files-preview__centered {
+  color: var(--color-muted);
+}
+.files-preview--empty {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.files-preview__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--color-border);
+  min-width: 0;
+}
+.files-preview__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-fg);
+}
+.files-preview__switch {
+  display: flex;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.files-preview__switch-btn {
+  min-width: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  padding: 0 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-fg);
+  cursor: pointer;
+}
+.files-preview__switch-btn[aria-pressed='true'] {
+  background: var(--color-selected);
+  border-color: var(--color-accent);
+}
+.files-preview__switch-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.files-preview__switch-btn:focus-visible,
+.files-preview__content:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+.files-preview__strip {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-fg);
+  background: var(--color-neutral-bg);
+}
+.files-preview__content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: transparent;
+  color: var(--color-fg);
+}
+.files-preview__code {
+  display: flex;
+  align-items: stretch;
+}
+.files-preview__gutter {
+  flex: 0 0 auto;
+  padding: 8px 8px 8px 8px;
+  text-align: right;
+  color: var(--color-muted);
+  font: var(--text-preview);
+  white-space: pre;
+  user-select: none;
+  -webkit-user-select: none;
+  border-right: 1px solid var(--color-border);
+}
+.files-preview__text {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 8px;
+  font: var(--text-preview);
+  white-space: pre;
+  color: var(--color-fg);
+}
+.files-preview__centered {
+  margin: 0;
+  padding: 16px;
+  text-align: center;
+}
+.files-preview__centered-block {
+  padding: 16px;
+}
+.files-preview__meta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0 0 12px;
+}
+.files-preview__meta dt {
+  color: var(--color-muted);
+}
+.files-preview__meta dd {
+  margin: 0;
+  color: var(--color-fg);
+}
+.files-preview__image-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background-color: var(--color-canvas);
+}
+.files-preview__image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.files-preview__markdown {
+  padding: 8px 12px;
+  line-height: 1.5;
+}
+.files-preview__markdown .md-link {
+  color: var(--color-accent);
+  text-decoration: underline;
+  cursor: default;
+}
+.files-preview__markdown pre {
+  padding: 8px;
+  overflow: auto;
+  background: var(--color-canvas);
+  font: var(--text-preview);
+}
+.files-preview__markdown table {
+  border-collapse: collapse;
+}
+.files-preview__markdown th,
+.files-preview__markdown td {
+  border: 1px solid var(--color-border);
+  padding: 2px 6px;
+}
+.files-preview__table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font: var(--text-caption);
+}
+.files-preview__table th {
+  position: sticky;
+  top: 0;
+  background: var(--term-bg);
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+  padding: 4px 8px;
+}
+.files-preview__table td {
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+.files-preview__row--mismatch td {
+  background: var(--color-error-bg);
+}
+.files-preview__mismatch {
+  color: var(--color-error);
 }

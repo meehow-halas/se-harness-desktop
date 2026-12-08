@@ -32,7 +32,6 @@ brainstorming/poc/.cursor/
 # PoC: lockfile and results not needed for review
 brainstorming/poc/electron-poc/package-lock.json
 brainstorming/poc/electron-poc/results-rebuilt.json
-.seh/
 harness.credentials.local.json
 
 # Build output
@@ -67,3 +66,9 @@ harness.config.local.json
 .omp/agents/designer.md
 .omp/agents/implementer.md
 .omp/agents/reviewer.md
+.seh/local/
+.claude/agents/critic.md
+.cursor/agents/critic.md
+.opencode/agents/critic.md
+.codex/agents/critic.toml
+.omp/agents/critic.md

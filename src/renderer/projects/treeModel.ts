@@ -29,3 +29,17 @@ export function expandedAfterClick(expanded: readonly string[], id: string, show
   if (!expanded.includes(id)) return [...expanded, id];
   return shown ? expanded.filter((x) => x !== id) : [...expanded];
 }
+
+// The expanded workspaces after a click on a workspace's chevron (035 req. 3): only that workspace changes.
+export function workspaceToggled(expanded: readonly string[], id: string): string[] {
+  return expanded.includes(id) ? expanded.filter((x) => x !== id) : [...expanded, id];
+}
+
+// Workspaces whose first session was just added (035 req. 4): the count went from 0 to more than 0 since it was last
+// seen. A workspace not seen before (the first read after start) is not expanded: only a change counts.
+export function firstSessionAdded(
+  previous: Readonly<Record<string, number>>,
+  current: Readonly<Record<string, number>>,
+): string[] {
+  return Object.keys(current).filter((id) => previous[id] === 0 && current[id] > 0);
+}

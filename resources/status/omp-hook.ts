@@ -2,8 +2,8 @@
 // Each mapped event is sent to the sehd-hook helper as `sehd-hook omp <event>`, with the event's data as JSON on stdin.
 // The helper always exits 0 and never blocks omp; a missing SEHD_HOOK (not started by the app) makes this a no-op.
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 
 const OMP_EVENTS = ['agent_start', 'agent_end', 'tool_approval_requested', 'session_shutdown'] as const;
 // Registered below with its own handler: before_agent_start (021) sends the prompt text, the events above send no text.
@@ -48,7 +48,117 @@ function isSubagent(ctx: unknown): boolean {
   return typeof file === 'string' && existsSync(`${dirname(file)}.jsonl`);
 }
 
+// 037: the branch line. Read from the HEAD file of this checkout's git directory (no git process, node built-ins only).
+// `.git` is a directory, or a file `gitdir: <path>` (a linked worktree); the walk starts at the project directory.
+function gitDirOf(start: string): string | null {
+  let dir = start;
+  for (;;) {
+    const dotGit = join(dir, '.git');
+    try {
+      const stat = statSync(dotGit);
+      if (stat.isDirectory()) return dotGit;
+      if (stat.isFile()) {
+        const match = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
+        return match ? resolve(dir, match[1].trim()) : null;
+      }
+    } catch {
+      // No .git entry here: go up one level.
+    }
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+// `⑂ <name>`, or `⑂ detached <sha7>` (Q7: the glyph of omp's own git segment); null when HEAD cannot be read (no line).
+function branchLine(gitDir: string): string | null {
+  try {
+    const head = readFileSync(join(gitDir, 'HEAD'), 'utf8').trim();
+    const ref = /^ref:\s*refs\/heads\/(.+)$/.exec(head);
+    if (ref?.[1]) return `\u2442 ${ref[1]}`;
+    if (/^[0-9a-f]{40,64}$/i.test(head)) return `\u2442 detached ${head.slice(0, 7)}`;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+type StatusUi = { setStatus?: (key: string, text: string | undefined) => void; theme?: unknown };
+
+// Q7: the line in the theme's muted colour when the hook context has a theme API (`ui.theme.fg(colour, text)`, omp
+// 19.4.8); without one, or when it fails, plain text: never raw ANSI codes of our own.
+function muted(ui: StatusUi, text: string): string {
+  try {
+    const theme = ui.theme;
+    if (typeof theme !== 'object' || theme === null) return text;
+    const fg: unknown = (theme as { fg?: unknown }).fg;
+    if (typeof fg !== 'function') return text;
+    const out: unknown = fg.call(theme, 'muted', text);
+    return typeof out === 'string' ? out : text;
+  } catch {
+    return text;
+  }
+}
+
+function statusUiOf(ctx: unknown): StatusUi | undefined {
+  const ui = fieldsOf(ctx).ui;
+  return typeof ui === 'object' && ui !== null ? (ui as StatusUi) : undefined;
+}
+
+// The directory watch: git replaces HEAD by rename, so the directory is watched and only its HEAD events are read. Several
+// events for one change are merged by a short timer (unref, so it does not keep omp alive); setStatus runs only on change.
+const BRANCH_STATUS_KEY = 'seh-git-branch';
+// omp draws hook statuses from column 0, below its status bar, which starts one column in: the line is indented to match.
+// omp trims the status text (sanitizeStatusText), so a plain space is dropped; U+2800 (Braille blank) is one empty cell
+// that trim and the control-character filters keep.
+const BRANCH_INDENT = '\u2800';
+const BRANCH_DEBOUNCE_MS = 100;
+
+// Returns the stop function: closes the watcher and drops a pending debounce timer, so no setStatus follows the stop.
+function startBranchWatch(gitDir: string, ui: StatusUi): () => void {
+  let shown: string | null = null;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const refresh = (): void => {
+    if (stopped) return;
+    const line = branchLine(gitDir);
+    if (line === null || line === shown) return;
+    shown = line;
+    ui.setStatus?.(BRANCH_STATUS_KEY, BRANCH_INDENT + muted(ui, line));
+  };
+  refresh();
+  let watcher: FSWatcher | null = null;
+  try {
+    watcher = watch(gitDir, { persistent: false }, (_event, name) => {
+      if (name !== null && name !== 'HEAD') return;
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(refresh, BRANCH_DEBOUNCE_MS);
+      timer.unref?.();
+    });
+    watcher.on('error', () => undefined);
+  } catch {
+    watcher = null;
+  }
+  return () => {
+    stopped = true;
+    if (timer !== undefined) clearTimeout(timer);
+    watcher?.close();
+  };
+}
+
 export default function sehStatusHook(pi: { on: (event: string, handler: (e: unknown, ctx?: unknown) => void) => void }): void {
+  let stopBranchWatch: (() => void) | null = null;
+  // 037: one watcher per session, started on session_start; never in a subagent (it shares this process).
+  pi.on('session_start', (_e: unknown, ctx?: unknown) => {
+    if (isSubagent(ctx)) return;
+    stopBranchWatch?.();
+    stopBranchWatch = null;
+    const ui = statusUiOf(ctx);
+    const cwd = fieldsOf(ctx).cwd;
+    const gitDir = gitDirOf(typeof cwd === 'string' ? cwd : process.cwd());
+    if (ui === undefined || gitDir === null) return;
+    stopBranchWatch = startBranchWatch(gitDir, ui);
+  });
   // Collected per response and sent with agent_end: each hook call is its own process, so a separate usage event could
   // arrive after agent_end. agent_end's own `messages` holds the earlier turns too, so it is not summed.
   let usage: Record<string, unknown>[] = [];
@@ -72,6 +182,10 @@ export default function sehStatusHook(pi: { on: (event: string, handler: (e: unk
         if (event === 'agent_end' && usage.length > 0) send('subagent_usage', { usage });
         if (event === 'agent_end') usage = [];
         return;
+      }
+      if (event === 'session_shutdown') {
+        stopBranchWatch?.();
+        stopBranchWatch = null;
       }
       // Only agent_end carries data (willContinue for the status mapping, usage for 013); the rest send an empty object.
       const data = event === 'agent_end' ? { willContinue: fieldsOf(e).willContinue ?? null, usage } : {};

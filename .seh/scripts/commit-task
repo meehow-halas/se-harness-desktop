@@ -1,0 +1,183 @@
+#!/bin/sh
+# commit-task <task> [--message <text>] [--user-request <words>] [--] <path> ...
+# git add of the listed paths only, then git commit on the task branch.
+# After an update-from-base merge, --message may be omitted (finishes the merge).
+# Reads project-root harness.config.json. When agents.reportChange is true or
+# missing, a changed CHANGELOG.md at the project root is added too. Otherwise
+# (false, invalid, or unreadable) nothing extra is added; listed paths always are.
+# Commit disabled in agents.git: UNCHANGED, unless --user-request carries the
+# user's explicit request. With the worktree operation also off, such a request
+# made on the base branch creates the task branch from HEAD in this checkout,
+# switches to it (uncommitted changes stay), and commits there.
+# No rebase, reset, or force.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=1
+. "$(dirname "$0")/lib-project.sh"
+
+git_gate
+require_git
+
+task=
+message=
+paths=
+user_request=
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    --message)
+      if [ $# -lt 2 ]; then
+        blocked "missing value for --message" "pass commit-task <task> --message <text> -- <path> ..."
+      fi
+      message=$2
+      shift 2
+      ;;
+    --user-request)
+      require_user_request "${2-}"
+      user_request=$2
+      shift 2
+      ;;
+    --)
+      shift
+      while [ $# -gt 0 ]; do
+        paths="$paths
+$1"
+        shift
+      done
+      ;;
+    --*)
+      blocked "unknown option $1" "usage: commit-task <task> [--message <text>] [--] <path> ..."
+      ;;
+    *)
+      if [ -z "$task" ]; then
+        task=$1
+        shift
+      else
+        paths="$paths
+$1"
+        shift
+      fi
+      ;;
+  esac
+done
+
+require_task "$task"
+read_base_branch
+base=$SEH_BASE_BRANCH
+require_not_base "$task" "$base"
+git_op_gate commit "$user_request"
+resolve_task_branch "$task"
+branch=$SEH_BRANCH
+
+# Without a worktree nobody else makes the task branch: a requested commit does.
+create_branch=no
+if [ -n "$user_request" ] && [ "$(current_branch)" = "$base" ] && ! git_op_enabled worktree; then
+  create_branch=yes
+  if local_branch_exists "$task" || remote_branch_exists "$task"; then
+    if ! branch_is_historical "$task"; then
+      blocked "task branch $task already exists" "check it out, then retry commit-task"
+    fi
+    branch=$(next_task_branch "$task")
+  fi
+else
+  require_on_task "$branch"
+fi
+
+flag=$(read_report_change 2>/dev/null) || flag=
+changelog=$(project_root)/CHANGELOG.md
+
+if [ -z "$paths" ]; then
+  blocked "no paths listed" "pass the files to add and commit"
+fi
+
+in_merge=no
+if [ -f "$(git rev-parse --git-dir)/MERGE_HEAD" ]; then
+  in_merge=yes
+fi
+
+# Check before switching: a refused or empty commit leaves the checkout alone.
+if [ "$create_branch" = "yes" ]; then
+  changed=no
+  set -f
+  old_ifs=$IFS
+  IFS='
+'
+  for p in $paths; do
+    [ -n "$p" ] || continue
+    if [ ! -e "$p" ] && ! git ls-files --error-unmatch "$p" >/dev/null 2>&1; then
+      blocked "path $p does not exist" "pass paths that were changed on this task"
+    fi
+    if [ -n "$(git status --porcelain -- "$p" 2>/dev/null)" ]; then
+      changed=yes
+    fi
+  done
+  IFS=$old_ifs
+  set +f
+  if [ "$changed" = "no" ]; then
+    unchanged "branch: $base" "commit: none"
+  fi
+  if ! out=$(git checkout -q -b "$branch" 2>&1); then
+    blocked "could not create $branch ($out)" "fix the git error, then retry commit-task"
+  fi
+fi
+
+added=no
+set -f
+old_ifs=$IFS
+IFS='
+'
+for p in $paths; do
+  [ -n "$p" ] || continue
+  if [ ! -e "$p" ]; then
+    if ! git ls-files --error-unmatch "$p" >/dev/null 2>&1; then
+      blocked "path $p does not exist" "pass paths that were changed on this task"
+    fi
+  fi
+  if ! out=$(git add -- "$p" 2>&1); then
+    blocked "git add failed ($out)" "fix the listed paths and retry commit-task"
+  fi
+  added=yes
+done
+IFS=$old_ifs
+set +f
+
+if [ "$flag" = "true" ] && [ -n "$(git status --porcelain -- "$changelog" 2>/dev/null)" ]; then
+  if ! out=$(git add -- "$changelog" 2>&1); then
+    blocked "git add failed ($out)" "fix CHANGELOG.md and retry commit-task"
+  fi
+  added=yes
+fi
+
+if [ "$added" = "no" ]; then
+  blocked "no paths listed" "pass the files to add and commit"
+fi
+
+if git diff --cached --quiet && [ "$in_merge" = "no" ]; then
+  unchanged "branch: $branch" "commit: none"
+fi
+
+trailer=$(read_commit_trailer)
+
+if [ "$in_merge" = "yes" ] && [ -z "$message" ]; then
+  if [ -n "$trailer" ]; then
+    printf '\n%s\n' "$trailer" >> "$(git rev-parse --git-dir)/MERGE_MSG"
+  fi
+  if ! out=$(git commit --no-edit 2>&1); then
+    blocked "git commit failed ($out)" "resolve the merge, then retry commit-task"
+  fi
+else
+  if [ -z "$message" ]; then
+    message=$task
+  fi
+  if [ -n "$trailer" ]; then
+    message="$message
+
+$trailer"
+  fi
+  if ! out=$(git commit -m "$message" 2>&1); then
+    blocked "git commit failed ($out)" "set git user.name and user.email if needed, then retry commit-task"
+  fi
+fi
+
+sha=$(git rev-parse --short HEAD)
+ok "branch: $branch" "commit: $sha"
