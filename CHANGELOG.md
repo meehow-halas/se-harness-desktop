@@ -9,6 +9,7 @@
 ### Fixed
 
 - Deleting a workspace while its session view is open closes that view, so the empty-workspace state no longer shows over a session of the archived workspace
+- Archiving a workspace or project stops its running sessions and records them as ended before they are archived. A session whose exit was not yet recorded no longer blocks permanent delete of the archived workspace ("has a running session")
 
 ## [0.10.0] - 2026-12-08
 

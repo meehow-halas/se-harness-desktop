@@ -593,6 +593,17 @@ describe('hook events', () => {
     expect(ended.exitReason).toBeNull();
   });
 
+  // The caller archives the session right after end() returns: archived rows are skipped by reconciliation, so the
+  // row must already be recorded as ended when end() resolves.
+  it('end() resolves with the row already ended, without a later reconcile', async () => {
+    const { svc } = makeService();
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await waitFor(async () => (await tmuxServer.panes()).find((p) => p.sessionName === session.tmuxName)?.pid);
+    const ended = await svc.end(session.id);
+    expect(ended.status).toBe('exited');
+    expect(ended.exitReason).toBe('killed');
+  });
+
   it('End session ends as killed from the event file alone', async () => {
     const { svc } = makeService();
     const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));

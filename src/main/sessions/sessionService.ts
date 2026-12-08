@@ -255,9 +255,16 @@ export class SessionService {
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'ESRCH') throw err;
       }
-      if (await this.paneStopped(id, session.tmuxName, pane.pid, waitMs)) return this.require(id);
+      if (await this.paneStopped(id, session.tmuxName, pane.pid, waitMs)) return this.settledAfterStop(id);
     }
     throw new Error('The process is still running, or tmux did not confirm that it stopped.');
+  }
+
+  // The pane is gone or dead, but its exit event may not be drained yet. A row left running would be invisible to
+  // reconciliation once the caller archives it (listLive skips archived rows), so it is recorded here.
+  private async settledAfterStop(id: string): Promise<Session> {
+    if (this.require(id).status === 'running') await this.reconcile();
+    return this.require(id);
   }
 
   // Resume (036): restarts the harness on its stored conversation in the same session row. Goes through the start queue.
