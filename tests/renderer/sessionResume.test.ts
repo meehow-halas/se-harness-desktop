@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionDto, SessionStatusDto } from '../../src/shared/api';
-import { resumesOnOpen } from '../../src/renderer/sessions/useSessionResume';
+import { plainResumeReason, resumesOnOpen } from '../../src/renderer/sessions/useSessionResume';
 import { menuActionsFor, openViewActionsFor } from '../../src/renderer/sessions/sessionMenu';
 
 // 036: lost and exited sessions resume on open; a killed one only by the Resume action; running and archived never.
@@ -28,6 +28,17 @@ describe('resume on open', () => {
     ['exited', false, false],
   ] as const)('status %s, resumable %s: auto %s', (status, resumable, expected) => {
     expect(resumesOnOpen(session(status, resumable))).toBe(expected);
+  });
+});
+
+describe('failure reason', () => {
+  it('drops the IPC wrapper and keeps the main-process reason', () => {
+    const wrapped = "Error invoking remote method 'sessions:resume': Error: The session directory does not exist: /x/gone";
+    expect(plainResumeReason(wrapped)).toBe('The session directory does not exist: /x/gone');
+  });
+
+  it('leaves a plain reason unchanged', () => {
+    expect(plainResumeReason('This session is still running.')).toBe('This session is still running.');
   });
 });
 

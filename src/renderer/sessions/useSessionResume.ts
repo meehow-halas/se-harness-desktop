@@ -9,6 +9,11 @@ export type ResumeState = { kind: 'idle' } | { kind: 'resuming'; id: string } | 
 const RESUME_COLS = 120;
 const RESUME_ROWS = 40;
 
+// The reason a resume failed, as the user reads it: the IPC wrapper that Electron adds to a main-process error is removed.
+export function plainResumeReason(message: string): string {
+  return message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
+}
+
 // Lost and exited sessions resume when opened (no button). A session the user ended (killed) resumes only by Resume.
 export function resumesOnOpen(session: SessionDto): boolean {
   return session.resumable === true && (session.status === 'lost' || session.status === 'exited');
@@ -36,7 +41,7 @@ export function useSessionResume(
       },
       (err: unknown) => {
         inFlight.current = null;
-        setState({ kind: 'failed', id, reason: err instanceof Error ? err.message : 'Try again later.' });
+        setState({ kind: 'failed', id, reason: err instanceof Error ? plainResumeReason(err.message) : 'Try again later.' });
       },
     );
   }, []);
