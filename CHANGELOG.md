@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.2] - 2026-12-09
+
+### Fixed
+
+- Shift+Enter in a session terminal sends Alt+Enter (ESC CR) too, so omp inserts a newline; on macOS Cmd+Enter does the same
+
 ## [0.11.1] - 2026-12-09
 
 ### Fixed

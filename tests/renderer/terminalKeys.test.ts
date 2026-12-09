@@ -44,8 +44,11 @@ describe('chordFor', () => {
 describe('enterSequenceFor', () => {
   it.each([
     ['macOS Cmd+Enter sends ESC CR', key('Enter', { metaKey: true }), true, '\x1b\r'],
+    ['macOS Shift+Enter sends ESC CR', key('Enter', { shiftKey: true }), true, '\x1b\r'],
+    ['Windows Shift+Enter sends ESC CR', key('Enter', { shiftKey: true }), false, '\x1b\r'],
     ['plain Enter is left to xterm', key('Enter'), true, null],
     ['Cmd+Shift+Enter is not this chord', key('Enter', { metaKey: true, shiftKey: true }), true, null],
+    ['Ctrl+Shift+Enter is not this chord', key('Enter', { ctrlKey: true, shiftKey: true }), false, null],
     ['Cmd+Ctrl+Enter is not this chord', key('Enter', { metaKey: true, ctrlKey: true }), true, null],
     ['Windows Ctrl+Enter is not this chord', key('Enter', { ctrlKey: true }), false, null],
     ['Windows Meta+Enter is not this chord', key('Enter', { metaKey: true }), false, null],

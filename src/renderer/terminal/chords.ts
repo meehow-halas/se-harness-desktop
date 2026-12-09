@@ -31,10 +31,12 @@ export function chordFor(e: KeyLike, isMac: boolean): TerminalChord | null {
   return null;
 }
 
-// Cmd+Enter on macOS sends Alt+Enter (ESC CR): xterm.js sends a plain CR for it, so the harness never sees a newline key.
-// Returns the bytes to send, or null when the key is not this chord.
+// Cmd+Enter on macOS and Shift+Enter on any platform send Alt+Enter (ESC CR): omp reads that as a newline, and xterm.js
+// sends a plain CR for both, which submits. Returns the bytes to send, or null when the key is not one of these.
 export function enterSequenceFor(e: KeyLike, isMac: boolean): string | null {
-  if (isMac && e.key === 'Enter' && e.metaKey && !e.ctrlKey && !e.shiftKey) return '\x1b\r';
+  if (e.key !== 'Enter' || e.ctrlKey) return null;
+  if (isMac && e.metaKey && !e.shiftKey) return '\x1b\r';
+  if (!e.metaKey && e.shiftKey) return '\x1b\r';
   return null;
 }
 
