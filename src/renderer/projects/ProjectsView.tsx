@@ -84,7 +84,7 @@ import { quickStartFor } from '../sessions/quickStart';
 import { viewportCells } from '../sessions/viewportCells';
 import { Banner } from '../ui/Banner';
 import { LoadError, PendingWorkspaces, sessionsState, type SessionsRead } from './loadStates';
-import { expandedAfterClick, firstSessionAdded, treeError, treeWorkspaces, workspaceToggled } from './treeModel';
+import { expandedAfterClick, firstSessionAdded, sessionsNewestFirst, treeError, treeWorkspaces, workspaceToggled } from './treeModel';
 import { TreeSessionRow } from './TreeSessionRow';
 import { SkeletonRows } from '../ui/Skeleton';
 import { Icon, type IconName } from '../ui/Icon';
@@ -1893,7 +1893,10 @@ export function ProjectsView() {
 
   // The sessions of a workspace as its tree rows list them (035): the canvas list for the shown project, else the list
   // read for the open project. Undefined until read.
-  const sessionsOf = (workspaceId: string): SessionDto[] | undefined => sessionsByWorkspace[workspaceId] ?? knownSessions[workspaceId];
+  const sessionsOf = (workspaceId: string): SessionDto[] | undefined => {
+    const list = sessionsByWorkspace[workspaceId] ?? knownSessions[workspaceId];
+    return list && sessionsNewestFirst(list);
+  };
 
   // Tree: Up/Down move across visible nodes (projects, workspaces, and the session rows of expanded workspaces); Tab visits each row.
   // Up/Down move; Right/Left expand and collapse; Left on a session moves to its workspace; Enter opens a session.

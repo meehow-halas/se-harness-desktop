@@ -1,4 +1,18 @@
-import type { WorkspaceDto } from '../../shared/api';
+import type { SessionDto, WorkspaceDto } from '../../shared/api';
+
+// The session rows of a workspace in the sidebar: newest creation first. Equal times keep the store order (stable sort);
+// an unparsable creation time counts as oldest. Only the sidebar uses this; the store and other session lists keep their order.
+export function sessionsNewestFirst(sessions: readonly SessionDto[]): SessionDto[] {
+  const time = (s: SessionDto): number => {
+    const t = Date.parse(s.createdAt);
+    return Number.isNaN(t) ? -Infinity : t;
+  };
+  return [...sessions].sort((a, b) => {
+    const ta = time(a);
+    const tb = time(b);
+    return tb < ta ? -1 : tb > ta ? 1 : 0;
+  });
+}
 
 // Every open project lists its workspaces in the tree, not only the one on the canvas (004).
 

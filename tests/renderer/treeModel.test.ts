@@ -1,8 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { expandedAfterClick, treeError, treeWorkspaces } from '../../src/renderer/projects/treeModel';
-import type { WorkspaceDto } from '../../src/shared/api';
+import { expandedAfterClick, sessionsNewestFirst, treeError, treeWorkspaces } from '../../src/renderer/projects/treeModel';
+import type { SessionDto, WorkspaceDto } from '../../src/shared/api';
 
 const ws = (id: string): WorkspaceDto => ({ id }) as WorkspaceDto;
+const s = (id: string, createdAt: string): SessionDto => ({ id, createdAt }) as SessionDto;
+
+describe('sidebar session order', () => {
+  it('lists the newest session first, whatever order the store returned (oldest first)', () => {
+    const fromStore = [s('a', '2026-12-01T10:00:00Z'), s('b', '2026-12-05T10:00:00Z'), s('c', '2026-12-09T10:00:00Z')];
+    expect(sessionsNewestFirst(fromStore).map((x) => x.id)).toEqual(['c', 'b', 'a']);
+  });
+
+  it('puts a session created later at the top, and keeps the input unchanged', () => {
+    const list = [s('old', '2026-11-01T00:00:00Z')];
+    const after = [...list, s('new', '2026-12-09T08:00:00Z')];
+    expect(sessionsNewestFirst(after)[0].id).toBe('new');
+    expect(after.map((x) => x.id)).toEqual(['old', 'new']);
+  });
+
+  it('keeps the store order for sessions created at the same time', () => {
+    const same = '2026-12-09T08:00:00Z';
+    expect(sessionsNewestFirst([s('x', same), s('y', same)]).map((x) => x.id)).toEqual(['x', 'y']);
+  });
+});
 
 describe('project tree', () => {
   it('lists the workspaces of a project that is not the shown one', () => {

@@ -1,7 +1,7 @@
 ---
 id: 042-bug-sidebar-session-order-newest-first
 title: Sidebar lists sessions newest first in every workspace
-status: todo
+status: done
 type: bug
 depends: []
 relates: []
@@ -36,7 +36,7 @@ Sessions under a workspace in the sidebar tree appear in the wrong order. The us
 - UX: session rows in a workspace look and behave as before (same row layout, hover, selected and status states); only their order differs.
 - UX: no new group, divider, label, sort control or other UI text is added to the sidebar.
 - UX: a newly created session appears as the first row of its workspace immediately, with no animation or transition.
-- UX: keyboard navigation of the sidebar tree (arrow keys) and any shortcut that targets "next/previous session" in the sidebar move in the visible top-to-bottom order.
+- UX: keyboard navigation of the sidebar tree (arrow keys) moves in the visible top-to-bottom order. The "next/previous session" shortcut keeps its existing order (not changed by this fix).
 - UX: when the list reorders, the selected session stays selected and the focused row keeps focus.
 
 ## Architectural decisions
@@ -50,5 +50,5 @@ Sessions under a workspace in the sidebar tree appear in the wrong order. The us
 - No new UI: no grouping, divider, label or sort control. Archived and ended sessions stay in the same list. Reason: the fix is order only; extra controls widen scope.
 - Row look and states unchanged (layout, hover, selected, status). Reuse the existing row component as is. Reason: avoids visual regression.
 - A new session is inserted at the top at once, without animation. Reason: instant feedback, no motion to make accessible or to reduce.
-- Keyboard/tree navigation and shortcut targets follow the visual order; selection and focus stay on the current session when the list reorders. Reason: the visible order is the mental model for keyboard and screen reader users (WCAG 2.2 meaningful sequence, focus not lost).
+- Keyboard/tree navigation follows the visual order; the "next/previous session" shortcut keeps its existing order (user decision: the visible order feels unnatural for shortcuts). Selection and focus stay on the current session when the list reorders. Reason: the visible order is the mental model for tree navigation (WCAG 2.2 meaningful sequence, focus not lost).
 - No new UI text, so no i18n keys are added.
