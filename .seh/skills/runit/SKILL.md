@@ -130,7 +130,9 @@ Run `.seh/scripts/start-task <task>` from the launch checkout (with a target: `s
 
 R5 applies to Implementer: stop the pipeline and report.
 
-On success, status is `implemented`. Continue to stage 3 without pausing.
+**No stop between phases.** This session runs the Implementer inline, so it does not end the turn or report between phases, or between the last phase and the **Close-out**. Only a `BLOCKED:` line or a `Q<n>` question (R5) stops the pipeline. "Better not in one go", context size, "needs reading more files" or the number of phases left are not stops.
+
+On success (the Implementer ran its **Close-out**), status is `implemented`. Keep its open items (`open:` items with category and evidence) and its "handed off" list for the final report. Continue to stage 3 without pausing.
 
 ### 3. Implementation exists → Reviewer
 
@@ -141,6 +143,8 @@ Follow R4 for the live Reviewer file (`<agentsDir>/reviewer.md`). One review rou
 Pass the same `Mode:`, the task key, and `Worktree: <abs>` (when stage 2 did not run in this session, run `.seh/scripts/start-task <task> --existing` (with a target add `--target <branch>`) first: it reuses the worktree or attaches the task branch and never creates one; git or `worktree` disabled: no `start-task`, no `Worktree:`). Add `Auto-merge: yes` only under the rule in *Auto-merge*; otherwise do not merge.
 
 R5 applies to Reviewer (including interactive acceptance): stop the pipeline and report.
+
+Report each ❌ from the Reviewer's *Close-out check* on its own: the open item or claim it challenges and the Reviewer's evidence. Do not fold them into a count.
 
 - No open ❌ → stage 5.
 - Open ❌ → stage 4.
@@ -159,6 +163,12 @@ Do not start a fourth Reviewer round.
 - `interactive`: stop on agent questions (already handled). After a clean review, Reviewer waits for explicit acceptance, then the enabled git operations (commit, push, PR, return to base). Do not merge unless *Auto-merge* applies.
 - `critical` / `autonomous`: a clean Reviewer run is acceptance. Report the PR URL (with a git operation disabled: what the Reviewer says is left to the user; and the merge result when *Auto-merge* applies). Do not merge otherwise.
 - `autonomous`: the final report asks nothing. List the agents' recorded decisions (`Q<n>`) as done facts; no follow-up question, no choice buttons, no "should I change X?". The user changes a decision with a new request.
+
+The final report, in every mode and also at a stop, has:
+
+- **Open items**: each open item from the Implementer's last **Close-out**, with its category (`decision Q<n>`, `environment`, `deferred`, `pre-existing`) and evidence, and the Reviewer's verdict on it: ❌ with its evidence when a close-out ❌ names it, otherwise accepted. None → say "none".
+- **Handed off**: work left to another role on purpose (the change record to the Reviewer). Not an open item.
+- The Implementer's `/_learnthelesson` offer for a new verification method, when it made one (an offer, not a question in `autonomous`).
 
 The Reviewer runs the enabled git operations and sets `done`; the final report names what a disabled one left (uncommitted worktree path and branch, local commit, or pushed branch without PR). Without `Auto-merge: yes` the user merges it on GitHub. With it, the Reviewer merges through `merge-pr`; report `merged` (URL), or the final `BLOCKED:` line from `merge-pr`. This skill is finished.
 

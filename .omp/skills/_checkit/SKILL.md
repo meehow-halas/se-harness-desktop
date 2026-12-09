@@ -104,6 +104,8 @@ Do not merge. After a clean accepted review, the Reviewer may open a PR; this sk
 
 Read each status from its store (R6), then report each task key, ✅/⚠️/❌, status, `worktree:` (git and `worktree` enabled only), and any script `OK` / `UNCHANGED` / `BLOCKED:` lines.
 
+Each ❌ from the Reviewer's *Close-out check* is listed on its own: the open item or claim it challenges and the Reviewer's evidence (for example "`open: e2e not run — environment` has no attempt" or "says X cannot run: `<command>` shows it is available"). Do not fold them into a count or drop the evidence.
+
 - Open ❌ → offer `/_doit` (those items only, same list) or `/_runit` for a single task. Do not start them unless the user already asked to fix in this invocation.
 - Clean review accepted → the Reviewer ran the enabled git operations and set `done` (git or `worktree` disabled: no commit or PR, only the change record and `done`). Report the PR URL when there is one; with an operation disabled, pass on what the Reviewer says is left to the user (uncommitted worktree path and branch, local commit, or pushed branch without PR). Nothing left for this skill; the user merges on GitHub, and that does not reopen the task.
 - Update finished → report; do not review unless they also asked for review (they did not: this invocation was update only).

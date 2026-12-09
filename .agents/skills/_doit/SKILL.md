@@ -1,6 +1,6 @@
 ---
 name: _doit
-description: Run the Implementer (Consultant loop inside) for one or more existing specs. Use when the user wants already-specified work built, coded or fixed, even without naming the skill; also when the user runs /_doit. Same skill for features and bugs.
+description: Run the Implementer (Consultant loop inside) for one or more existing specs. Use when the user wants already-specified work built, coded or fixed, even without naming the skill; also when the user runs $_doit. Same skill for features and bugs.
 ---
 
 # $_doit
@@ -113,8 +113,18 @@ N>1 in this session (no fan-out): run the tasks one after another in dependency 
 
 R5 applies per task: a `BLOCKED:` or `Q<n>` from the Implementer stops that task; report it and continue with the next one.
 
-When all phases have `continue`, the Implementer sets status `implemented` and appends its log row, each in its store. Do not set `in review` or `done`. Do not start Reviewer.
+**No stop between phases.** This session runs the Implementer inline, so it does not end the turn or report between phases, or between the last phase and the **Close-out**. Only a `BLOCKED:` line or a `Q<n>` question (R5) ends a task early. "Better not in one go", context size, "needs reading more files" or the number of phases left are not stops.
+
+When all phases have `continue`, the Implementer runs its **Close-out**, then sets status `implemented` and appends its log row, each in its store. Do not set `in review` or `done`. Do not start Reviewer.
 
 ## After Implementer finishes
 
-Report each task key, its `worktree:` (git and `worktree` enabled only), and the status read from its store after the run: `implemented`, or unchanged with a `null` tracker map (or that task’s `BLOCKED:`). Offer `$_checkit` (one Reviewer round, same list) or `$_runit` for a single leftover. Do **not** start review.
+Report per task:
+
+- the task key, its `worktree:` (git and `worktree` enabled only), and the status read from its store after the run: `implemented`, or unchanged with a `null` tracker map (or that task’s `BLOCKED:` / `Q<n>`);
+- Consultant verdict per phase;
+- **Open items**: each open item from the Implementer's **Close-out** with its category (`decision Q<n>`, `environment`, `deferred`, `pre-existing`) and its evidence, as the Implementer logged it (`open:` items). None → say "none". An item without a category or evidence is shown as it is, marked "no category" or "no evidence": the Reviewer turns it into ❌;
+- **Handed off**: work left to another role on purpose (the change record to the Reviewer). Not an open item;
+- the Implementer's `$_learnthelesson` offer for a new verification method, when it made one.
+
+Offer `$_checkit` (one Reviewer round, same list) or `$_runit` for a single leftover. Do **not** start review.

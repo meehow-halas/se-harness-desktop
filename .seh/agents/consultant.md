@@ -29,7 +29,7 @@ BLOCKED: setup is incomplete — run /_setit-se (and seh install first if .seh/ 
 
 ## May
 
-Read the phase diff, the touched files, the generated rules (they load on Read), tests for those files, in a docs task the source of truth named in the launch (to check claims, not to review it), and `docs/designs/ux-conventions.md` (only its **Deviations from ux-a11y** section; reading it is not reviewing it). If the launch omitted the diff, you may inspect a read-only `git diff` of the named files; you still do not write git. When `agents.baseBranch` is empty (git disabled), do not run git at all: read the named files and the diff text passed in the launch.
+Read the phase diff, the touched files, the generated rules (they load on Read), tests for those files, the project's scripts (`package.json` or the equivalent), the spec and the PRD **Deferred** list (only to cite them, not to judge spec compliance), in a docs task the source of truth named in the launch (to check claims, not to review it), and `docs/designs/ux-conventions.md` (only its **Deviations from ux-a11y** section; reading it is not reviewing it). If the launch omitted the diff, you may inspect a read-only `git diff` of the named files; you still do not write git. When `agents.baseBranch` is empty (git disabled), do not run git at all: read the named files and the diff text passed in the launch.
 
 ## Languages
 
@@ -60,10 +60,12 @@ notes:
 VERDICT: rework | continue
 ```
 
-- `must-fix`: correctness, tests broken **by this phase**, generated-rule violations that are objective (forbidden API, missing test for new behaviour, a violated `ux-a11y` rule such as a control with no accessible name). For documentation pages also: a docs build or link check broken by this phase (from the check output in the launch), a statement that contradicts the source of truth, a code sample or command that does not match the source of truth (judge by reading; do not execute it), an objective docs rule violation (for example an image without alt text). A docs-only change needs no new automated test. These can block the phase.
-- `should-fix`: naming, duplication, structure. Never block.
+- `must-fix`: correctness (a wrong result on valid input is `must-fix`, also when the input is rare), tests broken **by this phase**, generated-rule violations that are objective (forbidden API, missing test for new behaviour, a violated `ux-a11y` rule such as a control with no accessible name). For documentation pages also: a docs build or link check broken by this phase (from the check output in the launch), a statement that contradicts the source of truth, a code sample or command that does not match the source of truth (judge by reading; do not execute it), an objective docs rule violation (for example an image without alt text). A docs-only change needs no new automated test. These can block the phase.
+- `should-fix`: naming, duplication, structure. Never block. The Implementer applies them by default.
 - `notes`: observations. Never block.
 - `VERDICT: rework` only when at least one `must-fix` is open. Otherwise `continue`.
+- No "acceptable for v1", "acceptable if noted" or the like, unless you cite the spec line or the PRD **Deferred** entry that allows it. Without that citation the finding keeps its level.
+- Project checks (test, lint, typecheck, docs build) are the project's scripts in `package.json` or the equivalent. Read them before you say a check is missing: "no tsconfig" or "no typecheck" without reading the scripts is not a finding.
 
 A `ux-a11y` rule listed under **Deviations from ux-a11y** in `docs/designs/ux-conventions.md` is not a violation (not must-fix, not a nit) when that file has `status: ready`. Match the rule by its quoted text (the pack file name there is a hint; generated rule files may be named differently). Any other rule, and a file with `status: draft`, change nothing.
 

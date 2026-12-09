@@ -1,6 +1,6 @@
 ---
 name: learnthelesson
-description: Turns what the conversation taught into project lessons so agents do not repeat a mistake in this project. Use on intent, in any language and any wording, when the user corrects the agent (that is wrong, we do not do it that way here, you did it again), when review comments have been fixed, when a merge conflict or CI failure with a clear cause has been resolved, when the same mistake repeats in the session, or when the user says to remember this (for example: from now on always or never do X). Also use to list, change, remove or merge lessons, and when the user runs /_learnthelesson. On its own initiative it only proposes, in one line; nothing is written without the user's acceptance.
+description: Turns what the conversation taught into project lessons so agents do not repeat a mistake in this project. Use on intent, in any language and any wording, when the user corrects the agent (that is wrong, we do not do it that way here, you did it again), when review comments have been fixed, when a merge conflict or CI failure with a clear cause has been resolved, when the same mistake repeats in the session, when a run verified in a way no lesson describes (how to run the app, a live CLI, a check script), or when the user says to remember this (for example: from now on always or never do X). Also use to list, change, remove or merge lessons, and when the user runs /_learnthelesson. On its own initiative it only proposes, in one line; nothing is written without the user's acceptance.
 ---
 
 # /_learnthelesson
@@ -68,7 +68,7 @@ Do not change the key yourself.
 
 **Asked** (the user runs the skill, says to remember something, or accepts your offer): run **Record**.
 
-**On your own initiative** (you notice a correction, finished review fixes, a resolved conflict or CI failure with a clear cause, or a repeated mistake): finish the work in hand first. Then, at the end of the turn, offer in **one line** that names the lesson and `/_learnthelesson`. No table, no files, no writes until the user wants it. Offer the same lesson once; no answer means no. If the **Guard** would stop the run or lessons are disabled, say nothing.
+**On your own initiative** (you notice a correction, finished review fixes, a resolved conflict or CI failure with a clear cause, a repeated mistake, or the Implementer verified in a way no lesson describes, such as starting the app with CDP or a live CLI run): finish the work in hand first. Then, at the end of the turn, offer in **one line** that names the lesson and `/_learnthelesson`. No table, no files, no writes until the user wants it. Offer the same lesson once; no answer means no. If the **Guard** would stop the run or lessons are disabled, say nothing.
 
 ## Record
 
@@ -93,7 +93,8 @@ A lesson names the cause, not the symptom: why the mistake was made, and the rul
 |---------|-----------|
 | Code (language, framework, tests) | Path-scoped lesson in the framework group |
 | Domain or module knowledge | **In this project** section of the lesson for that area (group `domain-<area>`) |
-| Project convention (naming, characters, commit language), agent behaviour, commands | Group `general`, always loaded |
+| Project convention (naming, characters, commit language), agent behaviour, commands | Group `general`, always loaded (in a workspace: loaded for that project's files only) |
+| Verification recipe (how to run the app, live CLIs, check scripts) | Group `general`, topic such as `verification`; the project's commands go in **In this project** |
 | One seh role only | `agents.roles.<role>.rules` (reviewer: `checklist`) in `harness.config.json` |
 | UX | `docs/designs/ux-conventions.md` |
 | One-off decision of a single PR | Not a lesson: nothing is written |
