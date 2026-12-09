@@ -13,7 +13,7 @@ function shellItem(run: () => void, shellDisabled: boolean): MenuItem {
     key: 'shell',
     label: STRINGS.shell.open,
     disabled: shellDisabled,
-    detail: shellDisabled ? STRINGS.shell.noDirectory : undefined,
+    hint: shellDisabled ? STRINGS.shell.noDirectory : undefined,
     onSelect: run,
   };
 }
@@ -24,7 +24,7 @@ function filesItem(run: () => void, filesDisabled: boolean): MenuItem {
     key: 'files',
     label: STRINGS.files.browse,
     disabled: filesDisabled,
-    detail: filesDisabled ? STRINGS.files.noDirectory : undefined,
+    hint: filesDisabled ? STRINGS.files.noDirectory : undefined,
     onSelect: run,
   };
 }

@@ -114,6 +114,12 @@ function cleanDirectory(directory: unknown): string | null {
   return directory;
 }
 
+// A project always has a directory: workspaces and sessions without their own inherit it.
+function cleanProjectDirectory(directory: unknown): string {
+  if (directory === null || directory === undefined || directory === '') throw new ValidationError('Project directory is required.');
+  return cleanDirectory(directory) as string;
+}
+
 function cleanHarness(id: unknown): string {
   if (typeof id !== 'string' || id.length === 0) throw new ValidationError('Choose a harness profile.');
   return id;
@@ -152,7 +158,7 @@ export class ProjectStore implements ProfileReferences {
       id: randomUUID(),
       name: cleanName(input.name, 'Project'),
       harnessProfileId: cleanHarness(input.harnessProfileId),
-      directory: cleanDirectory(input.directory),
+      directory: cleanProjectDirectory(input.directory),
       createdAt: this.now(),
       deletedAt: null,
     };
@@ -169,7 +175,7 @@ export class ProjectStore implements ProfileReferences {
       ...current,
       name: cleanName(input.name, 'Project'),
       harnessProfileId: cleanHarness(input.harnessProfileId),
-      directory: cleanDirectory(input.directory),
+      directory: cleanProjectDirectory(input.directory),
     };
     this.db
       .prepare('UPDATE projects SET name = ?, harness_profile_id = ?, directory = ? WHERE id = ?')

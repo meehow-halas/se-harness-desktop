@@ -47,7 +47,7 @@ export function sessionMenuItems(
     label: LABEL[action],
     shortcut: chords[action],
     disabled: action === 'shell' && shellDisabled,
-    detail: action === 'shell' && shellDisabled ? STRINGS.shell.noDirectory : undefined,
+    hint: action === 'shell' && shellDisabled ? STRINGS.shell.noDirectory : undefined,
     danger: action === 'delete',
     separatorBefore: action === 'delete',
     onSelect: () => run(action),

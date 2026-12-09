@@ -1,10 +1,16 @@
 # Changelog
 
-## [0.11.2] - 2026-12-09
+## [0.12.0] - 2026-12-09
 
 ### Fixed
 
 - Shift+Enter in a session terminal sends Alt+Enter (ESC CR) too, so omp inserts a newline; on macOS Cmd+Enter does the same
+- Saving a new project while a session view is open closes that view and shows the canvas with the project selected (the "No workspaces in this project" state), instead of staying on the session
+
+### Changed
+
+- Disabled "Open shell" and "Browse files" in the project and workspace menus show "No directory set" as a tooltip and accessible description, not as a second visible line
+- A project needs a directory on create and on edit (the Save button stays disabled until one is chosen); workspaces and sessions may still leave theirs empty and inherit the project's. Existing projects without a directory are not changed
 
 ## [0.11.1] - 2026-12-09
 

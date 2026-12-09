@@ -1663,6 +1663,8 @@ export function ProjectsView() {
       ? await window.seh.projects.update(editing.id, input)
       : await window.seh.projects.create(input);
     setProjects((list) => (editing ? list.map((p) => (p.id === saved.id ? saved : p)) : [...list, saved]));
+    // Saving shows the canvas with the project selected, even when a session view was open (it would otherwise hide the empty-project state).
+    showCanvas();
     setSelection({ kind: 'project', id: saved.id });
     setAnnouncement('Project saved');
     toasts.show({ text: 'Project saved', retry: null });

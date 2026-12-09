@@ -38,10 +38,10 @@ describe('shell directory (029 cwd rule, D5)', () => {
   it('shows the shell entry disabled with the reason when the scope has no directory', () => {
     const items = workspaceMenuItems(() => undefined, true);
     const shell = items.find((i) => i.key === 'shell');
-    expect(shell).toMatchObject({ disabled: true, detail: 'No directory set' });
+    expect(shell).toMatchObject({ disabled: true, hint: 'No directory set' });
     const enabled = workspaceMenuItems(() => undefined).find((i) => i.key === 'shell');
     expect(enabled).toMatchObject({ disabled: false });
     const tile = sessionMenuItems(['open', 'shell'], () => undefined, {}, true).find((i) => i.key === 'shell');
-    expect(tile).toMatchObject({ disabled: true, detail: 'No directory set' });
+    expect(tile).toMatchObject({ disabled: true, hint: 'No directory set' });
   });
 });

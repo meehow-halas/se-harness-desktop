@@ -37,9 +37,20 @@ describe('ProjectStore', () => {
   });
 
   it('refuses a project without a name', () => {
-    expect(() => ctx.store.createProject({ name: '   ', harnessProfileId: 'p-claude', directory: null })).toThrow(
+    expect(() => ctx.store.createProject({ name: '   ', harnessProfileId: 'p-claude', directory: ctx.dirA })).toThrow(
       /name is required/,
     );
+  });
+
+  it('refuses a project without a directory on create and on update', () => {
+    expect(() => ctx.store.createProject({ name: 'P', harnessProfileId: 'p-claude', directory: null })).toThrow(
+      'Project directory is required.',
+    );
+    const project = ctx.store.createProject({ name: 'P', harnessProfileId: 'p-claude', directory: ctx.dirA });
+    expect(() => ctx.store.updateProject(project.id, { name: 'P', harnessProfileId: 'p-claude', directory: null })).toThrow(
+      'Project directory is required.',
+    );
+    expect(ctx.store.getProject(project.id)?.directory).toBe(ctx.dirA);
   });
 
   it('refuses a directory that does not exist, with the path in the message', () => {
@@ -50,10 +61,10 @@ describe('ProjectStore', () => {
   });
 
   it('keeps a changed project harness away from existing workspaces, and a new workspace takes the value given', () => {
-    const project = ctx.store.createProject({ name: 'P', harnessProfileId: 'p-claude', directory: null });
+    const project = ctx.store.createProject({ name: 'P', harnessProfileId: 'p-claude', directory: ctx.dirA });
     const first = ctx.store.createWorkspace(project.id, { name: 'W1', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 0 });
 
-    ctx.store.updateProject(project.id, { name: 'P', harnessProfileId: 'p-cursor', directory: null });
+    ctx.store.updateProject(project.id, { name: 'P', harnessProfileId: 'p-cursor', directory: ctx.dirA });
 
     expect(ctx.store.getWorkspace(first.id)?.harnessProfileId).toBe('p-claude');
     const second = ctx.store.createWorkspace(project.id, { name: 'W2', harnessProfileId: 'p-cursor', directory: null }, { x: 0, y: 0 });
@@ -61,14 +72,14 @@ describe('ProjectStore', () => {
   });
 
   it('lets a workspace take a harness different from its project', () => {
-    const project = ctx.store.createProject({ name: 'P', harnessProfileId: 'p-claude', directory: null });
+    const project = ctx.store.createProject({ name: 'P', harnessProfileId: 'p-claude', directory: ctx.dirA });
     const ws = ctx.store.createWorkspace(project.id, { name: 'W', harnessProfileId: 'p-cursor', directory: null }, { x: 0, y: 0 });
     expect(ws.harnessProfileId).toBe('p-cursor');
     expect(ctx.store.getProject(project.id)?.harnessProfileId).toBe('p-claude');
   });
 
   it('stores frame geometry on the workspace and rejects sizes off the 8 px grid', () => {
-    const project = ctx.store.createProject({ name: 'P', harnessProfileId: 'p-claude', directory: null });
+    const project = ctx.store.createProject({ name: 'P', harnessProfileId: 'p-claude', directory: ctx.dirA });
     const ws = ctx.store.createWorkspace(project.id, { name: 'W', harnessProfileId: 'p-claude', directory: null }, { x: 16, y: 24 });
     // A new frame is one tile column wide (f2eb4eb): 2·8 + 240 + 16.
     expect(ws.width).toBe(272);
@@ -84,7 +95,7 @@ describe('ProjectStore', () => {
   });
 
   it('reassigns projects and workspaces when a profile is removed (003 hook) and reports them as users', () => {
-    const project = ctx.store.createProject({ name: 'P', harnessProfileId: 'p-claude', directory: null });
+    const project = ctx.store.createProject({ name: 'P', harnessProfileId: 'p-claude', directory: ctx.dirA });
     ctx.store.createWorkspace(project.id, { name: 'W', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 0 });
 
     expect(ctx.store.usedBy('p-claude').map((u) => u.kind).sort()).toEqual(['project', 'workspace']);
