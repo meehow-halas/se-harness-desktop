@@ -1,7 +1,7 @@
 ---
 id: 040-bug-harness-input-focus-after-file-drop
 title: Focus stays in the harness input after dropping a file from Files
-status: todo
+status: done
 type: bug
 depends: []
 relates: []

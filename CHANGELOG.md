@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.1] - 2026-12-09
+
+### Fixed
+
+- After a Files drop onto the harness (Split), keyboard focus moves to the harness input
+
 ## [0.12.0] - 2026-12-09
 
 ### Fixed

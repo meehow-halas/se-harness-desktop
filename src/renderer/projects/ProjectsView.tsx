@@ -698,9 +698,8 @@ export function ProjectsView() {
   // harness in Replace, and focus goes to the harness terminal. Split keeps the pane.
   function insertIntoHarness(absolutePaths: string[]): void {
     if (openSession === null || sessionLayoutNow === null) return;
-    terminalRef.current?.paste(insertText(absolutePaths));
+    pasteIntoHarness(absolutePaths);
     if (displayedMode(sessionLayoutNow, bodyPx) === 'replace') updateSessionLayout({ shellShown: false });
-    requestAnimationFrame(() => terminalRef.current?.focus());
     setAnnouncement(STRINGS.files.inserted);
   }
 
@@ -716,7 +715,15 @@ export function ProjectsView() {
     if (!e.dataTransfer.types.includes(FILES_DRAG_TYPE)) return;
     e.preventDefault();
     const paths = parseDraggedPaths(e.dataTransfer.getData(FILES_DRAG_TYPE));
-    if (paths.length > 0) terminalRef.current?.paste(insertText(paths));
+    if (paths.length === 0) return;
+    pasteIntoHarness(paths);
+  }
+
+  // Pastes the paths into the harness input (no Enter) and moves focus there; the focus is deferred one frame so it
+  // wins over the browser's post-drop focus handling. Shared by "Insert path into session" and a Files drop (040).
+  function pasteIntoHarness(absolutePaths: string[]): void {
+    terminalRef.current?.paste(insertText(absolutePaths));
+    requestAnimationFrame(() => terminalRef.current?.focus());
   }
 
   // Terminal and Files chords on a workspace or project pane that fills the body: the same rule as in a session (031),
