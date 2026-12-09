@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordFor, copyChordText, copyHintText, selectionModifierText, type KeyLike } from '../../src/renderer/terminal/chords';
+import { chordFor, copyChordText, copyHintText, enterSequenceFor, selectionModifierText, type KeyLike } from '../../src/renderer/terminal/chords';
 import { decodeOsc52 } from '../../src/renderer/terminal/osc52';
 import { focusOnAttach } from '../../src/renderer/terminal/TerminalView';
 
@@ -37,6 +37,20 @@ describe('chordFor', () => {
     ['Cmd+Ctrl+Shift+C is not a chord on macOS', key('C', { metaKey: true, ctrlKey: true, shiftKey: true }), true],
   ])('%s', (_label, event, isMac) => {
     expect(chordFor(event, isMac)).toBeNull();
+  });
+});
+
+// Cmd+Enter on macOS is Alt+Enter (ESC CR) for omp; plain Enter and other Enter modifiers are left to xterm.js.
+describe('enterSequenceFor', () => {
+  it.each([
+    ['macOS Cmd+Enter sends ESC CR', key('Enter', { metaKey: true }), true, '\x1b\r'],
+    ['plain Enter is left to xterm', key('Enter'), true, null],
+    ['Cmd+Shift+Enter is not this chord', key('Enter', { metaKey: true, shiftKey: true }), true, null],
+    ['Cmd+Ctrl+Enter is not this chord', key('Enter', { metaKey: true, ctrlKey: true }), true, null],
+    ['Windows Ctrl+Enter is not this chord', key('Enter', { ctrlKey: true }), false, null],
+    ['Windows Meta+Enter is not this chord', key('Enter', { metaKey: true }), false, null],
+  ])('%s', (_label, event, isMac, expected) => {
+    expect(enterSequenceFor(event, isMac)).toBe(expected);
   });
 });
 

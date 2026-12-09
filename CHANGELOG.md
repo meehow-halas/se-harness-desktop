@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.1] - 2026-12-09
+
+### Fixed
+
+- Cmd+Enter in a session terminal sends Alt+Enter (ESC CR), so omp inserts a newline instead of submitting; the app's terminal (xterm.js) sent a plain Enter for it
+
 ## [0.11.0] - 2026-12-08
 
 ### Changed
