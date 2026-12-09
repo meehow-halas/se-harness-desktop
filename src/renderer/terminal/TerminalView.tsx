@@ -4,7 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
-import { chordFor, copyHintText, isMacPlatform } from './chords';
+import { chordFor, copyHintText, enterSequenceFor, isMacPlatform } from './chords';
 import { matchShortcut, platformOf } from '../../shared/shortcuts';
 import { decodeOsc52 } from './osc52';
 import { followTheme, terminalLook, terminalTheme } from './terminalTheme';
@@ -241,6 +241,12 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     // App chords are taken before the harness sees them (006 D9). Returning false keeps xterm from handling the key.
     term.attachCustomKeyEventHandler((e) => {
       if (e.type !== 'keydown') return true;
+      const enter = enterSequenceFor(e, isMacPlatform());
+      if (enter !== null) {
+        e.preventDefault();
+        if (canSendInput(exited, readOnlyRef.current)) api.input(enter);
+        return false;
+      }
       const chord = chordFor(e, isMacPlatform());
       // Other app shortcuts (018) are taken too: xterm must not send them to the harness; the window handler runs them.
       if (chord === null) return matchShortcut(e, platformOf(isMacPlatform())) === null;
