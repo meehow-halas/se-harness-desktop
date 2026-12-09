@@ -91,6 +91,7 @@ export const IPC = {
   sessionsVisibility: 'sessions:visibility',
   clipboardWrite: 'clipboard:write',
   clipboardRead: 'clipboard:read',
+  clipboardReadFiles: 'clipboard:read-files',
   sessionSearch: 'sessions:search',
   sessionJump: 'sessions:jump',
   appAccessibilityEnabled: 'app:accessibility-enabled',
@@ -331,6 +332,8 @@ export interface FilesApi {
   watch(scope: ShellScopeDto, relPath: string): Promise<void>;
   unwatch(scope: ShellScopeDto, relPath: string): Promise<void>;
   onChanged(listener: (event: FilesChangedEvent) => void): () => void;
+  // The absolute path of a File dropped from the OS (041). A sandboxed renderer cannot read it, so the preload resolves it.
+  pathForFile(file: File): string;
 }
 
 // Opens a link in the system browser. Only http and https links are opened (006 D9, Cmd/Ctrl+click in the terminal).
@@ -378,6 +381,8 @@ export interface NotificationsApi {
 export interface ClipboardApi {
   writeText(text: string): Promise<void>;
   readText(): Promise<string>;
+  // Absolute paths of files copied in a file manager (041); [] when the clipboard holds no file.
+  readFilePaths(): Promise<string[]>;
 }
 
 // Open view (006): one attached session at a time. Output and exit come back as events.

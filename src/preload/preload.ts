@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { QuitChoice, QuitRequest } from '../shared/lifecycle';
 import {
   IPC,
@@ -42,6 +42,7 @@ const api: SehApi = {
   clipboard: {
     writeText: (text: string) => ipcRenderer.invoke(IPC.clipboardWrite, text),
     readText: () => ipcRenderer.invoke(IPC.clipboardRead),
+    readFilePaths: () => ipcRenderer.invoke(IPC.clipboardReadFiles),
   },
   shell: {
     openExternal: (url: string) => ipcRenderer.invoke(IPC.shellOpenExternal, url),
@@ -122,6 +123,7 @@ const api: SehApi = {
     readPreview: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesReadPreview, scope, relPath),
     watch: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesWatch, scope, relPath),
     unwatch: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesUnwatch, scope, relPath),
+    pathForFile: (file: File) => webUtils.getPathForFile(file),
     onChanged: (listener: (event: FilesChangedEvent) => void) => {
       const wrapped = (_event: IpcRendererEvent, payload: FilesChangedEvent): void => listener(payload);
       ipcRenderer.on(IPC.filesChanged, wrapped);

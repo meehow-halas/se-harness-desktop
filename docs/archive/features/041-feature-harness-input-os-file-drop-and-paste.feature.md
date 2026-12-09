@@ -1,7 +1,7 @@
 ---
 id: 041-feature-harness-input-os-file-drop-and-paste
 title: Drop and paste files from the OS into the harness input
-status: todo
+status: done
 type: feature
 depends: []
 relates: [040-bug-harness-input-focus-after-file-drop]
@@ -23,7 +23,7 @@ Files can reach the harness input only by dragging from the session Files panel 
 - A drop of non-file content (text, images with no file path) and a drop with no resolvable path do nothing: no insertion, no focus change.
 - Focus behaviour after the drop follows spec 040 (focus goes to the harness input after a valid drop).
 - The drag/drop and paste handling must work under the existing renderer isolation (`contextIsolation: true`, `sandbox: true`); resolving a dropped or copied `File` to a path happens through the preload/main boundary, not by loosening those settings.
-- Open question Q1 (see log): whether paste must also work for files copied in apps other than a file manager. Default in this spec: paste inserts paths for whatever file references the system clipboard holds, whichever app put them there; no per-app detection or filtering. Items with no file path (for example a copied image bitmap) insert nothing.
+- Open question Q1 (see log): whether paste must also work for files copied in apps other than a file manager. Default in this spec: paste inserts paths for whatever file references the system clipboard holds, whichever app put them there; no per-app detection or filtering. Items with no file path (for example a copied image bitmap) insert nothing. Amendment (user decision): when the clipboard holds no text and no file list (an image), paste sends Ctrl+V to the harness, which reads its own clipboard image.
 
 ## Acceptance criteria
 
@@ -57,7 +57,7 @@ Files can reach the harness input only by dragging from the session Files panel 
 - D6: Paste is the Cmd/Ctrl+V chord in the harness terminal (the existing paste handler, `src/renderer/terminal/TerminalView.tsx:229`, which today reads text through the clipboard IPC). It first asks main for the clipboard file list; with a file list it gives the same result as the drop (same `insertText` format, same focus step). When the clipboard holds both a file list and text, the file list wins (a file manager often also puts the file name as text). Text-only paste keeps today's route unchanged. The shell pane is unchanged. — keyboard users get full parity with the pointer path.
 - D7: A drop or paste with no resolvable path (text, bitmap, unreadable file) is silent: no insertion, no error, no announcement, no focus change. When only some files resolve, the resolvable paths are inserted and the rest are skipped silently. — nothing actionable for the user, avoids noise.
 - D8: The feature adds no new control, label, tooltip or UI text; no i18n strings are added. — the interaction is gesture and shortcut only.
-- D9: Layout is unchanged by a drop or paste (no switch of Split/Replace, no shell pane change); the drop target is the harness pane in Split only. — scope of spec 041; the Files-panel behaviour stays as before.
+- D9 (amended by user decision): Layout is unchanged by a drop or paste (no switch of Split/Replace, no shell pane change); the drop target is the harness pane whenever the harness is shown, in Split and in Replace (harness only). — scope of spec 041; the Files-panel behaviour stays as before.
 
 ## Open questions
 

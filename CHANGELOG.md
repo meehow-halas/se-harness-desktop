@@ -1,6 +1,17 @@
 # Changelog
 
-## [0.12.1] - 2026-12-09
+## [Unreleased]
+
+### Changed
+
+- 041-feature-harness-input-os-file-drop-and-paste (2026-12-09): Drop and paste OS files into the harness input: paths inserted from Finder/file manager drops (Split and Replace) and clipboard file lists; image paste sends Ctrl+V
+
+## [0.13.0] - 2026-12-09
+
+### Added
+
+- Files dragged from Finder or the Linux file manager onto the harness pane (Split or harness only) insert their absolute paths into the harness input, as a Files drop does; the pane highlights as a drop target
+- Cmd/Ctrl+V in the harness terminal with files copied in a file manager inserts their absolute paths; copied text pastes as before; an image on the clipboard is passed to the harness as Ctrl+V, so it pastes the image itself
 
 ### Fixed
 

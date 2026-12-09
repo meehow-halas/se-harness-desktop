@@ -7,6 +7,7 @@ import '@xterm/xterm/css/xterm.css';
 import { chordFor, copyHintText, enterSequenceFor, isMacPlatform } from './chords';
 import { matchShortcut, platformOf } from '../../shared/shortcuts';
 import { decodeOsc52 } from './osc52';
+import { filePasteText } from '../files/filesModel';
 import { followTheme, terminalLook, terminalTheme } from './terminalTheme';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
@@ -96,6 +97,9 @@ interface TerminalViewProps {
   channel?: TerminalChannel;
   // The process ended (shell 029, D8): the view turns read-only and tells its owner the exit code.
   onExited?: (exitCode: number) => void;
+  // The harness view (041 D6): a paste takes the files on the clipboard first, as their paths, before text. Read once when
+  // the terminal is created; changing it later has no effect until the view remounts.
+  pastesFiles?: boolean;
 }
 
 // The open view (006 D6, D8): one attached xterm over the viewport. Size comes from the fit addon; the tmux window
@@ -103,7 +107,7 @@ interface TerminalViewProps {
 // back to the DOM renderer without blocking output or input. Copy comes from tmux (OSC 52) or the xterm selection
 // (Cmd/Ctrl+C); paste is bracketed (term.paste).
 export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(function TerminalView(
-  { sessionId, name, screenReaderMode, readOnly, onBack, onFocusBar, onSearch, starting = false, harnessName, channel, onExited },
+  { sessionId, name, screenReaderMode, readOnly, onBack, onFocusBar, onSearch, starting = false, harnessName, channel, onExited, pastesFiles = false },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -226,14 +230,38 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       );
     }
 
-    function pasteFromClipboard() {
-      if (readOnlyRef.current) return;
+    // The text route, as before 041. Called only from pasteFromClipboard, which holds the read-only guard.
+    // No text (an image, or an empty clipboard): Ctrl+V goes to the harness, which reads its own clipboard image (041 D6).
+    function pasteClipboardText() {
       clipboard.readText().then(
         (text) => {
-          if (active && text !== '') term.paste(text);
+          if (!active) return;
+          if (text !== '') term.paste(text);
+          else if (canSendInput(exited, readOnlyRef.current)) api.input('\x16');
         },
         (err: unknown) => {
           if (active) setToast({ text: `Paste failed. ${reasonOf(err)}` });
+        },
+      );
+    }
+
+    // 041 D6: with files on the clipboard the paste is their paths, in the drop's format (no Enter); text-only pastes as before.
+    function pasteFromClipboard() {
+      if (readOnlyRef.current) return;
+      if (!pastesFiles) {
+        pasteClipboardText();
+        return;
+      }
+      // A failed file-list read falls back to text: a text-only clipboard must still paste (041 D6, D7).
+      clipboard.readFilePaths().then(
+        (paths) => {
+          if (!active) return;
+          const filesText = filePasteText(paths);
+          if (filesText !== null) term.paste(filesText);
+          else pasteClipboardText();
+        },
+        () => {
+          if (active) pasteClipboardText();
         },
       );
     }

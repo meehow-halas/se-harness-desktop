@@ -9,7 +9,7 @@ import { layoutKey } from '../../src/renderer/shells/sessionLayout';
 import type { ArchiveListGroupDto, ProjectDto, SessionDto, WorkspaceDto } from '../../src/shared/api';
 
 // 040: a valid Files drop on the harness pane (Split) inserts the paths and focuses the harness terminal; an ignored
-// drop (OS file, or no Files type) changes neither the input nor the focus. The terminal is mocked; only the IPC
+// drop (no Files type, or an OS file drop with no path) changes neither the input nor the focus (041 keeps this). The terminal is mocked; only the IPC
 // boundary (window.seh) is stubbed.
 const term = vi.hoisted(() => ({ paste: vi.fn(), focus: vi.fn() }));
 
@@ -29,6 +29,8 @@ const shop = { id: 'p1', name: 'Shop', harnessProfileId: 'h1', directory: null }
 const backend = { id: 'w1', projectId: 'p1', name: 'Backend', harnessProfileId: 'h1', directory: null, x: 0, y: 0, width: 784, height: 224, directoryMissing: false } as WorkspaceDto;
 const runningSession = { id: 's1', workspaceId: 'w1', harnessProfileId: 'h1', name: 'shop-task', status: 'running', exitCode: null, createdAt: '2026-12-01T00:00:00.000Z', endedAt: null } as SessionDto;
 const splitLayout = { mode: 'split', modeOwn: true, kind: 'shell', shellWidthPct: 50, shellShown: true };
+// The layout the settings stub returns for the session; a test sets another one for the Replace (harness-only) case.
+let currentLayout: Record<string, unknown> = splitLayout;
 
 let root: Root | null = null;
 let container: HTMLDivElement;
@@ -50,10 +52,12 @@ function stubSeh(): unknown {
       set: async () => undefined,
     },
     settings: {
-      get: async (key: string, fallback?: unknown) => (key === layoutKey('s1') ? splitLayout : fallback),
+      get: async (key: string, fallback?: unknown) => (key === layoutKey('s1') ? currentLayout : fallback),
       set: async () => undefined,
     },
     app: { accessibilityEnabled: async () => false, takeOpenRequest: async () => null, startupReport: async () => null },
+    // The preload resolves a dropped File to its path (041); the fake File carries the path it resolves to.
+    files: { pathForFile: (file: unknown) => (file as { path: string }).path },
   };
   return new Proxy({}, {
     get(_t, ns: string) {
@@ -133,10 +137,10 @@ async function openSplitSession(): Promise<HTMLElement> {
 }
 
 // A native-style drop: React reads dataTransfer from the native event.
-async function drop(target: HTMLElement, types: string[], data: string): Promise<void> {
+async function drop(target: HTMLElement, types: string[], data: string, files: { path: string }[] = []): Promise<void> {
   const event = new Event('drop', { bubbles: true, cancelable: true });
   Object.defineProperty(event, 'dataTransfer', {
-    value: { types, getData: (type: string) => (type === FILES_DRAG_TYPE ? data : ''), dropEffect: 'none' },
+    value: { types, files, getData: (type: string) => (type === FILES_DRAG_TYPE ? data : ''), dropEffect: 'none' },
   });
   await act(async () => {
     target.dispatchEvent(event);
@@ -164,9 +168,44 @@ describe('harness drop focus (040)', () => {
     expect(term.focus).toHaveBeenCalledTimes(1);
   });
 
-  it('an OS file drop is ignored: no paste and no focus', async () => {
+  // 041: an OS file drop inserts the resolved paths through the same route, with several files in one insertText.
+  it('an OS file drop inserts every resolved path and focuses the harness', async () => {
     const target = await openSplitSession();
-    await drop(target, ['Files'], '');
+    await drop(target, ['Files'], '', [{ path: '/work/shop/a.ts' }, { path: '/work/My Docs/b.md' }]);
+    await waitForFocus();
+    expect(term.paste).toHaveBeenCalledWith(insertText(['/work/shop/a.ts', '/work/My Docs/b.md']));
+    expect(term.focus).toHaveBeenCalled();
+  });
+
+  // 041 D9 (amended): the harness alone (Replace, shell not shown) takes an OS file drop too, same insertion.
+  it('an OS file drop works when only the harness is shown (Replace)', async () => {
+    currentLayout = { mode: 'split', modeOwn: true, kind: 'shell', shellWidthPct: 50, shellShown: false };
+    try {
+      const target = await openSplitSession();
+      await drop(target, ['Files'], '', [{ path: '/work/shop/a.ts' }]);
+      await waitForFocus();
+      expect(term.paste).toHaveBeenCalledWith(insertText(['/work/shop/a.ts']));
+    } finally {
+      currentLayout = splitLayout;
+    }
+  });
+
+  // 041 D2: a text drag is not accepted on the harness pane: the browser default (and no outline) is left alone.
+  it('a text drag over the harness is not prevented and shows no drop target', async () => {
+    const target = await openSplitSession();
+    const event = new Event('dragover', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types: ['text/plain'], dropEffect: 'none' } });
+    await act(async () => {
+      target.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(false);
+    expect(target.classList.contains('is-drop-target')).toBe(false);
+  });
+
+  // 041 D7: a drop with no resolvable path changes nothing.
+  it('an OS file drop with no resolvable path is ignored: no paste and no focus', async () => {
+    const target = await openSplitSession();
+    await drop(target, ['Files'], '', [{ path: '' }]);
     await settle();
     expect(term.paste).not.toHaveBeenCalled();
     expect(term.focus).not.toHaveBeenCalled();
