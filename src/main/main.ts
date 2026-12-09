@@ -22,7 +22,7 @@ import { registerDirectoryPicker } from './projects/directoryPicker';
 import { hugStoredFrames, registerProjectIpc } from './projects/ipc';
 import { ProjectStore } from './projects/projectStore';
 import { EventLog } from './sessions/eventLog';
-import { registerClipboardIpc } from './clipboard';
+import { electronClipboardPort, registerClipboardIpc } from './clipboard';
 import { AttachManager } from './sessions/attach';
 import { ThumbnailService, ThumbnailStore } from './sessions/thumbnails';
 import { registerSessionIpc } from './sessions/ipc';
@@ -637,7 +637,7 @@ async function bootstrap(): Promise<void> {
     setList: (list) => settingsStore.set(OVERRIDES_KEY, list.map((o) => ({ ...o }))),
     store: usageStore,
   });
-  registerClipboardIpc(ipcMain, clipboard);
+  registerClipboardIpc(ipcMain, electronClipboardPort(clipboard));
   ipcMain.handle(IPC.appAccessibilityEnabled, () => app.accessibilitySupportEnabled);
   ipcMain.handle(IPC.appQuit, () => app.quit());
   ipcMain.handle(IPC.appMenuState, (_event, state: unknown) => {

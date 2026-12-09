@@ -22,7 +22,7 @@ import { ShellPanel } from '../shells/ShellPanel';
 import { SidePane } from '../shells/SidePane';
 import { shellButtonLabel, shellButtonTooltip } from '../shells/sidePaneHints';
 import { FilesPanel } from '../files/FilesPanel';
-import { FILES_DRAG_TYPE, insertText, parseDraggedPaths } from '../files/filesModel';
+import { acceptsHarnessDrop, FILES_DRAG_TYPE, insertText, osFilePaths, parseDraggedPaths } from '../files/filesModel';
 import {
   displayedMode,
   displayedWidthPct,
@@ -703,18 +703,22 @@ export function ProjectsView() {
     setAnnouncement(STRINGS.files.inserted);
   }
 
-  // A drag from session Files onto the harness in Split (031 D15). OS file drops are ignored.
+  // A drag from session Files (031 D15) or an OS file drag (041) onto the harness in Split. Other drags (text, links)
+  // are left alone: no preventDefault, no highlight.
   function harnessDragOver(e: React.DragEvent<HTMLDivElement>) {
-    if (!e.dataTransfer.types.includes(FILES_DRAG_TYPE)) return;
+    if (!acceptsHarnessDrop(e.dataTransfer.types)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     if (!harnessDropActive) setHarnessDropActive(true);
   }
   function harnessDrop(e: React.DragEvent<HTMLDivElement>) {
     setHarnessDropActive(false);
-    if (!e.dataTransfer.types.includes(FILES_DRAG_TYPE)) return;
+    if (!acceptsHarnessDrop(e.dataTransfer.types)) return;
     e.preventDefault();
-    const paths = parseDraggedPaths(e.dataTransfer.getData(FILES_DRAG_TYPE));
+    // A drop with no resolvable path does nothing: no insertion, no focus change (041 D7).
+    const paths = e.dataTransfer.types.includes(FILES_DRAG_TYPE)
+      ? parseDraggedPaths(e.dataTransfer.getData(FILES_DRAG_TYPE))
+      : osFilePaths(e.dataTransfer.files, (file) => window.seh.files.pathForFile(file));
     if (paths.length === 0) return;
     pasteIntoHarness(paths);
   }
@@ -2370,12 +2374,12 @@ export function ProjectsView() {
                     className={['open-view__body', split ? 'open-view__body--split' : null].filter(Boolean).join(' ')}
                   >
                     <div
-                      className={['open-view__session', sessionHidden ? 'is-hidden' : null, split && harnessDropActive ? 'is-drop-target' : null].filter(Boolean).join(' ')}
-                      onDragOver={split ? harnessDragOver : undefined}
+                      className={['open-view__session', sessionHidden ? 'is-hidden' : null, !sessionHidden && harnessDropActive ? 'is-drop-target' : null].filter(Boolean).join(' ')}
+                      onDragOver={sessionHidden ? undefined : harnessDragOver}
                       onDragLeave={(e) => {
                         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHarnessDropActive(false);
                       }}
-                      onDrop={split ? harnessDrop : undefined}
+                      onDrop={sessionHidden ? undefined : harnessDrop}
                     >
                       {openNow.status === 'lost' ? (
                         <LostView
@@ -2393,6 +2397,7 @@ export function ProjectsView() {
                           name={openSession.name}
                           screenReaderMode={screenReaderMode}
                           readOnly={openNow.status !== 'running'}
+                          pastesFiles
                           onBack={() => closeOpenView()}
                           onFocusBar={() => backButton.current?.focus()}
                           onSearch={() => setHistoryOpen(true)}
