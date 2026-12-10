@@ -16,8 +16,9 @@ describe('matchShortcut (018 table)', () => {
     ['mac Cmd+N', press('KeyN', { metaKey: true }), 'mac', { action: 'newSession' }],
     ['linux Ctrl+Shift+N', press('KeyN', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'newSession' }],
     ['mac Cmd+W', press('KeyW', { metaKey: true }), 'mac', { action: 'backToCanvas' }],
-    ['mac Cmd+Shift+W', press('KeyW', { metaKey: true, shiftKey: true }), 'mac', { action: 'backToCanvas' }],
-    ['linux Ctrl+Shift+W', press('KeyW', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'backToCanvas' }],
+    ['mac Cmd+Shift+W is archive session (048)', press('KeyW', { metaKey: true, shiftKey: true }), 'mac', { action: 'archiveSession' }],
+    ['linux Ctrl+Shift+W is archive session (048)', press('KeyW', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'archiveSession' }],
+    ['linux Ctrl+W is back to canvas (048)', press('KeyW', { ctrlKey: true }), 'linux', { action: 'backToCanvas' }],
     ['mac Ctrl+Tab', press('Tab', { ctrlKey: true }), 'mac', { action: 'nextSession' }],
     ['linux Ctrl+Shift+Tab', press('Tab', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'previousSession' }],
     ['mac Cmd+Shift+]', press('BracketRight', { metaKey: true, shiftKey: true }), 'mac', { action: 'nextSession' }],
@@ -55,7 +56,6 @@ describe('matchShortcut (018 table)', () => {
   it.each([
     ['linux plain Ctrl+K reaches the harness', press('KeyK', { ctrlKey: true }), 'linux'],
     ['linux plain Ctrl+N reaches the harness', press('KeyN', { ctrlKey: true }), 'linux'],
-    ['linux Ctrl+W (no Shift) reaches the harness', press('KeyW', { ctrlKey: true }), 'linux'],
     ['linux Ctrl+C reaches the harness', press('KeyC', { ctrlKey: true }), 'linux'],
     ['linux Esc reaches the harness', press('Escape'), 'linux'],
     ['mac Cmd+Q is not an app chord', press('KeyQ', { metaKey: true }), 'mac'],
@@ -92,6 +92,17 @@ describe('shortcut list and menu (one map)', () => {
     expect(chordsFor('nextSession', 'mac')).toEqual(['⌃Tab', '⇧⌘]']);
     expect(chordsFor('previousSession', 'linux')).toEqual(['Ctrl+Shift+Tab', 'Ctrl+Shift+[']);
     expect(chordsFor('backToCanvas', 'mac')).toEqual(['⌘W']);
+    expect(chordsFor('backToCanvas', 'linux')).toEqual(['Ctrl+W']);
+    expect(chordsFor('archiveSession', 'mac')).toEqual(['⇧⌘W']);
+    expect(chordsFor('archiveSession', 'linux')).toEqual(['Ctrl+Shift+W']);
+    expect(electronAccelerator('archiveSession', 'mac')).toBe('Shift+Cmd+W');
+    expect(electronAccelerator('backToCanvas', 'mac')).toBe('Cmd+W');
+  });
+
+  it('lists Archive session and the new Back to canvas chord in the Sessions group', () => {
+    const sessions = shortcutGroups('mac').find((g) => g.title === 'Sessions');
+    expect(sessions?.rows).toContainEqual({ label: 'Back to canvas', chords: ['⌘W'] });
+    expect(sessions?.rows).toContainEqual({ label: 'Archive session', chords: ['⇧⌘W'] });
   });
 
   it('lists only the current platform keys in four groups', () => {
@@ -295,6 +306,9 @@ describe('macOS menu state (018: disabled items when they do nothing)', () => {
   it('enables the actions that apply to the state', () => {
     expect(menuItemEnabled('backToCanvas', canvas)).toBe(false);
     expect(menuItemEnabled('backToCanvas', open)).toBe(true);
+    // 048: archive needs an open session; a workspace or project pane alone is not enough.
+    expect(menuItemEnabled('archiveSession', { ...canvas, paneOpen: true })).toBe(false);
+    expect(menuItemEnabled('archiveSession', open)).toBe(true);
     expect(menuItemEnabled('zoomIn', open)).toBe(false);
     expect(menuItemEnabled('zoomIn', canvas)).toBe(true);
     expect(menuItemEnabled('newSession', noWorkspace)).toBe(false);

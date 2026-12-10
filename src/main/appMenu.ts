@@ -49,6 +49,7 @@ export function appMenuTemplate(send: (command: string) => void, state: MenuStat
       submenu: [
         item('New Session', 'newSession'),
         item('Back to Canvas', 'backToCanvas'),
+        item('Archive Session', 'archiveSession'),
         { type: 'separator' },
         item('Next Session', 'nextSession'),
         item('Previous Session', 'previousSession'),

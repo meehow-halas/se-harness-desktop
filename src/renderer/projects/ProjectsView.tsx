@@ -61,7 +61,7 @@ import { pendingNotices, sendFailedText } from '../sessions/orchestrationView';
 import { LostView } from '../sessions/LostView';
 import { useSessionResume } from '../sessions/useSessionResume';
 import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
-import { ArchiveProjectDialog, DeleteProjectDialog, DeleteSessionDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
+import { ArchiveProjectDialog, ArchiveSessionDialog, DeleteProjectDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
 import { ArchivedProjectsView } from './ArchivedProjectsView';
 import { CursorRemovalDialog, type CursorRemovalItem } from './CursorRemovalDialog';
 import { ProjectDetailsView, type DetailsTab } from './ProjectDetailsView';
@@ -1034,6 +1034,9 @@ export function ProjectsView() {
     if (action === 'newSession') {
       const ws = ctx.projectWorkspaces.find((w) => w.id === ctx.currentId);
       if (ws) void quickStart(ws);
+    } else if (action === 'archiveSession') {
+      // 048: only on a session screen; does nothing while another dialog is open (no stacking). Same dialog as the menu.
+      if (openNow !== null && sessionDialog === null) setSessionDialog({ kind: 'delete', session: openNow });
     } else if (action === 'backToCanvas') {
       // A workspace or project pane that fills the body closes, as its Back button does.
       if (!openSession) {
@@ -1213,6 +1216,7 @@ export function ProjectsView() {
       action('nextSession', 'Next session', ctx.order.length === 0 && openSession === null),
       action('previousSession', 'Previous session', ctx.order.length === 0 && openSession === null),
       action('backToCanvas', 'Back to canvas', openSession === null),
+      action('archiveSession', 'Archive session', openSession === null),
       ...(currentShellTarget() !== null ? [action('openShell', STRINGS.shell.open), action('openFiles', STRINGS.files.browse)] : []),
       action('zoomIn', 'Zoom in', openSession !== null),
       action('zoomOut', 'Zoom out', openSession !== null),
@@ -2381,7 +2385,7 @@ export function ProjectsView() {
                   className="ghost compact"
                   onPress={() => closeOpenView()}
                   aria-label="Back to canvas"
-                  aria-keyshortcuts="Control+Shift+W Meta+Shift+W"
+                  aria-keyshortcuts="Control+W Meta+W"
                   title={withChord('Back to canvas', primaryChord('backToCanvas', platform))}
                 >
                   <Icon name="back" />
@@ -2432,7 +2436,7 @@ export function ProjectsView() {
                   items={sessionMenuItems(
                     openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0, openNow.resumable === true),
                     (action) => onTileAction(openNow, action),
-                    { search: primaryChord('search', platform) },
+                    { search: primaryChord('search', platform), delete: primaryChord('archiveSession', platform) },
                     !shellOk({ kind: 'session', id: openNow.id }),
                   )}
                 />
@@ -2828,15 +2832,15 @@ export function ProjectsView() {
         />
       ) : null}
       {sessionDialog?.kind === 'delete' ? (
-        <DeleteSessionDialog
+        <ArchiveSessionDialog
           session={sessionDialog.session}
           onClose={() => setSessionDialog(null)}
-          onDeleted={() => {
+          onArchived={() => {
             const deleted = sessionDialog.session;
             setSessionDialog(null);
             setSessionsReload((n) => n + 1);
             setOpenSession((open) => (open?.id === deleted.id ? null : open));
-            setAnnouncement(`"${deleted.name}" moved to the archive`);
+            setAnnouncement(`Session archived: "${deleted.name}"`);
             toasts.show({ text: `"${deleted.name}" moved to the archive`, retry: null, action: detailsAction() });
             // Focus (014 rule): the next tile in the frame, else the previous one, else the frame.
             const frame = sessionsByWorkspace[deleted.workspaceId] ?? [];

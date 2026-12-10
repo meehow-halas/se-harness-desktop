@@ -2,6 +2,38 @@ import type { IpcHandleTarget } from '../ipc';
 import { IPC } from '../../shared/api';
 import type { SessionOutputStore } from './outputStore';
 import type { Session } from './sessionStore';
+import type { Db } from '../db/database';
+import type { ShellScope } from '../shells/shellService';
+import { assertDeletableArchivedSession, hardDeleteArchivedSession, restoreSession } from './sessionArchiveRestore';
+
+// Restore and permanent delete of one archived session (048). No process starts on restore. The shell of the session
+// (029) ends before its rows go. `changed` tells the renderer (sessions:changed).
+export interface SessionRestoreDeps {
+  db: Db;
+  endShell?(scope: ShellScope): Promise<void>;
+  changed?(): void;
+}
+
+function sessionIdArg(id: unknown): string {
+  if (typeof id !== 'string' || id === '') throw new Error('A session id is required');
+  return id;
+}
+
+export function registerSessionRestoreIpc(ipc: IpcHandleTarget, deps: SessionRestoreDeps): void {
+  ipc.handle(IPC.sessionRestore, (_e, id: unknown) => {
+    const outcome = restoreSession(deps.db, sessionIdArg(id));
+    deps.changed?.();
+    return outcome;
+  });
+  ipc.handle(IPC.sessionDeleteHard, async (_e, id: unknown) => {
+    const sessionId = sessionIdArg(id);
+    assertDeletableArchivedSession(deps.db, sessionId);
+    await deps.endShell?.({ kind: 'session', id: sessionId });
+    const removed = hardDeleteArchivedSession(deps.db, sessionId);
+    deps.changed?.();
+    return removed;
+  });
+}
 
 // Soft delete of a session (014): store its scrollback, end the process if it runs, remove the tmux session, then
 // mark it deleted. The order is the spec's: the scrollback is stored before the tmux session goes away.

@@ -55,6 +55,9 @@ export const IPC = {
   sessionEnd: 'sessions:end',
   sessionResume: 'sessions:resume',
   sessionArchive: 'sessions:archive',
+  // Restore and permanent delete of one archived session (048).
+  sessionRestore: 'sessions:restore',
+  sessionDeleteHard: 'sessions:delete-hard',
   workspaceArchive: 'workspaces:archive',
   projectDeleteCounts: 'projects:delete-counts',
   projectDeleteHard: 'projects:delete-hard',
@@ -621,6 +624,9 @@ export interface ProjectsApi {
   deleteWorkspace(workspaceId: string): Promise<WorkspaceDeleteCountsDto>;
   archiveList(projectId: string): Promise<ArchiveListGroupDto[]>;
   storedOutput(sessionId: string): Promise<StoredOutputDto | null>;
+  // Restore and permanent delete of one archived session (048). Restore clears the archive mark; delete removes rows.
+  restoreSession(sessionId: string): Promise<{ status: 'restored' | 'not-archived' }>;
+  deleteSessionPermanently(sessionId: string): Promise<{ output: number; turns: number; usage: number }>;
   // Archive and restore (019). Archive stops running sessions first; restore never starts a process.
   archiveProject(projectId: string): Promise<ProjectArchiveResultDto>;
   archivedList(): Promise<ArchivedProjectDto[]>;

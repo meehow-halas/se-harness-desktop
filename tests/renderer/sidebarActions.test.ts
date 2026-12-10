@@ -94,7 +94,8 @@ describe('object menus (017)', () => {
   it('every menu ends with the one destructive item after a separator, and each item runs its own action', () => {
     const ran: string[] = [];
     const run = (a: string) => ran.push(a);
-    for (const items of [projectMenuItems(run), workspaceMenuItems(run), sessionMenuItems(openViewActionsFor('running'), run)]) {
+    // The session menu's last item is Archive session (048): separated, not destructive-styled; checked in sidebarSessionMenu.
+    for (const items of [projectMenuItems(run), workspaceMenuItems(run)]) {
       expect(items.filter((i) => i.danger || i.separatorBefore)).toEqual([items[items.length - 1]]);
       expect(items[items.length - 1]).toMatchObject({ danger: true, separatorBefore: true });
       ran.length = 0;

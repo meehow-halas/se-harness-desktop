@@ -9,6 +9,7 @@ export type ShortcutAction =
   | 'palette'
   | 'newSession'
   | 'backToCanvas'
+  | 'archiveSession'
   | 'nextSession'
   | 'previousSession'
   | 'nextNeedsInput'
@@ -23,8 +24,7 @@ export type ShortcutAction =
   | 'zoomOut'
   | 'zoomReset';
 
-// 'either': Shift may or may not be held (Cmd+W and Cmd+Shift+W).
-type ShiftRule = 'no' | 'yes' | 'either';
+type ShiftRule = 'no' | 'yes';
 type Modifier = 'meta' | 'ctrl';
 
 export interface ShortcutBinding {
@@ -42,7 +42,9 @@ const CMD_OR_CTRL_SHIFT = { mac: 'yes', linux: 'yes' } as const;
 export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
   { action: 'shortcutList', code: 'Slash', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
   { action: 'newSession', code: 'KeyN', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
-  { action: 'backToCanvas', code: 'KeyW', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'either', linux: 'yes' } },
+  { action: 'backToCanvas', code: 'KeyW', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
+  // 048: Cmd+Shift+W on macOS, Ctrl+Shift+W on Linux. Archives the open session (confirmation dialog).
+  { action: 'archiveSession', code: 'KeyW', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   { action: 'nextSession', code: 'Tab', mod: { mac: 'ctrl', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'previousSession', code: 'Tab', mod: { mac: 'ctrl', linux: 'ctrl' }, shift: { mac: 'yes', linux: 'yes' } },
   { action: 'nextSession', code: 'BracketRight', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
@@ -90,7 +92,6 @@ function appliesTo(b: ShortcutBinding, platform: ShortcutPlatform): boolean {
 }
 
 function shiftMatches(e: ShortcutKeyLike, rule: ShiftRule): boolean {
-  if (rule === 'either') return true;
   return rule === 'yes' ? e.shiftKey : !e.shiftKey;
 }
 
@@ -188,6 +189,7 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
       rows: [
         row('New session', chordsFor('newSession', platform)),
         row('Back to canvas', chordsFor('backToCanvas', platform)),
+        row('Archive session', chordsFor('archiveSession', platform)),
         row('Hide side pane (when it has focus)', chordsFor('backToCanvas', platform)),
         row('Next session', chordsFor('nextSession', platform)),
         row('Previous session', chordsFor('previousSession', platform)),
@@ -224,7 +226,7 @@ export function electronAccelerator(action: ShortcutAction, platform: ShortcutPl
   // Linux has no menu bar, so its chords are matched by the window only.
   if (platform !== 'mac') return undefined;
   const candidates = ALL_BINDINGS.filter((b) => b.action === action && appliesTo(b, platform));
-  const b = candidates.find((c) => c.shift[platform] !== 'either') ?? candidates[0];
+  const b = candidates[0];
   if (!b) return undefined;
   const shift = b.shift[platform] === 'yes' ? 'Shift+' : '';
   const mod = b.mod[platform] === 'meta' ? 'Cmd' : 'Ctrl';
@@ -238,7 +240,7 @@ export function menuCommandFor(action: ShortcutAction): string {
 
 export function parseMenuCommand(command: string): { action: ShortcutAction } | null {
   const known: readonly ShortcutAction[] = [
-    'shortcutList', 'palette', 'newSession', 'backToCanvas', 'nextSession', 'previousSession',
+    'shortcutList', 'palette', 'newSession', 'backToCanvas', 'archiveSession', 'nextSession', 'previousSession',
     'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'files', 'switchFocus', 'toggleSidePaneMode', 'zoomIn', 'zoomOut', 'zoomReset',
   ];
   const action = known.find((k) => k === command);
@@ -264,6 +266,8 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
     case 'nextSession':
     case 'previousSession':
       return state.sessionOpen || state.hasWorkspace;
+    case 'archiveSession':
+      return state.sessionOpen;
     case 'backToCanvas':
     case 'toggleShell':
     case 'files':

@@ -31,7 +31,7 @@ import { ShellService } from './shells/shellService';
 import { registerShellIpc } from './shells/ipc';
 import { registerFilesIpc } from './files/ipc';
 import { promptFromPayload } from './sessions/sessionName';
-import { registerArchiveIpc, registerStoredOutputIpc } from './sessions/archiveIpc';
+import { registerArchiveIpc, registerSessionRestoreIpc, registerStoredOutputIpc } from './sessions/archiveIpc';
 import { archiveSession } from './sessions/archiveFlow';
 import {
   SESSION_LIMIT_GLOBAL_KEY,
@@ -488,6 +488,12 @@ async function bootstrap(): Promise<void> {
     },
   });
   registerStoredOutputIpc(ipcMain, sessionOutput);
+  // Restore and permanent delete of archived sessions (048).
+  registerSessionRestoreIpc(ipcMain, {
+    db,
+    endShell: (scope) => shells.end(scope),
+    changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
+  });
   // The `sehd` commands (016) over the status socket: the caller is the token's session.
   const turns = new TurnStore(db);
   const links = new AgentLinks(db);
