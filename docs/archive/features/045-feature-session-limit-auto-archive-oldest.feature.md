@@ -1,7 +1,7 @@
 ---
 id: 045-feature-session-limit-auto-archive-oldest
 title: Session limit per workspace with automatic archiving of the oldest session
-status: implemented
+status: done
 type: feature
 depends: []
 relates: []
