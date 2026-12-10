@@ -1,7 +1,7 @@
 ---
 id: 044-feature-sidebar-session-context-menu
 title: Session context menu in the sidebar (... button and right-click)
-status: todo
+status: done
 type: feature
 depends: []
 relates: []
