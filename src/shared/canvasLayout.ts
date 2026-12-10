@@ -83,6 +83,36 @@ export function isFree(frames: readonly Frame[], id: string, rect: Rect): boolea
   return frames.every((f) => f.id === id || !overlaps(f, rect));
 }
 
+// Session tiles per row (047): the setting key, its bounds and the clamp the app uses when it reads the stored value.
+export const TILES_PER_ROW_KEY = 'canvas.tilesPerRow';
+export const TILES_PER_ROW_DEFAULT = 3;
+export const TILES_PER_ROW_MIN = 1;
+export const TILES_PER_ROW_MAX = 6;
+
+export function clampTilesPerRow(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) return TILES_PER_ROW_DEFAULT;
+  return Math.min(TILES_PER_ROW_MAX, Math.max(TILES_PER_ROW_MIN, value));
+}
+
+// The field's text as a value (047): a whole number from 1 to 6. Anything else is null and is refused, not clamped.
+export function parseTilesPerRowInput(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const value = Number(trimmed);
+  return value >= TILES_PER_ROW_MIN && value <= TILES_PER_ROW_MAX ? value : null;
+}
+
+// The width of a frame after a new session tile is created in it (047). It widens by one column only when the frame is
+// one completely filled row (tileCount === columns) with fewer than `tilesPerRow` columns, and only when the wider frame
+// overlaps no other frame. Otherwise the width is unchanged and the tile takes the next grid cell.
+export function widthForNewTile(frame: Frame, tileCount: number, tilesPerRow: number, others: readonly Frame[]): number {
+  const columns = columnsFor(frame.width);
+  if (tileCount !== columns || columns >= tilesPerRow) return frame.width;
+  const width = frameWidthForColumns(columns + 1);
+  const wider = { x: frame.x, y: frame.y, width, height: frame.height };
+  return others.some((o) => overlaps(o, wider)) ? frame.width : width;
+}
+
 // Frames in the way of a grown frame are pushed down, together with those under them, so nothing overlaps. Walking
 // from the top keeps the vertical order; nothing moves up or sideways. The result keeps the input order.
 export function pushDown(frames: readonly Frame[]): Frame[] {

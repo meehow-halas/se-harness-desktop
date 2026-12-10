@@ -1,7 +1,7 @@
 ---
 id: 047-feature-new-session-row-layout
 title: New sessions fill canvas rows of N tiles
-status: todo
+status: done
 type: feature
 depends: []
 relates: []

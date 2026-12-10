@@ -65,8 +65,8 @@ export function TextAreaField(props: FieldShellProps & { id: string; value: stri
 
 // A number field: rejects values outside min and max with the caller's message (`error` is set by the caller
 // from the same range), increments by step with Arrow Up / Down. No spin buttons (026 D9).
-export function NumberField(props: FieldShellProps & { id: string; value: number | null; onChange(value: number | null): void; minValue?: number; maxValue?: number; step?: number; onBlur?(): void; onEnter?(): void }) {
-  const { id, value, onChange, label, hint, error, hideLabel, className, minValue, maxValue, step, onBlur, onEnter } = props;
+export function NumberField(props: FieldShellProps & { id: string; value: number | null; onChange(value: number | null): void; minValue?: number; maxValue?: number; step?: number; onBlur?(): void; onEnter?(): void; onEdit?(): void }) {
+  const { id, value, onChange, label, hint, error, hideLabel, className, minValue, maxValue, step, onBlur, onEnter, onEdit } = props;
   return (
     <AriaNumberField
       id={id}
@@ -80,7 +80,7 @@ export function NumberField(props: FieldShellProps & { id: string; value: number
       className={['field', className].filter(Boolean).join(' ')}
     >
       <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
-      <Input inputMode="numeric" onKeyDown={(e) => { if (e.key === 'Enter') onEnter?.(); }} />
+      <Input inputMode="numeric" onInput={() => onEdit?.()} onKeyDown={(e) => { if (e.key === 'Enter') onEnter?.(); }} />
       {hint ? <Text slot="description" className="field-hint">{hint}</Text> : null}
       {error ? <FieldError className="field-error">{error}</FieldError> : null}
     </AriaNumberField>

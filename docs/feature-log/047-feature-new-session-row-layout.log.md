@@ -1,7 +1,0 @@
-# Log: 047-feature-new-session-row-layout
-
-| date | agent | action | note |
-|------|-------|--------|------|
-| 2026-12-10 | architect | spec | First spec and prompt from docs/backlog/new-session-canvas-row-layout.md. Written on the launching skill's instruction in interactive mode; no explicit user approval line was passed.<br>Q1: default N=3, setting in Settings > General, range 1..6 (assumed, per backlog).<br>Q2: incomplete rows not back-filled; closed sessions and dragged tiles trigger no re-layout; widening blocked by a neighbour falls back to a new row (assumed). |
-| 2026-12-10 | designer | user decision | Q3: out-of-range input is rejected inline with an error, not clamped (user).<br>Q4: widening blocked by a neighbour is silent, the tile goes to the next row, no message (user). |
-| 2026-12-10 | designer | ux | User approval: "Tak, zapisz".<br>D1: field in new "Canvas" card, reusing NumberField/card pattern — consistent with max-children.<br>D2: save on blur/Enter, last valid value kept — same flow as max-children.<br>D3: out-of-range or empty rejected with inline error naming range 1..6 — user decision Q3; resolves "clamped or rejected".<br>D4: hint states range, default 3, new sessions only — avoids surprise re-layout.<br>D5: blocked widening is silent, tile goes to next row — user decision Q4.<br>D6: a11y — label, aria-describedby error, text not colour only, tokens, keyboard operable; reuses General view loading/error states. |
