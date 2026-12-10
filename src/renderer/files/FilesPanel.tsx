@@ -6,6 +6,7 @@ import { Menu, useMenu, type MenuItem } from '../ui/Menu';
 import { STRINGS } from '../projects/strings';
 import { FilePreviewer } from './FilePreviewer';
 import { FilesSplit } from './FilesSplit';
+import { terminalDirectoryOf } from './terminalTarget';
 import {
   FILES_DRAG_TYPE,
   entryAccessibleName,
@@ -23,19 +24,23 @@ function reasonOf(err: unknown): string {
   return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err);
 }
 
-// The Files tree (031). Read-only: it lists folders when they are expanded and never writes. `mode` 'session' adds
-// "Insert path into session" (Enter, item menu, drag to the harness); 'scope' (workspace, project) has none of those.
+// The Files tree (031). Read-only: it lists folders when they are expanded and never writes. Every row's item menu
+// (046) starts with "Open in terminal". `mode` 'session' adds "Insert path into session" (Enter, item menu, drag to the
+// harness); 'scope' (workspace, project) has none of those.
 export function FilesPanel({
   scope,
   name,
   mode,
   onInsert,
+  onOpenInTerminal,
 }: {
   scope: ShellScopeDto;
   name: string;
   mode: 'session' | 'scope';
   // Inserts absolute paths into the harness input; present only in session mode.
   onInsert?(absolutePaths: string[]): void;
+  // Shows the scope's terminal in the given absolute directory (046); the caller owns pane switching and focus.
+  onOpenInTerminal(directoryAbsolutePath: string): void;
 }) {
   const key = `${scope.kind}:${scope.id}`;
   const [dirs, setDirs] = useState<Record<string, DirState | undefined>>({});
@@ -206,6 +211,15 @@ export function FilesPanel({
     onInsert(items.map((e) => e.absolutePath));
   }
 
+  // "Open in terminal" (046) for the focused row: the row's directory, or a file's parent directory. The target is always
+  // the row at focusPath (the clicked row, or the focused row from the keyboard), never the multi-selection, so a
+  // selection change in the same gesture does not move the target.
+  function openTerminalFocused() {
+    const row = entryRows.find((r) => r.entry.path === focusPath);
+    if (row === undefined) return;
+    onOpenInTerminal(terminalDirectoryOf(row.entry));
+  }
+
   function moveFocus(delta: number | 'first' | 'last') {
     if (entryRows.length === 0) return;
     const index = entryRows.findIndex((r) => r.entry.path === focusPath);
@@ -249,7 +263,7 @@ export function FilesPanel({
       e.preventDefault();
       insertFocused();
     } else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
-      if (!session || current === null) return;
+      if (current === null) return;
       e.preventDefault();
       const el = treeRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(current.entry.path)}"]`);
       if (el) menu.openAtElement(el);
@@ -273,9 +287,10 @@ export function FilesPanel({
     requestAnimationFrame(() => ghost.remove());
   }
 
-  const menuItems: MenuItem[] = session
-    ? [{ key: 'insert', label: STRINGS.files.insert, onSelect: insertFocused }]
-    : [];
+  const menuItems: MenuItem[] = [
+    { key: 'terminal', label: STRINGS.files.openInTerminal, onSelect: openTerminalFocused },
+    ...(session ? [{ key: 'insert', label: STRINGS.files.insert, onSelect: insertFocused }] : []),
+  ];
   const focusable = (path: string) => focusPath === path || (focusPath === null && path === entryRows[0]?.entry.path);
 
   return (
@@ -365,7 +380,6 @@ export function FilesPanel({
                   onDoubleClick={() => toggleRow(row)}
                   onFocus={() => setFocusPath(entry.path)}
                   onContextMenu={(e) => {
-                    if (!session) return;
                     e.preventDefault();
                     setFocusPath(entry.path);
                     if (!selected.includes(entry.path)) selectOnly(entry.path);
@@ -400,9 +414,7 @@ export function FilesPanel({
           </div>
         }
       />
-      {session ? (
-        <Menu menu={menu} label={STRINGS.files.region(name)} items={menuItems} />
-      ) : null}
+      <Menu menu={menu} label={STRINGS.files.region(name)} items={menuItems} />
     </div>
   );
 }

@@ -99,8 +99,9 @@ export class ShellService {
   }
 
   // Opens the scope's shell: shows the live one, or starts a new one (also after the previous one exited).
-  start(scope: ShellScope): Promise<ShellStart> {
-    return this.queued(scope, () => this.startOne(scope));
+  // `directory` (046) replaces the scope's cwd for a new shell only; a running shell is shown as it is.
+  start(scope: ShellScope, directory?: string): Promise<ShellStart> {
+    return this.queued(scope, () => this.startOne(scope, directory));
   }
 
   // Start and end of one scope run one at a time, so an end never overtakes a start still in progress.
@@ -118,8 +119,8 @@ export class ShellService {
     return run;
   }
 
-  private async startOne(scope: ShellScope): Promise<ShellStart> {
-    const cwd = this.cwdFor(scope);
+  private async startOne(scope: ShellScope, directory?: string): Promise<ShellStart> {
+    const cwd = directory ?? this.cwdFor(scope);
     if (cwd === null || cwd === '') throw new Error('No directory set');
     if (!isExistingDirectory(cwd)) throw new Error(`Can't start a shell: the folder ${cwd} no longer exists.`);
 
