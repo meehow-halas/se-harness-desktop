@@ -49,7 +49,9 @@ A workspace should not collect an unlimited number of sessions. A session limit 
 
 ## Open questions
 
-- Should a running (live) session be skipped when picking the oldest to archive? Not decided by the user. Unresolved; the Implementer must not choose silently: raise it before implementing.
+- Decided (user): a running (live) session is skipped when picking the oldest to archive; the oldest non-running session is archived.
+- Decided (user): when every session in the workspace is running, the oldest of all sessions is archived, so the new session is never blocked.
+- Open: none.
 
 ## Architectural decisions
 
