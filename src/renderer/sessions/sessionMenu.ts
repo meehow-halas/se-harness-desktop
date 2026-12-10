@@ -1,4 +1,4 @@
-import type { SessionStatusDto } from '../../shared/api';
+import type { SessionDto, SessionStatusDto } from '../../shared/api';
 import type { MenuItem } from '../ui/Menu';
 import { STRINGS } from '../projects/strings';
 import { SEND_NOW_LABEL } from './orchestrationView';
@@ -22,6 +22,29 @@ export function menuActionsFor(status: SessionStatusDto, pendingEvents = 0, resu
 // The menu of the open session view (017): the session is open already, and a lost one has no history to search.
 export function openViewActionsFor(status: SessionStatusDto, pendingEvents = 0, resumable = false): SessionTileAction[] {
   return menuActionsFor(status, pendingEvents, resumable).filter((a) => a !== 'open' && !(a === 'search' && status === 'lost'));
+}
+
+// What a tree row's menu choice does (043): search and resume target the row's session; the open session changes only
+// through Open-like actions. 'model' means the action runs through the open-session handler unchanged.
+// The menu of a session row in the tree (043): the open-view set for that row's own session. Every choice calls `run`
+// with that same session object, so the handler can never act on the open session by mistake.
+export function rowMenuItems(
+  session: SessionDto,
+  run: (session: SessionDto, action: SessionTileAction) => void,
+  chords: Partial<Record<SessionTileAction, string>> = {},
+  shellDisabled = false,
+): MenuItem[] {
+  const actions = openViewActionsFor(session.status, session.orchestration?.pendingEvents ?? 0, session.resumable === true);
+  return sessionMenuItems(actions, (action) => run(session, action), chords, shellDisabled);
+}
+
+export type SidebarActionPlan = 'historyOpen' | 'searchTarget' | 'resume' | 'shell' | 'model';
+
+export function sidebarActionPlan(action: SessionTileAction, rowSessionId: string, openSessionId: string | null): SidebarActionPlan {
+  if (action === 'search') return rowSessionId === openSessionId ? 'historyOpen' : 'searchTarget';
+  if (action === 'resume') return 'resume';
+  if (action === 'shell') return 'shell';
+  return 'model';
 }
 
 const LABEL: Record<SessionTileAction, string> = {

@@ -1,7 +1,7 @@
 ---
 id: 043-feature-sidebar-session-menu-parity
 title: Session menu in the sidebar offers the same actions as the session screen
-status: todo
+status: done
 type: feature
 depends: []
 relates: [044-feature-sidebar-session-context-menu]
@@ -21,7 +21,7 @@ The menu at the top-right of the session screen offers more actions than the sid
 - The menu is built from the shared model in `src/renderer/sessions/sessionMenu.ts` (actions per status, labels, order, danger styling, separators, conditions: End only for a live session, Resume, Send now, Shell disabled without a directory with its reason). No sidebar copy of the list.
 - All items the session screen shows for that status are offered. "Open" is excluded: clicking the row opens the session.
 - Destructive items (End, Delete/Archive) keep their confirmation dialogs, the same as on the session screen.
-- An action chosen on a session that is not open runs against that session, not the open one. Opening it first is not required and the open session does not change.
+- An action chosen on a session that is not open runs against that session, not the open one. Opening it first is not required and the open session does not change. Exception: Resume opens the session (its progress and any failure show in its view).
 - Pressing the button or right-clicking does not open the session. Closing the menu returns focus to the row.
 - The menu button has an accessible name, `aria-haspopup="menu"` and `aria-expanded`.
 - The "Delete session" to "Archive session" rename is a separate change and not a dependency. After that rename both places (session screen and sidebar) show the new label, because both read it from the shared model.
@@ -29,7 +29,7 @@ The menu at the top-right of the session screen offers more actions than the sid
 ## Acceptance criteria
 
 - For each session status, the sidebar menu lists the same actions, in the same order, as the session screen menu, minus "Open".
-- Choosing End, Rename, Resume, Search history, Shell, Send now or Delete on a non-open sidebar session acts on that session only.
+- Choosing End, Rename, Resume, Search history, Shell, Send now or Delete on a non-open sidebar session acts on that session only. Resume on a non-open sidebar session also opens that session (exception to the open-session rule above).
 - Destructive actions show the confirmation dialog; cancelling changes nothing.
 - Right-click and the "..." button open the same menu; Escape or an outside click closes it without effect.
 - After the Archive rename, both places show the new label with no per-place change.
