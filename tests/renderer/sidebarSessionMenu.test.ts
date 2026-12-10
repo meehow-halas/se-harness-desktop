@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { openViewActionsFor, rowMenuItems, sessionMenuItems, sidebarActionPlan, type SessionTileAction } from '../../src/renderer/sessions/sessionMenu';
 import type { SessionDto, SessionStatusDto } from '../../src/shared/api';
+import { primaryChord } from '../../src/shared/shortcuts';
 
 // 043: a sidebar session row offers the open-view set from the shared model: no Open, no Search history for a lost
 // session, Delete last. A row action is run with that row's session, so the list must match the model exactly.
@@ -23,14 +24,22 @@ describe('sidebar session menu (043)', () => {
     expect(openViewActionsFor('exited')).not.toContain('end');
   });
 
-  it('builds menu items in model order, Delete after a separator and in danger style', () => {
+  it('builds menu items in model order, Archive session last after a separator and not destructive-styled (048)', () => {
     const actions: readonly SessionTileAction[] = openViewActionsFor('running');
     const items = sessionMenuItems(actions, () => undefined);
     expect(items.map((i) => i.key)).toEqual(actions);
     const last = items.at(-1);
     expect(last?.key).toBe('delete');
-    expect(last?.danger).toBe(true);
+    expect(last?.label).toBe('Archive session…');
+    expect(last?.danger).toBeFalsy();
     expect(last?.separatorBefore).toBe(true);
+  });
+
+  it('the open session menu shows the Archive session chord on its last item (048 D9)', () => {
+    const mac = sessionMenuItems(openViewActionsFor('running'), () => undefined, { delete: primaryChord('archiveSession', 'mac') });
+    expect(mac.at(-1)).toMatchObject({ key: 'delete', label: 'Archive session…', shortcut: '⇧⌘W' });
+    const linux = sessionMenuItems(openViewActionsFor('running'), () => undefined, { delete: primaryChord('archiveSession', 'linux') });
+    expect(linux.at(-1)?.shortcut).toBe('Ctrl+Shift+W');
   });
 
   it('runs the chosen action with the action it was built for', () => {

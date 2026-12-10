@@ -19,7 +19,7 @@ describe('archive row status text (014)', () => {
 
   it('an archived row is dated by its deletion, an ended one by its end', () => {
     expect(archiveDateOf(row({ archived: true, deletedAt: '2026-12-02T09:00:00.000Z', endedAt: '2026-12-01T00:00:00.000Z' })))
-      .toEqual({ label: 'deleted', iso: '2026-12-02T09:00:00.000Z' });
+      .toEqual({ label: 'archived', iso: '2026-12-02T09:00:00.000Z' });
     expect(archiveDateOf(row({ archived: false, endedAt: '2026-12-01T00:00:00.000Z' }))).toEqual({ label: 'ended', iso: '2026-12-01T00:00:00.000Z' });
   });
 

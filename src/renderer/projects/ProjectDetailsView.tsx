@@ -25,7 +25,7 @@ import { TabPanelBox, Tabs } from '../ui/Tabs';
 import { sessionStatusView } from '../status/sessionStatus';
 import { ARCHIVE_STATUS_LABELS } from './archiveFilter';
 import { Button } from '../ui/Button';
-import { DeleteArchivedWorkspaceDialog } from '../sessions/SessionDialogs';
+import { DeleteArchivedSessionDialog, DeleteArchivedWorkspaceDialog } from '../sessions/SessionDialogs';
 import { STRINGS } from './strings';
 import { SessionLimitSection } from './SessionLimitSection';
 
@@ -40,8 +40,8 @@ export function archiveStatusText(s: Pick<ArchiveListSessionDto, 'status' | 'exi
 }
 
 // The date of a row: the deletion for an archived session, the end for an ended one.
-export function archiveDateOf(s: Pick<ArchiveListSessionDto, 'archived' | 'deletedAt' | 'endedAt'>): { label: 'deleted' | 'ended'; iso: string | null } {
-  if (s.archived) return { label: 'deleted', iso: s.deletedAt };
+export function archiveDateOf(s: Pick<ArchiveListSessionDto, 'archived' | 'deletedAt' | 'endedAt'>): { label: 'archived' | 'ended'; iso: string | null } {
+  if (s.archived) return { label: 'archived', iso: s.deletedAt };
   return { label: 'ended', iso: s.endedAt };
 }
 
@@ -94,6 +94,9 @@ export function ProjectDetailsView({
   // Permanent delete of an archived workspace (028): the group whose dialog is open, and the status text after success.
   const [deleteTarget, setDeleteTarget] = useState<ArchiveListGroupDto | null>(null);
   const [deletedNotice, setDeletedNotice] = useState('');
+  // Restore and permanent delete of one archived session (048), per row: busy and error, and the open delete dialog.
+  const [sessionRestoring, setSessionRestoring] = useState<Record<string, { busy: boolean; error: string | null }>>({});
+  const [sessionDeleteTarget, setSessionDeleteTarget] = useState<ArchiveListSessionDto | null>(null);
   // The archive row whose stored output is shown (014): null shows the viewer's "Select a session" state.
   const [viewing, setViewing] = useState<ArchiveListSessionDto | null>(null);
   const [tab, setTab] = useState<DetailsTab>('overview');
@@ -174,6 +177,30 @@ export function ProjectDetailsView({
       const list = prev ?? [];
       return list.includes(workspaceId) ? list.filter((x) => x !== workspaceId) : [...list, workspaceId];
     });
+  }
+
+  // Restore an archived session (048): no confirmation. The row leaves the list on success; a status line names it.
+  async function restoreSession(s: ArchiveListSessionDto, g: ArchiveListGroupDto) {
+    if (sessionRestoring[s.id]?.busy) return;
+    setSessionRestoring((prev) => ({ ...prev, [s.id]: { busy: true, error: null } }));
+    try {
+      const result = await window.seh.projects.restoreSession(s.id);
+      setSessionRestoring((prev) => {
+        const next = { ...prev };
+        delete next[s.id];
+        return next;
+      });
+      if (result.status === 'restored') {
+        setDeletedNotice(`Session "${s.name}" restored to ${g.workspaceName}.`);
+        heading.current?.focus();
+      }
+      refresh();
+    } catch (err) {
+      setSessionRestoring((prev) => ({
+        ...prev,
+        [s.id]: { busy: false, error: `Could not restore "${s.name}". ${reasonOf(err)}. Nothing was changed.` },
+      }));
+    }
   }
 
   // Restore an archived workspace (019): no confirmation; the group leaves the list on success.
@@ -303,7 +330,7 @@ export function ProjectDetailsView({
               ) : null}
               {load.state === 'ready' && groups.length === 0 ? (
                 <div className="empty-state empty-state--start">
-                  <p>Nothing archived yet. Deleted sessions and workspaces appear here with their output.</p>
+                  <p>Nothing archived yet. Archived sessions and workspaces appear here with their output.</p>
                 </div>
               ) : null}
               {load.state === 'ready' && groups.length > 0 && views.length === 0 ? (
@@ -313,6 +340,25 @@ export function ProjectDetailsView({
                     Clear filter
                   </Button>
                 </div>
+              ) : null}
+              {sessionDeleteTarget !== null ? (
+                <DeleteArchivedSessionDialog
+                  session={{ id: sessionDeleteTarget.id, name: sessionDeleteTarget.name }}
+                  onDeleted={() => {
+                    const name = sessionDeleteTarget.name;
+                    setSessionDeleteTarget(null);
+                    setSessionRestoring((prev) => {
+                      const next = { ...prev };
+                      delete next[sessionDeleteTarget.id];
+                      return next;
+                    });
+                    setDeletedNotice(`Session "${name}" deleted permanently.`);
+                    // The row is gone: focus goes to this page's heading, then the list reloads.
+                    heading.current?.focus();
+                    refresh();
+                  }}
+                  onClose={() => setSessionDeleteTarget(null)}
+                />
               ) : null}
               {deleteTarget !== null ? (
                 <DeleteArchivedWorkspaceDialog
@@ -398,7 +444,7 @@ export function ProjectDetailsView({
                         {matching.length === 0 ? (
                           <p className="archive-panel__empty">No sessions in this workspace.</p>
                         ) : (
-                          <DataTable<ArchiveListSessionDto>
+                          <DataTable<ArchiveListSessionDto & { restore?: { busy: boolean; error: string | null } }>
                             label={`Sessions of ${g.workspaceName}`}
                             className="archive-table"
                             rowClassName="archive-table__row"
@@ -408,8 +454,10 @@ export function ProjectDetailsView({
                               { id: 'status', label: 'Status' },
                               { id: 'date', label: 'Date' },
                               { id: 'cost', label: 'Cost' },
+                              { id: 'actions', label: 'Actions' },
                             ]}
-                            rows={page.visible}
+                            // The restore state travels in the row: the table's cell renderer does not re-run on its own.
+                            rows={page.visible.map((s) => ({ ...s, restore: sessionRestoring[s.id] }))}
                             emptyState={<p className="archive-panel__empty">No sessions in this workspace.</p>}
                             renderCell={(s, column) => {
                               if (column === 'session') {
@@ -431,14 +479,55 @@ export function ProjectDetailsView({
                               if (column === 'status') return archiveStatusText(s);
                               if (column === 'date') {
                                 const date = archiveDateOf(s);
-                                // 024 D7: a session deleted with its workspace shows "deleted" only; the date stays as hidden text.
-                                return date.iso !== null && date.label === 'deleted' && g.workspaceArchived && g.workspaceDeletedAt !== null && shortDateTime(date.iso) === shortDateTime(g.workspaceDeletedAt) ? (
+                                // 024 D7: a session archived with its workspace shows "archived" only; the date stays as hidden text.
+                                return date.iso !== null && date.label === 'archived' && g.workspaceArchived && g.workspaceDeletedAt !== null && shortDateTime(date.iso) === shortDateTime(g.workspaceDeletedAt) ? (
                                   <span className="archive-date">
                                     {date.label}
                                     <span className="visually-hidden"> {shortDateTime(date.iso)}</span>
                                   </span>
                                 ) : (
                                   <span className="archive-date">{date.iso !== null ? `${date.label} ${shortDateTime(date.iso)}` : date.label}</span>
+                                );
+                              }
+                              if (column === 'actions') {
+                                // 048 D1-D3: archived sessions only. No Restore while the workspace is archived.
+                                if (!s.archived) return null;
+                                const busy = s.restore?.busy === true;
+                                return (
+                                  <span className="archive-actions">
+                                    {!g.workspaceArchived ? (
+                                      <Button
+                                        iconOnly
+                                        compact
+                                        type="button"
+                                        className="archive-restore"
+                                        aria-label={`Restore session ${s.name}`}
+                                        title={busy ? 'Restoring…' : 'Restore session'}
+                                        onPress={() => void restoreSession(s, g)}
+                                        isDisabled={busy || sessionDeleteTarget !== null}
+                                        aria-busy={busy}
+                                      >
+                                        <Icon name="restore" />
+                                      </Button>
+                                    ) : null}
+                                    <Button
+                                      iconOnly
+                                      compact
+                                      type="button"
+                                      className="archive-delete destructive"
+                                      aria-label={`Delete session ${s.name} permanently`}
+                                      title="Delete permanently"
+                                      onPress={() => setSessionDeleteTarget(s)}
+                                      isDisabled={busy}
+                                    >
+                                      <Icon name="trash" />
+                                    </Button>
+                                    {s.restore?.error ? (
+                                      <span role="alert" className="archive-actions__error">
+                                        {s.restore.error}
+                                      </span>
+                                    ) : null}
+                                  </span>
                                 );
                               }
                               return <CostValue className="archive-cost" agg={valueFor(costs, 'sessions', s.id)} error={costError} />;

@@ -1,7 +1,7 @@
 ---
 id: 048-feature-archive-session-restore-and-permanent-delete
 title: "Archive session: restore and permanent delete"
-status: todo
+status: done
 type: feature
 depends: []
 relates: []

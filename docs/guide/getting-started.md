@@ -10,7 +10,7 @@ Install the app first: see [Install](install.md). Then:
 6. In the project, choose **New workspace**. Enter a **Name** and a **Harness**, then click **Save**. The workspace appears as a frame on the canvas.
 7. In the workspace, choose **New session…** (or use the empty frame's **New session** button).
 8. Pick the **Harness**, optionally type a **Session name**, then click **Start session**. The session opens as a terminal.
-9. Press **Cmd+W** (Linux: **Ctrl+Shift+W**) to go back to the canvas. The session keeps running.
+9. Press **Cmd+W** (Linux: **Ctrl+W**) to go back to the canvas. The session keeps running.
 
 Next: [Projects and workspaces](projects-and-workspaces.md), [Sessions](sessions.md), [Keyboard shortcuts](keyboard-shortcuts.md).
 

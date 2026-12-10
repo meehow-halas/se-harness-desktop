@@ -56,7 +56,7 @@ describe('endedBannerText', () => {
 
 // Menu (006 D4): End session is offered only for live sessions.
 describe('menuActionsFor', () => {
-  it('offers End session only while the session is running; Delete session is last for every status', () => {
+  it('offers End session only while the session is running; Archive session is last for every status', () => {
     expect(menuActionsFor('running')).toEqual(['open', 'search', 'shell', 'rename', 'end', 'delete']);
     expect(menuActionsFor('exited')).toEqual(['open', 'search', 'shell', 'rename', 'delete']);
     expect(menuActionsFor('killed')).toEqual(['open', 'search', 'shell', 'rename', 'delete']);

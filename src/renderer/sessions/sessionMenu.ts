@@ -11,7 +11,7 @@ export type SessionTileAction = 'open' | 'search' | 'shell' | 'rename' | 'end' |
 export function menuActionsFor(status: SessionStatusDto, pendingEvents = 0, resumable = false): SessionTileAction[] {
   const sendNow: SessionTileAction[] = pendingEvents > 0 ? ['sendNow'] : [];
   const resume: SessionTileAction[] = status === 'killed' && resumable ? ['resume'] : [];
-  // Delete session (014) is last, after a separator in the menu; it is offered for every session.
+  // Archive session (014, renamed 048) is last, after a separator in the menu; it is offered for every session.
   const actions: SessionTileAction[] =
     status === 'running'
       ? ['open', 'search', 'shell', 'rename', 'end', 'delete']
@@ -53,7 +53,7 @@ const LABEL: Record<SessionTileAction, string> = {
   shell: STRINGS.shell.open,
   rename: 'Rename…',
   end: 'End session…',
-  delete: 'Delete session…',
+  delete: 'Archive session…',
   sendNow: SEND_NOW_LABEL,
   resume: 'Resume',
 };
@@ -71,7 +71,7 @@ export function sessionMenuItems(
     shortcut: chords[action],
     disabled: action === 'shell' && shellDisabled,
     hint: action === 'shell' && shellDisabled ? STRINGS.shell.noDirectory : undefined,
-    danger: action === 'delete',
+    // Archive is reversible (048): not destructive-styled; it stays last, after a separator.
     separatorBefore: action === 'delete',
     onSelect: () => run(action),
   }));

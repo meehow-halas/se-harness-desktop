@@ -4,6 +4,7 @@
 
 ### Added
 
+- 048-feature-archive-session-restore-and-permanent-delete (2026-12-10): The Archive tab in project details lists archived sessions with Restore (returns the session to its workspace, no confirmation) and Delete permanently (removes the session, its stored output and cost history; cannot be undone); Restore is not offered while the session's workspace is archived (0.15.0)
 - 047-feature-new-session-row-layout (2026-12-10): New sessions fill canvas rows of N tiles (default 3, setting "Session tiles per row" in Settings > General, 1 to 6); a workspace frame widens one column per new session while it is one full row, so tiles form rows instead of a tall column; blocked widening falls back to the next row (0.15.0)
 - 046-feature-files-context-menu-open-in-terminal (2026-12-10): Files rows (session, workspace and project) open an item menu on right-click, or Shift+F10 / the ContextMenu key; its first item "Open in terminal" shows the scope's Terminal in the row's folder (a file's parent folder) and focuses it: a running shell gets a quoted `cd`, otherwise a new shell starts there; session Files keep "Insert path into session" after it (0.15.0)
 - 045-feature-session-limit-auto-archive-oldest (2026-12-10): Session limit per workspace, default 30 (0–100, 0 = no limit), set globally in Settings > General and overridden per project and per workspace in the project's Overview; when a new session would exceed the limit, the oldest idle sessions of the workspace are archived without confirmation (running ones only when no idle one is left), with a toast and a "Show archive" action (0.15.0)
@@ -11,6 +12,7 @@
 
 ### Changed
 
+- 048-feature-archive-session-restore-and-permanent-delete (2026-12-10): "Delete session" renamed to "Archive session" (reversible, confirmation says it can be restored); Cmd+Shift+W / Ctrl+Shift+W now archives the session and Cmd+W / Ctrl+W returns to the canvas (Linux Ctrl+W was not bound before) (0.15.0)
 - 046-feature-files-context-menu-open-in-terminal (2026-12-10): Files: menu kontekstowe z „Otwórz w terminalu” (cd w działającej powłoce lub nowa powłoka z cwd), strony przewodnika Files i Terminal
 - 043-feature-sidebar-session-menu-parity (2026-12-10): Sidebar session rows offer the same menu as the session screen, from one shared model; actions run on the chosen session, Resume also opens it
 - 042-bug-sidebar-session-order-newest-first (2026-12-09): Sidebar lists sessions of each workspace newest first by creation time (0.15.0)
