@@ -14,3 +14,4 @@
 | 2026-12-10 | user | user decision | Arrow Up/Down: accepted as not implemented (TextField). User verified the feature works. |
 | 2026-12-10 | implementer | implemented | Extra consultant pass over the whole 045 change, user-granted; 148/148 tests and `tsc` re-run. C5.1 fixed (main sends `sessions:changed` after auto-archive); C5.2 kept per D8. |
 | 2026-12-10 | user | user decision | Version bump approved: 0.14.0 → 0.15.0 (minor, new settings key). `package.json`, `package-lock.json`, `CHANGELOG.md` updated. |
+| 2026-12-10 | reviewer | review | ✅ all requirements and ACs met (tests 38/38 sessionLimit sets, tsc main+renderer clean).<br>⚠️ Arrow Up/Down not implemented (user accepted); not run in live app; version/CHANGELOG 0.15.0 approved. Accepted, done. |
