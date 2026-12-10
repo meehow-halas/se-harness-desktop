@@ -42,6 +42,12 @@ export interface SessionServiceDeps {
   status?: SessionStatusPort;
   // The tmux `window-style` of the app theme at the time of a start (017). Optional.
   windowStyle?: () => string;
+  // The effective session limit of a workspace (045); 0 means no limit. Optional: without it nothing is archived.
+  sessionLimit?: (workspaceId: string, projectId: string) => number;
+  // Soft-deletes one session to make room for a new one (045, 014). Optional.
+  archive?: (session: Session, at: string) => Promise<void>;
+  // Sessions were archived to make room for a new one (045). Optional.
+  onAutoArchived?: (info: { workspaceId: string; count: number; limit: number }) => void;
 }
 
 export interface SessionStatusPort {
@@ -204,6 +210,10 @@ export class SessionService {
       throw err;
     }
 
+    // 045: archived once the new tmux session exists, so a refused tmux start archives nothing. Accepted (C2.4): if the
+    // row insert below fails afterwards, the archived sessions stay archived while the start is refused.
+    await this.archiveOverLimit(workspace);
+
     const row: NewSession = {
       id,
       workspaceId: workspace.id,
@@ -234,6 +244,31 @@ export class SessionService {
       }
       throw err;
     }
+  }
+
+  // 045: makes room for one more active session in the workspace. Idle sessions are archived oldest first; running ones
+  // only when no idle one is left (all running: the oldest of all). Returns how many were archived.
+  private async archiveOverLimit(workspace: Workspace): Promise<number> {
+    const limit = this.deps.sessionLimit?.(workspace.id, workspace.projectId) ?? 0;
+    if (limit === 0 || !this.deps.archive) return 0;
+    const active = this.deps.store.listForWorkspace(workspace.id);
+    const excess = active.length + 1 - limit;
+    if (excess <= 0) return 0;
+    const idle = active.filter((session) => session.status !== 'running');
+    const running = active.filter((session) => session.status === 'running');
+    const victims = [...idle, ...running].slice(0, excess);
+    // One victim that cannot be archived does not stop the others or the start (the new session takes its place).
+    let archived = 0;
+    for (const session of victims) {
+      try {
+        await this.deps.archive(session, this.now());
+        archived += 1;
+      } catch (err) {
+        console.warn(`Could not archive ${session.id} to make room for a new session:`, err);
+      }
+    }
+    if (archived > 0) this.deps.onAutoArchived?.({ workspaceId: workspace.id, count: archived, limit });
+    return archived;
   }
 
   private serverOptions(): NewSessionInput['serverOptions'] {

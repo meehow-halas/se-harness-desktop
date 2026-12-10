@@ -27,6 +27,7 @@ import { ARCHIVE_STATUS_LABELS } from './archiveFilter';
 import { Button } from '../ui/Button';
 import { DeleteArchivedWorkspaceDialog } from '../sessions/SessionDialogs';
 import { STRINGS } from './strings';
+import { SessionLimitSection } from './SessionLimitSection';
 
 // Project details (014): the top bar, the cost region reserved for 015, and the Archive section with the stored
 // output viewer beside it (two columns above 720 px, stacked below).
@@ -69,6 +70,8 @@ type Load = { state: 'loading' } | { state: 'ready'; groups: ArchiveListGroupDto
 export function ProjectDetailsView({
   project,
   initialSessionId,
+  openTab,
+  onOpenTabApplied,
   onBack,
   onAction,
   onWorkspaceRestored,
@@ -76,6 +79,9 @@ export function ProjectDetailsView({
 }: {
   project: { id: string; name: string };
   initialSessionId: string | null;
+  // Shows this tab when set (045 toast "Show archive"); a new object each request.
+  openTab?: { tab: DetailsTab; nonce: number } | null;
+  onOpenTabApplied?(): void;
   onBack(): void;
   // From the project menu; "Project details" is not offered here.
   onAction(action: ProjectAction): void;
@@ -116,6 +122,15 @@ export function ProjectDetailsView({
   }, [project.id]);
 
   useEffect(() => refresh(), [refresh]);
+  // Sessions archived or changed while the view is open (045 "Show archive" refreshes an open tab).
+  useEffect(() => window.seh.sessions.onChanged(refresh), [refresh]);
+  // A request from outside to show a tab (045 "Show archive"): applied once, then the parent clears it, so a later
+  // remount does not reopen it.
+  useEffect(() => {
+    if (!openTab) return;
+    setTab(openTab.tab);
+    onOpenTabApplied?.();
+  }, [openTab, onOpenTabApplied]);
 
   // Expanded workspaces: loaded once per project, saved on every change after that.
   useEffect(() => {
@@ -243,6 +258,7 @@ export function ProjectDetailsView({
               </dd>
             </div>
           </dl>
+          <SessionLimitSection projectId={project.id} />
         </TabPanelBox>
       ) : null}
 

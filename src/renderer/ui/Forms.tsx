@@ -36,10 +36,10 @@ export interface FieldShellProps {
 }
 
 // Plain text field: value and onChange are controlled.
-export function TextField(props: FieldShellProps & { id: string; value: string; onChange?(value: string): void; inputMode?: 'numeric' | 'decimal' | 'text'; readOnly?: boolean; placeholder?: string; autoFocus?: boolean; onBlur?(): void; inputRef?: Ref<HTMLInputElement>; autoComplete?: string; inputClassName?: string; // Icon buttons drawn inside the field, at its end (for example Browse for a folder).
+export function TextField(props: FieldShellProps & { id: string; value: string; onChange?(value: string): void; inputMode?: 'numeric' | 'decimal' | 'text'; readOnly?: boolean; placeholder?: string; autoFocus?: boolean; onBlur?(): void; onKeyDown?(e: KeyboardEvent<HTMLInputElement>): void; inputRef?: Ref<HTMLInputElement>; autoComplete?: string; inputClassName?: string; // Icon buttons drawn inside the field, at its end (for example Browse for a folder).
   suffix?: ReactNode }) {
-  const { id, value, onChange, label, hint, error, hideLabel, className, inputMode, placeholder, readOnly, autoFocus, onBlur, inputRef, autoComplete, inputClassName, suffix } = props;
-  const input = <Input ref={inputRef} className={inputClassName} inputMode={inputMode} placeholder={placeholder} autoComplete={autoComplete} />;
+  const { id, value, onChange, label, hint, error, hideLabel, className, inputMode, placeholder, readOnly, autoFocus, onBlur, onKeyDown, inputRef, autoComplete, inputClassName, suffix } = props;
+  const input = <Input ref={inputRef} className={inputClassName} inputMode={inputMode} placeholder={placeholder} autoComplete={autoComplete} onKeyDown={onKeyDown} />;
   return (
     <AriaTextField id={id} value={value} onChange={onChange} onBlur={onBlur} isInvalid={Boolean(error)} isReadOnly={readOnly} autoFocus={autoFocus} className={['field', className].filter(Boolean).join(' ')}>
       <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>

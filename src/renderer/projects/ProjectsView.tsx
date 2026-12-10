@@ -64,7 +64,7 @@ import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
 import { ArchiveProjectDialog, DeleteProjectDialog, DeleteSessionDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
 import { ArchivedProjectsView } from './ArchivedProjectsView';
 import { CursorRemovalDialog, type CursorRemovalItem } from './CursorRemovalDialog';
-import { ProjectDetailsView } from './ProjectDetailsView';
+import { ProjectDetailsView, type DetailsTab } from './ProjectDetailsView';
 import { Canvas } from './Canvas';
 import { CostValue, costDescId } from '../cost/CostValue';
 import { withChord } from '../ui/shortcutHint';
@@ -284,6 +284,9 @@ export function ProjectsView() {
   }
   // Project details (014): the Archive section covers the canvas while it is open. The opener gets focus back on Back.
   const [detailsProjectId, setDetailsProjectId] = useState<string | null>(null);
+  // A tab the details view should show when a request comes from outside (045 "Show archive").
+  const [detailsOpenTab, setDetailsOpenTab] = useState<{ tab: DetailsTab; nonce: number } | null>(null);
+  const clearDetailsOpenTab = useCallback(() => setDetailsOpenTab(null), []);
   // Archived projects (019): a right-viewport page; the count badge in the sidebar follows archive and restore.
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [archiveVersion, setArchiveVersion] = useState(0);
@@ -306,6 +309,11 @@ export function ProjectsView() {
     setArchivedOpen(false);
     setDetailsSessionId(sessionId);
     setDetailsProjectId(projectId);
+  }
+  // Opens the project's details on its Archive tab (045 "Show archive").
+  function showArchiveOf(projectId: string) {
+    openDetails(projectId);
+    setDetailsOpenTab((previous) => ({ tab: 'archive', nonce: (previous?.nonce ?? 0) + 1 }));
   }
   // Archived projects page (019): the sidebar link opens it; it replaces the project details in the right viewport.
   function openArchived() {
@@ -1432,6 +1440,22 @@ export function ProjectsView() {
   );
   // A session ended or was lost in main (exit, reconciliation): reload the lists so its tile and open view update.
   useEffect(() => window.seh.sessions.onChanged(() => setSessionsReload((n) => n + 1)), []);
+  // Sessions archived to make room for a new one (045): a toast names the workspace; "Show archive" opens the Archive tab.
+  useEffect(
+    () =>
+      window.seh.sessions.onAutoArchived((event) => {
+        toasts.add({
+          text: STRINGS.sessionLimit.archivedToast(event.workspaceName, event.count, event.limit),
+          retry: null,
+          action: {
+            label: STRINGS.sessionLimit.showArchive,
+            run: () => showArchiveOf(event.projectId),
+          },
+        });
+      }),
+    // Captures only stable setters and the toast API, so it is subscribed once.
+    [],
+  );
 
   const selectedProject = useMemo(() => {
     if (!selection) return projects[0] ?? null;
@@ -2301,6 +2325,8 @@ export function ProjectsView() {
               key={detailsProject.id}
               project={detailsProject}
               initialSessionId={detailsSessionId}
+              openTab={detailsOpenTab}
+              onOpenTabApplied={clearDetailsOpenTab}
               onBack={closeDetails}
               onAction={(action) => onProjectMenu(detailsProject, action)}
               onWorkspaceRestored={(restored) => onWorkspaceRestored(detailsProject.id, restored)}
