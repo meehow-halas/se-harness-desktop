@@ -14,6 +14,7 @@ import { StartupReport } from './lifecycle/startupReport';
 import { watchSystemQuit } from './lifecycle/systemQuit';
 import { keepWindowState, readWindowState, windowBounds } from './lifecycle/windowState';
 import { KEEP_AWAKE_KEY, type QuitRequest, type QuitResult } from '../shared/lifecycle';
+import { TILES_PER_ROW_KEY, clampTilesPerRow } from '../shared/canvasLayout';
 import { registerHarnessIpc } from './harness/ipc';
 import { ProfileStore } from './harness/profiles';
 import { createProbe, loadTestedCursorVersions } from './harness/probe';
@@ -306,6 +307,14 @@ async function bootstrap(): Promise<void> {
       mainWindow?.webContents.send(IPC.sessionsAutoArchived, event);
       // The archive list and the sidebar reload on sessions:changed, as for any other archive (014).
       mainWindow?.webContents.send(IPC.sessionsChanged);
+    },
+    // 047: a new tile widens its frame when the frame is one full row below the tiles-per-row setting.
+    tileAdded: (workspaceId, tilesBefore) => {
+      const workspace = projects.getWorkspace(workspaceId);
+      if (!workspace) return;
+      const stored = collapsedFrames(workspace.projectId);
+      const collapsed = new Set(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []);
+      projects.widenForNewTile(workspaceId, tilesBefore, clampTilesPerRow(appSettings.get(TILES_PER_ROW_KEY, null)), tileCount, collapsed);
     },
     baseEnv: getSessionEnv,
     // Scrollback is stored when a session ends (014), from its dead pane. Best effort: a failure keeps no copy.

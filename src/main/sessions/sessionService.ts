@@ -48,6 +48,8 @@ export interface SessionServiceDeps {
   archive?: (session: Session, at: string) => Promise<void>;
   // Sessions were archived to make room for a new one (045). Optional.
   onAutoArchived?: (info: { workspaceId: string; count: number; limit: number }) => void;
+  // A new session tile was recorded in a workspace whose frame held `tilesBefore` tiles (047). Optional.
+  tileAdded?: (workspaceId: string, tilesBefore: number) => void;
 }
 
 export interface SessionStatusPort {
@@ -228,7 +230,14 @@ export class SessionService {
       agentSessionId,
     };
     try {
+      const tilesBefore = this.deps.store.listForWorkspace(workspace.id).length;
       const inserted = this.deps.store.insert(row);
+      // The frame layout is cosmetic: a failure there must not fail a start that has already recorded its session.
+      try {
+        this.deps.tileAdded?.(workspace.id, tilesBefore);
+      } catch {
+        // Keep the frame as it is; the session is recorded.
+      }
       // A session without a given name takes its name from the initial prompt at start (021).
       const autoName = givenName === null && input.initialPrompt != null ? deriveAutoName(input.initialPrompt) : null;
       const session = autoName !== null && this.deps.store.setAutoName(id, autoName) ? this.require(id) : inserted;

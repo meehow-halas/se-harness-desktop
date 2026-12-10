@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { Db } from '../db/database';
 import type { ProfileReferences } from '../harness/profiles';
-import { fitLayout, hugLayout, minFrameHeight, NEW_FRAME_COLUMNS, frameWidthForColumns, SNAP } from '../../shared/canvasLayout';
+import { fitLayout, hugLayout, minFrameHeight, NEW_FRAME_COLUMNS, frameWidthForColumns, SNAP, widthForNewTile, workspaceFrame } from '../../shared/canvasLayout';
 
 export interface Project {
   id: string;
@@ -220,6 +220,24 @@ export class ProjectStore implements ProfileReferences {
         if (y !== w.y || width !== w.width || height !== w.height) this.setGeometry(w.id, { x, y, width, height });
       });
     })();
+  }
+
+  // A new session tile in a frame (047): the frame widens one column when it is one full row below `tilesPerRow`.
+  // `tilesBefore` is the frame's tiles before the new one; `tilesOf` gives every frame's tiles, and other frames are read as drawn.
+  widenForNewTile(
+    workspaceId: string,
+    tilesBefore: number,
+    tilesPerRow: number,
+    tilesOf: (workspaceId: string) => number,
+    collapsed: ReadonlySet<string>,
+  ): void {
+    const self = this.getWorkspace(workspaceId);
+    if (!self || collapsed.has(self.id)) return;
+    const others = this.listWorkspaces(self.projectId)
+      .filter((w) => w.id !== self.id)
+      .map((w) => workspaceFrame(w, tilesOf(w.id), collapsed.has(w.id)));
+    const width = widthForNewTile(self, tilesBefore, tilesPerRow, others);
+    if (width !== self.width) this.setGeometry(self.id, { x: self.x, y: self.y, width, height: self.height });
   }
 
   // Soft delete (014): the workspace moves to the archive; its sessions and usage records stay.

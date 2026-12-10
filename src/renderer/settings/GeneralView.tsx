@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_CHILDREN_KEY, MAX_CHILDREN_MAX, MAX_CHILDREN_MIN, clampMaxChildren } from '../../shared/orchestration';
+import { TILES_PER_ROW_DEFAULT, TILES_PER_ROW_KEY, TILES_PER_ROW_MAX, TILES_PER_ROW_MIN, clampTilesPerRow, parseTilesPerRowInput } from '../../shared/canvasLayout';
 import { SCREEN_READER_KEY } from '../terminal/screenReader';
 import { KEEP_AWAKE_KEY, type KeepAwakeState } from '../../shared/lifecycle';
 import { ThemeSetting } from './ThemeSetting';
@@ -22,7 +23,7 @@ const SIDE_PANE_MODE_ITEMS: readonly { id: ShellLayoutMode; label: string }[] = 
 type Load =
   | { state: 'loading' }
   | { state: 'error'; message: string }
-  | { state: 'ready'; toggleOn: boolean; osReports: boolean; maxChildren: number; keepAwakeOn: boolean; keepAwakeState: KeepAwakeState; sidePaneMode: ShellLayoutMode };
+  | { state: 'ready'; toggleOn: boolean; osReports: boolean; maxChildren: number; tilesPerRow: number; keepAwakeOn: boolean; keepAwakeState: KeepAwakeState; sidePaneMode: ShellLayoutMode };
 
 // The line under the keep-awake checkbox (007). Nothing when the setting is off.
 export function keepAwakeStatusText(on: boolean, state: KeepAwakeState): string {
@@ -31,6 +32,8 @@ export function keepAwakeStatusText(on: boolean, state: KeepAwakeState): string 
   if (state === 'failed') return 'Could not keep the system awake.';
   return 'Not active: no session is working.';
 }
+
+const TILES_PER_ROW_ERROR = `Enter a whole number from ${TILES_PER_ROW_MIN} to ${TILES_PER_ROW_MAX}.`;
 
 export function GeneralView() {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
@@ -41,6 +44,17 @@ export function GeneralView() {
   // Saves go one after another; `latest` is the value the user last asked for (C5.5).
   const saverRef = useRef<ReturnType<typeof createSerialSaver> | null>(null);
   const latestRef = useRef<number | null>(null);
+  // The session tiles per row field (047): same pattern as max children, with its own saver.
+  const [tilesText, setTilesTextState] = useState('');
+  // The text as typed, read by the blur/Enter save: state set during the same blur is not visible to that handler yet.
+  const tilesTextRef = useRef('');
+  const setTilesText = (text: string) => {
+    tilesTextRef.current = text;
+    setTilesTextState(text);
+  };
+  const [tilesError, setTilesError] = useState<string | null>(null);
+  const tilesSaverRef = useRef<ReturnType<typeof createSerialSaver> | null>(null);
+  const tilesLatestRef = useRef<number | null>(null);
 
   const [attempt, setAttempt] = useState(0);
   function read() {
@@ -56,14 +70,18 @@ export function GeneralView() {
       window.seh.settings.get(KEEP_AWAKE_KEY, false),
       window.seh.app.keepAwakeState(),
       window.seh.settings.get(SIDE_PANE_MODE_KEY, DEFAULT_SIDE_PANE_MODE),
+      window.seh.settings.get(TILES_PER_ROW_KEY, null),
     ])
-      .then(([osReports, stored, maxStored, keepStored, keepState, sidePaneStored]) => {
+      .then(([osReports, stored, maxStored, keepStored, keepState, sidePaneStored, tilesStored]) => {
         if (cancelled) return;
         // The same clamp as the app uses when it starts a child, so the field shows the value that applies.
         const maxChildren = clampMaxChildren(maxStored);
         setMaxText(String(maxChildren));
         saverRef.current = createSerialSaver((value) => window.seh.settings.set(MAX_CHILDREN_KEY, value), maxChildren);
-        setLoad({ state: 'ready', toggleOn: stored === true, osReports, maxChildren, keepAwakeOn: keepStored === true, keepAwakeState: keepState, sidePaneMode: sidePaneModeFrom(sidePaneStored) });
+        const tilesPerRow = clampTilesPerRow(tilesStored);
+        setTilesText(String(tilesPerRow));
+        tilesSaverRef.current = createSerialSaver((value) => window.seh.settings.set(TILES_PER_ROW_KEY, value), tilesPerRow);
+        setLoad({ state: 'ready', toggleOn: stored === true, osReports, maxChildren, tilesPerRow, keepAwakeOn: keepStored === true, keepAwakeState: keepState, sidePaneMode: sidePaneModeFrom(sidePaneStored) });
       })
       .catch((err: unknown) => {
         if (!cancelled) setLoad({ state: 'error', message: err instanceof Error ? err.message : 'Settings could not be read.' });
@@ -156,6 +174,36 @@ export function GeneralView() {
     if (save !== null) void save(value, (result) => settleMaxChildren(value, result));
   }
 
+  // The result of a tiles save decides the field only when it is the last value asked for (C5.5).
+  function settleTilesPerRow(requested: number, result: MaxChildrenSaveResult) {
+    if (requested !== tilesLatestRef.current) return;
+    setLoad((current) => (current.state === 'ready' ? { ...current, tilesPerRow: result.value } : current));
+    if (result.error !== null) {
+      setTilesText(String(result.value));
+      setTilesError(result.error);
+    }
+  }
+
+  // Saved on blur or Enter (047). Empty or out-of-range input keeps the last saved value and shows the error; nothing is clamped.
+  function saveTilesPerRow() {
+    if (load.state !== 'ready') return;
+    const value = parseTilesPerRowInput(tilesTextRef.current);
+    if (value === null) {
+      setTilesError(TILES_PER_ROW_ERROR);
+      return;
+    }
+    setTilesError(null);
+    if (value === load.tilesPerRow) {
+      setTilesText(String(value));
+      return;
+    }
+    tilesLatestRef.current = value;
+    setLoad((current) => (current.state === 'ready' ? { ...current, tilesPerRow: value } : current));
+    setTilesText(String(value));
+    const save = tilesSaverRef.current;
+    if (save !== null) void save(value, (result) => settleTilesPerRow(value, result));
+  }
+
   return (
     <section aria-labelledby="general-heading" className="settings-page">
       <h2 id="general-heading">General</h2>
@@ -198,6 +246,25 @@ export function GeneralView() {
               error={maxError}
               onBlur={saveMaxChildren}
               onEnter={saveMaxChildren}
+            />
+          </section>
+
+          <section aria-labelledby="canvas-heading" className="card">
+            <h3 id="canvas-heading">Canvas</h3>
+            <NumberField
+              id="tiles-per-row"
+              label="Session tiles per row"
+              value={tilesText === '' ? null : Number(tilesText)}
+              onChange={(next) => {
+                setTilesText(next === null ? '' : String(next));
+                setTilesError(null);
+              }}
+              step={1}
+              hint={`How many session tiles fill a row before a new row starts. ${TILES_PER_ROW_MIN} to ${TILES_PER_ROW_MAX}, default ${TILES_PER_ROW_DEFAULT}. Applies to new sessions only.`}
+              error={tilesError}
+              onEdit={() => setTilesError(null)}
+              onBlur={saveTilesPerRow}
+              onEnter={saveTilesPerRow}
             />
           </section>
 
