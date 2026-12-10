@@ -50,7 +50,7 @@ import { hasShellDirectory, type ShellDirectoryRows } from '../shells/shellDirec
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
 import { FIT_ALL_EVENT, matchShortcut, parseMenuCommand, platformOf, primaryChord, type ShortcutAction } from '../../shared/shortcuts';
-import { cycleSessionTarget, currentWorkspaceId, frameOrder, nextNeedsInput, type PaletteItem, type SessionRef } from './shortcutTargets';
+import { archiveNeighbourTarget, cycleSessionTarget, currentWorkspaceId, frameOrder, nextNeedsInput, type PaletteItem, type SessionRef } from './shortcutTargets';
 import { CommandPalette } from './CommandPalette';
 import { SidebarSearchButton } from './SidebarSearchButton';
 import { loadArchived, loadTree, paletteSessionItems, paletteTarget, type ArchivedTreeSession, type TreeData } from './appTree';
@@ -2837,11 +2837,24 @@ export function ProjectsView() {
           onClose={() => setSessionDialog(null)}
           onArchived={() => {
             const deleted = sessionDialog.session;
+            const wasOpen = openSession?.id === deleted.id;
+            // 049: archiving the open session lands on its neighbour in the workspace list (previous, else next), else the canvas.
+            const list = sessionsByWorkspace[deleted.workspaceId] ?? [];
+            const neighbourRef = wasOpen ? archiveNeighbourTarget({ order: list, archivedId: deleted.id }) : null;
+            const neighbour = neighbourRef ? (list.find((s) => s.id === neighbourRef.id) ?? null) : null;
+            const projectId = workspaces.find((w) => w.id === deleted.workspaceId)?.projectId ?? null;
             setSessionDialog(null);
             setSessionsReload((n) => n + 1);
-            setOpenSession((open) => (open?.id === deleted.id ? null : open));
-            setAnnouncement(`Session archived: "${deleted.name}"`);
             toasts.show({ text: `"${deleted.name}" moved to the archive`, retry: null, action: detailsAction() });
+            if (wasOpen && neighbour && projectId !== null) {
+              // The neighbour opens through the normal open path; the 014 tile focus below must not run (it would steal focus).
+              showSession(neighbour, projectId);
+              // Set after showSession, which announces "Terminal opened"; this message names the archive and the landing.
+              setAnnouncement(`"${deleted.name}" moved to the archive. Showing "${neighbour.name}".`);
+              return;
+            }
+            setOpenSession((open) => (open?.id === deleted.id ? null : open));
+            setAnnouncement(wasOpen ? `"${deleted.name}" moved to the archive. Showing the project canvas.` : `Session archived: "${deleted.name}"`);
             // Focus (014 rule): the next tile in the frame, else the previous one, else the frame.
             const frame = sessionsByWorkspace[deleted.workspaceId] ?? [];
             const index = frame.findIndex((x) => x.id === deleted.id);

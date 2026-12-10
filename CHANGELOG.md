@@ -12,6 +12,7 @@
 
 ### Changed
 
+- 049-feature-session-archive-navigation (2026-12-10): Archiving the open session opens its neighbour in the workspace (previous, else next) or the canvas; previously always the canvas
 - 048-feature-archive-session-restore-and-permanent-delete (2026-12-10): "Delete session" renamed to "Archive session" (reversible, confirmation says it can be restored); Cmd+Shift+W / Ctrl+Shift+W now archives the session and Cmd+W / Ctrl+W returns to the canvas (Linux Ctrl+W was not bound before) (0.15.0)
 - 046-feature-files-context-menu-open-in-terminal (2026-12-10): Files: menu kontekstowe z „Otwórz w terminalu” (cd w działającej powłoce lub nowa powłoka z cwd), strony przewodnika Files i Terminal
 - 043-feature-sidebar-session-menu-parity (2026-12-10): Sidebar session rows offer the same menu as the session screen, from one shared model; actions run on the chosen session, Resume also opens it

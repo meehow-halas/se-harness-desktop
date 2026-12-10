@@ -1,7 +1,7 @@
 ---
 id: 049-feature-session-archive-navigation
 title: "After archiving the open session, move to the previous session or the canvas"
-status: todo
+status: done
 type: feature
 depends: [048-feature-archive-session-restore-and-permanent-delete]
 relates: []

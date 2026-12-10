@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chordsFor, electronAccelerator, isMenuStateDto, matchShortcut, menuItemEnabled, parseMenuCommand, shortcutGroups, type ShortcutKeyLike } from '../../src/shared/shortcuts';
-import { cycleSessionTarget, filterPalette, frameOrder, nextNeedsInput, type PaletteItem } from '../../src/renderer/projects/shortcutTargets';
+import { archiveNeighbourTarget, cycleSessionTarget, filterPalette, frameOrder, nextNeedsInput, type PaletteItem } from '../../src/renderer/projects/shortcutTargets';
 
 const press = (code: string, mods: Partial<Omit<ShortcutKeyLike, 'code'>> = {}): ShortcutKeyLike => ({
   code,
@@ -265,6 +265,32 @@ describe('session targets', () => {
       kind: 'message',
       text: 'No other session needs input',
     });
+  });
+});
+
+describe('archive navigation target (049)', () => {
+  // Workspace wA lists a1, a2, a3; workspace wB lists b1 (another workspace of the same project, interleaved in order).
+  const order = [
+    { id: 'a1', workspaceId: 'wA' },
+    { id: 'b1', workspaceId: 'wB' },
+    { id: 'a2', workspaceId: 'wA' },
+    { id: 'a3', workspaceId: 'wA' },
+  ];
+  it('picks the session directly before the archived one in its workspace', () => {
+    expect(archiveNeighbourTarget({ order, archivedId: 'a3' })?.id).toBe('a2');
+    expect(archiveNeighbourTarget({ order, archivedId: 'a2' })?.id).toBe('a1');
+  });
+  it('falls back to the next session of the same workspace when the archived one was first', () => {
+    expect(archiveNeighbourTarget({ order, archivedId: 'a1' })?.id).toBe('a2');
+  });
+  it('never picks a session of another workspace (previous of a2 is a1, not b1)', () => {
+    expect(archiveNeighbourTarget({ order, archivedId: 'a2' })?.id).toBe('a1');
+  });
+  it('returns null when the workspace has no other session, even if other workspaces do', () => {
+    expect(archiveNeighbourTarget({ order, archivedId: 'b1' })).toBeNull();
+  });
+  it('returns null when the archived session is not in the list', () => {
+    expect(archiveNeighbourTarget({ order, archivedId: 'zz' })).toBeNull();
   });
 });
 
