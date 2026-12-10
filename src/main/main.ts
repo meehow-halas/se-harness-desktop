@@ -31,11 +31,18 @@ import { registerShellIpc } from './shells/ipc';
 import { registerFilesIpc } from './files/ipc';
 import { promptFromPayload } from './sessions/sessionName';
 import { registerArchiveIpc, registerStoredOutputIpc } from './sessions/archiveIpc';
+import { archiveSession } from './sessions/archiveFlow';
+import {
+  SESSION_LIMIT_GLOBAL_KEY,
+  effectiveSessionLimit,
+  projectSessionLimitKey,
+  workspaceSessionLimitKey,
+} from '../shared/sessionLimit';
 import { registerProjectArchiveIpc } from './projects/archiveProjectIpc';
 import { SessionOutputStore } from './sessions/outputStore';
 import { SessionService } from './sessions/sessionService';
-import { IPC } from '../shared/api';
-import { SessionStore } from './sessions/sessionStore';
+import { IPC, type AutoArchivedEvent } from '../shared/api';
+import { SessionStore, type Session } from './sessions/sessionStore';
 import { StatusRouter } from './status/router';
 import { SqliteTokenStore } from './status/tokenStore';
 import { startStatusServer, stopStatusServer } from './status/server';
@@ -284,6 +291,22 @@ async function bootstrap(): Promise<void> {
     profiles,
     projects,
     guard: () => harness.tmuxGuard(),
+    // 045: the effective session limit of the workspace, and the archiving that makes room for a new session.
+    sessionLimit: (workspaceId, projectId) =>
+      effectiveSessionLimit({
+        workspace: appSettings.get(workspaceSessionLimitKey(workspaceId), null),
+        project: appSettings.get(projectSessionLimitKey(projectId), null),
+        global: appSettings.get(SESSION_LIMIT_GLOBAL_KEY, null),
+      }).value,
+    archive: (session: Session, at: string): Promise<void> => archiveSession(archiveFlow, session, at),
+    onAutoArchived: ({ workspaceId, count, limit }) => {
+      const workspace = projects.getWorkspace(workspaceId);
+      if (!workspace) return;
+      const event: AutoArchivedEvent = { projectId: workspace.projectId, workspaceName: workspace.name, count, limit };
+      mainWindow?.webContents.send(IPC.sessionsAutoArchived, event);
+      // The archive list and the sidebar reload on sessions:changed, as for any other archive (014).
+      mainWindow?.webContents.send(IPC.sessionsChanged);
+    },
     baseEnv: getSessionEnv,
     // Scrollback is stored when a session ends (014), from its dead pane. Best effort: a failure keeps no copy.
     onEnded: (sessionId) => {

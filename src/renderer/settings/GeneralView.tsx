@@ -5,6 +5,7 @@ import { KEEP_AWAKE_KEY, type KeepAwakeState } from '../../shared/lifecycle';
 import { ThemeSetting } from './ThemeSetting';
 import { HiddenPathsSetting } from './HiddenPathsSetting';
 import { KeyboardSetting } from './KeyboardSetting';
+import { SessionLimitCard } from './SessionLimitCard';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
 import { MAX_CHILDREN_ERROR, createSerialSaver, planMaxChildrenSave, type MaxChildrenSaveResult } from '../sessions/orchestrationView';
@@ -199,6 +200,8 @@ export function GeneralView() {
               onEnter={saveMaxChildren}
             />
           </section>
+
+          <SessionLimitCard />
 
           <section aria-labelledby="terminal-heading" className="card">
             <h3 id="terminal-heading">Terminal</h3>

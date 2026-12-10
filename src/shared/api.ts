@@ -74,6 +74,8 @@ export const IPC = {
   sessionThumbnails: 'sessions:thumbnails',
   sessionThumbnail: 'sessions:thumbnail',
   sessionsChanged: 'sessions:changed',
+  // Sessions archived automatically to make room for a new one (045).
+  sessionsAutoArchived: 'sessions:auto-archived',
   // Status summary per workspace and project, with unread marks (011). Read on demand.
   statusSummary: 'status:summary',
   // Price overrides (013 Q5, Q7): list, save and reprice, remove.
@@ -453,9 +455,19 @@ export interface HistorySearchDto {
   matches: HistoryMatchDto[];
 }
 
+// Sessions archived automatically in a workspace when a new session exceeded its limit (045).
+export interface AutoArchivedEvent {
+  projectId: string;
+  workspaceName: string;
+  count: number;
+  limit: number;
+}
+
 export interface SessionsApi {
   // Sent when a session ended or was lost in main; the window reloads its session lists (006 D2).
   onChanged(listener: () => void): () => void;
+  // Sent after sessions were archived to make room for a new one (045).
+  onAutoArchived(listener: (event: AutoArchivedEvent) => void): () => void;
   list(workspaceId: string): Promise<SessionDto[]>;
   search(sessionId: string, query: string): Promise<HistorySearchDto>;
   jump(sessionId: string, line: number): Promise<void>;

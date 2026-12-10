@@ -13,6 +13,7 @@ import {
   type ShellScopeDto,
   type SessionStartDto,
   type SessionHookStatusDto,
+  type AutoArchivedEvent,
   type SessionThumbnailEvent,
   type WorkspaceInputDto,
 } from '../shared/api';
@@ -158,6 +159,11 @@ const api: SehApi = {
       const wrapped = (): void => listener();
       ipcRenderer.on(IPC.sessionsChanged, wrapped);
       return () => ipcRenderer.removeListener(IPC.sessionsChanged, wrapped);
+    },
+    onAutoArchived: (listener: (event: AutoArchivedEvent) => void) => {
+      const wrapped = (_event: IpcRendererEvent, payload: AutoArchivedEvent): void => listener(payload);
+      ipcRenderer.on(IPC.sessionsAutoArchived, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sessionsAutoArchived, wrapped);
     },
     start: (input: SessionStartDto) => ipcRenderer.invoke(IPC.sessionStart, input),
     end: (sessionId: string) => ipcRenderer.invoke(IPC.sessionEnd, sessionId),

@@ -4,12 +4,13 @@
 
 ### Added
 
-- 043-feature-sidebar-session-menu-parity (2026-12-09): Session rows in the sidebar offer the session action menu ("..." button, right-click, Shift+F10): End, Rename, Resume, Search history, Shell, Send now, Delete, from the same model as the session screen; actions run on the row's session without opening it (0.14.0)
+- 045-feature-session-limit-auto-archive-oldest (2026-12-10): Session limit per workspace, default 30 (0–100, 0 = no limit), set globally in Settings > General and overridden per project and per workspace in the project's Overview; when a new session would exceed the limit, the oldest idle sessions of the workspace are archived without confirmation (running ones only when no idle one is left), with a toast and a "Show archive" action (0.15.0)
+- 043-feature-sidebar-session-menu-parity (2026-12-09): Session rows in the sidebar offer the session action menu ("..." button, right-click, Shift+F10): End, Rename, Resume, Search history, Shell, Send now, Delete, from the same model as the session screen; actions run on the row's session without opening it (0.15.0)
 
 ### Changed
 
 - 043-feature-sidebar-session-menu-parity (2026-12-10): Sidebar session rows offer the same menu as the session screen, from one shared model; actions run on the chosen session, Resume also opens it
-- 042-bug-sidebar-session-order-newest-first (2026-12-09): Sidebar lists sessions of each workspace newest first by creation time (0.14.0)
+- 042-bug-sidebar-session-order-newest-first (2026-12-09): Sidebar lists sessions of each workspace newest first by creation time (0.15.0)
 - 041-feature-harness-input-os-file-drop-and-paste (2026-12-09): Drop and paste OS files into the harness input: paths inserted from Finder/file manager drops (Split and Replace) and clipboard file lists; image paste sends Ctrl+V
 
 ## [0.13.0] - 2026-12-09

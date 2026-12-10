@@ -41,8 +41,9 @@ function fakeBridge(projects: Record<string, unknown>): void {
   // Cost reads of the project details never settle here: the cost region is not under test.
   const pending = () => new Promise<never>(() => undefined);
   (window as { seh?: unknown }).seh = {
-    projects,
-    sessions: {},
+    projects: { listWorkspaces: async () => [], ...projects },
+    sessions: { onChanged: () => () => undefined, onAutoArchived: () => () => undefined },
+    settings: { get: async (_key: string, fallback: unknown) => fallback, set: async () => undefined },
     uiState: { get: async (_key: string, fallback: unknown) => fallback, set: async () => undefined },
     costs: { onChanged: () => () => undefined, summary: pending, breakdown: pending },
   };

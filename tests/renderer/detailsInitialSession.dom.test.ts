@@ -44,8 +44,10 @@ function fakeBridge(): void {
         { workspaceId: 'w1', workspaceName: 'Main', workspaceArchived: false, workspaceDeletedAt: null, sessions: [session] },
       ]),
       storedOutput: vi.fn(async () => null),
+      listWorkspaces: async () => [],
     },
-    sessions: {},
+    sessions: { onChanged: () => () => undefined, onAutoArchived: () => () => undefined },
+    settings: { get: async (_key: string, fallback: unknown) => fallback, set: async () => undefined },
     uiState: { get: async (_key: string, fallback: unknown) => fallback, set: async () => undefined },
     costs: { onChanged: () => () => undefined, summary: pending, breakdown: pending },
   };

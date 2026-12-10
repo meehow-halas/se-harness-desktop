@@ -1,6 +1,6 @@
 {
   "name": "se-harness-desktop",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "description": "Electron desktop app for running several AI agent sessions in parallel",
   "main": "dist/main/main.js",

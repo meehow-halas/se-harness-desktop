@@ -133,4 +133,26 @@ export const STRINGS = {
     metaModified: 'Modified',
     previewSplitter: 'Resize the preview and the tree',
   },
+  sessionLimit: {
+    cardTitle: 'Session limit',
+    globalLabel: 'Session limit per workspace',
+    sectionTitle: 'Session limit',
+    projectLabel: 'Project session limit',
+    workspaceLabel: (name: string): string => `Session limit for ${name}`,
+    hint: 'Enter a whole number from 0 to 100. 0 means no limit. When a new session exceeds the limit, the oldest sessions are archived without confirmation. Lowering the limit archives nothing at once.',
+    inheritedFromProject: (value: number): string => `Inherited from project: ${value}`,
+    inheritedFromGlobal: (value: number): string => `Inherited from global: ${value}`,
+    useInherited: 'Use inherited',
+    invalid: 'Enter a whole number from 0 to 100.',
+    saveFailed: 'The session limit could not be saved.',
+    readFailed: 'Session limits could not be read.',
+    retry: 'Retry',
+    loading: 'Loading session limits',
+    noActiveWorkspaces: 'This project has no active workspaces. Only the project limit applies.',
+    archivedToast: (workspace: string, count: number, limit: number): string =>
+      count === 1
+        ? `Archived 1 oldest session in ${workspace} (limit ${limit})`
+        : `Archived ${count} oldest sessions in ${workspace} (limit ${limit})`,
+    showArchive: 'Show archive',
+  },
 } as const;
