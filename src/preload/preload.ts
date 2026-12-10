@@ -132,7 +132,8 @@ const api: SehApi = {
     },
   },
   openShells: {
-    open: (scope: ShellScopeDto, cols: number, rows: number) => ipcRenderer.invoke(IPC.shellsOpen, scope, cols, rows),
+    open: (scope: ShellScopeDto, cols: number, rows: number, directory?: string) =>
+      ipcRenderer.invoke(IPC.shellsOpen, scope, cols, rows, directory),
     state: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.shellsState, scope),
     input: (key: string, data: string) => ipcRenderer.send(IPC.shellsInput, key, data),
     resize: (key: string, cols: number, rows: number) => ipcRenderer.send(IPC.shellsResize, key, cols, rows),

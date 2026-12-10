@@ -215,6 +215,30 @@ describe('ShellService (029)', () => {
     expect(tmux.created[1].cwd).toBe(dirs.project);
   });
 
+  it('starts a new shell in the given directory instead of the scope directory', async () => {
+    const { service, tmux } = build();
+    const started = await service.start(project, dirs.session);
+    expect(started.cwd).toBe(dirs.session);
+    expect(tmux.created[0].cwd).toBe(dirs.session);
+  });
+
+  it('names the given path and leaves a running shell untouched when that folder is gone', async () => {
+    const { service, tmux } = build();
+    await service.start(project);
+    const gone = path.join(root, 'removed-by-user');
+    await expect(service.start(project, gone)).rejects.toThrow(`the folder ${gone} no longer exists`);
+    expect(tmux.created).toHaveLength(1);
+    expect(tmux.killed).toHaveLength(0);
+  });
+
+  it('ignores the given directory when the scope shell is already running', async () => {
+    const { service, tmux } = build();
+    await service.start(project);
+    const again = await service.start(project, dirs.session);
+    expect(again.reused).toBe(true);
+    expect(tmux.created).toHaveLength(1);
+  });
+
   it('starts the login shell from $SHELL with only PATH, LANG and LC_* from the environment', async () => {
     const { service, tmux } = build();
     await service.start(project);

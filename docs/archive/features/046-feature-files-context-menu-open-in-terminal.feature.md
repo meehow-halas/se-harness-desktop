@@ -1,7 +1,7 @@
 ---
 id: 046-feature-files-context-menu-open-in-terminal
 title: "Files: menu kontekstowe z „Otwórz w terminalu”"
-status: todo
+status: done
 type: feature
 depends: []
 relates: []

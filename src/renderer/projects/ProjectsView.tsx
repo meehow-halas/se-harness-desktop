@@ -89,6 +89,7 @@ import { TreeSessionRow } from './TreeSessionRow';
 import { SkeletonRows } from '../ui/Skeleton';
 import { Icon, type IconName } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
+import { openInTerminal } from '../files/openInTerminal';
 import { liveCollapsedIds, useClearFocusRequestOnOpen, type FocusRequest } from './viewState';
 import { Button } from '../ui/Button';
 
@@ -635,6 +636,22 @@ export function ProjectsView() {
     }
     setShellView({ scope, name, kind });
     setAnnouncement(STRINGS.files.opened(STRINGS.shell.title, name));
+  }
+
+  // Files "Open in terminal" (046): the scope's shell is shown in `directory`. A running shell gets a `cd` typed into it
+  // (best effort: a foreground program receives it); otherwise a new shell starts there. A missing folder is a toast and
+  // leaves a running shell untouched.
+  async function openTerminalAt(scope: ShellScopeDto, name: string, directory: string): Promise<void> {
+    if (!shellOk(scope)) return;
+    await openInTerminal(
+      {
+        shells: window.seh.openShells,
+        showPane: () => openShell(scope, name),
+        fail: (reason) => toasts.show({ text: reasonOf(reason), retry: null }),
+      },
+      scope,
+      directory,
+    );
   }
 
   // Terminal and Files chords (031): the same rule in Replace and Split, and for the full-body pane. Focus follows the
@@ -2524,6 +2541,7 @@ export function ProjectsView() {
                               name={openNow.name}
                               mode="session"
                               onInsert={insertIntoHarness}
+                              onOpenInTerminal={(directory) => void openTerminalAt({ kind: 'session', id: openNow.id }, openNow.name, directory)}
                             />
                           ) : (
                             <ShellPanel
@@ -2564,7 +2582,12 @@ export function ProjectsView() {
               }}
             >
               {shellView.kind === 'files' ? (
-                <FilesPanel scope={shellView.scope} name={shellView.name} mode="scope" />
+                <FilesPanel
+                  scope={shellView.scope}
+                  name={shellView.name}
+                  mode="scope"
+                  onOpenInTerminal={(directory) => void openTerminalAt(shellView.scope, shellView.name, directory)}
+                />
               ) : (
                 <ShellPanel scope={shellView.scope} name={shellView.name} screenReaderMode={screenReaderMode} onHide={hideShell} />
               )}

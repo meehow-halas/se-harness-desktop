@@ -19,6 +19,13 @@ export function parseShellScope(value: unknown): ShellScope {
   return { kind: scope.kind as ShellScope['kind'], id: scope.id };
 }
 
+// The optional directory for a new shell (046): an absolute path, or nothing (the scope's own cwd).
+export function parseShellDirectory(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string' || !value.startsWith('/')) throw new Error('The shell directory must be an absolute path');
+  return value;
+}
+
 // The renderer's key for a shell: one per scope object. The attach manager uses the same key.
 export function shellKey(scope: ShellScope): string {
   return `${scope.kind}:${scope.id}`;
@@ -26,10 +33,10 @@ export function shellKey(scope: ShellScope): string {
 
 // The shell service and the view's PTY (a second attach manager: a session view and its shell are open together).
 export function registerShellIpc(ipc: ShellIpcTarget, shells: ShellService, attach: AttachManager): void {
-  ipc.handle(IPC.shellsOpen, async (_e, scopeValue, cols, rows): Promise<ShellStartDto> => {
+  ipc.handle(IPC.shellsOpen, async (_e, scopeValue, cols, rows, directoryValue): Promise<ShellStartDto> => {
     const scope = parseShellScope(scopeValue);
     if (!isSize(cols) || !isSize(rows)) throw new Error('cols and rows must be whole numbers between 1 and 1000');
-    const started = await shells.start(scope);
+    const started = await shells.start(scope, parseShellDirectory(directoryValue));
     const target = await shells.attachCommand(scope);
     const key = shellKey(scope);
     attach.open(key, target, cols, rows);

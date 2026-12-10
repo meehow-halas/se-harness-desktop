@@ -299,7 +299,8 @@ export type ShellAttachEvent =
   | { kind: 'exit'; key: string; exitCode: number };
 
 export interface OpenShellsApi {
-  open(scope: ShellScopeDto, cols: number, rows: number): Promise<ShellStartDto>;
+  // `directory` (046): absolute path for a new shell's cwd; ignored when the scope's shell is already running.
+  open(scope: ShellScopeDto, cols: number, rows: number, directory?: string): Promise<ShellStartDto>;
   state(scope: ShellScopeDto): Promise<ShellStateDto | null>;
   input(key: string, data: string): void;
   resize(key: string, cols: number, rows: number): void;

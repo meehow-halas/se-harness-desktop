@@ -92,6 +92,7 @@ export const STRINGS = {
     cantRead: (reason: string): string => `Can't read this folder. ${reason}`,
     notFound: (path: string): string => `Folder not found: ${path}`,
     insert: 'Insert path into session',
+    openInTerminal: 'Open in terminal',
     tryAgain: 'Try again',
     browse: 'Browse files',
     noDirectory: 'No directory set',
