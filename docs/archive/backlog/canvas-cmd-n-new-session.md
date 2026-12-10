@@ -21,3 +21,4 @@ Skrót nowej sesji ma działać też na canvasie, gdy w sidebarze wybrany jest j
 
 ## History
 - 2026-12-09: created
+- 2026-12-10: delivered by 018 (`docs/archive/features/018-keyboard-shortcuts.feature.md`); Linux chord is Ctrl+Shift+N by design; archived
