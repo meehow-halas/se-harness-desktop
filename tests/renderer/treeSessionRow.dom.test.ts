@@ -8,7 +8,7 @@ import { sessionStatusView } from '../../src/renderer/status/sessionStatus';
 import type { SessionDto } from '../../src/shared/api';
 
 // DOM test (035 layout, requirements 2, 10, 12): a session row has an empty chevron slot before its name, a reserved
-// menu column after its status, aria-level 3 and no menu button. The unread mark is in the row description.
+// menu button after its status, aria-level 3. The unread mark is in the row description.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
@@ -47,6 +47,7 @@ function render(unread: boolean, selected = false): HTMLElement {
         unread,
         selected,
         describedBy: 'tree-session-desc-s1',
+        menuItems: [],
         onFocus: () => undefined,
         onActivate: () => undefined,
       }),
@@ -68,16 +69,16 @@ describe('session row layout (035 layout)', () => {
     expect(first?.nextElementSibling?.getAttribute('role')).toBe('treeitem');
   });
 
-  it('reserves an empty, hidden menu column after the status and has no menu button', () => {
+  it('puts the "..." menu button in the reserved column after the status, named "Session actions"', () => {
     const row = render(false);
-    const menuSlot = row.querySelector('.tree-menu-slot');
-    expect(menuSlot?.getAttribute('aria-hidden')).toBe('true');
-    expect(menuSlot?.textContent).toBe('');
+    const menuButton = row.querySelector<HTMLButtonElement>('button.node-menu');
+    expect(menuButton?.getAttribute('aria-label')).toBe('Session actions');
+    expect(menuButton?.getAttribute('aria-haspopup')).toBe('menu');
+    expect(menuButton?.getAttribute('aria-expanded')).toBe('false');
     // It sits after the status, just before the hidden description (the row's last child).
-    expect(menuSlot?.nextElementSibling?.id).toBe('tree-session-desc-s1');
-    expect(menuSlot?.previousElementSibling?.classList.contains('tree-status__visual')).toBe(true);
-    expect(row.querySelector('button.node-menu')).toBeNull();
-    expect(row.querySelector('[aria-label^="Actions for"]')).toBeNull();
+    expect(menuButton?.nextElementSibling?.id).toBe('tree-session-desc-s1');
+    expect(menuButton?.previousElementSibling?.classList.contains('tree-status__visual')).toBe(true);
+    expect(row.querySelector('.tree-menu-slot')).toBeNull();
   });
 
   it('keeps the session at aria-level 3 and names the state and unread mark in its description', () => {

@@ -78,6 +78,8 @@ export const STRINGS = {
     expand: (name: string): string => `Expand ${name}`,
     collapse: (name: string): string => `Collapse ${name}`,
     unread: 'Unread',
+    // The "..." button and menu of a session row (043); the same name as the session screen's menu.
+    actions: 'Session actions',
   },
   files: {
     title: 'Files',

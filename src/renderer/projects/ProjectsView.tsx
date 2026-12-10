@@ -79,7 +79,7 @@ import { TreeRow } from './TreeRow';
 import { projectMenuItems, workspaceMenuItems, type ProjectAction, type WorkspaceAction } from './objectMenus';
 import { NeedsInputButton } from '../status/NeedsInputButton';
 import type { NeedsInputSource } from '../status/needsInput';
-import { openViewActionsFor, sessionMenuItems } from '../sessions/sessionMenu';
+import { openViewActionsFor, rowMenuItems, sessionMenuItems, sidebarActionPlan } from '../sessions/sessionMenu';
 import { quickStartFor } from '../sessions/quickStart';
 import { viewportCells } from '../sessions/viewportCells';
 import { Banner } from '../ui/Banner';
@@ -476,8 +476,20 @@ export function ProjectsView() {
   }, []);
   const [sessionDialog, setSessionDialog] = useState<SessionDialog>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Search history of a session row in the tree that is not the open session (043): the open session does not change.
+  const [searchTarget, setSearchTarget] = useState<SessionDto | null>(null);
   // The open session as the list shows it now (status can change without a user action).
   const openNow = openSession ? (Object.values(sessionsByWorkspace).flat().find((s) => s.id === openSession.id) ?? openSession) : null;
+  // The row's session as the list holds it now (043): null once it is gone (deleted, archived), so its search panel hides.
+  const searchNow = searchTarget ? (Object.values(sessionsByWorkspace).flat().find((s) => s.id === searchTarget.id) ?? null) : null;
+  // One history panel at a time (043): a row's search replaces the open session's panel, and the open session's search
+  // replaces a row's.
+  useEffect(() => {
+    if (searchTarget !== null) setHistoryOpen(false);
+  }, [searchTarget]);
+  useEffect(() => {
+    if (historyOpen) setSearchTarget(null);
+  }, [historyOpen]);
   // Visible (011) = the open session and window focus. The main process clears unread marks only on becoming Visible.
   const openId = openSession?.id ?? null;
   useEffect(() => {
@@ -521,6 +533,10 @@ export function ProjectsView() {
   // Loads the layout of the session view that opens (D4, D13). Replace always starts on the session terminal.
   useEffect(() => {
     const id = openSession?.id ?? null;
+    // A shell requested for a tree row (043) applies only when that session is the one that opens next.
+    if (pendingShowRef.current !== null && pendingShowRef.current !== id) pendingShowRef.current = null;
+    // A row's search panel (043) belongs to the view as it was; another open session closes it.
+    setSearchTarget(null);
     if (id === null) {
       setLayoutState(null);
       return;
@@ -833,6 +849,20 @@ export function ProjectsView() {
     } else if (action === 'rename') setSessionDialog({ kind: 'rename', session });
     else if (action === 'delete') setSessionDialog({ kind: 'delete', session });
     else setSessionDialog({ kind: 'end', session });
+  }
+
+  // The session menu of a tree row (043): acts on that row's session and never changes the open session.
+  function onSidebarAction(session: SessionDto, action: SessionTileAction) {
+    const plan = sidebarActionPlan(action, session.id, openSession?.id ?? null);
+    if (plan === 'historyOpen') setHistoryOpen(true);
+    else if (plan === 'searchTarget') setSearchTarget(session);
+    else if (plan === 'resume') {
+      // Resume (043, user decision): the session opens, so its failure and progress show in its view.
+      setOpenSession(session);
+      resume.start(session.id);
+    }
+    else if (plan === 'shell') openShell({ kind: 'session', id: session.id }, session.name);
+    else onTileAction(session, action);
   }
 
   // Leaving the open view also closes the history panel: it belongs to one session's view.
@@ -1229,6 +1259,12 @@ export function ProjectsView() {
   });
   const resumeBusy = resume.state.kind === 'resuming' && openNow !== null && resume.state.id === openNow.id;
   const resumeFailure = resume.state.kind === 'failed' && openNow !== null && resume.state.id === openNow.id ? resume.state : null;
+  // A resume started from a tree row (043) has no open view to show its failure: the toast says why, as for Send now.
+  useEffect(() => {
+    if (resume.state.kind === 'failed' && resume.state.id !== openSession?.id) {
+      toasts.show({ text: `Could not resume the session: ${resume.state.reason}`, retry: null });
+    }
+  }, [resume.state]);
   // Status summary (011): refreshed when a session's status changes and on each sessions reload.
   const [summary, setSummary] = useState<StatusSummaryDto | null>(null);
   // Cost per project, workspace, session (015): refreshed on each usage change pushed by the main process.
@@ -2202,6 +2238,12 @@ export function ProjectsView() {
                                           unread={summary?.unread.includes(s.id) ?? false}
                                           selected={openId === s.id}
                                           describedBy={`tree-session-desc-${s.id}`}
+                                          menuItems={rowMenuItems(
+                                            s,
+                                            onSidebarAction,
+                                            { search: primaryChord('search', platform) },
+                                            !shellOk({ kind: 'session', id: s.id }),
+                                          )}
                                           onFocus={() => setTreeFocus(skey)}
                                           onActivate={() => void showRequested({ kind: 'session', sessionId: s.id, workspaceId: ws.id, projectId: project.id })}
                                         />
@@ -2263,6 +2305,18 @@ export function ProjectsView() {
               onAction={(action) => onProjectMenu(detailsProject, action)}
               onWorkspaceRestored={(restored) => onWorkspaceRestored(detailsProject.id, restored)}
               onToast={(text) => toasts.show({ text, retry: null })}
+            />
+          ) : null}
+          {searchTarget !== null && searchTarget.id !== openSession?.id && searchNow !== null ? (
+            <HistorySearchPanel
+              key={searchTarget.id}
+              sessionId={searchTarget.id}
+              onClose={() => setSearchTarget(null)}
+              // A jump shows the line in the session: the session opens here, on the user's own choice.
+              onJumped={() => {
+                setOpenSession(searchNow);
+                setSearchTarget(null);
+              }}
             />
           ) : null}
           {openSession && openNow ? (
