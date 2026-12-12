@@ -127,6 +127,9 @@ const api: SehApi = {
     push: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.changesPush, scope),
     commitAndPush: (scope: ShellScopeDto, message: string) => ipcRenderer.invoke(IPC.changesCommitPush, scope, message),
   },
+  worktrees: {
+    list: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.worktreesList, scope),
+  },
   files: {
     list: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesList, scope, relPath),
     readPreview: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesReadPreview, scope, relPath),

@@ -1,7 +1,7 @@
 ---
 id: 051-feature-active-worktree-list-terminal-focus
 title: "Active worktree list with terminal focus"
-status: todo
+status: done
 type: feature
 depends: []
 relates: [046-feature-files-open-in-terminal]

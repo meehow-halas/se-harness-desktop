@@ -1,4 +1,5 @@
 import type { ChangeActionResultDto, ChangeDiffDto, ChangesSnapshotDto } from './changes';
+import type { WorktreesSnapshotDto } from './worktrees';
 import type { MenuStateDto } from './shortcuts';
 // Shared between main, preload and renderer. Channel names and the bridge shape live here only.
 
@@ -54,6 +55,7 @@ export const IPC = {
   changesCommit: 'changes:commit',
   changesPush: 'changes:push',
   changesCommitPush: 'changes:commit-push',
+  worktreesList: 'worktrees:list',
   sessionStatus: 'sessions:status',
   sessionStatusList: 'sessions:status-list',
   sessionList: 'sessions:list',
@@ -290,6 +292,7 @@ export interface SehApi {
   openShells: OpenShellsApi;
   files: FilesApi;
   changes: ChangesApi;
+  worktrees: WorktreesApi;
 }
 
 // In-app shell (029): the scope whose shell this is. The shell key the renderer uses is `<kind>:<id>`.
@@ -356,6 +359,11 @@ export interface ChangesApi {
   commit(scope: ShellScopeDto, message: string): Promise<ChangeActionResultDto>;
   push(scope: ShellScopeDto): Promise<ChangeActionResultDto>;
   commitAndPush(scope: ShellScopeDto, message: string): Promise<ChangeActionResultDto>;
+}
+
+// The Worktrees pane (051): the git worktrees of the session's repository, read-only. Git runs in the main process only.
+export interface WorktreesApi {
+  list(scope: ShellScopeDto): Promise<WorktreesSnapshotDto>;
 }
 
 // Opens a link in the system browser. Only http and https links are opened (006 D9, Cmd/Ctrl+click in the terminal).

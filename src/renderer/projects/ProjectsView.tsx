@@ -23,6 +23,7 @@ import { SidePane } from '../shells/SidePane';
 import { shellButtonLabel, shellButtonTooltip } from '../shells/sidePaneHints';
 import { FilesPanel } from '../files/FilesPanel';
 import { ChangesPanel } from '../changes/ChangesPanel';
+import { WorktreesPanel } from '../worktrees/WorktreesPanel';
 import { acceptsHarnessDrop, FILES_DRAG_TYPE, insertText, osFilePaths, parseDraggedPaths } from '../files/filesModel';
 import {
   displayedMode,
@@ -121,14 +122,16 @@ const ACTION_CHORD_IDS: Record<string, ShortcutAction> = {
   shortcutList: 'shortcutList',
 };
 // The side pane's kinds in a session (050): Terminal | Files | Changes. A workspace or project pane has Terminal | Files.
-const SESSION_PANE_KINDS: readonly PaneKind[] = ['shell', 'files', 'changes'];
+const SESSION_PANE_KINDS: readonly PaneKind[] = ['shell', 'files', 'worktrees', 'changes'];
 // The pane's name in announcements and focus texts.
 function paneName(kind: PaneKind): string {
   if (kind === 'changes') return STRINGS.changes.title;
+  if (kind === 'worktrees') return STRINGS.worktrees.title;
   return kind === 'files' ? STRINGS.files.title : STRINGS.shell.title;
 }
 function paneHideLabel(kind: PaneKind): string {
   if (kind === 'changes') return STRINGS.changes.hide;
+  if (kind === 'worktrees') return STRINGS.worktrees.hide;
   return kind === 'files' ? STRINGS.files.hide : STRINGS.shell.hide;
 }
 const HINT_KEY = 'keyboard.hintSeen';
@@ -695,6 +698,8 @@ export function ProjectsView() {
     requestAnimationFrame(() => {
       if (kind === 'files') {
         document.querySelector<HTMLElement>('.files-tree [role="treeitem"][tabindex="0"]')?.focus();
+      } else if (kind === 'worktrees') {
+        document.querySelector<HTMLElement>('.worktrees-list .worktrees-row:not([data-missing])')?.focus();
       } else if (kind === 'changes') {
         document.querySelector<HTMLElement>('.changes-item__head[tabindex="0"], .changes-panel__state, .changes-panel button')?.focus();
       } else {
@@ -740,6 +745,7 @@ export function ProjectsView() {
     setAnnouncement(paneFocusText(layout.kind));
   }
   function paneFocusText(kind: PaneKind): string {
+    if (kind === 'worktrees') return STRINGS.switchFocus.worktrees;
     return kind === 'changes' ? STRINGS.switchFocus.changes : kind === 'files' ? STRINGS.switchFocus.files : STRINGS.switchFocus.terminal;
   }
 
@@ -747,7 +753,8 @@ export function ProjectsView() {
   function switchPaneKind(kind: PaneKind): void {
     if (openSession === null || sessionLayoutNow === null || sessionLayoutNow.kind === kind) return;
     updateSessionLayout({ kind });
-    focusPaneContent(kind);
+    // Worktrees keeps focus on its switch button (051): the list is the next Tab stop.
+    if (kind !== 'worktrees') focusPaneContent(kind);
   }
 
   // "Insert path into session" (031): the paths go into the harness input as pasted text (no Enter), the body shows the
@@ -2557,7 +2564,12 @@ export function ProjectsView() {
                           style={split ? { flexBasis: `${widthPct}%` } : undefined}
                           onHide={hideSessionShell}
                         >
-                          {sessionLayoutNow?.kind === 'changes' ? (
+                          {sessionLayoutNow?.kind === 'worktrees' ? (
+                            <WorktreesPanel
+                              scope={{ kind: 'session', id: openNow.id }}
+                              onOpenInTerminal={(directory) => void openTerminalAt({ kind: 'session', id: openNow.id }, openNow.name, directory)}
+                            />
+                          ) : sessionLayoutNow?.kind === 'changes' ? (
                             <ChangesPanel scope={{ kind: 'session', id: openNow.id }} name={openNow.name} />
                           ) : sessionLayoutNow?.kind === 'files' ? (
                             <FilesPanel
