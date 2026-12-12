@@ -1617,3 +1617,92 @@ button.archive-restore {
 .files-preview__mismatch {
   color: var(--color-error);
 }
+
+/* Changes pane (050): git changed files, accordion with diffs, commit / push footer. Colours are theme tokens; the
+   diff rows keep the text colour (--color-fg) and tint the background, with +/- markers as the second signal. */
+.changes-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font: var(--text-body);
+  color: var(--color-fg);
+}
+/* Header: one row, branch, count and Options. The git actions live in the Options menu. */
+.changes-panel__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "branch count options";
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+.changes-panel__branch {
+  grid-area: branch;
+  min-width: 0;
+  font-weight: var(--weight-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.changes-panel__count { grid-area: count; color: var(--color-muted); white-space: nowrap; }
+.changes-panel__head > [aria-haspopup="menu"] { grid-area: options; justify-self: end; }
+.changes-panel__state, .changes-panel__note { padding: var(--space-3); color: var(--color-muted); }
+.changes-panel__error { margin: var(--space-1) 0 0; color: var(--color-error); }
+.changes-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1 1 auto; min-height: 0; }
+.changes-item { border-bottom: 1px solid var(--color-border); }
+.changes-item__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--row-h);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.changes-item__head:hover { background: var(--color-hover); }
+.changes-item__head:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.changes-item__path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
+.changes-item__dir { color: var(--color-muted); }
+.changes-item__name { font-weight: var(--weight-strong); }
+.changes-item__counts { font: var(--text-caption);  color: var(--color-muted); white-space: nowrap; }
+.changes-item__body { padding: 0 var(--space-3) var(--space-2); }
+.changes-badge {
+  font: var(--text-caption);
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+
+  white-space: nowrap;
+}
+.changes-badge__letter { font-family: var(--font-mono); font-weight: var(--weight-bold); }
+.changes-diff { font: var(--text-caption);  overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+.changes-diff__line { display: flex; white-space: pre; min-height: 1.4em; }
+.changes-diff__marker { flex: 0 0 2.5em; text-align: center; color: var(--color-muted); user-select: none; }
+.changes-diff__code { flex: 1; padding-right: var(--space-2); }
+.changes-diff__line--add { background: color-mix(in srgb, var(--color-working) 18%, transparent); }
+.changes-diff__line--add .changes-diff__marker { color: var(--color-working); font-weight: var(--weight-bold); }
+.changes-diff__line--remove { background: color-mix(in srgb, var(--color-error) 16%, transparent); }
+.changes-diff__line--remove .changes-diff__marker { color: var(--color-error); font-weight: var(--weight-bold); }
+.changes-diff__line--hunk { color: var(--color-muted); }
+.changes-diff__state {  color: var(--color-muted); margin: var(--space-1) 0; }
+.changes-diff__state--error { color: var(--color-error); }
+.changes-diff .hljs-keyword { color: var(--syntax-keyword); }
+.changes-diff .hljs-string { color: var(--syntax-string); }
+.changes-diff .hljs-comment { color: var(--syntax-comment); }
+.changes-diff .hljs-number { color: var(--syntax-number); }
+.changes-diff .hljs-title, .changes-diff .hljs-function { color: var(--syntax-function); }
+.changes-diff .hljs-type, .changes-diff .hljs-built_in { color: var(--syntax-type); }
+.changes-panel__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.changes-panel__actions [aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.changes-panel__form { display: flex; flex-direction: column; gap: var(--space-2); }
+.changes-panel__formwrap { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border); }

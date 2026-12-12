@@ -1,6 +1,0 @@
-# Log: 050-feature-session-changes-tab
-
-| date | agent | action | note |
-|------|-------|--------|------|
-| 2026-12-10 | architect | spec | First spec and prompt from docs/backlog/git-changes-tab.md. ui: true, status todo, no depends.<br>Q1: v1 includes Commit / Push / Commit+Push, narrowest model (commit-all, push to existing upstream, no force). Assumption, user did not answer.<br>Q2: chord Cmd+Shift+G / Ctrl+Shift+G; accordion keys Up/Down, Left/Right, Shift+Left/Right. Assumption.<br>Q3: refresh strategy bounded and visible-only, left to Implementer (backlog risk). Written without interactive confirmation per launching skill's instruction. |
-| 2026-12-10 | designer | design | D1: footer with message field and Commit / Push / Commit+Push, header with branch, count, collapse / expand all — keeps actions in reach while the list scrolls.<br>D2: status badge = letter plus text label — colour not the only signal.<br>D3: aria-disabled with reasons instead of disabled — stays focusable, reason readable.<br>D4: roving-tabindex accordion — one tab stop, matches Up / Down requirement.<br>D5: Cmd/Ctrl+Enter commits from the message field — fast path, only when allowed.<br>D6: polite region plus role=alert for errors — announces results without dialogs.<br>D7: Changes segment with chord tooltip, same pattern as Files.<br>User approval: "Tak, zatwierdzam" |

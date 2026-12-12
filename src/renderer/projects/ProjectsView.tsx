@@ -22,6 +22,7 @@ import { ShellPanel } from '../shells/ShellPanel';
 import { SidePane } from '../shells/SidePane';
 import { shellButtonLabel, shellButtonTooltip } from '../shells/sidePaneHints';
 import { FilesPanel } from '../files/FilesPanel';
+import { ChangesPanel } from '../changes/ChangesPanel';
 import { acceptsHarnessDrop, FILES_DRAG_TYPE, insertText, osFilePaths, parseDraggedPaths } from '../files/filesModel';
 import {
   displayedMode,
@@ -119,6 +120,17 @@ const ACTION_CHORD_IDS: Record<string, ShortcutAction> = {
   settings: 'settings',
   shortcutList: 'shortcutList',
 };
+// The side pane's kinds in a session (050): Terminal | Files | Changes. A workspace or project pane has Terminal | Files.
+const SESSION_PANE_KINDS: readonly PaneKind[] = ['shell', 'files', 'changes'];
+// The pane's name in announcements and focus texts.
+function paneName(kind: PaneKind): string {
+  if (kind === 'changes') return STRINGS.changes.title;
+  return kind === 'files' ? STRINGS.files.title : STRINGS.shell.title;
+}
+function paneHideLabel(kind: PaneKind): string {
+  if (kind === 'changes') return STRINGS.changes.hide;
+  return kind === 'files' ? STRINGS.files.hide : STRINGS.shell.hide;
+}
 const HINT_KEY = 'keyboard.hintSeen';
 
 const NEEDS_INPUT_SOURCE: NeedsInputSource = {
@@ -631,7 +643,7 @@ export function ProjectsView() {
         pendingKindRef.current = kind;
       }
       focusPaneContent(kind);
-      setAnnouncement(STRINGS.files.opened(kind === 'files' ? STRINGS.files.title : STRINGS.shell.title, name));
+      setAnnouncement(STRINGS.files.opened(paneName(kind), name));
       return;
     }
     setShellView({ scope, name, kind });
@@ -657,8 +669,9 @@ export function ProjectsView() {
   // Terminal and Files chords (031): the same rule in Replace and Split, and for the full-body pane. Focus follows the
   // pane's content when shown, and returns to the harness when hidden.
   function togglePaneKind(kind: PaneKind): void {
+    // Changes (050) is a session's pane only: a workspace or project pane has no git scope of its own.
     if (openSession === null) {
-      toggleFullPaneKind(kind);
+      if (kind !== 'changes') toggleFullPaneKind(kind);
       return;
     }
     if (sessionLayoutNow === null) {
@@ -669,7 +682,7 @@ export function ProjectsView() {
     const next = togglePane(sessionLayoutNow, kind);
     updateSessionLayout({ kind: next.kind, shellShown: next.shellShown });
     if (next.shellShown) {
-      setAnnouncement(STRINGS.files.shown(kind === 'files' ? STRINGS.files.title : STRINGS.shell.title));
+      setAnnouncement(STRINGS.files.shown(paneName(kind)));
       focusPaneContent(kind);
     } else {
       setAnnouncement(STRINGS.files.hidden(STRINGS.shell.title));
@@ -682,6 +695,8 @@ export function ProjectsView() {
     requestAnimationFrame(() => {
       if (kind === 'files') {
         document.querySelector<HTMLElement>('.files-tree [role="treeitem"][tabindex="0"]')?.focus();
+      } else if (kind === 'changes') {
+        document.querySelector<HTMLElement>('.changes-item__head[tabindex="0"], .changes-panel__state, .changes-panel button')?.focus();
       } else {
         document.querySelector<HTMLElement>('.side-pane .xterm-helper-textarea')?.focus();
       }
@@ -725,7 +740,7 @@ export function ProjectsView() {
     setAnnouncement(paneFocusText(layout.kind));
   }
   function paneFocusText(kind: PaneKind): string {
-    return kind === 'files' ? STRINGS.switchFocus.files : STRINGS.switchFocus.terminal;
+    return kind === 'changes' ? STRINGS.switchFocus.changes : kind === 'files' ? STRINGS.switchFocus.files : STRINGS.switchFocus.terminal;
   }
 
   // The bar's Terminal | Files switch (031 D3): shows the other kind; the pressed kind is left as it is.
@@ -781,7 +796,7 @@ export function ProjectsView() {
       return;
     }
     setShellView({ ...shellView, kind: next.kind });
-    setAnnouncement(STRINGS.files.shown(kind === 'files' ? STRINGS.files.title : STRINGS.shell.title));
+    setAnnouncement(STRINGS.files.shown(paneName(kind)));
     focusPaneContent(kind);
   }
 
@@ -1080,6 +1095,8 @@ export function ProjectsView() {
       toggleSessionShell();
     } else if (action === 'files') {
       togglePaneKind('files');
+    } else if (action === 'changes') {
+      togglePaneKind('changes');
     } else if (action === 'switchFocus') {
       switchFocusPane();
     } else if (action === 'toggleSidePaneMode') {
@@ -2531,15 +2548,18 @@ export function ProjectsView() {
                         ) : null}
                         <SidePane
                           kind={sessionLayoutNow?.kind ?? 'shell'}
+                          kinds={SESSION_PANE_KINDS}
                           onKindChange={switchPaneKind}
                           name={openNow.name}
-                          hideLabel={sessionLayoutNow?.kind === 'files' ? STRINGS.files.hide : STRINGS.shell.hide}
+                          hideLabel={paneHideLabel(sessionLayoutNow?.kind ?? 'shell')}
                           split={{ isSplit: sessionLayoutNow !== null && displayedMode(sessionLayoutNow, bodyPx) === 'split', onToggle: toggleSplitLayout }}
                           className={split ? 'side-pane--split' : 'side-pane--full'}
                           style={split ? { flexBasis: `${widthPct}%` } : undefined}
                           onHide={hideSessionShell}
                         >
-                          {sessionLayoutNow?.kind === 'files' ? (
+                          {sessionLayoutNow?.kind === 'changes' ? (
+                            <ChangesPanel scope={{ kind: 'session', id: openNow.id }} name={openNow.name} />
+                          ) : sessionLayoutNow?.kind === 'files' ? (
                             <FilesPanel
                               scope={{ kind: 'session', id: openNow.id }}
                               name={openNow.name}

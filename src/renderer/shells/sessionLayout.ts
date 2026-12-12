@@ -4,8 +4,9 @@ import type { JsonValue } from '../../shared/api';
 // The stored value is an object so a pane `kind` can be added later without a format change (D15).
 export type ShellLayoutMode = 'replace' | 'split';
 
-// The side pane's kind (031): the shell (terminal) or the read-only Files tree. A missing or unknown stored value is `shell`.
-export type PaneKind = 'shell' | 'files';
+// The side pane's kind (031): the shell (terminal) or the read-only Files tree; Changes (050) is the session's git changes.
+// A missing or unknown stored value is `shell`.
+export type PaneKind = 'shell' | 'files' | 'changes';
 
 export interface SessionLayout {
   mode: ShellLayoutMode;
@@ -49,8 +50,13 @@ export function parseLayout(value: JsonValue | undefined): SessionLayout {
   const modeOwn = typeof value.modeOwn === 'boolean' ? value.modeOwn : storedMode !== null;
   const width = typeof value.shellWidthPct === 'number' && Number.isFinite(value.shellWidthPct) ? value.shellWidthPct : DEFAULT_LAYOUT.shellWidthPct;
   const shown = typeof value.shellShown === 'boolean' ? value.shellShown : DEFAULT_LAYOUT.shellShown;
-  const kind: PaneKind = value.kind === 'files' ? 'files' : 'shell';
+  const kind = paneKindFrom(value.kind);
   return { mode, modeOwn, kind, shellWidthPct: clampPct(width), shellShown: shown };
+}
+
+// Stored kind check (031, 050): anything that is not a known kind is the shell.
+export function paneKindFrom(value: unknown): PaneKind {
+  return value === 'files' || value === 'changes' ? value : 'shell';
 }
 
 export function clampPct(pct: number): number {

@@ -1,3 +1,4 @@
+import type { ChangeActionResultDto, ChangeDiffDto, ChangesSnapshotDto } from './changes';
 import type { MenuStateDto } from './shortcuts';
 // Shared between main, preload and renderer. Channel names and the bridge shape live here only.
 
@@ -48,6 +49,11 @@ export const IPC = {
   filesUnwatch: 'files:unwatch',
   filesReadPreview: 'files:readPreview',
   filesChanged: 'files:changed',
+  changesStatus: 'changes:status',
+  changesDiff: 'changes:diff',
+  changesCommit: 'changes:commit',
+  changesPush: 'changes:push',
+  changesCommitPush: 'changes:commit-push',
   sessionStatus: 'sessions:status',
   sessionStatusList: 'sessions:status-list',
   sessionList: 'sessions:list',
@@ -283,6 +289,7 @@ export interface SehApi {
   shell: ShellApi;
   openShells: OpenShellsApi;
   files: FilesApi;
+  changes: ChangesApi;
 }
 
 // In-app shell (029): the scope whose shell this is. The shell key the renderer uses is `<kind>:<id>`.
@@ -340,6 +347,15 @@ export interface FilesApi {
   onChanged(listener: (event: FilesChangedEvent) => void): () => void;
   // The absolute path of a File dropped from the OS (041). A sandboxed renderer cannot read it, so the preload resolves it.
   pathForFile(file: File): string;
+}
+
+// The Changes pane (050): git changed files of the session's repository. Git runs in the main process only.
+export interface ChangesApi {
+  status(scope: ShellScopeDto): Promise<ChangesSnapshotDto>;
+  diff(scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean): Promise<ChangeDiffDto>;
+  commit(scope: ShellScopeDto, message: string): Promise<ChangeActionResultDto>;
+  push(scope: ShellScopeDto): Promise<ChangeActionResultDto>;
+  commitAndPush(scope: ShellScopeDto, message: string): Promise<ChangeActionResultDto>;
 }
 
 // Opens a link in the system browser. Only http and https links are opened (006 D9, Cmd/Ctrl+click in the terminal).

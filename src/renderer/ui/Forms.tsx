@@ -51,12 +51,12 @@ export function TextField(props: FieldShellProps & { id: string; value: string; 
 }
 
 // A multi-line text field.
-export function TextAreaField(props: FieldShellProps & { id: string; value: string; onChange(value: string): void; rows?: number }) {
-  const { id, value, onChange, label, hint, error, hideLabel, className, rows } = props;
+export function TextAreaField(props: FieldShellProps & { id: string; value: string; onChange(value: string): void; rows?: number; onKeyDown?(e: KeyboardEvent<HTMLTextAreaElement>): void }) {
+  const { id, value, onChange, label, hint, error, hideLabel, className, rows, onKeyDown } = props;
   return (
     <AriaTextField id={id} value={value} onChange={onChange} isInvalid={Boolean(error)} className={['field', className].filter(Boolean).join(' ')}>
       <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
-      <TextArea rows={rows} />
+      <TextArea rows={rows} onKeyDown={onKeyDown} />
       {hint ? <Text slot="description" className="field-hint">{hint}</Text> : null}
       {error ? <FieldError className="field-error">{error}</FieldError> : null}
     </AriaTextField>

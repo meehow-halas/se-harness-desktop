@@ -119,6 +119,14 @@ const api: SehApi = {
     setVisibility: (sessionId: string | null, windowFocused: boolean) =>
       ipcRenderer.invoke(IPC.sessionsVisibility, { sessionId, windowFocused }),
   },
+  changes: {
+    status: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.changesStatus, scope),
+    diff: (scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean) =>
+      ipcRenderer.invoke(IPC.changesDiff, scope, path, origPath, untracked),
+    commit: (scope: ShellScopeDto, message: string) => ipcRenderer.invoke(IPC.changesCommit, scope, message),
+    push: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.changesPush, scope),
+    commitAndPush: (scope: ShellScopeDto, message: string) => ipcRenderer.invoke(IPC.changesCommitPush, scope, message),
+  },
   files: {
     list: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesList, scope, relPath),
     readPreview: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesReadPreview, scope, relPath),
