@@ -7,12 +7,20 @@ import { platformOf } from '../../shared/shortcuts';
 import { isMacPlatform } from '../terminal/chords';
 import { kindLabel, kindTooltip, modeButtonLabel } from './sidePaneHints';
 
-// The generic side pane (029 D15, 031): one slot with a kind (Terminal or Files) and its bar. The bar's title is a
-// Terminal | Files switch when `onKindChange` is given (031 D3); the content is chosen by the caller.
+// The generic side pane (029 D15, 031, 050): one slot with a kind (Terminal, Files or Changes) and its bar. The bar's title
+// is a kind switch when `onKindChange` is given (031 D3); `kinds` lists the switch's segments (default Terminal | Files).
+// The content is chosen by the caller.
 export type SidePaneKind = PaneKind;
+const DEFAULT_KINDS: readonly SidePaneKind[] = ['shell', 'files'];
+
+function regionName(kind: SidePaneKind, name: string): string {
+  if (kind === 'changes') return STRINGS.changes.region(name);
+  return kind === 'files' ? STRINGS.files.region(name) : STRINGS.shell.region(name);
+}
 
 export function SidePane({
   kind,
+  kinds = DEFAULT_KINDS,
   name,
   hideLabel,
   split,
@@ -23,6 +31,8 @@ export function SidePane({
   children,
 }: {
   kind: SidePaneKind;
+  // The segments of the kind switch (050: a session offers Changes too).
+  kinds?: readonly SidePaneKind[];
   name: string;
   hideLabel: string;
   // Present only for a session's pane: the Replace / Split toggle (D12). `split` is the displayed mode; the button names
@@ -53,17 +63,16 @@ export function SidePane({
     <section
       className={['side-pane', className].filter(Boolean).join(' ')}
       style={style}
-      aria-label={kind === 'files' ? STRINGS.files.region(name) : STRINGS.shell.region(name)}
+      aria-label={regionName(kind, name)}
       data-kind={kind}
     >
       <div className="side-pane__bar">
         {onKindChange ? (
           <span className="side-pane__kinds" role="group" aria-label={STRINGS.files.switchLabel}>
-            {kindButton('shell')}
-            {kindButton('files')}
+            {kinds.map((value) => kindButton(value))}
           </span>
         ) : (
-          <span className="side-pane__title">{kind === 'files' ? STRINGS.files.title : STRINGS.shell.title}</span>
+          <span className="side-pane__title">{kind === 'changes' ? STRINGS.changes.title : kind === 'files' ? STRINGS.files.title : STRINGS.shell.title}</span>
         )}
         <span className="side-pane__spacer" />
         {split ? (
