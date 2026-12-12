@@ -31,6 +31,7 @@ import { ShellService } from './shells/shellService';
 import { registerShellIpc } from './shells/ipc';
 import { registerFilesIpc } from './files/ipc';
 import { registerChangesIpc } from './changes/ipc';
+import { registerWorktreesIpc } from './worktrees/ipc';
 import { promptFromPayload } from './sessions/sessionName';
 import { registerArchiveIpc, registerSessionRestoreIpc, registerStoredOutputIpc } from './sessions/archiveIpc';
 import { archiveSession } from './sessions/archiveFlow';
@@ -429,6 +430,7 @@ async function bootstrap(): Promise<void> {
   });
   registerShellIpc(ipcMain, shells, shellAttach);
   registerChangesIpc(ipcMain, { rootFor: (scope) => shells.cwdFor(scope) });
+  registerWorktreesIpc(ipcMain, { rootFor: (scope) => shells.cwdFor(scope) });
   registerFilesIpc(ipcMain, {
     rootFor: (scope) => shells.cwdFor(scope),
     settings: ipcSettings,

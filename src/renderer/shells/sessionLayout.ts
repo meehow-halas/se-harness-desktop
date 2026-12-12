@@ -4,9 +4,10 @@ import type { JsonValue } from '../../shared/api';
 // The stored value is an object so a pane `kind` can be added later without a format change (D15).
 export type ShellLayoutMode = 'replace' | 'split';
 
-// The side pane's kind (031): the shell (terminal) or the read-only Files tree; Changes (050) is the session's git changes.
+// The side pane's kind (031): the shell (terminal) or the read-only Files tree; Changes (050) is the session's git changes;
+// Worktrees (051) lists the repository's git worktrees (session screen only).
 // A missing or unknown stored value is `shell`.
-export type PaneKind = 'shell' | 'files' | 'changes';
+export type PaneKind = 'shell' | 'files' | 'changes' | 'worktrees';
 
 export interface SessionLayout {
   mode: ShellLayoutMode;
@@ -56,7 +57,7 @@ export function parseLayout(value: JsonValue | undefined): SessionLayout {
 
 // Stored kind check (031, 050): anything that is not a known kind is the shell.
 export function paneKindFrom(value: unknown): PaneKind {
-  return value === 'files' || value === 'changes' ? value : 'shell';
+  return value === 'files' || value === 'changes' || value === 'worktrees' ? value : 'shell';
 }
 
 export function clampPct(pct: number): number {

@@ -53,6 +53,7 @@ export const STRINGS = {
     terminal: 'Focus: Terminal',
     files: 'Focus: Files',
     changes: 'Focus: Changes',
+    worktrees: 'Focus: Worktrees',
   },
   shell: {
     open: 'Open shell',
@@ -81,6 +82,25 @@ export const STRINGS = {
     unread: 'Unread',
     // The "..." button and menu of a session row (043); the same name as the session screen's menu.
     actions: 'Session actions',
+  },
+  // The Worktrees pane (051): the git worktrees of the session's repository, read-only.
+  worktrees: {
+    title: 'Worktrees',
+    region: (name: string): string => `Worktrees: ${name}`,
+    hide: 'Hide worktrees',
+    refresh: 'Refresh worktrees',
+    loading: 'Loading worktrees…',
+    count: (n: number): string => (n === 1 ? '1 worktree' : `${n} worktrees`),
+    mainBadge: 'main',
+    currentBadge: 'current',
+    lockedBadge: 'locked',
+    missingBadge: 'missing',
+    detached: (hash: string): string => (hash === '' ? 'detached' : `detached ${hash}`),
+    notRepo: 'This directory is not in a git repository.',
+    gitMissing: 'git is not installed.',
+    empty: 'No worktrees in this repository.',
+    readError: 'Could not read worktrees.',
+    retry: 'Retry',
   },
   // The Changes pane (050): git changed files of the session's repository.
   changes: {
@@ -173,7 +193,7 @@ export const STRINGS = {
     patternDuplicate: 'Already in the list',
     settingsReadFailed: 'Settings could not be read.',
     hiddenSaveFailed: 'The hidden paths could not be saved.',
-    switchLabel: 'Terminal or Files',
+    switchLabel: 'Terminal, Files or Worktrees',
     shown: (what: string): string => `${what} shown`,
     hidden: (what: string): string => `${what} hidden`,
     previewRegion: (name: string): string => `Preview: ${name}`,
