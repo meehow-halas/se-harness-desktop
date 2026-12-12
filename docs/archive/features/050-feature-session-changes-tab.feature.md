@@ -1,7 +1,7 @@
 ---
 id: 050-feature-session-changes-tab
 title: "Changes tab: git changed files with diff preview next to Terminal and Files"
-status: implemented
+status: done
 type: feature
 depends: []
 relates: []
