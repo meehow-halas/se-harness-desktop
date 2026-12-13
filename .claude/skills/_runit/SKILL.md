@@ -152,7 +152,7 @@ Report each ❌ from the Reviewer's *Close-out check* on its own: the open item 
 
 ### 4. Open ❌ → Implementer (those items only), then Reviewer again
 
-Max **three** Reviewer rounds total for this task (count Reviewer reports in the log plus this run). The same ❌ with no code change ends the loop: report and stop. In a `type: bug` task a new `repro:` log entry counts as a change.
+Max **three** Reviewer rounds total for this task (count Reviewer reports in the log plus this run; when the log has a `ux change:` row, only those after the last one). The same ❌ with no code change ends the loop: report and stop. In a `type: bug` task a new `repro:` log entry counts as a change.
 
 Apply the Implementer procedure inline in this session with **only** the open ❌ items. Consultant runs again only on phases those fixes belong to (Implementer’s caps). Then Reviewer again.
 
