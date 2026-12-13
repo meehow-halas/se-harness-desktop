@@ -140,6 +140,7 @@ export async function readChanges(cwd: string): Promise<ChangesSnapshotDto> {
     upstream: parsed.upstream,
     hasRemote: remotes.ok && remotes.stdout.trim() !== '',
     operation,
+    top,
     entries: sortEntries(entries),
   };
 }

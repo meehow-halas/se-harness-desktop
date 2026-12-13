@@ -3,6 +3,8 @@ import type { IpcHandleTarget } from '../ipc';
 import type { KeyValueStore } from '../db/keyValueStore';
 import { parseShellScope, shellKey } from '../shells/ipc';
 import path from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { relativeUnder } from '../../shared/revealPath';
 import { FileNotFoundError, hiddenPatternsFrom, isHiddenAnywhere, listDirectory, resolveListableDirectory } from './fileTree';
 import { readPreview } from './preview';
 import { FolderWatchers } from './watchers';
@@ -48,6 +50,13 @@ export function registerFilesIpc(ipc: IpcHandleTarget, deps: FilesIpcDeps): void
     const relPath = parseRelPath(relValue);
     const patterns = hiddenPatternsFrom(deps.settings.get(HIDDEN_PATTERNS_KEY, undefined));
     return listDirectory(root, relPath, patterns);
+  });
+  // Reveal (054): an absolute path under the scope's root, relative to it; null outside the root. The root is compared
+  // by its real path, since git reports the top-level already resolved.
+  ipc.handle(IPC.filesRelativeTo, async (_e, scopeValue: unknown, absValue: unknown): Promise<string | null> => {
+    const { root } = rootOf(scopeValue);
+    if (typeof absValue !== 'string') throw new Error('An absolute path is required');
+    return relativeUnder(await realpath(root), absValue);
   });
   // The previewer reads one file (032). A hidden file is not in the tree, so it is not previewable either.
   ipc.handle(IPC.filesReadPreview, async (_e, scopeValue: unknown, relValue: unknown): Promise<FilePreviewDto> => {

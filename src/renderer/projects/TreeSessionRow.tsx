@@ -62,7 +62,7 @@ export function TreeSessionRow(props: TreeSessionRowProps) {
         </span>
       </Button>
       {/* The count-chip slot of a workspace row, empty here: the status below lines up with the workspace status. */}
-      <span className="tree-count-chip" aria-hidden="true" />
+      <span className="chip tree-count-chip" aria-hidden="true" />
       {/* Same status slot as a workspace row (tree-status__visual): icon, unread dot in the same place. The label is
           visually hidden here; it stays the accessible name of the badge and the row description. */}
       <span className="tree-status__visual">

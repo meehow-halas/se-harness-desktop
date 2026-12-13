@@ -161,6 +161,10 @@ export const STRINGS = {
     accordionLabel: 'Changed files',
     expandHint: 'Expand, collapse or move with arrow keys',
     addedMarker: 'added',
+    showDiff: (path: string): string => `Show diff: ${path}`,
+    hideDiff: (path: string): string => `Hide diff: ${path}`,
+    revealFile: (path: string): string => `Show ${path} in Files`,
+    diffOf: (path: string): string => `Diff of ${path}`,
     removedMarker: 'removed',
   },
   files: {
@@ -168,6 +172,7 @@ export const STRINGS = {
     terminal: 'Terminal',
     region: (name: string): string => `Files: ${name}`,
     hide: 'Hide files',
+    notRevealable: "This file is outside this session's folder or no longer exists.",
     refresh: 'Refresh',
     loading: 'Loading…',
     empty: 'Empty folder',

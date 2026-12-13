@@ -49,6 +49,7 @@ export const IPC = {
   filesWatch: 'files:watch',
   filesUnwatch: 'files:unwatch',
   filesReadPreview: 'files:readPreview',
+  filesRelativeTo: 'files:relativeTo',
   filesChanged: 'files:changed',
   changesStatus: 'changes:status',
   changesDiff: 'changes:diff',
@@ -345,6 +346,9 @@ export type FilePreviewDto =
 export interface FilesApi {
   list(scope: ShellScopeDto, relPath: string): Promise<FileEntryDto[]>;
   readPreview(scope: ShellScopeDto, relPath: string): Promise<FilePreviewDto>;
+  // 054: the path of an absolute file under the scope's root, relative to it; null when the file lies outside the root.
+  // The absolute path must already be resolved (no symbolic link on the way): Changes passes its git top-level path.
+  relativeTo(scope: ShellScopeDto, absolutePath: string): Promise<string | null>;
   watch(scope: ShellScopeDto, relPath: string): Promise<void>;
   unwatch(scope: ShellScopeDto, relPath: string): Promise<void>;
   onChanged(listener: (event: FilesChangedEvent) => void): () => void;

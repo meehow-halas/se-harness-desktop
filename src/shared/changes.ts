@@ -30,7 +30,14 @@ export interface ChangesSnapshotDto {
   upstream: string | null;
   hasRemote: boolean;
   operation: GitOperationDto;
+  // Absolute git top-level of the session's repository (054): the base of every entry's path. null when there is none.
+  top: string | null;
   entries: ChangeEntryDto[];
+}
+
+// The absolute path of a changed entry: its repository-relative path under the absolute top-level (054).
+export function changePathAbsolute(top: string, relPath: string): string {
+  return `${top.replace(/\/+$/, '')}/${relPath}`;
 }
 
 export type DiffLineType = 'add' | 'remove' | 'context' | 'hunk' | 'meta';
@@ -146,6 +153,7 @@ export const EMPTY_SNAPSHOT: ChangesSnapshotDto = {
   upstream: null,
   hasRemote: false,
   operation: null,
+  top: null,
   entries: [],
 };
 

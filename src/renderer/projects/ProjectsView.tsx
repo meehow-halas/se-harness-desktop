@@ -48,6 +48,7 @@ import {
   type SessionLayout,
 } from '../shells/sessionLayout';
 import type { ShellScopeDto } from '../../shared/api';
+import type { RevealRequest } from '../../shared/revealPath';
 import { hasShellDirectory, type ShellDirectoryRows } from '../shells/shellDirectory';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
@@ -243,6 +244,8 @@ export function ProjectsView() {
   const [profiles, setProfiles] = useState<HarnessProfileDto[]>([]);
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
+  // A file the Changes pane asked to show in Files (054). Cleared once the Files panel has handled it.
+  const [revealRequest, setRevealRequest] = useState<RevealRequest | null>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [expandedWorkspaces, setExpandedWorkspaces] = useState<string[]>([]);
   const [treeWidth, setTreeWidth] = useState(DEFAULT_TREE_WIDTH);
@@ -750,6 +753,20 @@ export function ProjectsView() {
   }
 
   // The bar's Terminal | Files switch (031 D3): shows the other kind; the pressed kind is left as it is.
+  // A request is for the session that was open when it was made: another session drops it (054).
+  useEffect(() => {
+    const current = openSession === null ? null : `session:${openSession.id}`;
+    setRevealRequest((prev) => (prev !== null && prev.scopeKey !== current ? null : prev));
+  }, [openSession]);
+
+  // The Changes pane's path button (054): show the file in the session's Files pane. The request carries the session key.
+  function revealInFiles(absolutePath: string): void {
+    if (openSession === null) return;
+    const scopeKey = `session:${openSession.id}`;
+    setRevealRequest((prev) => ({ scopeKey, absolutePath, token: (prev?.token ?? 0) + 1 }));
+    switchPaneKind('files');
+  }
+
   function switchPaneKind(kind: PaneKind): void {
     if (openSession === null || sessionLayoutNow === null || sessionLayoutNow.kind === kind) return;
     updateSessionLayout({ kind });
@@ -2133,7 +2150,7 @@ export function ProjectsView() {
       <Icon name="archive" />
       <span>Archived projects</span>
       {archivedCount > 0 ? (
-        <span className="tree-badge" aria-hidden="true">
+        <span className="chip tree-badge" aria-hidden="true">
           {archivedCount}
         </span>
       ) : null}
@@ -2570,7 +2587,7 @@ export function ProjectsView() {
                               onOpenInTerminal={(directory) => void openTerminalAt({ kind: 'session', id: openNow.id }, openNow.name, directory)}
                             />
                           ) : sessionLayoutNow?.kind === 'changes' ? (
-                            <ChangesPanel scope={{ kind: 'session', id: openNow.id }} name={openNow.name} />
+                            <ChangesPanel scope={{ kind: 'session', id: openNow.id }} name={openNow.name} onReveal={revealInFiles} />
                           ) : sessionLayoutNow?.kind === 'files' ? (
                             <FilesPanel
                               scope={{ kind: 'session', id: openNow.id }}
@@ -2578,6 +2595,8 @@ export function ProjectsView() {
                               mode="session"
                               onInsert={insertIntoHarness}
                               onOpenInTerminal={(directory) => void openTerminalAt({ kind: 'session', id: openNow.id }, openNow.name, directory)}
+                              reveal={revealRequest}
+                              onRevealSettled={(token) => setRevealRequest((prev) => (prev?.token === token ? null : prev))}
                             />
                           ) : (
                             <ShellPanel
