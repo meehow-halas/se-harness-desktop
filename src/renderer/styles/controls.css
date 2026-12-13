@@ -80,9 +80,74 @@
   border-bottom-right-radius: 0;
 }
 
+/* One tab strip look (055): flat tabs on one baseline, a divider under the strip, the selected tab marked by an accent bar
+   that sits on the divider. The strip scrolls sideways instead of wrapping. */
+.tabs__bar {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tabs__bar > :not(.tabs__list) {
+  align-self: center;
+}
+
 .tabs__list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs__list::-webkit-scrollbar {
+  display: none;
+}
+
+.tabs__tab {
+  flex: none;
   display: inline-flex;
-  flex-wrap: wrap;
+  align-items: center;
+  min-height: var(--control-h-md);
+  padding: 0 var(--control-pad-md);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  background: transparent;
+  color: var(--color-muted);
+  font: var(--text-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tabs__tab[data-hovered]:not([data-disabled]):not([aria-selected='true']),
+.tabs__tab[data-pressed]:not([data-disabled]):not([aria-selected='true']) {
+  background: var(--color-hover-strong);
+  color: var(--color-fg);
+}
+
+.tabs__list .tabs__tab[aria-selected='true'] {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-fg);
+  font-weight: var(--weight-strong);
+}
+
+.tabs__tab[data-disabled] {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.tabs__tab[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.tabs__list--compact .tabs__tab {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  font: var(--text-caption);
 }
 
 .combobox__trigger {

@@ -1069,16 +1069,10 @@ button.archive-restore {
   gap: var(--space-3);
 }
 
-/* Project details tabs: a segmented control. The selected tab uses the selection token and the accent text. */
-.project-details__tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+/* Project details tabs use the shared tab strip (controls.css, 055). Only the size is set here; the strip's margin sets the
+   panels below the divider. */
+.project-details__strip {
   margin: var(--space-2) 0 var(--space-4);
-  padding: var(--space-1);
-  border-radius: var(--radius-control);
-  background: var(--color-track);
-  box-shadow: var(--shadow-pressed);
 }
 
 .project-details__tabs [role='tab'] {
@@ -1086,34 +1080,12 @@ button.archive-restore {
   align-items: center;
   min-height: var(--control-h-md);
   padding: 0 var(--control-pad-md);
-  border: 0;
   border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-muted);
+  /* The accent bar sits on the bottom edge: its corners stay square, as in the shared strip. */
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
   font: var(--text-body);
   white-space: nowrap;
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.project-details__tabs [role='tab'][data-hovered]:not([data-disabled]) {
-  background: var(--color-hover-strong);
-  color: var(--color-fg);
-  box-shadow: none;
-}
-
-.project-details__tabs [role='tab'][aria-selected='true'],
-.project-details__tabs [role='tab'][aria-selected='true'][data-hovered]:not([data-disabled]),
-.project-details__tabs [role='tab'][aria-selected='true'][data-pressed]:not([data-disabled]) {
-  background: var(--gradient-selected);
-  color: var(--color-fg);
-  font-weight: var(--weight-strong);
-  box-shadow: var(--selection-tab);
-}
-
-.project-details__tabs [role='tab'][data-focus-visible] {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
 }
 
 .project-overview__facts {
@@ -1257,31 +1229,17 @@ button.archive-restore {
 }
 
 /* Files pane (031): a read-only tree in the side pane. */
-/* Compact segmented control (like the project tabs): the selected kind is a raised chip on a recessed track. */
-.side-pane__kinds {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-control);
-  background: var(--color-track);
-  box-shadow: var(--shadow-pressed);
-}
-.side-pane__kinds > button.ghost {
+/* Session pane kinds use the shared tab strip (controls.css, 055). The bar keeps the strip flush with its bottom divider. */
+.side-pane > .tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-height: 0;
-  height: var(--control-h-sm);
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-muted);
-  font: var(--text-caption);
-  box-shadow: none;
 }
-.side-pane__kinds > button.ghost[aria-pressed="true"] {
-  background: var(--color-surface);
-  color: var(--color-fg);
-  font-weight: var(--weight-strong);
-  box-shadow: var(--selection-tab);
+.side-pane__bar--tabs {
+  align-items: stretch;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2);
 }
 .files-panel {
   display: flex;

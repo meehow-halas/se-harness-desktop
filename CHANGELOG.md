@@ -14,6 +14,7 @@
 
 ### Changed
 
+- 055-feature-consistent-tab-strip (2026-12-13): Consistent underline tab strip: shared Tabs for session side pane kinds and project details tabs (0.16.0)
 - 054-feature-changes-reveal-in-files (2026-12-13): Changes pane: compact status chips (square letter, shared chip style with a contrast fix for light theme and hovered or selected rows), reveal-in-Files path button, chevron-only toggle, absolute top-level path from the git snapshot (0.16.0)
 - 049-feature-session-archive-navigation (2026-12-10): Archiving the open session opens its neighbour in the workspace (previous, else next) or the canvas; previously always the canvas
 - 048-feature-archive-session-restore-and-permanent-delete (2026-12-10): "Delete session" renamed to "Archive session" (reversible, confirmation says it can be restored); Cmd+Shift+W / Ctrl+Shift+W now archives the session and Cmd+W / Ctrl+W returns to the canvas (Linux Ctrl+W was not bound before) (0.15.0)
