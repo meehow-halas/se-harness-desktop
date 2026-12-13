@@ -2,9 +2,11 @@
 # Design file: docs/designs/<slug>.design.md. In the repo on every tracker.
 # id: the slug. status: draft while the Designer works; ready once accepted (interactive) or written (critical / autonomous).
 # UX/UI only: no business requirements, no architecture decisions.
+# tasks: basenames of the tasks built from this design; the Architect adds them. The file is archived with the last of them.
 id: example-name
 title: Example name
 status: draft
+tasks: []
 ---
 
 # Example name

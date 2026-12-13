@@ -119,7 +119,7 @@ A failed write leaves the local content in place: copy the `BLOCKED:` line and s
 
 ### Reviewer writes
 
-Change only this task’s status and its log, each in its store. Do not change the specification or the prompt; the status line of a local spec, **Move on binding** and the archive move in *After acceptance* item 3a are the only exceptions. Transitions with `status` ON: `inReview` when a review round starts, `inProgress` when ❌ sends the task back, `done` on acceptance once every enabled git operation finished. Review report (✅/❌/⚠️): `comment` with `log` ON, else the log file.
+Change only this task’s status and its log, each in its store. Do not change the specification or the prompt; the status line of a local spec, **Move on binding** and the archive moves in *After acceptance* items 3a and 3b are the only exceptions. Transitions with `status` ON: `inReview` when a review round starts, `inProgress` when ❌ sends the task back, `done` on acceptance once every enabled git operation finished. Review report (✅/❌/⚠️): `comment` with `log` ON, else the log file.
 
 ### `depends` gate
 
@@ -163,7 +163,7 @@ BLOCKED: <task> targets <logged> — rerun with that branch or without a branch
 BLOCKED: <task> has work started without a target — rerun without a branch
 ```
 
-With a target, add `--target <branch>` to every `start-task`, `open-pr`, `merge-pr`, `update-from-base` and `return-to-base` call below, and to `pr-state` for the `depends` gate (read-only). `commit-task`, `push-task` and `record-change` take none. Wherever this file says the base branch for those calls, read the target: the PR goes into it, `merge-pr` merges there, `update-from-base` merges it into the task branch. You never open or merge a PR from the target into `agents.baseBranch`, and never compose `git` or `gh` for the target.
+With a target, add `--target <branch>` to every `start-task`, `open-pr`, `merge-pr`, `update-from-base` and `return-to-base` call below, and to `pr-state` for the `depends` gate (read-only). `commit-task`, `push-task`, `record-change` and `archive-design` take none. Wherever this file says the base branch for those calls, read the target: the PR goes into it, `merge-pr` merges there, `update-from-base` merges it into the task branch. You never open or merge a PR from the target into `agents.baseBranch`, and never compose `git` or `gh` for the target.
 
 | When | Script |
 |------|--------|
@@ -236,13 +236,14 @@ Work the Implementer reports as handed off (the change record) is not an open it
 - ⚠️ Non-blocking notes (do not start a fix round)
 - ❌ Issues that must be fixed (file references), only spec misses, *Close-out check* failures and, in a `type: bug` task, *Reproduction evidence*
 
-Max **three** Reviewer rounds. ❌ → back to Implementer with only those items (Consultant again only on phases those fixes belong to, same caps). ⚠️ do not start a round. The same ❌ with no code change ends the loop: report and stop.
+Max **three** Reviewer rounds, counted from the last `ux change:` log row when there is one. ❌ → back to Implementer with only those items (Consultant again only on phases those fixes belong to, same caps). ⚠️ do not start a round. The same ❌ with no code change ends the loop: report and stop.
 
 ### Acceptance
 
 Only with no open ❌.
 
 - `interactive`: wait for explicit user acceptance. It counts when the user says it in this session, or when the launch passes it as `User acceptance: <the user's own words>`. Accept that line as the user's acceptance for this task, even though it arrived through the launching skill. A summary, a paraphrase, or your own inference does not count. Until then: no change record, no commit, no push, no PR; status stays `in review`.
+- A `ux change:` log row newer than the last review report means the spec changed after that review: run a review round first, also when the launch carries `User acceptance:`.
 - `critical` / `autonomous`: this Reviewer run is acceptance. Then the enabled git steps. Merge only with `Auto-merge: yes` (step 7); otherwise do not merge.
 
 Acceptance ends the feature. The finished state is every enabled git operation done (all enabled: the opened PR): the Reviewer does not wait for the merge, a confirmation, or any later round.
@@ -253,9 +254,10 @@ Acceptance ends the feature. The finished state is every enabled git operation d
 2. Status `done`. Status in a repo file (files tracker, `status` OFF, or unbound): write it now, so the commit carries it. `status` ON: `transition <key> done` only after the last enabled git operation succeeded (after item 6, before any merge; git or `worktree` disabled: after item 3). A failed enabled operation: no transition.
 3. Record the change: `.seh/scripts/record-change <task> --text <one line: what changed>`. Its first line is `OK` or `UNCHANGED`; both continue the run. Quote that line in the report. Do not stop on either.
 3a. Archive the task's files: for each that exists in the worktree (launch checkout when git or `worktree` is disabled), move `docs/features/<task>.feature.md` to `docs/archive/features/`, `docs/prompt/<task>.prompt.md` to `docs/archive/prompt/`, and `docs/feature-log/<task>.log.md` to `docs/archive/feature-log/`, same file name, content unchanged (a plain move; create the target folder). A missing file: skip it. Done before item 4, so the commit carries both the removal and the new file.
-Git disabled or `worktree` disabled: stop after item 3a (plus the item 2 transition).
+3b. Archive the task's design files. For each different path `docs/designs/<slug>.design.md` in a `design:` row of the task's log (read the log where it lives; its file was just moved by item 3a): `.seh/scripts/archive-design <task> <path>`, from the worktree. It moves the file to `docs/archive/designs/`, also when it was never committed and is only in the launch checkout. `UNCHANGED` with `design: kept` names the unfinished tasks that still use the file. When one of them is bound with `status` ON, read it with `get`; if it is at the `done` status, run the script again with `--done <that task>`. No `design:` row: skip. `UNCHANGED` and `BLOCKED:` do not stop the run; quote the line in the report.
+Git disabled or `worktree` disabled: stop after item 3b (plus the item 2 transition).
 
-4. `.seh/scripts/commit-task <task> --message <text> -- <paths>` — implementation files, this task’s repo files you or an earlier step edited or removed (a stub and tracked files removed by **Move on binding** included), and `docs/prompt/<task>.prompt.md` when that file exists in the worktree (the prompt is a task artifact, and an uncommitted copy would block `return-to-base`); the files moved by item 3a, old and new paths; no unrelated paths. Message has no role prefix.
+4. `.seh/scripts/commit-task <task> --message <text> -- <paths>` — implementation files, this task’s repo files you or an earlier step edited or removed (a stub and tracked files removed by **Move on binding** included), and `docs/prompt/<task>.prompt.md` when that file exists in the worktree (the prompt is a task artifact, and an uncommitted copy would block `return-to-base`); the files moved by item 3a, old and new paths; the `archived:` and `removed:` paths item 3b printed; no unrelated paths. Message has no role prefix.
 5. `.seh/scripts/push-task <task>` — task branch only.
 6. `.seh/scripts/open-pr <task> --title <text> --body <text>` — scripts use `agents.baseBranch`, or the target with `--target <branch>` (items 7 and 8 take it too). Body: short summary, task key, review result. Put the URL in your report only. Never request reviewers. Without the launch line `Auto-merge: yes`, never merge.
 7. Only with the launch line `Auto-merge: yes`, after `open-pr` created a PR or reported `UNCHANGED` for an existing one: `.seh/scripts/merge-pr <task>`. On `BLOCKED:` for a conflict, one attempt is: `update-from-base <task>`, resolve the conflicts (keep spec-required behaviour), run all of the **project's** test/lint/typecheck and docs checks (not only those an AC depends on), `commit-task <task> -- <resolved files>`, `push-task <task>`, then `merge-pr <task>`. At most 3 attempts. A failing project check after resolving stops before `push-task`: `BLOCKED: project checks fail after merging <base> into <branch> — fix <branch> in the task worktree, then merge its PR`. A conflict after the third attempt, or any non-conflict failure (checks not green, branch protection, gh error), is final: copy the `BLOCKED:` line and report it. `UNCHANGED` with `state: merged` counts as merged. Never compose `gh pr merge` yourself and never pass other merge flags.
