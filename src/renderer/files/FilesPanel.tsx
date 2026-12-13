@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import type { FileEntryDto, ShellScopeDto } from '../../shared/api';
+import type { RevealRequest } from '../../shared/revealPath';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu, type MenuItem } from '../ui/Menu';
@@ -33,6 +34,8 @@ export function FilesPanel({
   mode,
   onInsert,
   onOpenInTerminal,
+  reveal = null,
+  onRevealSettled,
 }: {
   scope: ShellScopeDto;
   name: string;
@@ -41,6 +44,10 @@ export function FilesPanel({
   onInsert?(absolutePaths: string[]): void;
   // Shows the scope's terminal in the given absolute directory (046); the caller owns pane switching and focus.
   onOpenInTerminal(directoryAbsolutePath: string): void;
+  // A file chosen in the Changes pane (054). Read once when this panel mounts or the request changes.
+  reveal?: RevealRequest | null;
+  // Called once per request, with its token, after it is handled (shown, refused, or the panel went away).
+  onRevealSettled?(token: number): void;
 }) {
   const key = `${scope.kind}:${scope.id}`;
   const [dirs, setDirs] = useState<Record<string, DirState | undefined>>({});
@@ -52,6 +59,10 @@ export function FilesPanel({
   const [previewEntry, setPreviewEntry] = useState<FileEntryDto | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const treeRef = useRef<HTMLDivElement | null>(null);
+  // The message for a reveal that could not show its file (054). Cleared by the next selection of a file.
+  const [notice, setNotice] = useState<string | null>(null);
+  // The file a reveal selected; focus moves to its row once the row is rendered.
+  const pendingFocus = useRef<string | null>(null);
   // The expanded set for the watcher and the change listener, which run outside the render.
   const expandedRef = useRef(expanded);
   useEffect(() => {
@@ -158,12 +169,71 @@ export function FilesPanel({
   // Scope change: the previewed file belongs to the old scope.
   useEffect(() => {
     setPreviewEntry(null);
+    setNotice(null);
+    pendingFocus.current = null;
   }, [key]);
 
   // Loads a file into the previewer. Folders are ignored: the preview stays on the last file (032).
   function previewIfFile(entry: FileEntryDto) {
     if (entry.kind !== 'directory') setPreviewEntry(entry);
   }
+
+  // Reveal (054): a file chosen in Changes. Folders on the way are read first; they are expanded only when the file is
+  // found, so a path outside the root, a missing file or an unreadable folder leaves the tree as it was and shows one
+  // message. The request is settled once, with its token, also when this panel unmounts first.
+  useEffect(() => {
+    if (reveal === null || reveal.scopeKey !== key) return;
+    const token = reveal.token;
+    let cancelled = false;
+    const settle = (): void => onRevealSettled?.(token);
+    const fail = (): void => {
+      if (!cancelled) setNotice(STRINGS.files.notRevealable);
+      settle();
+    };
+    void (async () => {
+      const rel = await window.seh.files.relativeTo(scope, reveal.absolutePath).catch(() => null);
+      if (cancelled) return settle();
+      if (rel === null || rel === '') return fail();
+      const segments = rel.split('/');
+      const toExpand: string[] = [];
+      let folder = '';
+      let state = await readFolder('');
+      for (const segment of segments.slice(0, -1)) {
+        if (cancelled || state.kind !== 'loaded') return fail();
+        // A constant per step: the state updater runs later and must not see the next step's folder.
+        const dir = folder === '' ? segment : `${folder}/${segment}`;
+        folder = dir;
+        toExpand.push(dir);
+        state = await readFolder(dir);
+      }
+      if (cancelled) return settle();
+      if (state.kind !== 'loaded') return fail();
+      const entry = state.entries.find((e) => e.path === rel);
+      if (entry === undefined) return fail();
+      setNotice(null);
+      setExpanded((set) => new Set([...set, ...toExpand]));
+      for (const dir of toExpand) void window.seh.files.watch(scope, dir).catch(() => undefined);
+      pendingFocus.current = rel;
+      selectOnly(rel);
+      previewIfFile(entry);
+      settle();
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // The request is the trigger; the handlers read the current scope.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal, key]);
+
+  // Moves focus to the revealed row once it exists (after the remount and the folder reads).
+  useEffect(() => {
+    const rel = pendingFocus.current;
+    if (rel === null) return;
+    const row = treeRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(rel)}"]`);
+    if (row === null || row === undefined) return;
+    pendingFocus.current = null;
+    row.focus();
+  });
 
   function selectOnly(path: string) {
     setSelected([path]);
@@ -173,6 +243,7 @@ export function FilesPanel({
 
   function onRowClick(e: MouseEvent, row: Extract<TreeRow, { type: 'entry' }>) {
     const path = row.entry.path;
+    setNotice(null);
     setFocusPath(path);
     previewIfFile(row.entry);
     if (e.shiftKey && anchor !== null) {
@@ -311,6 +382,11 @@ export function FilesPanel({
           >
             <Icon name="refresh" />
           </Button>
+        {notice !== null ? (
+          <p role="status" className="files-panel__notice">
+            {notice}
+          </p>
+        ) : null}
         {rootState?.kind === 'error' ? (
           <div className="files-panel__banner" role="alert">
             <span>

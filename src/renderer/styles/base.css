@@ -897,19 +897,44 @@ dialog h3,
   }
 }
 
-/* Status badge (011, 017): a tinted pill; the icon shape and the text tell the status apart without colour. */
+/* The one chip (054 D29-D34): every status, count, label and letter chip in the app. Size and radius come from tokens;
+   a tone (error, need, working, idle) adds only its -bg and text pair, and always with an icon or text. */
+.chip,
 .badge,
 .status-badge {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
+  justify-content: center;
   gap: var(--space-1);
-  height: 20px;
+  height: var(--chip-size);
+  min-width: var(--chip-size);
+  box-sizing: border-box;
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
-  background: var(--color-neutral-bg);
-  color: var(--color-muted);
+  background: var(--chip-fill, var(--color-chip-bg));
+  color: var(--chip-text, var(--color-muted));
   font: var(--text-caption);
   white-space: nowrap;
+}
+
+/* A hovered or selected row lifts its neutral chips to a lighter fill with full-strength text (054 contrast fix).
+   Tone chips set their own background and colour, so they keep their tone on these rows. */
+.tree-node:hover,
+.tree-node.selected,
+.changes-item__head:hover,
+.worktrees-row:hover {
+  --chip-fill: var(--color-chip-bg-on-row);
+  --chip-text: var(--color-fg);
+}
+
+/* One letter in a square: width equals height, letter centred. */
+.chip--square {
+  width: var(--chip-size);
+  padding: 0;
+  border-radius: var(--radius-chip);
+  font-family: var(--font-mono);
+  font-weight: var(--weight-bold);
 }
 
 .status-badge__icon {

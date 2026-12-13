@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { ChangeDiffDto, ChangeEntryDto, ChangesSnapshotDto, ChangeActionResultDto, DiffLineDto } from '../../shared/changes';
+import { changePathAbsolute } from '../../shared/changes';
 import { commitPushReadyState, commitPushState, commitReadyState, commitState, expandAllPaths, pushState, type ActionState } from '../../shared/changes';
 import type { ShellScopeDto } from '../../shared/api';
 import { highlightCode } from '../files/codeHighlight';
@@ -76,7 +77,8 @@ function reasonText(state: ActionState): string | undefined {
   return state.reason === null ? undefined : STRINGS.changes.reason[state.reason];
 }
 
-export function ChangesPanel({ scope, name }: { scope: ShellScopeDto; name: string }) {
+// `onReveal` (054): the file's absolute path, for the Files pane. The path button calls it; the row toggles only with its chevron.
+export function ChangesPanel({ scope, name, onReveal }: { scope: ShellScopeDto; name: string; onReveal(absolutePath: string): void }) {
   const [snap, setSnap] = useState<ChangesSnapshotDto | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [diffs, setDiffs] = useState<Record<string, DiffState>>({});
@@ -232,12 +234,12 @@ export function ChangesPanel({ scope, name }: { scope: ShellScopeDto; name: stri
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       moveFocus(index - 1);
-    } else if (e.key === 'ArrowRight') {
+    } else if (e.key === 'Home') {
       e.preventDefault();
-      setOpen(path, true);
-    } else if (e.key === 'ArrowLeft') {
+      moveFocus(0);
+    } else if (e.key === 'End') {
       e.preventDefault();
-      setOpen(path, false);
+      moveFocus(total - 1);
     }
   }
 
@@ -461,33 +463,63 @@ export function ChangesPanel({ scope, name }: { scope: ShellScopeDto; name: stri
             const { dir, name: fileName } = splitPath(entry.path);
             const bodyId = `${baseId}-body-${index}`;
             const headId = `${baseId}-head-${index}`;
+            const pathTextId = `${baseId}-path-${index}`;
+            const chipId = `${baseId}-chip-${index}`;
+            const status = STRINGS.changes.statusLabel[entry.letter];
+            const absolute = snap.top === null ? null : changePathAbsolute(snap.top, entry.path);
             return (
               <li key={entry.path} className="changes-item">
-                <Button
-                  id={headId}
-                  ref={(el) => {
-                    headers.current[index] = el;
-                    setAttrs(el, { 'aria-controls': bodyId });
-                  }}
-                  className="changes-item__head"
-                  aria-expanded={isOpen}
-                  excludeFromTabOrder={index !== focusIndex}
-                  onFocus={() => setFocusIndex(index)}
-                  onKeyDown={(e) => onHeaderKey(e, index, entry.path)}
-                  onPress={() => setOpen(entry.path, !isOpen)}
-                >
-                  <span className={`changes-badge changes-badge--${entry.letter}`}>
-                    <span className="changes-badge__letter">{entry.letter}</span> {STRINGS.changes.statusLabel[entry.letter]}
+                <div className="changes-item__head">
+                  <Button
+                    id={headId}
+                    ref={(el) => {
+                      headers.current[index] = el;
+                      setAttrs(el, { 'aria-controls': bodyId });
+                    }}
+                    className="changes-item__toggle"
+                    aria-label={isOpen ? STRINGS.changes.hideDiff(entry.path) : STRINGS.changes.showDiff(entry.path)}
+                    aria-expanded={isOpen}
+                    excludeFromTabOrder={index !== focusIndex}
+                    onFocus={() => setFocusIndex(index)}
+                    onKeyDown={(e) => onHeaderKey(e, index, entry.path)}
+                    onPress={() => setOpen(entry.path, !isOpen)}
+                  >
+                    <span aria-hidden="true" className="changes-item__chevron">
+                      <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} />
+                    </span>
+                  </Button>
+                  <span id={chipId} role="img" aria-label={status} title={status} className={`chip chip--square changes-badge changes-badge--${entry.letter}`}>
+                    <span aria-hidden="true" className="changes-badge__letter">
+                      {entry.letter}
+                    </span>
                   </span>
-                  <span className="changes-item__path">
-                    {dir !== '' ? <span className="changes-item__dir">{dir}</span> : null}
-                    <span className="changes-item__name">{fileName}</span>
-                    {entry.origPath !== null ? <span className="changes-item__dir"> ← {entry.origPath}</span> : null}
-                  </span>
+                  <Button
+                    ref={(el) => setAttrs(el, { 'aria-describedby': chipId })}
+                    className="changes-item__path"
+                    aria-label={STRINGS.changes.revealFile(entry.path)}
+                    isDisabled={absolute === null}
+                    excludeFromTabOrder={index !== focusIndex}
+                    onFocus={() => setFocusIndex(index)}
+                    onKeyDown={(e) => onHeaderKey(e, index, entry.path)}
+                    onPress={() => {
+                      if (absolute !== null) onReveal(absolute);
+                    }}
+                  >
+                    <span id={pathTextId}>
+                      {dir !== '' ? <span className="changes-item__dir">{dir}</span> : null}
+                      <span className="changes-item__name">{fileName}</span>
+                    </span>
+                  </Button>
+                  {entry.origPath !== null ? <span className="changes-item__dir">← {entry.origPath}</span> : null}
                   <span className="changes-item__counts">{countText(entry)}</span>
-                </Button>
-                <div id={bodyId} role="region" aria-labelledby={headId} className="changes-item__body" hidden={!isOpen}>
-                  {isOpen ? <DiffBody state={diffs[entry.path]} fileName={fileName} /> : null}
+                </div>
+                <div id={bodyId} role="region" aria-labelledby={pathTextId} className="changes-item__body" hidden={!isOpen}>
+                  {isOpen ? (
+                    <>
+                      <p className="changes-item__status">{status}</p>
+                      <DiffBody state={diffs[entry.path]} fileName={fileName} />
+                    </>
+                  ) : null}
                 </div>
               </li>
             );
@@ -504,5 +536,5 @@ export function ChangesPanel({ scope, name }: { scope: ShellScopeDto; name: stri
 }
 
 function emptySnap(): ChangesSnapshotDto {
-  return { state: 'ok', message: null, branch: null, upstream: null, hasRemote: false, operation: null, entries: [] };
+  return { state: 'ok', message: null, branch: null, upstream: null, hasRemote: false, operation: null, top: null, entries: [] };
 }

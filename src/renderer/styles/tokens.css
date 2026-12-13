@@ -31,6 +31,9 @@
   --color-idle: #14710a;
   --color-idle-bg: #e3f0dc;
   --color-neutral-bg: #ededed;
+  /* Neutral chip fill (054): darker than the side pane so a chip shows on it; the on-row fill is for hovered or selected rows. */
+  --color-chip-bg: #d9d9d9;
+  --color-chip-bg-on-row: #ffffff;
   --color-danger-fill: #cb3a2a;
   --color-danger-hover: #b32f21;
   --color-danger-active: #9c281c;
@@ -162,6 +165,8 @@
   --color-idle: #50fa7b;
   --color-idle-bg: #22392b;
   --color-neutral-bg: #333333;
+  --color-chip-bg: #333333;
+  --color-chip-bg-on-row: #444444;
   --color-danger-fill: #ff5555;
   --color-danger-hover: #ff6e6e;
   --color-danger-active: #ff8787;
@@ -334,6 +339,8 @@
   --radius-card: 8px;
   --radius-panel: 12px;
   --radius-pill: 999px;
+  --radius-chip: 4px;
+  --chip-size: 20px;
   --motion: 120ms;
   --elevation-flat: none;
   /* Selection marks that look the same way in both themes; their colours come from the theme. */
