@@ -1733,7 +1733,6 @@ button.archive-restore {
   cursor: pointer;
 }
 .worktrees-row[aria-disabled="true"] { cursor: default; color: var(--color-muted); }
-.worktrees-row[data-current="true"] { box-shadow: inset 2px 0 0 var(--color-accent); }
 .worktrees-row__line { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .worktrees-row__branch { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-weight: 600; }
 .worktrees-row__badge { flex: 0 0 auto; padding: 0 var(--space-1); border: 1px solid var(--color-border); border-radius: 4px; color: var(--color-muted); font-size: 0.85em; }
