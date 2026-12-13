@@ -658,8 +658,9 @@ button.session-tile__open:focus-visible {
   color: var(--color-fg);
 }
 
-/* 024: heading on the left, the "Include archived" filter at the right end of the same line. */
-.cost-heading-row {
+/* 056 tab screens: one head for Overview, Costs and Archive. The heading sits on the left; a control (the Costs
+   "Include archived" checkbox) sits at the right end of the same line. */
+.details-panel__head {
   display: flex;
   align-items: last baseline;
   justify-content: space-between;
@@ -667,8 +668,18 @@ button.session-tile__open:focus-visible {
   margin-bottom: var(--space-3);
 }
 
-.cost-heading-row > h2 {
+.details-panel__head > h2 {
   margin: 0;
+}
+
+/* The Archive filters are taller than the heading: their control text shares the heading's last baseline, and the
+   row wraps on narrow widths. */
+.details-panel__head {
+  flex-wrap: wrap;
+}
+
+.details-panel__head > .archive-toolbar {
+  align-self: last baseline;
 }
 
 .cost-filter {
@@ -796,10 +807,9 @@ button.cost-set-price:active:not(:disabled) {
   gap: var(--space-3);
 }
 
-/* The archive list grows with its rows up to a limit, then scrolls inside. */
+/* 056 tab screens: one page scroll; the archive list no longer scrolls inside its own box. */
 .project-details__list-scroll {
-  max-height: min(70vh, 720px);
-  overflow: auto;
+  min-width: 0;
 }
 
 .archive-item {
@@ -903,7 +913,24 @@ button.archive-row[aria-current='true'] {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) 0;
+  /* 056 tab screens: no inline-start padding (the toggle's own padding gives the inset); the right inset equals the
+     table cell padding. The toggle gives the height. */
+  min-height: calc(var(--control-h-md) + var(--space-1));
+  padding: 0 var(--space-2) 0 0;
+  background: var(--color-frame);
+}
+
+.archive-table .archive-actions button.archive-restore {
+  margin-left: 0;
+}
+
+/* 056 tab screens: the empty message in a workspace panel starts on the table's text inset (--space-2). */
+/* Inside a workspace card the icon and the sentence sit on one line, so the message reads as one row, not a block. */
+.archive-panel .empty-state--start {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2);
 }
 
 .archived-projects__body {
@@ -952,14 +979,10 @@ button.archive-row[aria-current='true'] {
 .archive-toolbar {
   display: flex;
   flex-wrap: wrap;
-  /* Both filter fields start at the same top edge, so their labels and controls line up (026 review). */
-  align-items: flex-start;
+  /* 056 tab screens: the filters sit on the panel head's line, at its right end; both fields share one bottom edge. */
+  align-items: flex-end;
   gap: var(--space-3);
-  margin-bottom: var(--space-3);
-}
-
-.archive-toolbar h2 {
-  margin: 0 auto 0 0;
+  margin-left: auto;
 }
 
 .archive-toolbar__field {
@@ -983,6 +1006,9 @@ button.archive-row[aria-current='true'] {
 }
 
 .archive-group {
+  display: flex;
+  /* The row centres its items, so the heading wrapper must stretch to the row height; the toggle then fills it. */
+  align-self: stretch;
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
@@ -994,6 +1020,8 @@ button.archive-row[aria-current='true'] {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
+  /* 056 tab screens: the toggle fills the header band's full height, so its hover fill has no dark strip above or below. */
+  align-self: stretch;
   flex-wrap: wrap;
   /* One line or several, the text sits in the middle of the button; the chevron is centred on the line. */
   align-content: center;
@@ -1001,9 +1029,11 @@ button.archive-row[aria-current='true'] {
   justify-content: flex-start;
   gap: var(--space-2);
   min-height: var(--control-h-md);
-  padding: var(--space-1) var(--control-pad-md);
+  /* 056 group card: the chevron and the name start on the same inset as the table's first column (--space-2). */
+  padding: var(--space-1) var(--space-2);
   border: 0;
-  border-radius: var(--radius-control);
+  /* 056 tab screens: square, so the hover fill covers the header band exactly; the card clips the outer corners. */
+  border-radius: 0;
   background: none;
   color: inherit;
   font: inherit;
@@ -1011,7 +1041,25 @@ button.archive-row[aria-current='true'] {
   cursor: pointer;
 }
 
-.archive-group__toggle[data-hovered]:not([data-disabled]) {
+/* 056: the group toggle takes the global button hover fill (base.css); the row's fill is the only one in the header. */
+.archive-group__toggle:hover:not(:disabled) {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 056: the header buttons sit on the row's gap only, so their x matches the Actions column buttons below. */
+.archive-group-row > button.archive-restore {
+  margin-left: 0;
+}
+
+/* 056: the header's Restore button has no fill of its own on hover; the row's fill shows behind it. */
+.archive-group-row .archive-restore:not(.destructive):hover:not(:disabled) {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 056: the row is the only hover target: the toggle's own hover state lags behind the pointer and left a partial fill. */
+.archive-group-row:hover {
   background: var(--color-hover);
 }
 
@@ -1020,13 +1068,59 @@ button.archive-row[aria-current='true'] {
   font: var(--text-caption);
 }
 
-.archive-panel__empty {
-  color: var(--color-muted);
+/* 056: one fixed layout for every group table, so the Actions column (and the header buttons, see .archive-group-row) keep
+   the same x and width in each group. The width token is shared; the other columns share the rest. */
+/* 056 tab screens: each workspace group is a card. overflow: clip keeps the rounded border; the sticky table header
+   still sticks to the page scroll, and tooltips and dialogs are portalled (checked in the builder step). */
+.archive-section {
+  --archive-actions-width: calc(2 * var(--control-h-sm) + 3 * var(--space-2));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  overflow: clip;
+  margin-bottom: var(--space-3);
 }
 
 .archive-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.archive-table .archive-table__harness {
+  width: 14%;
+}
+
+.archive-table .archive-table__status {
+  width: 12%;
+}
+
+.archive-table .archive-table__date {
+  width: 18%;
+}
+
+.archive-table .archive-table__cost {
+  width: 9%;
+}
+
+.archive-table .archive-table__actions {
+  box-sizing: border-box;
+  width: var(--archive-actions-width);
+}
+
+.archive-table th:last-child {
+  text-align: right;
+}
+
+/* Cells clip with an ellipsis and never wrap; the Actions cell stays visible so focus rings are not cut. */
+.archive-table td:not(:first-child):not(:last-child) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archive-table td:last-child {
+  overflow: visible;
+  text-align: right;
 }
 
 .archive-table th {
@@ -1034,7 +1128,8 @@ button.archive-row[aria-current='true'] {
   top: 0;
   z-index: 1;
   padding: var(--space-1) var(--space-2);
-  background: var(--color-canvas);
+  /* 056 tab screens: the column header continues the group header band (same frame colour), so no seam shows. */
+  background: var(--color-frame);
   color: var(--color-muted);
   font: var(--text-caption);
   font-weight: var(--weight-strong);
@@ -1052,6 +1147,31 @@ button.archive-row[aria-current='true'] {
 .archive-table .archive-row {
   width: 100%;
   min-height: var(--control-h-md);
+  flex-wrap: nowrap;
+}
+
+.archive-table .archive-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The Actions cell holds the row buttons, and a per-session error line below them (wraps inside the cell). */
+.archive-table .archive-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A per-session error takes its own line under the buttons; the buttons keep their x and the column keeps its width. */
+.archive-table .archive-actions__error {
+  flex: 0 0 100%;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .archive-more {
@@ -1069,30 +1189,19 @@ button.archive-restore {
   gap: var(--space-3);
 }
 
-/* Project details tabs use the shared tab strip (controls.css, 055). Only the size is set here; the strip's margin sets the
-   panels below the divider. */
-.project-details__strip {
-  margin: var(--space-2) 0 var(--space-4);
-}
-
-.project-details__tabs [role='tab'] {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-h-md);
-  padding: 0 var(--control-pad-md);
-  border-radius: var(--radius-control);
-  /* The accent bar sits on the bottom edge: its corners stay square, as in the shared strip. */
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-  font: var(--text-body);
-  white-space: nowrap;
+/* Project details tabs use the shared tab strip (controls.css, 055). The space under the divider belongs to each panel
+   (056 tab screens), not to the strip. */
+.project-overview,
+.project-details__panel {
+  padding-top: var(--space-4);
 }
 
 .project-overview__facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: var(--space-3);
-  margin: 0;
+  /* 056 tab screens: the Session limit section starts --space-4 below the fact cards. */
+  margin: 0 0 var(--space-4);
 }
 
 .project-overview__facts > div {

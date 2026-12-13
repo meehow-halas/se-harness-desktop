@@ -25,6 +25,7 @@ import { TabPanelBox, Tabs } from '../ui/Tabs';
 import { sessionStatusView } from '../status/sessionStatus';
 import { ARCHIVE_STATUS_LABELS } from './archiveFilter';
 import { Button } from '../ui/Button';
+import { EmptyState } from '../ui/EmptyState';
 import { DeleteArchivedSessionDialog, DeleteArchivedWorkspaceDialog } from '../sessions/SessionDialogs';
 import { STRINGS } from './strings';
 import { SessionLimitSection } from './SessionLimitSection';
@@ -262,6 +263,9 @@ export function ProjectDetailsView({
 
       {tab === 'overview' ? (
         <TabPanelBox id="overview" className="project-overview">
+          <div className="details-panel__head">
+            <h2 id="overview-heading">Overview</h2>
+          </div>
           <dl className="project-overview__facts">
             <div>
               <dt>Archived workspaces</dt>
@@ -298,17 +302,20 @@ export function ProjectDetailsView({
       {tab === 'archive' ? (
       <TabPanelBox id="archive" className="project-details__panel">
       <section aria-labelledby="archive-heading" className="project-details__archive">
-        <div className="archive-toolbar" role="search">
+        <div className="details-panel__head">
           <h2 id="archive-heading">Archive</h2>
-          <SearchField id={searchId} label="Filter sessions" value={query} onChange={setQuery} placeholder="Name or harness" className="archive-toolbar__field" />
-          <Select
-            id={statusId}
-            label="Status"
-            className="archive-toolbar__field"
-            selectedKey={status}
-            onSelectionChange={(key) => setStatus(key as ArchiveStatusFilter)}
-            options={ARCHIVE_STATUS_FILTERS.map((f) => ({ id: f, label: ARCHIVE_STATUS_LABELS[f] }))}
-          />
+          {/* Filters share the heading line, at the right end (056 tab screens, filter row moved up). */}
+          <div className="archive-toolbar" role="search">
+            <SearchField id={searchId} label="Filter sessions" value={query} onChange={setQuery} placeholder="Name or harness" className="archive-toolbar__field" />
+            <Select
+              id={statusId}
+              label="Status"
+              className="archive-toolbar__field"
+              selectedKey={status}
+              onSelectionChange={(key) => setStatus(key as ArchiveStatusFilter)}
+              options={ARCHIVE_STATUS_FILTERS.map((f) => ({ id: f, label: ARCHIVE_STATUS_LABELS[f] }))}
+            />
+          </div>
         </div>
         <div className="project-details__body">
           <div className="project-details__list">
@@ -329,17 +336,18 @@ export function ProjectDetailsView({
                 </Banner>
               ) : null}
               {load.state === 'ready' && groups.length === 0 ? (
-                <div className="empty-state empty-state--start">
-                  <p>Nothing archived yet. Archived sessions and workspaces appear here with their output.</p>
-                </div>
+                <EmptyState icon="archive" text="Nothing archived yet. Archived sessions and workspaces appear here with their output." />
               ) : null}
               {load.state === 'ready' && groups.length > 0 && views.length === 0 ? (
-                <div className="empty-state empty-state--start">
-                  <p>No sessions match the filter.</p>
-                  <Button type="button" onPress={() => { setQuery(''); setStatus('all'); }}>
-                    Clear filter
-                  </Button>
-                </div>
+                <EmptyState
+                  icon="search"
+                  text="No sessions match the filter."
+                  action={
+                    <Button type="button" onPress={() => { setQuery(''); setStatus('all'); }}>
+                      Clear filter
+                    </Button>
+                  }
+                />
               ) : null}
               {sessionDeleteTarget !== null ? (
                 <DeleteArchivedSessionDialog
@@ -402,33 +410,33 @@ export function ProjectDetailsView({
                         </Button>
                       </h3>
                       {g.workspaceArchived ? (
-                        <Button
-                          iconOnly
-                          compact
-                          type="button"
-                          className="archive-restore"
-                          aria-label={`Restore workspace ${g.workspaceName}`}
-                          title={restoreState?.busy ? 'Restoring…' : 'Restore workspace'}
-                          onPress={() => void restoreGroup(g)}
-                          isDisabled={restoreState?.busy === true}
-                          aria-busy={restoreState?.busy === true}
-                        >
-                          <Icon name="restore" />
-                        </Button>
-                      ) : null}
-                      {g.workspaceArchived ? (
-                        <Button
-                          iconOnly
-                          compact
-                          type="button"
-                          className="archive-restore destructive"
-                          aria-label={STRINGS.deleteWorkspace.triggerLabel(g.workspaceName)}
-                          title={STRINGS.deleteWorkspace.trigger}
-                          onPress={() => setDeleteTarget(g)}
-                          isDisabled={restoreState?.busy === true}
-                        >
-                          <Icon name="trash" />
-                        </Button>
+                        <>
+                          <Button
+                            iconOnly
+                            compact
+                            type="button"
+                            className="archive-restore"
+                            aria-label={`Restore workspace ${g.workspaceName}`}
+                            title={restoreState?.busy ? 'Restoring…' : 'Restore workspace'}
+                            onPress={() => void restoreGroup(g)}
+                            isDisabled={restoreState?.busy === true}
+                            aria-busy={restoreState?.busy === true}
+                          >
+                            <Icon name="restore" />
+                          </Button>
+                          <Button
+                            iconOnly
+                            compact
+                            type="button"
+                            className="archive-restore destructive"
+                            aria-label={STRINGS.deleteWorkspace.triggerLabel(g.workspaceName)}
+                            title={STRINGS.deleteWorkspace.trigger}
+                            onPress={() => setDeleteTarget(g)}
+                            isDisabled={restoreState?.busy === true}
+                          >
+                            <Icon name="trash" />
+                          </Button>
+                        </>
                       ) : null}
                     </div>
                     {restoreState?.error ? (
@@ -442,7 +450,7 @@ export function ProjectDetailsView({
                     {open ? (
                       <div id={panelId} className="archive-panel">
                         {matching.length === 0 ? (
-                          <p className="archive-panel__empty">No sessions in this workspace.</p>
+                          <EmptyState icon="info" text="No sessions in this workspace." />
                         ) : (
                           <DataTable<ArchiveListSessionDto & { restore?: { busy: boolean; error: string | null } }>
                             label={`Sessions of ${g.workspaceName}`}
@@ -450,15 +458,15 @@ export function ProjectDetailsView({
                             rowClassName="archive-table__row"
                             columns={[
                               { id: 'session', label: 'Session', isRowHeader: true },
-                              { id: 'harness', label: 'Harness' },
-                              { id: 'status', label: 'Status' },
-                              { id: 'date', label: 'Date' },
-                              { id: 'cost', label: 'Cost' },
-                              { id: 'actions', label: 'Actions' },
+                              { id: 'harness', label: 'Harness', className: 'archive-table__harness' },
+                              { id: 'status', label: 'Status', className: 'archive-table__status' },
+                              { id: 'date', label: 'Date', className: 'archive-table__date' },
+                              { id: 'cost', label: 'Cost', className: 'archive-table__cost' },
+                              { id: 'actions', label: 'Actions', className: 'archive-table__actions' },
                             ]}
                             // The restore state travels in the row: the table's cell renderer does not re-run on its own.
                             rows={page.visible.map((s) => ({ ...s, restore: sessionRestoring[s.id] }))}
-                            emptyState={<p className="archive-panel__empty">No sessions in this workspace.</p>}
+                            emptyState={null}
                             renderCell={(s, column) => {
                               if (column === 'session') {
                                 const selected = viewing?.id === s.id;

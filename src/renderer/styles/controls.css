@@ -114,7 +114,8 @@
   padding: 0 var(--control-pad-md);
   border: 0;
   border-bottom: 2px solid transparent;
-  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  /* 056 tab screens: square corners, so the 2px accent bar and the focus ring follow a straight edge. */
+  border-radius: 0;
   background: transparent;
   color: var(--color-muted);
   font: var(--text-body);
