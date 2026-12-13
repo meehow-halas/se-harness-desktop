@@ -21,6 +21,8 @@
 - 042-bug-sidebar-session-order-newest-first (2026-12-09): Sidebar lists sessions of each workspace newest first by creation time (0.15.0)
 - 041-feature-harness-input-os-file-drop-and-paste (2026-12-09): Drop and paste OS files into the harness input: paths inserted from Finder/file manager drops (Split and Replace) and clipboard file lists; image paste sends Ctrl+V
 
+- 051-feature-active-worktree-list-terminal-focus: Worktrees tab: linked worktrees (not the main one) carry a "linked" badge, so each row has a main or linked badge (0.16.0)
+
 ### Fixed
 
 - 051-feature-active-worktree-list-terminal-focus: Worktrees tab: the current worktree no longer has a blue inset bar (it stays marked by the "current" badge, text not colour only) (0.16.0)

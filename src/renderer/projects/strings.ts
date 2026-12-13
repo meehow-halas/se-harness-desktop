@@ -92,6 +92,7 @@ export const STRINGS = {
     loading: 'Loading worktrees…',
     count: (n: number): string => (n === 1 ? '1 worktree' : `${n} worktrees`),
     mainBadge: 'main',
+    linkedBadge: 'linked',
     currentBadge: 'current',
     lockedBadge: 'locked',
     missingBadge: 'missing',

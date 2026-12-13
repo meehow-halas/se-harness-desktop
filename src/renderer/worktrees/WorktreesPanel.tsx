@@ -145,10 +145,13 @@ function WorktreeRow({ entry, onActivate }: { entry: WorktreeEntryDto; onActivat
           <span className="worktrees-row__branch" title={branch}>
             {branch}
           </span>
-          {entry.main ? <span className="worktrees-row__badge">{STRINGS.worktrees.mainBadge}</span> : null}
-          {entry.current ? <span className="worktrees-row__badge">{STRINGS.worktrees.currentBadge}</span> : null}
-          {entry.locked ? <span className="worktrees-row__badge">{STRINGS.worktrees.lockedBadge}</span> : null}
-          {missing ? <span className="worktrees-row__badge worktrees-row__badge--missing">{STRINGS.worktrees.missingBadge}</span> : null}
+          {/* Badges sit at the right edge; the main/linked badge is always last so that column lines up across rows. */}
+          <span className="worktrees-row__badges">
+            {entry.current ? <span className="worktrees-row__badge">{STRINGS.worktrees.currentBadge}</span> : null}
+            {entry.locked ? <span className="worktrees-row__badge">{STRINGS.worktrees.lockedBadge}</span> : null}
+            {missing ? <span className="worktrees-row__badge worktrees-row__badge--missing">{STRINGS.worktrees.missingBadge}</span> : null}
+            <span className="worktrees-row__badge">{entry.main ? STRINGS.worktrees.mainBadge : STRINGS.worktrees.linkedBadge}</span>
+          </span>
         </span>
         <span className="worktrees-row__path">{entry.path}</span>
       </button>
