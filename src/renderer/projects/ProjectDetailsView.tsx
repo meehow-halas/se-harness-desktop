@@ -258,7 +258,7 @@ export function ProjectDetailsView({
         </div>
       </header>
 
-      <Tabs label="Project sections" className="project-details__tabs" items={DETAILS_TABS} selectedId={tab} onSelectionChange={(id) => setTab(id as DetailsTab)}>
+      <Tabs label="Project sections" rootClassName="project-details__strip" className="project-details__tabs" items={DETAILS_TABS} selectedId={tab} onSelectionChange={(id) => setTab(id as DetailsTab)}>
 
       {tab === 'overview' ? (
         <TabPanelBox id="overview" className="project-overview">
