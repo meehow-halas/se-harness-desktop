@@ -171,7 +171,7 @@ export function CostSection({ projectId }: { projectId: string }) {
   return (
     <section aria-labelledby="cost-heading" className="project-details__cost-section">
       {/* 024: the filter sits at the right end of the heading line, as the Archive filters do. */}
-      <div className="cost-heading-row">
+      <div className="details-panel__head">
         <h2 id="cost-heading">Cost</h2>
         <Checkbox isSelected={includeArchived} onChange={toggleArchived} className="cost-filter" inputRef={archivedRef}>
           Include archived
