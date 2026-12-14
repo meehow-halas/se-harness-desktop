@@ -16,6 +16,8 @@ import { isMacPlatform } from '../terminal/chords';
 import { applyStale, asInputStatus, checkStale, fileNoteCount, insertGate, lineMarkers, refFromLines, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
 import { insertTextFor, ReviewNotesBar } from '../notes/ReviewNotesBar';
 import { NoteComposer } from '../notes/NoteComposer';
+import { useNoteChipMenu } from '../notes/noteChipMenu';
+import { mayOpenComposer } from '../notes/editorGuard';
 import type { ComposerState, ReviewNotesApi } from '../notes/useReviewNotes';
 
 // The Changes pane (050): git changed files of the session's repository as an accordion, with a diff per item.
@@ -74,6 +76,8 @@ function DiffBody({
   hot,
   onMarker,
   onMarkerHover,
+  onMarkerEdit,
+  onMarkerDelete,
 }: {
   state: DiffState | undefined;
   path: string;
@@ -86,9 +90,12 @@ function DiffBody({
   hot: Set<number>;
   onMarker(ids: string[]): void;
   onMarkerHover(ids: string[]): void;
+  onMarkerEdit(ids: string[]): void;
+  onMarkerDelete(ids: string[]): void;
 }) {
   // Leaving the diff (collapse, unmount) ends a marker hover it may have shown.
   useEffect(() => () => onMarkerHover([]), [onMarkerHover]);
+  const chipMenu = useNoteChipMenu(onMarkerEdit, onMarkerDelete);
   if (state === undefined || state.status === 'loading') return <p className="changes-diff__state">{STRINGS.changes.loadingDiff}</p>;
   if (state.status === 'error') return <p className="changes-diff__state changes-diff__state--error">{STRINGS.changes.diffError(state.message)}</p>;
   const diff = state.diff;
@@ -122,7 +129,17 @@ function DiffBody({
               >
                 {marker !== undefined ? (
                   // The note marker takes the sign's cell on its line, so the number columns keep their alignment.
-                  <Button compact className="changes-diff__marker-button" aria-label={marker.label} title={marker.label} onPress={() => onMarker(marker.ids)}>
+                  <Button
+                    data-note-ids={marker.ids.join(' ')}
+                    className="changes-diff__marker-button review-chip"
+                    aria-label={marker.label}
+                    title={marker.label}
+                    onPress={() => onMarker(marker.ids)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      chipMenu.openAt(marker.ids, e.clientX, e.clientY, e.currentTarget);
+                    }}
+                  >
                     {marker.nums.join(',')}
                   </Button>
                 ) : (
@@ -134,6 +151,7 @@ function DiffBody({
           );
         })}
       </div>
+      {chipMenu.element}
     </>
   );
 }
@@ -190,7 +208,7 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
   const openComposerRef = useRef<() => Promise<void>>(async () => undefined);
   openComposerRef.current = openComposer;
   const frozenRef = useRef(false);
-  const [focusReq, setFocusReq] = useState<{ ids: string[]; token: number } | null>(null);
+  const [focusReq, setFocusReq] = useState<{ ids: string[]; token: number; edit?: boolean } | null>(null);
   const [hoverIds, setHoverIds] = useState<string[]>([]);
   // Stable: DiffBody's cleanup depends on it. A no-op clear keeps the same state, so no re-render.
   const hoverChange = useCallback((ids: string[]) => setHoverIds((prev) => (ids.length === 0 && prev.length === 0 ? prev : ids)), []);
@@ -420,8 +438,11 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
     if (panel === null) return { left: 0, top: 0 };
     const pr = panel.getBoundingClientRect();
     const sel = window.getSelection();
+    // 060: a selection is anchored at the line where it starts, not at the box of the whole selection (its end).
+    const anchor = selectionAnchor();
+    const startLine = anchor !== null ? anchorLine(anchor) : undefined;
     const selected = sel !== null && sel.rangeCount > 0 && !sel.isCollapsed ? sel.getRangeAt(0).getBoundingClientRect() : null;
-    return placeOn(selected ?? headers.current[focusIndex]?.getBoundingClientRect() ?? pr, pr);
+    return placeOn(startLine?.getBoundingClientRect() ?? selected ?? headers.current[focusIndex]?.getBoundingClientRect() ?? pr, pr);
   }
 
   // The diff line where the selection starts, or null (no selection, or a line that is not rendered).
@@ -483,6 +504,7 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
   }, [composerOpen]);
 
   async function openComposer(): Promise<void> {
+    if (!mayOpenComposer()) return;
     let refs = captureSelection();
     if (refs.length === 0) {
       const entry = openFileEntry();
@@ -570,6 +592,25 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
   // Pressing a marker: the list expands and the notes it groups are focused (several: selected).
   function onMarkerPress(ids: string[]): void {
     setFocusReq({ ids, token: ++focusToken.current });
+  }
+
+  // A chip's Edit: the list expands and the first note opens for editing.
+  function onMarkerEdit(ids: string[]): void {
+    if (ids.length === 0) return;
+    setFocusReq({ ids: [ids[0]], token: ++focusToken.current, edit: true });
+  }
+
+  // A chip's Delete: the notes it stands for are removed, as in the footer.
+  function onMarkerDelete(ids: string[]): void {
+    setBarWarning(null);
+    notes.remove(ids);
+  }
+
+  // The file's count button: the list expands and the file's first note is focused.
+  function focusFirstNoteOfFile(absolute: string): void {
+    const first = notes.state.notes.find((n) => n.refs.some((r) => r.absolutePath === absolute));
+    if (first === undefined) return;
+    setFocusReq({ ids: [first.id], token: ++focusToken.current });
   }
 
   // The line of a reference in the shown diff, as an index; -1 when the diff has no such line.
@@ -1009,11 +1050,15 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
                     </span>
                   </Button>
                   {entry.origPath !== null ? <span className="changes-item__dir">← {entry.origPath}</span> : null}
-                  {fileNotes.count > 0 ? (
-                    <span className={`changes-item__notes${fileNotes.codeChanged ? ' changes-item__notes--changed' : ''}`}>
+                  {fileNotes.count > 0 && absolute !== null ? (
+                    <Button
+                      compact
+                      className={`changes-item__notes${fileNotes.codeChanged ? ' changes-item__notes--changed' : ''}`}
+                      onPress={() => focusFirstNoteOfFile(absolute)}
+                    >
                       {fileNotes.codeChanged ? <Icon name="warning" /> : null}
                       {STRINGS.review.fileNotes(fileNotes.count)}
-                    </span>
+                    </Button>
                   ) : null}
                   <span className="changes-item__counts">{countText(entry)}</span>
                 </div>
@@ -1031,6 +1076,8 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
                         hot={plan.hot}
                         onMarker={onMarkerPress}
                         onMarkerHover={hoverChange}
+                        onMarkerEdit={onMarkerEdit}
+                        onMarkerDelete={onMarkerDelete}
                         onRefresh={() => {
                           setChangedWhileFrozen((s) => {
                             const next = new Set(s);
@@ -1081,6 +1128,7 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
           notes.clear();
         }}
         onRestore={notes.restore}
+        onEditorOpen={() => notes.setComposer(null)}
         onHoverNote={(id) => setHoverIds(id === null ? [] : [id])}
         focusRequest={focusReq}
         onJump={onJumpNote}

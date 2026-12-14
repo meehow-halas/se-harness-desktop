@@ -381,7 +381,7 @@ export function FilesPanel({
 
   // The session's review notes in Files (059): the shared bar, insertion through the harness with the same gate as Changes.
   const [barWarning, setBarWarning] = useState<{ text: string; tone: 'blocked' | 'warning' } | null>(null);
-  const [focusReq, setFocusReq] = useState<{ ids: string[]; token: number } | null>(null);
+  const [focusReq, setFocusReq] = useState<{ ids: string[]; token: number; edit?: boolean } | null>(null);
   const focusTokenRef = useRef(0);
   // A jump from the shared list (059): the file opens, then the previewer places the note.
   const [jump, setJump] = useState<{ ref: NoteRef; token: number } | null>(null);
@@ -444,6 +444,19 @@ export function FilesPanel({
     if (ids.length === 0) return;
     focusTokenRef.current += 1;
     setFocusReq({ ids, token: focusTokenRef.current });
+  }
+
+  // A marker's Edit: the list expands and the first note opens for editing (060).
+  function editNotes(ids: string[]): void {
+    if (ids.length === 0) return;
+    focusTokenRef.current += 1;
+    setFocusReq({ ids: [ids[0]], token: focusTokenRef.current, edit: true });
+  }
+
+  // A marker's Delete: the notes it stands for are removed, as in the footer (060).
+  function deleteNotes(ids: string[]): void {
+    setBarWarning(null);
+    notes?.remove(ids);
   }
 
   // Reads a file of the session's folder for the stale check (059). Outside the folder, or not text: skipped. A file that
@@ -540,6 +553,8 @@ export function FilesPanel({
             jump={session ? jump : null}
             onLoaded={session && notes !== undefined ? checkShownFile : undefined}
             onMarkerPress={session ? focusNotes : undefined}
+            onMarkerEdit={session ? editNotes : undefined}
+            onMarkerDelete={session ? deleteNotes : undefined}
             hover={hoverRefs}
             onMarkerHover={session ? (ids) => setHoverIds(ids ?? []) : undefined}
           />
@@ -684,6 +699,7 @@ export function FilesPanel({
             notes.clear();
           }}
           onRestore={notes.restore}
+          onEditorOpen={() => notes?.setComposer(null)}
           onJump={onJumpNote}
           onEscape={returnToMarker}
           onHoverNote={(id) => setHoverIds(id === null ? [] : [id])}

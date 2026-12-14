@@ -24,6 +24,9 @@
   /* Status and danger */
   --color-need: #a34d14;
   --color-need-bg: #fbebd8;
+  /* The note chip (060): a stronger tint and a darker figure than the need tint, so it stands out on white. */
+  --color-need-chip-bg: #f3c48e;
+  --color-need-chip-fg: #7a360d;
   --color-error: #be3627;
   --color-error-bg: #fff1eb;
   --color-working: #036a96;
@@ -158,6 +161,8 @@
   /* Status and danger */
   --color-need: #ffb86c;
   --color-need-bg: #3d3328;
+  --color-need-chip-bg: #3d3328;
+  --color-need-chip-fg: #ffb86c;
   --color-error: #ff7a7a;
   --color-error-bg: #3d2730;
   --color-working: #8be9fd;

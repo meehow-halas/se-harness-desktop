@@ -89,6 +89,39 @@ describe('Files preview markers and jump (059)', () => {
     expect(onMarkerPress).toHaveBeenCalledWith(['n1']);
   });
 
+  it('right-click on a marker opens Edit and Delete; Delete passes the marker ids to the owner', async () => {
+    useText('one\ntwo\nthree');
+    const onMarkerDelete = vi.fn();
+    const onMarkerEdit = vi.fn();
+    await mount(TEXT_ENTRY, notesWith([lineNote('n1', 'check the sum', 2, 2)]), { onMarkerEdit, onMarkerDelete });
+    const marker = host.querySelector<HTMLButtonElement>('.files-preview__marker');
+    await act(async () => {
+      marker?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 50 }));
+    });
+    const items = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(items.map((el) => el.textContent?.trim())).toEqual([STRINGS.review.chipEdit, STRINGS.review.chipDelete]);
+    await act(async () => {
+      items[1].click();
+    });
+    expect(onMarkerDelete).toHaveBeenCalledWith(['n1']);
+    expect(onMarkerEdit).not.toHaveBeenCalled();
+  });
+
+  it('Edit in the marker menu passes the marker ids to the owner', async () => {
+    useText('one\ntwo\nthree');
+    const onMarkerEdit = vi.fn();
+    await mount(TEXT_ENTRY, notesWith([lineNote('n1', 'check the sum', 2, 2)]), { onMarkerEdit, onMarkerDelete: vi.fn() });
+    const marker = host.querySelector<HTMLButtonElement>('.files-preview__marker');
+    await act(async () => {
+      marker?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 50 }));
+    });
+    const edit = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'))[0];
+    await act(async () => {
+      edit.click();
+    });
+    expect(onMarkerEdit).toHaveBeenCalledWith(['n1']);
+  });
+
   it('two notes on one line give one marker showing both numbers', async () => {
     useText('one\ntwo\nthree');
     await mount(TEXT_ENTRY, notesWith([lineNote('n1', 'a', 2, 2), lineNote('n2', 'b', 2, 3)]));

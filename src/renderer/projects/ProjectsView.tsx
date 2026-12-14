@@ -96,6 +96,7 @@ import { Menu, useMenu } from '../ui/Menu';
 import { openInTerminal } from '../files/openInTerminal';
 import { liveCollapsedIds, useClearFocusRequestOnOpen, type FocusRequest } from './viewState';
 import { Button } from '../ui/Button';
+import { setFooterExpanded } from '../notes/footerExpanded';
 
 // Persisted UI state keys (001 ui_state): selection, expansion, tree width, per-project canvas view.
 const KEY_SELECTED = 'projects.selected';
@@ -1127,6 +1128,9 @@ export function ProjectsView() {
       if (openSession) setHistoryOpen(true);
     } else if (action === 'focusBar') {
       if (openSession) backButton.current?.focus();
+    } else if (action === 'showReviewNotes') {
+      // The footer state is shared by the Changes and Files footers (060).
+      setFooterExpanded(true);
     } else if (action === 'toggleShell') {
       toggleSessionShell();
     } else if (action === 'files') {
@@ -1277,6 +1281,7 @@ export function ProjectsView() {
       action('zoomOut', 'Zoom out', openSession !== null),
       action('zoomReset', 'Reset zoom to 100%', openSession !== null),
       action('fitAll', 'Fit all', openSession !== null),
+      action('showReviewNotes', 'Show review notes', openSession === null),
       action('settings', 'Settings'),
       action('shortcutList', 'Keyboard shortcuts'),
       action('quit', 'Quit SE Harness'),

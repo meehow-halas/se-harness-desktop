@@ -1,12 +1,14 @@
 // The review notes bar (058): one line at the bottom of the Changes pane, "n notes · Insert · Clear", expanding upwards
 // into a grid of notes. Rows are edited, deleted, inserted and jumped to here; the insertion and the jump themselves are
 // the parent's job.
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { buildInsertText, refLabel, type ReviewNote } from '../../shared/reviewNotes';
 import { STRINGS } from '../projects/strings';
 import { Button } from '../ui/Button';
-import { NoteTextArea } from '../ui/Forms';
 import { Icon } from '../ui/Icon';
+import { useFooterExpanded } from './footerExpanded';
+import { NoteEditor } from './NoteEditor';
+import { setEditorGuard } from './editorGuard';
 
 export type RemovedKind = 'inserted' | 'cleared' | 'deleted';
 
@@ -17,7 +19,8 @@ export interface ReviewNotesBarProps {
   // A blocked insertion, a warning or "File not found", shown in place of the removal message.
   warning: { text: string; tone: 'blocked' | 'warning' } | null;
   // A marker in the diff asks for these notes: the list expands, and the notes are focused (several: selected).
-  focusRequest?: { ids: string[]; token: number } | null;
+  // edit: the first note opens for editing (a chip's Edit), instead of only being focused.
+  focusRequest?: { ids: string[]; token: number; edit?: boolean } | null;
   onInsert(ids: string[] | null): void;
   onEdit(id: string, text: string): void;
   onDelete(ids: string[]): void;
@@ -30,6 +33,8 @@ export interface ReviewNotesBarProps {
   onExpand?(): void;
   // Escape in the list, with no row being edited: the focused note (a marker in the preview gets focus back).
   onEscape?(id: string | null): void;
+  // The note editor opened: the parent closes the note composer (one of the two at a time, 060 D7).
+  onEditorOpen?(): void;
   // The pointer entered (id) or left (null) a row: the parent highlights the note's lines.
   onHoverNote?(id: string | null): void;
 }
@@ -49,15 +54,21 @@ export function removedMessage(removed: { kind: RemovedKind; count: number }): s
 }
 
 export function ReviewNotesBar(props: ReviewNotesBarProps) {
-  const { notes, removed, warning, focusRequest, onInsert, onEdit, onDelete, onClear, onRestore, onJump, onExpand, onHoverNote, onEscape } = props;
-  const [expanded, setExpanded] = useState(false);
+  const { notes, removed, warning, focusRequest, onInsert, onEdit, onDelete, onClear, onRestore, onJump, onExpand, onHoverNote, onEscape, onEditorOpen } = props;
+  const [expanded, setExpanded] = useFooterExpanded();
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  // The note editor (060 D1-D10): the note being edited, its text, the element that opened it, and a notice.
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [editNotice, setEditNotice] = useState(false);
+  const [editorStyle, setEditorStyle] = useState<CSSProperties | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement | null>>(new Map());
   const regionId = useId();
   const listId = `${regionId}-list`;
+  const editorId = `${regionId}-editor`;
 
   // Selection only holds notes that are still in the list.
   useEffect(() => {
@@ -74,14 +85,94 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
     if (focusRequest === undefined || focusRequest === null || focusRequest.ids.length === 0) return;
     const [first] = focusRequest.ids;
     setExpanded(true);
-    onExpand?.();
     setSelected(focusRequest.ids.length > 1 ? new Set(focusRequest.ids) : new Set());
     setFocusedId(first);
-    requestAnimationFrame(() => rowRefs.current.get(first)?.focus());
+    if (focusRequest.edit === true) {
+      // The row opens its field; a focus call here would take the focus from the field. The chip returns the focus on close.
+      const note = notes.find((n) => n.id === first);
+      const chip = sectionRef.current?.parentElement?.querySelector<HTMLElement>(`[data-note-ids~="${first}"]`) ?? null;
+      if (note !== undefined) openEditor(note, chip);
+    } else {
+      requestAnimationFrame(() => rowRefs.current.get(first)?.focus());
+    }
     // Runs once per request: the token changes with each marker press.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
+  // The composer asks before it opens (Cmd+L, a selection): an unchanged edit closes, a changed one keeps the focus (060 D7).
+  useEffect(() => {
+    setEditorGuard(() => {
+      const note = editingId === null ? undefined : notes.find((n) => n.id === editingId);
+      if (note === undefined) return true;
+      if (draft === note.text) {
+        closeEditor(false);
+        return true;
+      }
+      setEditNotice(true);
+      sectionRef.current?.querySelector<HTMLTextAreaElement>('.review-editor textarea')?.focus();
+      return false;
+    });
+    return () => setEditorGuard(null);
+    // closeEditor reads the current edit state; the guard is rebuilt with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingId, draft, notes]);
+
+  // An edit whose note is gone (inserted, cleared, deleted, restored away) closes without saving (060 D8).
+  useEffect(() => {
+    if (editingId !== null && !notes.some((n) => n.id === editingId)) {
+      setEditingId(null);
+      setEditNotice(false);
+      openerRef.current = null;
+      requestAnimationFrame(() => sectionRef.current?.querySelector<HTMLElement>('.review-bar__line button')?.focus());
+    }
+  }, [notes, editingId]);
+
+  // The editor sits above the footer's top edge (position fixed, 060 D4): clamped to the pane horizontally, and its
+  // height is limited to the space above the footer. Placed again on resize, on footer or pane size change, on expand.
+  useLayoutEffect(() => {
+    if (editingId === null) {
+      setEditorStyle(null);
+      return;
+    }
+    const place = () => {
+      const section = sectionRef.current;
+      if (section === null) return;
+      const footer = section.getBoundingClientRect();
+      const pane = section.parentElement?.getBoundingClientRect() ?? { left: 0, right: window.innerWidth, top: 0, bottom: window.innerHeight, width: window.innerWidth };
+      const width = Math.max(0, Math.min(480, pane.width - 16));
+      const left = Math.min(Math.max(footer.left, pane.left + 8), Math.max(pane.left + 8, pane.right - 8 - width));
+      setEditorStyle({
+        position: 'fixed',
+        left,
+        width,
+        bottom: window.innerHeight - footer.top + 8,
+        maxHeight: Math.max(0, footer.top - 16),
+        overflow: 'auto',
+      });
+    };
+    place();
+    window.addEventListener('resize', place);
+    // A scrolling ancestor moves the footer too: capture scroll events from every scroller.
+    window.addEventListener('scroll', place, true);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    if (observer !== null && sectionRef.current !== null) {
+      observer.observe(sectionRef.current);
+      if (sectionRef.current.parentElement !== null) observer.observe(sectionRef.current.parentElement);
+    }
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+      observer?.disconnect();
+    };
+  }, [editingId, expanded, notes.length]);
+
+  // The list is shown (a press, a marker, or the stored state on mount): the parent checks stale notes then.
+  useEffect(() => {
+    if (expanded) onExpand?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expanded]);
+
+  const editingIndex = editingId === null ? -1 : notes.findIndex((n) => n.id === editingId);
   const visible = notes.length > 0 || removed !== null;
   const selectedIds = useMemo(() => notes.filter((n) => selected.has(n.id)).map((n) => n.id), [notes, selected]);
   const hasSelection = selectedIds.length > 0;
@@ -99,17 +190,39 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
     });
   }
 
-  function startEdit(note: ReviewNote) {
+  // Opens the editor for a note. An open edit with changed text is not replaced: it keeps the focus and a notice shows.
+  function openEditor(note: ReviewNote, opener: HTMLElement | null) {
+    const current = editingId === null ? undefined : notes.find((n) => n.id === editingId);
+    // The note already open: keep its text (a second double-click or Edit must not discard what was typed).
+    if (current !== undefined && current.id === note.id) {
+      openerRef.current = opener ?? openerRef.current;
+      return;
+    }
+    if (current !== undefined && draft !== current.text) {
+      setEditNotice(true);
+      return;
+    }
+    setEditNotice(false);
+    openerRef.current = opener;
     setEditingId(note.id);
     setDraft(note.text);
+    onEditorOpen?.();
   }
 
-  function endEdit(save: boolean) {
+  // Closes the editor; saves only when asked (Save). Focus goes back to the opener, else the footer toggle.
+  function closeEditor(save: boolean) {
     const id = editingId;
     if (id === null) return;
-    if (save) onEdit(id, draft);
+    const text = draft.trim() === '' ? null : draft;
+    if (save && text !== null) onEdit(id, draft);
     setEditingId(null);
-    requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
+    setEditNotice(false);
+    const opener = openerRef.current;
+    openerRef.current = null;
+    requestAnimationFrame(() => {
+      if (opener !== null && opener.isConnected) opener.focus();
+      else sectionRef.current?.querySelector<HTMLElement>('.review-bar__line button')?.focus();
+    });
   }
 
   // Delete removes the focused row, or the selected rows when there is a selection; focus goes to the next row.
@@ -161,12 +274,12 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
   function onRowKey(e: KeyboardEvent<HTMLDivElement>, note: ReviewNote) {
     if (e.key === 'Enter' && e.target === e.currentTarget) {
       e.preventDefault();
-      startEdit(note);
+      openEditor(note, e.currentTarget);
     }
   }
 
   return (
-    <section className="review-bar" aria-label={STRINGS.review.region} id={regionId}>
+    <section className="review-bar" aria-label={STRINGS.review.region} id={regionId} ref={sectionRef}>
       {expanded && notes.length > 0 ? (
         <div id={listId} className="review-bar__list" role="grid" aria-multiselectable="true" aria-label={STRINGS.review.gridLabel} onKeyDown={onGridKey}>
           {notes.map((note, index) => {
@@ -184,12 +297,12 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
                 ref={(el) => {
                   rowRefs.current.set(note.id, el);
                 }}
-                className={`review-bar__row${isSelected ? ' review-bar__row--selected' : ''}`}
+                className={`review-bar__row${isSelected ? ' review-bar__row--selected' : ''}${isEditing ? ' review-bar__row--editing' : ''}`}
                 onFocus={() => setFocusedId(note.id)}
                 onMouseEnter={() => onHoverNote?.(note.id)}
                 onMouseLeave={() => onHoverNote?.(null)}
                 onClick={(e) => toggleSelect(note.id, e)}
-                onDoubleClick={() => startEdit(note)}
+                onDoubleClick={(e) => openEditor(note, e.currentTarget)}
                 onKeyDown={(e) => onRowKey(e, note)}
               >
                 <span role="gridcell" className="review-bar__num">{index + 1}</span>
@@ -210,38 +323,29 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
                   )}
                 </span>
                 <span role="gridcell" className="review-bar__text">
-                  {isEditing ? (
-                    <NoteTextArea
-                      label={STRINGS.review.inlineLabel(index + 1)}
-                      className="review-bar__edit"
-                      value={draft}
-                      rows={2}
-                      autoFocus
-                      onChange={setDraft}
-                      onKeyDown={(e) => {
-                        if (e.nativeEvent.isComposing) return;
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault();
-                          endEdit(true);
-                        } else if (e.key === 'Escape') {
-                          // Stops here: the grid's Escape (return to the marker) must not run for an edit.
-                          e.preventDefault();
-                          e.stopPropagation();
-                          endEdit(false);
-                        }
-                      }}
-                      onBlur={() => endEdit(true)}
-                    />
-                  ) : (
-                    <span title={note.text}>{note.text.split('\n')[0]}</span>
-                  )}
+                  <span title={note.text}>{note.text.split('\n')[0]}</span>
                   {codeChanged ? (
-                    <span className="review-bar__changed">
-                      <Icon name="warning" /> {STRINGS.review.codeChanged}
+                    <span className="review-bar__changed" role="img" aria-label={STRINGS.review.codeChanged} title={STRINGS.review.codeChanged}>
+                      <Icon name="warning" />
                     </span>
                   ) : null}
                 </span>
                 <span role="gridcell" className="review-bar__cell-trash">
+                  <Button
+                    iconOnly
+                    className="ghost compact"
+                    aria-label={STRINGS.review.editOne(index + 1)}
+                    aria-haspopup="dialog"
+                    aria-expanded={isEditing}
+                    aria-controls={isEditing ? editorId : undefined}
+                    title={STRINGS.review.editNote}
+                    onPress={(e) => {
+                      setFocusedId(note.id);
+                      openEditor(note, e.target instanceof HTMLElement ? e.target : null);
+                    }}
+                  >
+                    <Icon name="edit" />
+                  </Button>
                   <Button
                     iconOnly
                     className="ghost compact"
@@ -268,8 +372,7 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
           aria-expanded={expanded}
           aria-controls={expanded && notes.length > 0 ? listId : undefined}
           onPress={() => {
-            if (!expanded) onExpand?.();
-            setExpanded((v) => !v);
+            setExpanded(!expanded);
           }}
         >
           <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
@@ -299,6 +402,23 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
           {message ?? ''}
         </span>
       </div>
+      {editingId !== null && editorStyle !== null && editingIndex >= 0 ? (
+        <NoteEditor
+          id={editorId}
+          number={editingIndex + 1}
+          references={(notes[editingIndex]?.refs ?? []).map(refLabel)}
+          value={draft}
+          style={editorStyle}
+          onChange={setDraft}
+          onSave={() => closeEditor(true)}
+          onCancel={() => closeEditor(false)}
+        />
+      ) : null}
+      {editNotice ? (
+        <p role="status" className="review-bar__message">
+          {STRINGS.review.editorBusy}
+        </p>
+      ) : null}
     </section>
   );
 }

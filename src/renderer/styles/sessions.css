@@ -1759,7 +1759,7 @@ button.archive-restore {
 .changes-badge__letter { font-family: var(--font-mono); font-weight: var(--weight-bold); }
 .changes-diff { font: var(--text-caption);  overflow-x: auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
 .changes-diff__line { display: flex; white-space: pre; min-height: 1.4em; }
-.changes-diff__marker { flex: 0 0 2.5em; font-family: var(--font-mono); font-variant-numeric: tabular-nums; display: flex; align-items: center; justify-content: center; color: var(--color-muted); user-select: none; overflow: hidden; }
+.changes-diff__marker { flex: 0 0 2.5em; font-family: var(--font-mono); font-variant-numeric: tabular-nums; display: flex; align-items: center; justify-content: center; color: var(--color-muted); user-select: none; overflow: visible; }
 .changes-diff__code { flex: 1; padding-right: var(--space-2); }
 .changes-diff__line--add { background: color-mix(in srgb, var(--color-working) 18%, transparent); }
 .changes-diff__line--add .changes-diff__marker { color: var(--color-working); font-weight: var(--weight-bold); }
@@ -1814,30 +1814,41 @@ button.archive-restore {
 /* Review notes (058): gutter columns in the diff, the note field, the list bar. Theme tokens only. */
 .changes-diff__gutter { flex: 0 0 2.5em; min-width: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; padding-right: var(--space-1); color: var(--color-muted); user-select: none; }
 .changes-diff__refresh { margin: var(--space-1) 0; }
-.review-composer { position: absolute; z-index: 5; width: 320px; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); box-shadow: var(--elevation-raised); }
+.review-composer, .review-editor { position: absolute; z-index: 5; width: 320px; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); box-shadow: var(--elevation-raised); }
 .review-composer__refs { margin: 0; padding: 0; list-style: none; font: var(--text-caption); color: var(--color-muted); }
 .review-composer__text { width: 100%; resize: vertical; min-height: 3lh; }
 .review-composer__hint { margin: 0; font: var(--text-caption); color: var(--color-muted); }
-.review-composer__actions { display: flex; justify-content: flex-end; }
-.review-bar { border-top: 1px solid var(--color-border); background: var(--color-surface); }
+/* Dialog buttons: the app's dialog spacing (space-2 between) and size, on the right. */
+.review-composer__actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-1); }
+/* The footer stays at the bottom of its pane while the list is still loading or empty. */
+.review-bar { border-top: 1px solid var(--color-border); background: var(--color-surface); margin-top: auto; }
 .review-bar__line { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h-sm); padding: var(--space-1) var(--space-2); }
 .review-bar__count { color: var(--color-muted); }
 .review-bar__message { margin-left: auto; color: var(--color-muted); }
 .review-bar__message--blocked { color: var(--color-error); }
 /* Rows are one control height each: the list shows up to five, then scrolls, and its height is a whole number of rows. */
-.review-bar__list { max-height: calc(5 * var(--control-h-sm)); overflow: auto; }
-.review-bar__row { display: grid; grid-template-columns: var(--control-h-sm) minmax(6em, 12em) 1fr var(--control-h-sm); gap: var(--space-1); align-items: center; padding: 0 var(--space-2); height: var(--control-h-sm); }
+.review-bar__list { max-height: calc(5 * var(--control-h-sm) + 2 * var(--space-1)); padding: var(--space-1); overflow: auto; }
+.review-bar__row { display: grid; grid-template-columns: var(--control-h-sm) minmax(6em, 12em) 1fr auto; gap: var(--space-1); align-items: center; padding: 0 var(--space-2); height: var(--control-h-sm); }
 /* A row being edited holds a text field and grows; the others stay at one control height. */
-.review-bar__row:has(.review-bar__edit) { height: auto; }
+/* The row's actions: edit and delete, side by side. */
+.review-bar__cell-trash { display: inline-flex; gap: var(--space-1); }
 .review-bar__row:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+/* Focus ring of a row button stays inside the row's box: the list scrolls and clips anything outside it. */
+.review-bar__row button[data-focus-visible] { outline-offset: -2px; border-radius: var(--radius-control); }
 .review-bar__row--selected { background: var(--color-selected-row); }
+/* The row being edited: an outline, not a size change or colour alone (060 D9). */
+.review-bar__row--editing { outline: 2px solid var(--color-accent); outline-offset: -2px; border-radius: var(--radius-control); }
+/* The note editor (060 D1-D10) shares the composer's look; the bar sets its fixed place, width and height limit inline. */
 .review-bar__ref { font: var(--text-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.review-bar__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.review-bar__edit { width: 100%; resize: vertical; }
+/* Note text truncates; the changed marker sits in a fixed place at the cell's right edge, so it lines up across rows. */
+.review-bar__text { display: flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; white-space: nowrap; }
+.review-bar__text > span:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* The marker fills the sign cell at line height: a taller button would make its row taller than the others. */
 /* The default control shadow draws a halo around the marker on hover and press: the marker is a flat chip. */
-button.changes-diff__marker-button, button.changes-diff__marker-button:hover:not(:disabled), button.changes-diff__marker-button:active:not(:disabled) { box-shadow: none; }
-.changes-diff__marker-button { min-width: 0; min-height: 0; height: 1.4em; margin: 0; padding: 0; line-height: 1; font: var(--text-caption); font-weight: var(--weight-bold); color: var(--color-need); background: var(--color-need-bg); border: 0; }
+/* The note chip (060): one look for a note's number on its line, in Changes and in Files. A flat chip, no default control shadow. */
+/* Written as button.review-chip so it outranks the base button and button.compact rules, in every state. */
+button.review-chip, button.review-chip:hover:not(:disabled), button.review-chip:active:not(:disabled) { box-shadow: none; background: var(--color-need-chip-bg); }
+button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padding: 0 3px; line-height: 1; font: var(--text-caption); font-weight: var(--weight-bold); color: var(--color-need-chip-fg); border: 0; border-radius: 3px; }
 /* An absolutely placed bar, not a border: a border would push the row's content right and misalign the numbers. */
 /* Review notes use the amber 'need' pair, not the accent blue (focus, selection) or the add/remove diff tints. */
 .changes-diff__line--hot .changes-diff__code { background: var(--color-need-bg); }
@@ -1847,11 +1858,13 @@ button.changes-diff__marker-button, button.changes-diff__marker-button:hover:not
 .changes-item__notes--changed { color: var(--color-error); }
 /* The path keeps its end (the file name and lines) when it is cut: right-to-left clipping puts the ellipsis at the start. */
 .review-bar__ref-button { font: var(--text-caption); display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; }
-.review-bar__changed { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-error); font: var(--text-caption); margin-left: var(--space-2); }
+.review-bar__changed { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-error); font: var(--text-caption); flex: 0 0 auto; }
 
 /* Review notes in Files (059): marks sit in the scrolling content, outside the selectable text. */
-.files-preview__content { position: relative; }
-.files-preview__marker { position: absolute; right: 0; z-index: 2; min-width: 0; min-height: 0; height: 1.4em; margin: 0; padding: 0 2px; line-height: 1; font: var(--text-caption); font-weight: var(--weight-bold); color: var(--color-need); background: var(--color-need-bg); border: 0; }
+/* The highlight and hover tints sit behind the text (z-index -1 in this stacking context), never over it. */
+/* The note chips sit in a 30 px left gutter: 12 px in, clear of the session splitter that covers the pane's left 11 px. */
+.files-preview__content { position: relative; isolation: isolate; padding-left: 30px; }
+.files-preview__marker { position: absolute; left: 12px; z-index: 2; }
 .files-preview__strip-bar { position: absolute; left: 0; width: 2px; background: var(--color-need); pointer-events: none; }
-.files-preview__jump { position: absolute; left: 0; right: 0; pointer-events: none; outline: 2px solid var(--color-need); background: var(--color-need-bg); }
-.files-preview__hover { position: absolute; left: 0; right: 0; pointer-events: none; background: var(--color-need-bg); }
+.files-preview__jump { position: absolute; left: 30px; right: 0; z-index: -1; pointer-events: none; outline: 2px solid var(--color-need); background: var(--color-need-bg); }
+.files-preview__hover { position: absolute; left: 30px; right: 0; z-index: -1; pointer-events: none; background: var(--color-need-bg); }
