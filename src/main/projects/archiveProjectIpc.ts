@@ -23,6 +23,8 @@ export interface ProjectArchiveDeps {
   now(): string;
   // Drops a session's status-summary state once its row is removed with the project (011).
   forgetSession?(sessionId: string): void;
+  // Drops a session's review notes (058) when its rows are deleted for good. Not called on archive: notes survive it.
+  forgetNotes?(sessionId: string): void;
   // Ends the in-app shell of a workspace or project (029) before its rows move or go. Optional.
   endShell?(scope: ShellScope): Promise<void>;
   // Tells the renderer that sessions and costs changed (028: the workspace's rows and usage are gone).
@@ -129,6 +131,7 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
     await stopRunning(deps, sessions, at, 'deleted');
     // The rows go with the project, so their unread marks go too (011). Running ones were soft-deleted above.
     for (const w of deps.projects.listAllWorkspaces(projectId)) for (const s of deps.sessionsOf(w.id)) deps.forgetSession?.(s.id);
+    for (const w of deps.projects.listAllWorkspaces(projectId)) for (const s of deps.sessionsOf(w.id)) deps.forgetNotes?.(s.id);
     return { ...hardDeleteProject(deps.db, projectId), cursorDirectories };
   });
 
@@ -140,7 +143,10 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
     // Shells are ended in the archive step; a stray one is ended here too, before the rows go (029). A failure stops it.
     await deps.endShell?.({ kind: 'workspace', id: workspaceId });
     const { counts, sessionIds } = hardDeleteWorkspace(deps.db, workspaceId);
-    for (const sessionId of sessionIds) deps.forgetSession?.(sessionId);
+    for (const sessionId of sessionIds) {
+      deps.forgetSession?.(sessionId);
+      deps.forgetNotes?.(sessionId);
+    }
     deps.changed?.();
     return counts;
   });

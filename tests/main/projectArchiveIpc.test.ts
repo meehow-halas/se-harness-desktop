@@ -39,6 +39,7 @@ function setup(options: { failStop?: boolean } = {}) {
   // In-app shells (029): the order of their ends, against the rows that are still there.
   const shells: string[] = [];
   const forgotten: string[] = [];
+  const notesForgotten: string[] = [];
   const projects = new ProjectStore(db, () => NOW);
   const deps: ProjectArchiveDeps = {
     db,
@@ -58,13 +59,14 @@ function setup(options: { failStop?: boolean } = {}) {
     profileBuiltIn: () => null,
     now: () => NOW,
     forgetSession: (id) => void forgotten.push(id),
+    forgetNotes: (id) => void notesForgotten.push(id),
     endShell: async (scope) => {
       shells.push(`${scope.kind} ${scope.id} rows:${(db.prepare('SELECT COUNT(*) AS n FROM workspaces').get() as { n: number }).n}`);
     },
   };
   const fake = fakeIpc();
   registerProjectArchiveIpc(fake.target, deps);
-  return { db, log, shells, forgotten, call: (channel: string, ...args: unknown[]) => fake.call(channel, ...args) };
+  return { db, log, shells, forgotten, notesForgotten, call: (channel: string, ...args: unknown[]) => fake.call(channel, ...args) };
 }
 
 const stamp = (db: Database.Database, table: 'projects' | 'workspaces' | 'sessions', id: string): string | null =>
@@ -153,6 +155,15 @@ describe('permanent delete of an archived workspace (028) over IPC', () => {
     expect(forgotten.sort()).toEqual(['s1', 's2']);
   });
 
+  it('drops the review notes of its sessions with them (058); archive keeps them', async () => {
+    const { db, call, notesForgotten } = setup();
+    await call(IPC.workspaceArchive, 'w1');
+    db.prepare("UPDATE sessions SET deleted_at = ?, status = 'exited' WHERE workspace_id = 'w1'").run(NOW);
+    expect(notesForgotten).toEqual([]);
+    await call(IPC.workspaceDeleteHard, 'w1');
+    expect(notesForgotten.sort()).toEqual(['s1', 's2']);
+  });
+
   it('refuses a live workspace and removes nothing; forgets no session', async () => {
     const { db, call, forgotten } = setup();
 
@@ -164,11 +175,13 @@ describe('permanent delete of an archived workspace (028) over IPC', () => {
 
 describe('hard delete of an archived project (014 with 019)', () => {
   it('finds the archived project by id and removes its rows', async () => {
-    const { db, call } = setup();
+    const { db, call, notesForgotten } = setup();
     await call(IPC.projectArchive, 'p');
+    expect(notesForgotten).toEqual([]);
 
     await expect(call(IPC.projectDeleteHard, 'p', 'P')).resolves.toMatchObject({ workspaces: 1, sessions: 2 });
     expect(db.prepare('SELECT COUNT(*) AS n FROM projects WHERE id = ?').get('p')).toEqual({ n: 0 });
+    expect(notesForgotten.sort()).toEqual(['s1', 's2']);
   });
 
   it('a wrong typed name is refused and nothing is removed', async () => {

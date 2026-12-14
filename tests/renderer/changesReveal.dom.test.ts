@@ -15,6 +15,26 @@ import type { ShellScopeDto } from '../../src/shared/api';
 const TOP = '/var/repos/monorepo';
 const scope: ShellScopeDto = { kind: 'session', id: 'c1' };
 
+// The review notes props (058) are not under test here: an empty list and an idle session.
+const NOTES_PROPS = {
+  notes: {
+    state: { notes: [], removed: null },
+    add: () => undefined,
+    edit: () => undefined,
+    remove: () => undefined,
+    clear: () => undefined,
+    markInserted: () => undefined,
+    restore: () => undefined,
+    replaceRefs: () => undefined,
+    draft: '',
+    setDraft: () => undefined,
+    composer: null,
+    setComposer: () => undefined,
+  },
+  inputStatus: 'idle',
+  onInsertText: () => undefined,
+};
+
 function entry(path: string, letter: ChangeEntryDto['letter'], origPath: string | null = null): ChangeEntryDto {
   return { path, origPath, letter, untracked: false, conflicted: false, added: 1, removed: 0 };
 }
@@ -72,7 +92,7 @@ function rows(): HTMLElement[] {
 
 describe('Changes row (054)', () => {
   it('builds each row from sibling controls: a chevron toggle, an image chip, a path button, no nesting', async () => {
-    await render(createElement(ChangesPanel, { scope, name: 'S', onReveal: () => undefined }));
+    await render(createElement(ChangesPanel, { scope, name: 'S', onReveal: () => undefined, ...NOTES_PROPS }));
     const first = rows()[0];
     const toggle = first.querySelector<HTMLButtonElement>('.changes-item__toggle');
     const path = first.querySelector<HTMLButtonElement>('.changes-item__path');
@@ -90,7 +110,7 @@ describe('Changes row (054)', () => {
 
   it('the chevron toggles the row and the path button alone reveals, with the absolute path built from the top-level', async () => {
     const onReveal = vi.fn();
-    await render(createElement(ChangesPanel, { scope, name: 'S', onReveal }));
+    await render(createElement(ChangesPanel, { scope, name: 'S', onReveal, ...NOTES_PROPS }));
     const first = rows()[0];
     const toggle = first.querySelector<HTMLButtonElement>('.changes-item__toggle');
     const path = first.querySelector<HTMLButtonElement>('.changes-item__path');
@@ -120,7 +140,7 @@ describe('Changes row (054)', () => {
   });
 
   it('keeps the rename origin as plain text outside the path button', async () => {
-    await render(createElement(ChangesPanel, { scope, name: 'S', onReveal: () => undefined }));
+    await render(createElement(ChangesPanel, { scope, name: 'S', onReveal: () => undefined, ...NOTES_PROPS }));
     const renamed = rows()[1];
     const path = renamed.querySelector<HTMLButtonElement>('.changes-item__path');
     expect(path?.textContent).not.toContain('docs/old.md');

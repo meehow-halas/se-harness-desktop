@@ -63,6 +63,16 @@ export function TextAreaField(props: FieldShellProps & { id: string; value: stri
   );
 }
 
+// A multi-line field named by aria-label, without a visible label: the review note field and the inline note edit (058).
+export function NoteTextArea(props: { label: string; value: string; onChange(value: string): void; rows?: number; autoFocus?: boolean; onKeyDown?(e: KeyboardEvent<HTMLTextAreaElement>): void; onBlur?(): void; className?: string }) {
+  const { label, value, onChange, rows, autoFocus, onKeyDown, onBlur, className } = props;
+  return (
+    <AriaTextField aria-label={label} value={value} onChange={onChange} className={['field', className].filter(Boolean).join(' ')}>
+      <TextArea rows={rows} autoFocus={autoFocus} onKeyDown={onKeyDown} onBlur={onBlur} />
+    </AriaTextField>
+  );
+}
+
 // A number field: rejects values outside min and max with the caller's message (`error` is set by the caller
 // from the same range), increments by step with Arrow Up / Down. No spin buttons (026 D9).
 export function NumberField(props: FieldShellProps & { id: string; value: number | null; onChange(value: number | null): void; minValue?: number; maxValue?: number; step?: number; onBlur?(): void; onEnter?(): void; onEdit?(): void }) {
