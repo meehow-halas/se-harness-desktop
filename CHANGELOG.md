@@ -4,6 +4,7 @@
 
 ### Added
 
+- 057-feature-changes-worktrees-shortcuts (2026-12-14): Worktrees side-pane tab has its own shortcut, Cmd+Shift+G (Ctrl+Shift+G on Linux); the macOS Session menu gets "Browse Changes" (⇧⌘D) and "Browse Worktrees" (⇧⌘G) after "Browse Files", disabled without an open session; the shortcut list has a Worktrees row (0.17.0)
 - 051-feature-active-worktree-list-terminal-focus (2026-12-12): Worktrees tab in the session side pane (Terminal | Files | Worktrees): read-only list of the session repository's git worktrees with the main and current ones marked, missing ones flagged and not clickable; a click or Enter/Space opens the session Terminal in that worktree (as Open in terminal) (0.16.0)
 - 050-feature-session-changes-tab (2026-12-12): Changes pane in the session side pane (Terminal | Files | Changes, Cmd/Ctrl+Shift+G): git changed files of the session's repository as an accordion with a diff per file, a live refresh while visible, Collapse all / Expand all in an Options menu (Shift+Left / Shift+Right), and Commit, Push and Commit + Push in the same menu with the commit message form above the list (0.16.0)
 - 048-feature-archive-session-restore-and-permanent-delete (2026-12-10): The Archive tab in project details lists archived sessions with Restore (returns the session to its workspace, no confirmation) and Delete permanently (removes the session, its stored output and cost history; cannot be undone); Restore is not offered while the session's workspace is archived (0.15.0)
@@ -14,6 +15,7 @@
 
 ### Changed
 
+- 057-feature-changes-worktrees-shortcuts (2026-12-14): Changes side-pane shortcut moves to Cmd+Shift+D (macOS) and Ctrl+Shift+D (Linux), matching Claude Code's diff view (was Cmd/Ctrl+Shift+G); on Linux the side-pane mode toggle moves from Ctrl+Shift+D to Ctrl+Shift+S; tooltips of the Changes and Worktrees tabs and of the mode button show their chords (0.17.0)
 - 056-bug-archive-actions-column-aligned (2026-12-14): Project details: Archive Actions column and workspace-row buttons aligned across groups; Overview, Costs and Archive tabs made consistent (square tabs, shared heading, filter row, shared empty state, bordered group cards, single scroll)
 - 055-feature-consistent-tab-strip (2026-12-13): Consistent underline tab strip: shared Tabs for session side pane kinds and project details tabs (0.16.0)
 - 054-feature-changes-reveal-in-files (2026-12-13): Changes pane: compact status chips (square letter, shared chip style with a contrast fix for light theme and hovered or selected rows), reveal-in-Files path button, chevron-only toggle, absolute top-level path from the git snapshot (0.16.0)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordsFor, electronAccelerator, isMenuStateDto, matchShortcut, menuItemEnabled, parseMenuCommand, shortcutGroups, type ShortcutKeyLike } from '../../src/shared/shortcuts';
+import { chordsFor, electronAccelerator, isMenuStateDto, matchShortcut, menuItemEnabled, parseMenuCommand, SHORTCUT_BINDINGS, shortcutGroups, type ShortcutKeyLike, type ShortcutPlatform } from '../../src/shared/shortcuts';
 import { archiveNeighbourTarget, cycleSessionTarget, filterPalette, frameOrder, nextNeedsInput, type PaletteItem } from '../../src/renderer/projects/shortcutTargets';
 
 const press = (code: string, mods: Partial<Omit<ShortcutKeyLike, 'code'>> = {}): ShortcutKeyLike => ({
@@ -145,13 +145,16 @@ describe('shortcut list and menu (one map)', () => {
   });
 
   // 038 R7, D7: the side-pane mode chord.
-  it('matches Cmd+D on mac and Ctrl+Shift+D on Linux for the side-pane mode, and nothing else on D', () => {
+  it('matches Cmd+D on mac and Ctrl+Shift+S on Linux for the side-pane mode, and nothing else on D', () => {
     expect(matchShortcut(press('KeyD', { metaKey: true }), 'mac')).toEqual({ action: 'toggleSidePaneMode' });
-    expect(matchShortcut(press('KeyD', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'toggleSidePaneMode' });
+    expect(matchShortcut(press('KeyS', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'toggleSidePaneMode' });
+    // 057: Ctrl+Shift+D is Changes on Linux, no longer the mode toggle.
+    expect(matchShortcut(press('KeyD', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'changes' });
     // Ctrl+D stays EOF for the harness on both platforms.
     expect(matchShortcut(press('KeyD', { ctrlKey: true }), 'linux')).toBeNull();
     expect(matchShortcut(press('KeyD', { ctrlKey: true }), 'mac')).toBeNull();
-    expect(matchShortcut(press('KeyD', { metaKey: true, shiftKey: true }), 'mac')).toBeNull();
+    // 057: Cmd+Shift+D is Changes on mac, so only Alt+Cmd+D stays unmatched.
+    expect(matchShortcut(press('KeyD', { metaKey: true, shiftKey: true }), 'mac')).toEqual({ action: 'changes' });
     expect(matchShortcut(press('KeyD', { metaKey: true, altKey: true }), 'mac')).toBeNull();
   });
 
@@ -159,11 +162,51 @@ describe('shortcut list and menu (one map)', () => {
     const rowOf = (platform: 'mac' | 'linux') =>
       shortcutGroups(platform).find((g) => g.title === 'Terminal')?.rows.find((r) => r.label === 'Toggle side-pane mode');
     expect(rowOf('mac')?.chords).toEqual(['⌘D']);
-    expect(rowOf('linux')?.chords).toEqual(['Ctrl+Shift+D']);
+    expect(rowOf('linux')?.chords).toEqual(['Ctrl+Shift+S']);
     expect(electronAccelerator('toggleSidePaneMode', 'mac')).toBe('Cmd+D');
     expect(parseMenuCommand('toggleSidePaneMode')).toEqual({ action: 'toggleSidePaneMode' });
     expect(menuItemEnabled('toggleSidePaneMode', { sessionOpen: true, canvas: false, hasWorkspace: true })).toBe(true);
     expect(menuItemEnabled('toggleSidePaneMode', { sessionOpen: false, canvas: true, hasWorkspace: true })).toBe(false);
+  });
+
+  // 057: the table is the single source of truth, so a chord moved between actions must never clash on a platform.
+  it('table test: no two different actions share a chord on the same platform', () => {
+    const platforms: ShortcutPlatform[] = ['mac', 'linux'];
+    const clashes: string[] = [];
+    for (const platform of platforms) {
+      const owners = new Map<string, string>();
+      for (const b of SHORTCUT_BINDINGS) {
+        if (b.platforms !== undefined && !b.platforms.includes(platform)) continue;
+        const chord = `${platform} ${b.mod[platform]} shift=${b.shift[platform]} ${b.code}`;
+        const owner = owners.get(chord);
+        if (owner !== undefined && owner !== b.action) clashes.push(`${chord}: ${owner} and ${b.action}`);
+        owners.set(chord, b.action);
+      }
+    }
+    expect(clashes).toEqual([]);
+  });
+
+  // 057: Changes is Cmd/Ctrl+Shift+D, Worktrees is Cmd/Ctrl+Shift+G, on both platforms.
+  it('matches Changes to D and Worktrees to G with Shift on each platform, and drops the old G chord for Changes', () => {
+    expect(matchShortcut(press('KeyD', { metaKey: true, shiftKey: true }), 'mac')).toEqual({ action: 'changes' });
+    expect(matchShortcut(press('KeyG', { metaKey: true, shiftKey: true }), 'mac')).toEqual({ action: 'worktrees' });
+    expect(matchShortcut(press('KeyD', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'changes' });
+    expect(matchShortcut(press('KeyG', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'worktrees' });
+    // Cmd+D without Shift is still the mode toggle, not Changes.
+    expect(matchShortcut(press('KeyD', { metaKey: true }), 'mac')).toEqual({ action: 'toggleSidePaneMode' });
+    // Old Linux chords: Ctrl+Shift+G no longer opens Changes; Ctrl+Shift+D no longer toggles the mode.
+    expect(matchShortcut(press('KeyG', { ctrlKey: true, shiftKey: true }), 'linux')).not.toEqual({ action: 'changes' });
+    expect(matchShortcut(press('KeyD', { ctrlKey: true, shiftKey: true }), 'linux')).not.toEqual({ action: 'toggleSidePaneMode' });
+  });
+
+  it('shows Changes and Worktrees chords per platform and enables Worktrees in the menu only with a session', () => {
+    expect(chordsFor('changes', 'mac')).toEqual(['⇧⌘D']);
+    expect(chordsFor('worktrees', 'mac')).toEqual(['⇧⌘G']);
+    expect(chordsFor('changes', 'linux')).toEqual(['Ctrl+Shift+D']);
+    expect(chordsFor('worktrees', 'linux')).toEqual(['Ctrl+Shift+G']);
+    expect(parseMenuCommand('worktrees')).toEqual({ action: 'worktrees' });
+    expect(menuItemEnabled('worktrees', { sessionOpen: true, canvas: false, hasWorkspace: true })).toBe(true);
+    expect(menuItemEnabled('worktrees', { sessionOpen: false, canvas: true, hasWorkspace: true })).toBe(false);
   });
 
   // A workspace or project pane that fills the body: back, Terminal and Files act on it; session-only items do not.

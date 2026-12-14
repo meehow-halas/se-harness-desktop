@@ -1,7 +1,7 @@
 ---
 id: 057-feature-changes-worktrees-shortcuts
 title: "Changes shortcut matches Claude Code (Cmd+Shift+D); Worktrees tab gets its own shortcut"
-status: todo
+status: done
 type: feature
 depends: []
 relates: [050-feature-session-changes-tab, 051-feature-active-worktree-list-terminal-focus]
