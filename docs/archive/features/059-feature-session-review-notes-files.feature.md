@@ -1,7 +1,7 @@
 ---
 id: 059-feature-session-review-notes-files
 title: Review notes in Files preview and non-source views
-status: todo
+status: done
 type: feature
 depends: [058-feature-session-review-notes-changes]
 relates: []

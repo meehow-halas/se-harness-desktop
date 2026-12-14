@@ -2615,6 +2615,9 @@ export function ProjectsView() {
                               name={openNow.name}
                               mode="session"
                               onInsert={insertIntoHarness}
+                              notes={reviewNotes}
+                              inputStatus={liveStatus[openNow.id]}
+                              onInsertText={pasteTextIntoHarness}
                               onOpenInTerminal={(directory) => void openTerminalAt({ kind: 'session', id: openNow.id }, openNow.name, directory)}
                               reveal={revealRequest}
                               onRevealSettled={(token) => setRevealRequest((prev) => (prev?.token === token ? null : prev))}

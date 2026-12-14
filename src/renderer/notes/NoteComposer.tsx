@@ -15,10 +15,12 @@ export interface ComposerProps {
   onChange(value: string): void;
   onAdd(insert: boolean): void;
   onCancel(): void;
+  // 'fixed': the position is in viewport pixels (the Files preview); default: inside the pane (Changes).
+  placement?: 'absolute' | 'fixed';
 }
 
 export function NoteComposer(props: ComposerProps) {
-  const { references, position, value, shortcutHint, onChange, onAdd, onCancel } = props;
+  const { references, position, value, shortcutHint, onChange, onAdd, onCancel, placement = 'absolute' } = props;
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
     // An IME composition's Enter confirms the composition, it does not add the note.
     if (e.nativeEvent.isComposing) return;
@@ -34,7 +36,7 @@ export function NoteComposer(props: ComposerProps) {
     }
   }
 
-  const style: CSSProperties = { left: position.left, top: position.top };
+  const style: CSSProperties = { left: position.left, top: position.top, ...(placement === 'fixed' ? { position: 'fixed' } : {}) };
   return (
     <div className="review-composer" role="dialog" aria-label={STRINGS.review.popoverLabel} style={style}>
       <ul className="review-composer__refs">

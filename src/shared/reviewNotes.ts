@@ -20,10 +20,15 @@ export function reviewNotesKey(sessionId: string): string {
 
 // One place a note is about. `path` is already converted to the display form (relative to the session's folder when the
 // file is inside it, else absolute). A whole-file reference has no range.
+// How a reference reads (the view it came from). 'lines': diff or source lines (058 and Files source / raw / code);
+// 'markdown': a formatted Markdown block range; 'csv': table rows by the `#` column; 'json' and 'file': no range.
+// Absent in stored values from before 059 means 'lines'.
+export type RefKind = 'lines' | 'markdown' | 'csv' | 'json' | 'file';
+
 export interface NoteRef {
   path: string;
   absolutePath: string;
-  // 1-based inclusive range; null for a whole-file reference.
+  // 1-based inclusive range; null for a whole-file reference. For 'csv' the range is in row numbers.
   startLine: number | null;
   endLine: number | null;
   // Which numbering the range uses: removed-only selections use the old file.
@@ -31,6 +36,7 @@ export interface NoteRef {
   quote: QuoteLine[];
   // Set when stale matching found the code changed (or the file is gone).
   codeChanged: boolean;
+  kind?: RefKind;
 }
 
 export interface ReviewNote {
@@ -58,12 +64,18 @@ export function sanitizeText(text: string): string {
 
 // "path:12-18", "path:12" for one line, "path" for a whole file, with the code-changed suffix when set.
 export function refLabel(ref: NoteRef): string {
-  let range = '';
-  if (ref.startLine !== null && ref.endLine !== null) {
-    range = ref.startLine === ref.endLine ? `:${ref.startLine}` : `:${ref.startLine}-${ref.endLine}`;
-  }
   const suffix = ref.codeChanged ? ' (code changed since this comment)' : '';
-  return `${ref.path}${range}${suffix}`;
+  const kind = ref.kind ?? 'lines';
+  if (kind === 'json' || kind === 'file' || ref.startLine === null || ref.endLine === null) {
+    return `${ref.path}${suffix}`;
+  }
+  if (kind === 'csv') {
+    const rows = ref.startLine === ref.endLine ? `row ${ref.startLine}` : `rows ${ref.startLine}-${ref.endLine}`;
+    return `${ref.path} ${rows}${suffix}`;
+  }
+  const range = ref.startLine === ref.endLine ? `:${ref.startLine}` : `:${ref.startLine}-${ref.endLine}`;
+  const block = kind === 'markdown' ? ' (block)' : '';
+  return `${ref.path}${range}${block}${suffix}`;
 }
 
 // Quote lines as sent: "> " + code, removed lines as "> - " + code. Long selections keep the head and the tail.
@@ -110,6 +122,8 @@ export function currentSideLines(quote: QuoteLine[]): string[] {
 // Finds the remembered code in the current file lines (exact text, 0-based start indices). Same place: nothing to do.
 // Exactly one other place: the new start line is returned. Not found or several places: changed.
 export function checkStale(ref: NoteRef, fileLines: string[] | null): StaleResult {
+  // Only line references are matched by their text in v1; Markdown, CSV, JSON and file references are not (059 gap).
+  if ((ref.kind ?? 'lines') !== 'lines') return { kind: 'same' };
   if (ref.side !== 'new' || ref.startLine === null) return { kind: 'same' };
   const expected = currentSideLines(ref.quote);
   if (expected.length === 0) return { kind: 'same' };
@@ -281,17 +295,35 @@ function isNoteRef(ref: NoteRef | null): ref is NoteRef {
   return ref !== null;
 }
 
+const REF_KINDS: readonly RefKind[] = ['lines', 'markdown', 'csv', 'json', 'file'];
+
+function isRefKind(value: unknown): value is RefKind {
+  return REF_KINDS.some((k) => k === value);
+}
+
 function parseRef(value: unknown): NoteRef | null {
   if (!isRecord(value)) return null;
-  const { path, absolutePath, startLine, endLine, side, quote, codeChanged } = value;
+  const { path, absolutePath, startLine, endLine, side, quote, codeChanged, kind } = value;
   if (typeof path !== 'string' || typeof absolutePath !== 'string') return null;
   if (startLine !== null && typeof startLine !== 'number') return null;
   if (endLine !== null && typeof endLine !== 'number') return null;
   if (side !== 'new' && side !== 'old') return null;
   if (typeof codeChanged !== 'boolean') return null;
+  // A value from before the kind existed has none: it is a line reference (checked by `?? 'lines'`), and it stays so.
+  // A kind this version does not know (a later version wrote it) keeps the note as a whole-file reference: no range.
+  const parsedKind: RefKind | undefined = kind === undefined ? undefined : isRefKind(kind) ? kind : 'file';
   const parsedQuote = parseQuote(quote);
   if (parsedQuote === null) return null;
-  return { path, absolutePath, startLine, endLine, side, quote: parsedQuote, codeChanged };
+  return {
+    path,
+    absolutePath,
+    startLine,
+    endLine,
+    side,
+    quote: parsedQuote,
+    codeChanged,
+    ...(parsedKind === undefined ? {} : { kind: parsedKind }),
+  };
 }
 
 // Reads the stored notes. Anything that does not match the shape is dropped; a broken value yields an empty list.
@@ -316,11 +348,11 @@ export function refFromLines(path: string, absolutePath: string, lines: DiffLine
   const quote: QuoteLine[] = code.map((l) => ({ type: l.type === 'add' ? 'add' : l.type === 'remove' ? 'remove' : 'context', text: l.text }));
   const news = code.filter((l) => l.type !== 'remove' && l.newLine !== null);
   if (news.length > 0) {
-    return { path, absolutePath, startLine: news[0].newLine, endLine: news[news.length - 1].newLine, side: 'new', quote, codeChanged: false };
+    return { path, absolutePath, startLine: news[0].newLine, endLine: news[news.length - 1].newLine, side: 'new', quote, codeChanged: false, kind: 'lines' };
   }
   const olds = code.filter((l) => l.oldLine !== null);
-  if (olds.length === 0) return { path, absolutePath, startLine: null, endLine: null, side: 'new', quote, codeChanged: false };
-  return { path, absolutePath, startLine: olds[0].oldLine, endLine: olds[olds.length - 1].oldLine, side: 'old', quote, codeChanged: false };
+  if (olds.length === 0) return { path, absolutePath, startLine: null, endLine: null, side: 'new', quote, codeChanged: false, kind: 'lines' };
+  return { path, absolutePath, startLine: olds[0].oldLine, endLine: olds[olds.length - 1].oldLine, side: 'old', quote, codeChanged: false, kind: 'lines' };
 }
 
 // --- Markers and file counts (058) ------------------------------------------------------------------------------------
@@ -346,6 +378,8 @@ export function lineMarkers(lines: DiffLineDto[], notes: ReviewNote[], absoluteP
   for (const note of notes) {
     for (const ref of note.refs) {
       if (ref.absolutePath !== absolutePath || ref.startLine === null || ref.endLine === null || ref.codeChanged) continue;
+      // Only line references have a line marker; Markdown blocks, CSV rows and the other views are counted, not marked.
+      if ((ref.kind ?? 'lines') !== 'lines') continue;
       const key = ref.side === 'new' ? 'newLine' : 'oldLine';
       const inRange: number[] = [];
       lines.forEach((line, index) => {
