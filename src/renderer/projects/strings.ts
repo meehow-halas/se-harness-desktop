@@ -133,6 +133,7 @@ export const STRINGS = {
     changedRefresh: 'Changed, refresh',
     codeChanged: 'Code changed',
     fileNotFound: 'File not found',
+    jumpOutside: 'Outside the session folder: not opened here',
     fileNotes: (n: number): string => (n === 1 ? '1 note on this file' : `${n} notes on this file`),
     markerLabel: (nums: number[], text: string): string =>
       nums.length === 1 ? `Note ${nums[0]}: ${text}` : `Notes ${nums.join(', ')} on this line`,

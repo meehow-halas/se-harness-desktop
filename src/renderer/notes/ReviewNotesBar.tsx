@@ -24,9 +24,12 @@ export interface ReviewNotesBarProps {
   onClear(): void;
   onRestore(): void;
   // The reference of a note was pressed; anchor is its button, for the menu of several places.
-  onJump(note: ReviewNote, anchor: HTMLElement | null): void;
+  // Absent where jump is not available (Files, until 059 phase 3 adds it): the reference is shown as text.
+  onJump?(note: ReviewNote, anchor: HTMLElement | null): void;
   // The list was expanded (the parent checks stale notes then).
   onExpand?(): void;
+  // Escape in the list, with no row being edited: the focused note (a marker in the preview gets focus back).
+  onEscape?(id: string | null): void;
   // The pointer entered (id) or left (null) a row: the parent highlights the note's lines.
   onHoverNote?(id: string | null): void;
 }
@@ -46,7 +49,7 @@ export function removedMessage(removed: { kind: RemovedKind; count: number }): s
 }
 
 export function ReviewNotesBar(props: ReviewNotesBarProps) {
-  const { notes, removed, warning, focusRequest, onInsert, onEdit, onDelete, onClear, onRestore, onJump, onExpand, onHoverNote } = props;
+  const { notes, removed, warning, focusRequest, onInsert, onEdit, onDelete, onClear, onRestore, onJump, onExpand, onHoverNote, onEscape } = props;
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -147,6 +150,11 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       deleteFromList();
+    } else if (e.key === 'Escape' && onEscape !== undefined) {
+      e.preventDefault();
+      // The note of the row the key came from (focus state may lag a programmatic focus).
+      const rowId = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('[data-note-id]')?.dataset.noteId : undefined;
+      onEscape(rowId ?? focusedId);
     }
   }
 
@@ -170,6 +178,7 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
               <div
                 key={note.id}
                 role="row"
+                data-note-id={note.id}
                 aria-selected={isSelected}
                 tabIndex={note.id === (focusedId ?? notes[0].id) ? 0 : -1}
                 ref={(el) => {
@@ -185,15 +194,20 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
               >
                 <span role="gridcell" className="review-bar__num">{index + 1}</span>
                 <span role="gridcell" className="review-bar__ref">
-                  <Button
-                    compact
-                    className="ghost review-bar__ref-button"
-                    aria-label={ref.short === ref.full ? ref.full : `${ref.short} (${ref.full})`}
-                    title={ref.full}
-                    onPress={(e) => onJump(note, e.target instanceof HTMLElement ? e.target : null)}
-                  >
-                    {ref.short}
-                  </Button>
+                  {onJump === undefined ? (
+                    // No jump in this pane: the reference is text, not a control that does nothing.
+                    <span title={ref.full}>{ref.short}</span>
+                  ) : (
+                    <Button
+                      compact
+                      className="ghost review-bar__ref-button"
+                      aria-label={ref.short === ref.full ? ref.full : `${ref.short} (${ref.full})`}
+                      title={ref.full}
+                      onPress={(e) => onJump(note, e.target instanceof HTMLElement ? e.target : null)}
+                    >
+                      {ref.short}
+                    </Button>
+                  )}
                 </span>
                 <span role="gridcell" className="review-bar__text">
                   {isEditing ? (
@@ -210,7 +224,9 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
                           e.preventDefault();
                           endEdit(true);
                         } else if (e.key === 'Escape') {
+                          // Stops here: the grid's Escape (return to the marker) must not run for an edit.
                           e.preventDefault();
+                          e.stopPropagation();
                           endEdit(false);
                         }
                       }}

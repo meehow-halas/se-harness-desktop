@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import type { FileEntryDto, ShellScopeDto } from '../../shared/api';
 import type { RevealRequest } from '../../shared/revealPath';
 import { Button } from '../ui/Button';
@@ -6,7 +6,12 @@ import { Icon } from '../ui/Icon';
 import { Menu, useMenu, type MenuItem } from '../ui/Menu';
 import { STRINGS } from '../projects/strings';
 import { FilePreviewer } from './FilePreviewer';
+import type { ReviewNotesApi } from '../notes/useReviewNotes';
+import { ReviewNotesBar } from '../notes/ReviewNotesBar';
+import { insertNotesThroughGate } from '../notes/insertNotes';
+import { refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
 import { FilesSplit } from './FilesSplit';
+import { refreshStaleNotes, type SourceState } from './filesStale';
 import { terminalDirectoryOf } from './terminalTarget';
 import {
   FILES_DRAG_TYPE,
@@ -36,6 +41,9 @@ export function FilesPanel({
   onOpenInTerminal,
   reveal = null,
   onRevealSettled,
+  notes,
+  inputStatus,
+  onInsertText,
 }: {
   scope: ShellScopeDto;
   name: string;
@@ -48,6 +56,10 @@ export function FilesPanel({
   reveal?: RevealRequest | null;
   // Called once per request, with its token, after it is handled (shown, refused, or the panel went away).
   onRevealSettled?(token: number): void;
+  // The session's review notes (059), with the session's live status and the paste into its harness. Session mode only.
+  notes?: ReviewNotesApi;
+  inputStatus?: string;
+  onInsertText?(text: string): void;
 }) {
   const key = `${scope.kind}:${scope.id}`;
   const [dirs, setDirs] = useState<Record<string, DirState | undefined>>({});
@@ -59,6 +71,15 @@ export function FilesPanel({
   const [previewEntry, setPreviewEntry] = useState<FileEntryDto | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const treeRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  // The latest notes for callbacks that run after an await.
+  const notesRef = useRef<ReviewNote[] | undefined>(undefined);
+  notesRef.current = notes?.state.notes;
+  // The live input status, the in-flight insertion and the stale-check queue (059).
+  const statusRef = useRef(inputStatus);
+  statusRef.current = inputStatus;
+  const insertingRef = useRef(false);
+  const staleQueueRef = useRef<Promise<void>>(Promise.resolve());
   // The message for a reveal that could not show its file (054). Cleared by the next selection of a file.
   const [notice, setNotice] = useState<string | null>(null);
   // The file a reveal selected; focus moves to its row once the row is rendered.
@@ -358,6 +379,147 @@ export function FilesPanel({
     requestAnimationFrame(() => ghost.remove());
   }
 
+  // The session's review notes in Files (059): the shared bar, insertion through the harness with the same gate as Changes.
+  const [barWarning, setBarWarning] = useState<{ text: string; tone: 'blocked' | 'warning' } | null>(null);
+  const [focusReq, setFocusReq] = useState<{ ids: string[]; token: number } | null>(null);
+  const focusTokenRef = useRef(0);
+  // A jump from the shared list (059): the file opens, then the previewer places the note.
+  const [jump, setJump] = useState<{ ref: NoteRef; token: number } | null>(null);
+  // A note with several places: its reference opens this menu (059).
+  const [jumpRefs, setJumpRefs] = useState<NoteRef[]>([]);
+  // The note hovered in the list or on a marker: its lines are tinted in the preview (059).
+  const [hoverIds, setHoverIds] = useState<string[]>([]);
+  const hoverRefs = useMemo<NoteRef[]>(
+    () => (session && notes !== undefined && previewEntry !== null ? hoverRefsFor(notes.state.notes, hoverIds, previewEntry.absolutePath) : NO_REFS),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notes?.state.notes, hoverIds, previewEntry?.absolutePath, session],
+  );
+  const jumpMenu = useMenu();
+  const jumpTokenRef = useRef(0);
+
+  // Opens the note's file at its place. A file that cannot be read is "File not found" and nothing opens (059).
+  async function jumpToRef(ref: NoteRef): Promise<void> {
+    if (notes === undefined) return;
+    // A path outside the session folder is absolute: POSIX, Windows drive or UNC form.
+    if (/^([a-zA-Z]:[\\/]|[\\/])/.test(ref.path)) {
+      setBarWarning({ text: STRINGS.review.jumpOutside, tone: 'warning' });
+      return;
+    }
+    // Taken before the read: a later jump supersedes this one, even when this read finishes last.
+    jumpTokenRef.current += 1;
+    const token = jumpTokenRef.current;
+    try {
+      await window.seh.files.readPreview(scope, ref.path);
+    } catch {
+      if (token === jumpTokenRef.current) setBarWarning({ text: STRINGS.review.fileNotFound, tone: 'warning' });
+      return;
+    }
+    if (token !== jumpTokenRef.current) return;
+    setBarWarning(null);
+    const name = ref.path.slice(ref.path.lastIndexOf('/') + 1);
+    setPreviewEntry({ name, path: ref.path, absolutePath: ref.absolutePath, kind: 'file', ignored: false });
+    setJump({ ref, token });
+  }
+
+  // A note's reference was pressed: one place jumps; several open the menu of places (as in Changes).
+  function onJumpNote(note: ReviewNote, anchor: HTMLElement | null): void {
+    if (note.refs.length === 1) {
+      void jumpToRef(note.refs[0]);
+      return;
+    }
+    setJumpRefs(note.refs);
+    if (anchor !== null) jumpMenu.toggleFrom(anchor);
+  }
+
+  // Escape in the list returns focus to the preview marker of that note, when one is shown (059).
+  function returnToMarker(id: string | null): void {
+    if (id === null) return;
+    const markers = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('.files-preview__marker') ?? []);
+    const marker = markers.find((el) => (el.dataset.noteIds ?? '').split(' ').includes(id));
+    marker?.focus();
+  }
+
+  // A marker in the preview: the list expands and focuses those notes (059).
+  function focusNotes(ids: string[]): void {
+    if (ids.length === 0) return;
+    focusTokenRef.current += 1;
+    setFocusReq({ ids, token: focusTokenRef.current });
+  }
+
+  // Reads a file of the session's folder for the stale check (059). Outside the folder, or not text: skipped. A file that
+  // is gone: missing. Any other failure is skipped too, so a transient error never marks a reference changed.
+  async function loadSource(absolutePath: string): Promise<SourceState> {
+    const rel = await window.seh.files.relativeTo(scope, absolutePath).catch(() => null);
+    if (rel === null) return { kind: 'skip' };
+    try {
+      const preview = await window.seh.files.readPreview(scope, rel);
+      return preview.kind === 'text' ? { kind: 'text', lines: preview.text.split('\n') } : { kind: 'skip' };
+    } catch (err) {
+      return /ENOENT|File not found|FILE_NOT_FOUND/.test(reasonOf(err)) ? { kind: 'missing' } : { kind: 'skip' };
+    }
+  }
+
+  // Stale checks run one after another: a later result never lands before an earlier one (059).
+  function queueStale(task: () => Promise<void>): Promise<void> {
+    const next = staleQueueRef.current.then(task);
+    staleQueueRef.current = next.catch(() => undefined);
+    return next;
+  }
+
+  // Writes the references that changed, against the notes as they are now.
+  function storeChanged(list: ReviewNote[], fresh: ReviewNote[]): void {
+    if (notes === undefined) return;
+    fresh.forEach((note, i) => {
+      if (note !== list[i]) notes.replaceRefs(note.id, note.refs);
+    });
+  }
+
+  // Stale check just before insertion, then the gate on the notes and status as they are after the check (059). A second
+  // press while one insertion is in flight does nothing.
+  async function insertNotes(ids: string[] | null): Promise<void> {
+    if (notes === undefined || onInsertText === undefined || insertingRef.current) return;
+    insertingRef.current = true;
+    try {
+      await queueStale(async () => {
+        const current = notesRef.current ?? [];
+        const list = ids === null ? current : current.filter((n) => ids.includes(n.id));
+        const fresh = await refreshStaleNotes(list, loadSource);
+        storeChanged(list, fresh);
+        // The notes as they are after the check: a note deleted meanwhile is not inserted; an edited one inserts its
+        // current text, with the references the check just gave it.
+        const now = notesRef.current ?? [];
+        const live = fresh.flatMap((n) => {
+          const cur = now.find((c) => c.id === n.id);
+          return cur === undefined ? [] : [{ ...cur, refs: n.refs }];
+        });
+        setBarWarning(insertNotesThroughGate(live, statusRef.current, onInsertText, notes.markInserted).warning);
+      });
+    } finally {
+      insertingRef.current = false;
+    }
+  }
+
+  // After the shown file is read: the session's notes on that file are checked against its current text (059).
+  function checkShownFile(absolutePath: string): void {
+    if (notes === undefined) return;
+    void queueStale(async () => {
+      const current = notesRef.current ?? [];
+      const list = current.filter((n) => n.refs.some((r) => r.absolutePath === absolutePath));
+      if (list.length === 0) return;
+      storeChanged(list, await refreshStaleNotes(list, loadSource));
+    }).catch(() => undefined);
+  }
+
+  // The header count button: expands the list and focuses the shown file's first note.
+  function focusFirstNoteOfShownFile(): void {
+    const shown = previewEntry?.absolutePath;
+    if (notes === undefined || shown === undefined) return;
+    const first = notes.state.notes.find((n) => n.refs.some((r) => r.absolutePath === shown));
+    if (first === undefined) return;
+    focusTokenRef.current += 1;
+    setFocusReq({ ids: [first.id], token: focusTokenRef.current });
+  }
+
   const menuItems: MenuItem[] = [
     { key: 'terminal', label: STRINGS.files.openInTerminal, onSelect: openTerminalFocused },
     ...(session ? [{ key: 'insert', label: STRINGS.files.insert, onSelect: insertFocused }] : []),
@@ -365,9 +527,23 @@ export function FilesPanel({
   const focusable = (path: string) => focusPath === path || (focusPath === null && path === entryRows[0]?.entry.path);
 
   return (
-    <div className="files-panel">
+    <div className="files-panel" ref={panelRef}>
       <FilesSplit
-        preview={<FilePreviewer scope={scope} entry={previewEntry} />}
+        preview={
+          <FilePreviewer
+            scope={scope}
+            entry={previewEntry}
+            notes={session ? notes : undefined}
+            inputStatus={inputStatus}
+            onInsertText={session ? onInsertText : undefined}
+            onNotesCount={session ? focusFirstNoteOfShownFile : undefined}
+            jump={session ? jump : null}
+            onLoaded={session && notes !== undefined ? checkShownFile : undefined}
+            onMarkerPress={session ? focusNotes : undefined}
+            hover={hoverRefs}
+            onMarkerHover={session ? (ids) => setHoverIds(ids ?? []) : undefined}
+          />
+        }
         tree={
           <div className="files-panel__tree">
           <Button
@@ -491,6 +667,39 @@ export function FilesPanel({
         }
       />
       <Menu menu={menu} label={STRINGS.files.region(name)} items={menuItems} />
+      {session && notes !== undefined ? (
+        <ReviewNotesBar
+          notes={notes.state.notes}
+          removed={notes.state.removed === null ? null : { kind: notes.state.removed.kind, count: notes.state.removed.entries.length }}
+          warning={barWarning}
+          focusRequest={focusReq}
+          onInsert={insertNotes}
+          onEdit={notes.edit}
+          onDelete={(ids) => {
+            setBarWarning(null);
+            notes.remove(ids);
+          }}
+          onClear={() => {
+            setBarWarning(null);
+            notes.clear();
+          }}
+          onRestore={notes.restore}
+          onJump={onJumpNote}
+          onEscape={returnToMarker}
+          onHoverNote={(id) => setHoverIds(id === null ? [] : [id])}
+        />
+      ) : null}
+      {session && notes !== undefined ? (
+        <Menu menu={jumpMenu} label={STRINGS.review.jumpMenu} items={jumpRefs.map((r, i) => ({ key: String(i), label: refLabel(r), onSelect: () => void jumpToRef(r) }))} />
+      ) : null}
     </div>
   );
+}
+
+// A stable empty list for the preview's hover prop (a new array each render would loop its layout effect).
+const NO_REFS: NoteRef[] = [];
+
+// The references of the hovered notes that point at the shown file (059 hover highlight).
+function hoverRefsFor(notes: ReviewNote[], ids: string[], absolutePath: string): NoteRef[] {
+  return notes.filter((n) => ids.includes(n.id)).flatMap((n) => n.refs.filter((r) => r.absolutePath === absolutePath));
 }

@@ -1848,3 +1848,10 @@ button.changes-diff__marker-button, button.changes-diff__marker-button:hover:not
 /* The path keeps its end (the file name and lines) when it is cut: right-to-left clipping puts the ellipsis at the start. */
 .review-bar__ref-button { font: var(--text-caption); display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; }
 .review-bar__changed { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-error); font: var(--text-caption); margin-left: var(--space-2); }
+
+/* Review notes in Files (059): marks sit in the scrolling content, outside the selectable text. */
+.files-preview__content { position: relative; }
+.files-preview__marker { position: absolute; right: 0; z-index: 2; min-width: 0; min-height: 0; height: 1.4em; margin: 0; padding: 0 2px; line-height: 1; font: var(--text-caption); font-weight: var(--weight-bold); color: var(--color-need); background: var(--color-need-bg); border: 0; }
+.files-preview__strip-bar { position: absolute; left: 0; width: 2px; background: var(--color-need); pointer-events: none; }
+.files-preview__jump { position: absolute; left: 0; right: 0; pointer-events: none; outline: 2px solid var(--color-need); background: var(--color-need-bg); }
+.files-preview__hover { position: absolute; left: 0; right: 0; pointer-events: none; background: var(--color-need-bg); }
