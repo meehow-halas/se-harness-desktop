@@ -7,8 +7,8 @@ describe('side-pane control hints (038)', () => {
   it('names the action for the displayed mode, with the mode chord', () => {
     expect(modeButtonLabel(true, 'mac')).toBe('Switch to full view (⌘D)');
     expect(modeButtonLabel(false, 'mac')).toBe('Switch to split view (⌘D)');
-    expect(modeButtonLabel(true, 'linux')).toBe('Switch to full view (Ctrl+Shift+D)');
-    expect(modeButtonLabel(false, 'linux')).toBe('Switch to split view (Ctrl+Shift+D)');
+    expect(modeButtonLabel(true, 'linux')).toBe('Switch to full view (Ctrl+Shift+S)');
+    expect(modeButtonLabel(false, 'linux')).toBe('Switch to split view (Ctrl+Shift+S)');
   });
 
   it('shows the Terminal and Files chords in the switch tooltips, with plain labels as names', () => {

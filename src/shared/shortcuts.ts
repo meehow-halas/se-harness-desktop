@@ -19,6 +19,7 @@ export type ShortcutAction =
   | 'toggleShell'
   | 'files'
   | 'changes'
+  | 'worktrees'
   | 'switchFocus'
   | 'toggleSidePaneMode'
   | 'zoomIn'
@@ -60,12 +61,16 @@ export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
   { action: 'toggleShell', code: 'KeyT', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   { action: 'files', code: 'KeyF', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'yes', linux: 'no' }, platforms: ['mac'] },
   { action: 'files', code: 'KeyE', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'yes', linux: 'yes' }, platforms: ['linux'] },
-  // 050: Cmd+Shift+G on macOS, Ctrl+Shift+G on Linux. The side pane's Changes kind (git changed files of the session).
-  { action: 'changes', code: 'KeyG', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
+  // 057: Cmd+Shift+D on macOS, Ctrl+Shift+D on Linux (matches Claude Code's diff view). The side pane's Changes kind.
+  { action: 'changes', code: 'KeyD', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
+  // 057: Cmd+Shift+G on macOS, Ctrl+Shift+G on Linux. The side pane's Worktrees kind (051).
+  { action: 'worktrees', code: 'KeyG', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   // 033: Cmd+` on macOS, Ctrl+` on Linux. Moves focus between the harness and the side pane.
   { action: 'switchFocus', code: 'Backquote', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
-  // 038 R7: Cmd+D on macOS, Ctrl+Shift+D on Linux (Ctrl+D is EOF for the harness). Full view ⇄ split view.
-  { action: 'toggleSidePaneMode', code: 'KeyD', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
+  // 038 R7: Cmd+D on macOS (Ctrl+D is EOF for the harness). Full view ⇄ split view.
+  { action: 'toggleSidePaneMode', code: 'KeyD', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' }, platforms: ['mac'] },
+  // 057: Ctrl+Shift+S on Linux (Ctrl+Shift+D is Changes there).
+  { action: 'toggleSidePaneMode', code: 'KeyS', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' }, platforms: ['linux'] },
   { action: 'zoomIn', code: 'Equal', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomOut', code: 'Minus', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomReset', code: 'Digit0', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
@@ -207,6 +212,7 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
         row('Switch between session and shell', chordsFor('toggleShell', platform)),
         row('Switch between session and files', chordsFor('files', platform)),
         row('Switch between session and changes', chordsFor('changes', platform)),
+        row('Switch between session and worktrees', chordsFor('worktrees', platform)),
         row('Switch focus between session and side pane', chordsFor('switchFocus', platform)),
         row('Toggle side-pane mode', chordsFor('toggleSidePaneMode', platform)),
         row('Copy', [copy]),
@@ -245,7 +251,7 @@ export function menuCommandFor(action: ShortcutAction): string {
 export function parseMenuCommand(command: string): { action: ShortcutAction } | null {
   const known: readonly ShortcutAction[] = [
     'shortcutList', 'palette', 'newSession', 'backToCanvas', 'archiveSession', 'nextSession', 'previousSession',
-    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'files', 'changes', 'switchFocus', 'toggleSidePaneMode', 'zoomIn', 'zoomOut', 'zoomReset',
+    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'files', 'changes', 'worktrees', 'switchFocus', 'toggleSidePaneMode', 'zoomIn', 'zoomOut', 'zoomReset',
   ];
   const action = known.find((k) => k === command);
   return action === undefined ? null : { action };
@@ -277,6 +283,7 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
     case 'files':
       return state.sessionOpen || state.paneOpen === true;
     case 'changes':
+    case 'worktrees':
       return state.sessionOpen;
     case 'search':
     case 'focusBar':

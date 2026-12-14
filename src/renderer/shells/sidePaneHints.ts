@@ -17,15 +17,14 @@ export function kindLabel(kind: PaneKind): string {
   return kind === 'files' ? STRINGS.files.title : STRINGS.files.terminal;
 }
 
-// Worktrees has no chord (051): its tooltip is the label alone.
+// The tab's tooltip: the label and its chord (038 D9, 057).
 export function kindTooltip(kind: PaneKind, platform: ShortcutPlatform): string {
-  const action = kindAction(kind);
-  return action === null ? kindLabel(kind) : withChord(kindLabel(kind), primaryChord(action, platform));
+  return withChord(kindLabel(kind), primaryChord(kindAction(kind), platform));
 }
 
-// The chord action that shows a kind (031, 050): Files and Changes have their own chords, Terminal the shell chord.
-export function kindAction(kind: PaneKind): 'toggleShell' | 'files' | 'changes' | null {
-  if (kind === 'worktrees') return null;
+// The chord action that shows a kind (031, 050, 057): Files, Changes and Worktrees have their own chords, Terminal the shell chord.
+export function kindAction(kind: PaneKind): 'toggleShell' | 'files' | 'changes' | 'worktrees' {
+  if (kind === 'worktrees') return 'worktrees';
   return kind === 'files' ? 'files' : kind === 'changes' ? 'changes' : 'toggleShell';
 }
 

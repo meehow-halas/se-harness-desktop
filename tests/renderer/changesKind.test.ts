@@ -22,16 +22,17 @@ describe('Changes side-pane kind', () => {
     expect(togglePane({ ...hidden, kind: 'changes', shellShown: true }, 'files')).toMatchObject({ kind: 'files', shellShown: true });
   });
 
-  it('its tooltip uses the Changes chord, and the chord is Cmd+Shift+G on macOS, Ctrl+Shift+G on Linux', () => {
+  it('its tooltip uses the Changes chord, and the chord is Cmd+Shift+D on macOS, Ctrl+Shift+D on Linux (057)', () => {
     expect(kindAction('changes')).toBe('changes');
     expect(kindLabel('changes')).toBe('Changes');
-    const mac = matchShortcut({ code: 'KeyG', metaKey: true, ctrlKey: false, shiftKey: true, altKey: false }, 'mac');
-    const linux = matchShortcut({ code: 'KeyG', metaKey: false, ctrlKey: true, shiftKey: true, altKey: false }, 'linux');
+    const mac = matchShortcut({ code: 'KeyD', metaKey: true, ctrlKey: false, shiftKey: true, altKey: false }, 'mac');
+    const linux = matchShortcut({ code: 'KeyD', metaKey: false, ctrlKey: true, shiftKey: true, altKey: false }, 'linux');
     expect(mac).toEqual({ action: 'changes' });
     expect(linux).toEqual({ action: 'changes' });
-    expect(matchShortcut({ code: 'KeyG', metaKey: true, ctrlKey: false, shiftKey: false, altKey: false }, 'mac')).toBeNull();
+    expect(matchShortcut({ code: 'KeyD', metaKey: true, ctrlKey: false, shiftKey: false, altKey: false }, 'mac')).toEqual({ action: 'toggleSidePaneMode' });
+    expect(matchShortcut({ code: 'KeyG', metaKey: true, ctrlKey: false, shiftKey: true, altKey: false }, 'mac')).toEqual({ action: 'worktrees' });
     expect(parseMenuCommand('changes')).toEqual({ action: 'changes' });
-    expect(electronAccelerator('changes', 'mac')).toBe('Shift+Cmd+G');
+    expect(electronAccelerator('changes', 'mac')).toBe('Shift+Cmd+D');
   });
 
   it('is listed in the shortcut list next to Files, and enabled only in an open session', () => {

@@ -24,11 +24,12 @@ describe('Worktrees pane kind', () => {
     expect(parseLayout(undefined)).toEqual(DEFAULT_LAYOUT);
   });
 
-  it('is labelled Worktrees and has a tooltip without a chord', () => {
+  // 057: Worktrees has its own chord, shown in the tooltip; the accessible name stays the label.
+  it('is labelled Worktrees and its tooltip shows the Worktrees chord per platform', () => {
     expect(kindLabel('worktrees')).toBe('Worktrees');
-    expect(kindAction('worktrees')).toBeNull();
-    expect(kindTooltip('worktrees', 'mac')).toBe('Worktrees');
-    expect(kindTooltip('worktrees', 'other')).toBe('Worktrees');
+    expect(kindAction('worktrees')).toBe('worktrees');
+    expect(kindTooltip('worktrees', 'mac')).toBe('Worktrees (⇧⌘G)');
+    expect(kindTooltip('worktrees', 'linux')).toBe('Worktrees (Ctrl+Shift+G)');
   });
 });
 

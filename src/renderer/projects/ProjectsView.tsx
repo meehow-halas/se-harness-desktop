@@ -675,9 +675,9 @@ export function ProjectsView() {
   // Terminal and Files chords (031): the same rule in Replace and Split, and for the full-body pane. Focus follows the
   // pane's content when shown, and returns to the harness when hidden.
   function togglePaneKind(kind: PaneKind): void {
-    // Changes (050) is a session's pane only: a workspace or project pane has no git scope of its own.
+    // Changes (050) and Worktrees (057) are a session's panes only: a workspace or project pane has no git scope of its own.
     if (openSession === null) {
-      if (kind !== 'changes') toggleFullPaneKind(kind);
+      if (kind !== 'changes' && kind !== 'worktrees') toggleFullPaneKind(kind);
       return;
     }
     if (sessionLayoutNow === null) {
@@ -1121,6 +1121,8 @@ export function ProjectsView() {
       togglePaneKind('files');
     } else if (action === 'changes') {
       togglePaneKind('changes');
+    } else if (action === 'worktrees') {
+      togglePaneKind('worktrees');
     } else if (action === 'switchFocus') {
       switchFocusPane();
     } else if (action === 'toggleSidePaneMode') {
