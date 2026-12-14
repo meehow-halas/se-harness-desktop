@@ -158,13 +158,16 @@ describe('Files jump from the shared list (059)', () => {
     });
     expect(readPreview).not.toHaveBeenCalled();
     const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-    expect(items).toHaveLength(2);
+    // Every place is listed, by its line.
+    expect(items.map((i) => i.textContent?.trim())).toEqual([expect.stringMatching(/README\.md.*:2/), expect.stringMatching(/README\.md.*:4/)]);
     await act(async () => {
       items[1].click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(readPreview).toHaveBeenCalledWith(SCOPE, 'README.md');
     expect(container.querySelector('.files-preview')?.getAttribute('data-view')).not.toBe('idle');
+    // The chosen place (line 4) is the one highlighted: 8 px pad + 3 lines of 18 px (line 2 would be at 26 px).
+    expect(container.querySelector<HTMLElement>('.files-preview__jump')?.style.top).toBe('62px');
   });
 
   it('Escape in the list returns focus to the preview marker of the focused note', async () => {
@@ -388,5 +391,76 @@ describe('Files jump from the shared list (059)', () => {
     expect(inserted).toHaveLength(0);
     expect(lastApi?.markInserted).not.toHaveBeenCalled();
     expect(container.textContent).toContain(STRINGS.review.needsAnswer);
+  });
+
+  it('an omp session that went needs_input and back to working (approval answered) inserts the same note in Files (060)', async () => {
+    readPreview.mockImplementation(async () => ({ kind: 'text', text: 'one\ntwo', size: 7, mtimeMs: 1 }));
+    const inserted: string[] = [];
+    const onInsert = (text: string) => inserted.push(text);
+    const note: ReviewNote = {
+      id: 'w2',
+      text: 'after approval',
+      refs: [sourceLinesRef({ path: 'README.md', absolutePath: ROOT_ABS, startLine: 2, endLine: 2, text: 'two' })],
+    };
+    await mount([note], onInsert, 'needs_input');
+    await renderPanel([note], onInsert, 'working');
+    const insert = Array.from(container.querySelectorAll<HTMLButtonElement>('.review-bar button')).find((b) => b.textContent === STRINGS.review.insert);
+    expect(insert).toBeDefined();
+    await act(async () => {
+      insert?.click();
+    });
+    // Bounded wait for the insert (the check reads the file first); it stops as soon as the text arrives.
+    for (let i = 0; i < 50 && inserted.length === 0; i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+    }
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]).toContain('after approval');
+    expect(lastApi?.markInserted).toHaveBeenCalledWith(['w2']);
+    expect(container.textContent).not.toContain(STRINGS.review.needsAnswer);
+  });
+});
+
+describe('Files marker hover highlight (060)', () => {
+  it('hovering the note chip in the Files preview tints that note\'s place', async () => {
+    readPreview.mockImplementation(async () => ({ kind: 'text', text: 'one\ntwo', size: 7, mtimeMs: 1 }));
+    const note: ReviewNote = {
+      id: 'h1',
+      text: 'chip hover',
+      refs: [sourceLinesRef({ path: 'README.md', absolutePath: ROOT_ABS, startLine: 2, endLine: 2, text: 'two' })],
+    };
+    await mount([note]);
+    // Opening the file: a jump from the note's reference shows the preview with its chip.
+    const ref = container.querySelector<HTMLButtonElement>('.review-bar__ref-button');
+    await act(async () => {
+      ref?.click();
+    });
+    for (let i = 0; i < 5; i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+    // A text selection is active (the case the report names).
+    const pre = container.querySelector<HTMLElement>('.files-preview__text')?.firstChild;
+    if (pre !== undefined && pre !== null) {
+      const sel = document.createRange();
+      sel.setStart(pre, 0);
+      sel.setEnd(pre, 3);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(sel);
+    }
+    const chip = container.querySelector<HTMLElement>('.files-preview__marker');
+    expect(chip).not.toBeNull();
+    await act(async () => {
+      chip?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      chip?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    });
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+    expect(container.querySelector('.files-preview__hover')).not.toBeNull();
   });
 });

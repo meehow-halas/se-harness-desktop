@@ -528,6 +528,8 @@ legend {
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
+  /* Rounded highlight: a square one would stick out of the menu's rounded corners. 6px is the control radius, not the menu's exact nested radius (card radius minus padding). */
+  border-radius: var(--radius-control);
   gap: 0;
   width: 100%;
   min-height: var(--control-h-md);

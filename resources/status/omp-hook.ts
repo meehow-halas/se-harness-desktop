@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-const OMP_EVENTS = ['agent_start', 'agent_end', 'tool_approval_requested', 'session_shutdown'] as const;
+// tool_approval_resolved (060): omp emits it when an approval is answered; without it the status stays needs_input until agent_end.
+const OMP_EVENTS = ['agent_start', 'agent_end', 'tool_approval_requested', 'tool_approval_resolved', 'session_shutdown'] as const;
 // Registered below with its own handler: before_agent_start (021) sends the prompt text, the events above send no text.
 
 function send(event: string, data: Record<string, unknown>): void {
@@ -177,8 +178,9 @@ export default function sehStatusHook(pi: { on: (event: string, handler: (e: unk
     pi.on(event, (e: unknown, ctx?: unknown) => {
       if (event === 'agent_start') usage = [];
       // A subagent starting, ending or shutting down says nothing about the session: only its usage (013) and its
-      // approval requests (the session does wait for the user) are sent.
-      if (event !== 'tool_approval_requested' && isSubagent(ctx)) {
+      // approval requests and their answers (the session does wait for the user, then goes on) are sent.
+      const approval = event === 'tool_approval_requested' || event === 'tool_approval_resolved';
+      if (!approval && isSubagent(ctx)) {
         if (event === 'agent_end' && usage.length > 0) send('subagent_usage', { usage });
         if (event === 'agent_end') usage = [];
         return;

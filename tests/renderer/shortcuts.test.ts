@@ -105,9 +105,12 @@ describe('shortcut list and menu (one map)', () => {
     expect(sessions?.rows).toContainEqual({ label: 'Archive session', chords: ['⇧⌘W'] });
   });
 
-  it('lists only the current platform keys in four groups', () => {
+  it('lists only the current platform keys in five groups, with the review notes keys (060)', () => {
     const linux = JSON.stringify(shortcutGroups('linux'));
-    expect(shortcutGroups('linux').map((g) => g.title)).toEqual(['General', 'Sessions', 'Terminal', 'Canvas']);
+    expect(shortcutGroups('linux').map((g) => g.title)).toEqual(['General', 'Sessions', 'Review notes', 'Terminal', 'Canvas']);
+    const notes = shortcutGroups('linux').find((g) => g.title === 'Review notes');
+    expect(notes?.rows.find((r) => r.label === 'Add review note (Changes or Files)')?.chords).toEqual(['Ctrl+Shift+L']);
+    expect(notes?.rows.find((r) => r.label === 'Save the note being edited')?.chords).toEqual(['Enter', 'Ctrl+Enter']);
     expect(linux).not.toContain('⌘');
     expect(JSON.stringify(shortcutGroups('mac'))).not.toContain('Ctrl+');
   });

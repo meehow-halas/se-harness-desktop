@@ -3,6 +3,7 @@ import type { FileEntryDto, FilePreviewDto, ShellScopeDto } from '../../shared/a
 import { matchShortcut, platformOf } from '../../shared/shortcuts';
 import { fileNoteCount, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
 import { insertNotesThroughGate } from '../notes/insertNotes';
+import { mayOpenComposer } from '../notes/editorGuard';
 import { markGroups } from './fileMarks';
 import { csvRowsRef, fileRef, jsonRef, markdownBlockRef, sourceLinesRef } from '../../shared/filesReviewNotes';
 import { isMacPlatform } from '../terminal/chords';
@@ -11,6 +12,7 @@ import { DataTable } from '../ui/DataTable';
 import { Icon, type IconName } from '../ui/Icon';
 import { STRINGS } from '../projects/strings';
 import { NoteComposer } from '../notes/NoteComposer';
+import { useNoteChipMenu } from '../notes/noteChipMenu';
 import type { ReviewNotesApi } from '../notes/useReviewNotes';
 import { csvTableModel } from './csvTable';
 import { highlightCode } from './codeHighlight';
@@ -65,6 +67,8 @@ export function FilePreviewer({
   hover = NO_REFS,
   onMarkerHover,
   onMarkerPress,
+  onMarkerEdit,
+  onMarkerDelete,
 }: {
   scope: ShellScopeDto;
   entry: FileEntryDto | null;
@@ -84,6 +88,9 @@ export function FilePreviewer({
   onMarkerHover?(ids: string[] | null): void;
   // A marker was pressed: the list expands and focuses its notes.
   onMarkerPress?(ids: string[]): void;
+  // A marker's context menu: Edit opens the first note for editing, Delete removes the notes it stands for.
+  onMarkerEdit?(ids: string[]): void;
+  onMarkerDelete?(ids: string[]): void;
 }) {
   // A change on disk while a selection or the note field exists is held: "Changed, refresh" shows instead (059).
   // The file path whose change was held (null: none). Only a held change of the shown file is shown (059).
@@ -277,7 +284,15 @@ export function FilePreviewer({
     return () => window.clearTimeout(timer);
   }, [highlight]);
   const overlay = (
-    <MarkLayer marks={marks} highlight={highlight} hoverBoxes={hoverBoxes} onPress={(ids) => onMarkerPress?.(ids)} onHover={(ids) => onMarkerHover?.(ids)} />
+    <MarkLayer
+      marks={marks}
+      highlight={highlight}
+      hoverBoxes={hoverBoxes}
+      onPress={(ids) => onMarkerPress?.(ids)}
+      onHover={(ids) => onMarkerHover?.(ids)}
+      onEdit={onMarkerEdit}
+      onDelete={onMarkerDelete}
+    />
   );
 
   // True while the preview must not refresh: a note field is open, or a selection lies in the preview.
@@ -298,6 +313,7 @@ export function FilePreviewer({
 
   // Cmd/Ctrl+L (059): a window listener, acting only when focus or the selection is inside this preview, once per press.
   // Another editable field or the terminal with focus keeps the chord.
+  const composerAnchorRef = useRef<Range | null>(null);
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const scopeRef = useRef(scope);
@@ -335,12 +351,15 @@ export function FilePreviewer({
   async function openNote(root: HTMLElement, shown: FileEntryDto, view: string, sel: Selection | null): Promise<void> {
     const current = notesRef.current;
     if (current === undefined) return;
+    // 060: the field stays at the selection's start after the focus moves into it (it collapses the selection).
+    composerAnchorRef.current = sel !== null && sel.rangeCount > 0 && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null;
     const absolute = shown.absolutePath;
     const built = selectionRef(root, view, shown, sel);
     const ref = built ?? fileRef({ path: shown.path, absolutePath: absolute });
     const display = await displayPath(absolute);
     const named: NoteRef = { ...ref, path: display };
     const position = positionFor(root);
+    if (!mayOpenComposer()) return;
     setNoteNotice(null);
     current.setComposer({ refs: [named], position, returnFocus: document.activeElement instanceof HTMLElement ? document.activeElement : null, headerIndex: -1, anchor: null });
   }
@@ -406,9 +425,19 @@ export function FilePreviewer({
 
   // Where the note field sits, in viewport pixels (it is fixed-positioned): below the selection's end, above it when
   // there is no room below, and kept inside the viewport horizontally. With no selection, at the preview's top edge.
+  function startRectOf(range: Range): DOMRect {
+    const start = range.cloneRange();
+    start.collapse(true);
+    return start.getBoundingClientRect();
+  }
+
+  // 060: a selection is anchored at its start (a collapsed range there), not at its end. The range kept when the field
+  // opened is used: the focus in the field collapses the live selection.
   function positionFor(root: HTMLElement): { left: number; top: number } {
     const sel = window.getSelection();
-    const rect = sel !== null && sel.rangeCount > 0 && !sel.isCollapsed ? sel.getRangeAt(0).getBoundingClientRect() : root.getBoundingClientRect();
+    const live = sel !== null && sel.rangeCount > 0 && !sel.isCollapsed ? sel.getRangeAt(0) : null;
+    const range = composerAnchorRef.current ?? live;
+    const rect = range !== null ? startRectOf(range) : root.getBoundingClientRect();
     const height = 160;
     const width = 320;
     const gap = 8;
@@ -450,6 +479,7 @@ export function FilePreviewer({
     current.add(note);
     current.setDraft('');
     current.setComposer(null);
+    composerAnchorRef.current = null;
     setNoteNotice(null);
     if (!insert || onInsertText === undefined) return;
     const result = insertNotesThroughGate(list, inputStatus, onInsertText, current.markInserted);
@@ -457,6 +487,7 @@ export function FilePreviewer({
   }
 
   function cancelNote(): void {
+    composerAnchorRef.current = null;
     notesRef.current?.setComposer(null);
     notesRef.current?.setDraft('');
   }
@@ -876,13 +907,18 @@ function MarkLayer({
   hoverBoxes,
   onPress,
   onHover,
+  onEdit,
+  onDelete,
 }: {
   marks: Mark[];
   highlight: Box | null;
   hoverBoxes: Box[];
   onPress(ids: string[]): void;
   onHover(ids: string[] | null): void;
+  onEdit?(ids: string[]): void;
+  onDelete?(ids: string[]): void;
 }) {
+  const chipMenu = useNoteChipMenu(onEdit ?? (() => undefined), onDelete ?? (() => undefined));
   return (
     <>
       {marks.map((m, i) =>
@@ -892,18 +928,27 @@ function MarkLayer({
           <button
             key={`marker-${i}`}
             type="button"
-            className="files-preview__marker"
+            className="files-preview__marker review-chip"
             aria-label={STRINGS.review.markerLabel(m.nums, m.label)}
             data-note-ids={m.ids.join(' ')}
             style={{ top: m.top }}
             onClick={() => onPress(m.ids)}
             onMouseEnter={() => onHover(m.ids)}
             onMouseLeave={() => onHover(null)}
+            onContextMenu={
+              onEdit === undefined
+                ? undefined
+                : (e) => {
+                    e.preventDefault();
+                    chipMenu.openAt(m.ids, e.clientX, e.clientY, e.currentTarget);
+                  }
+            }
           >
             {m.nums.join(',')}
           </button>
         ),
       )}
+      {chipMenu.element}
       {hoverBoxes.map((b, i) => (
         <span key={`hover-${i}`} className="files-preview__hover" aria-hidden="true" style={{ top: b.top, height: b.height }} />
       ))}

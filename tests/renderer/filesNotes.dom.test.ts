@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement, act } from 'react';
+import { createElement, act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FilePreviewer } from '../../src/renderer/files/FilePreviewer';
@@ -317,5 +317,104 @@ describe('Files preview review notes (059)', () => {
 
   it('with no room above or below the field sits at the pane bottom edge, not above the viewport', async () => {
     expect(await placeFor({ top: 20, bottom: 40 }, 100)).toEqual({ left: 50, top: 0 });
+  });
+});
+
+describe('Files popover anchor and resize (060)', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  let originalBox: typeof Range.prototype.getBoundingClientRect;
+
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    boxes = { start: { top: 100, bottom: 120 }, end: { top: 100, bottom: 300 } };
+    originalBox = Range.prototype.getBoundingClientRect;
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    (window as { seh?: unknown }).seh = {
+      files: {
+        readPreview: async () => ({ kind: 'text', text: 'alpha\nbeta\ngamma', size: 16, mtimeMs: 1 }),
+        relativeTo: async () => null,
+        onChanged: () => () => undefined,
+      },
+    };
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    Range.prototype.getBoundingClientRect = originalBox;
+    window.getSelection()?.removeAllRanges();
+    delete (window as { seh?: unknown }).seh;
+  });
+
+  // The selection's start is a collapsed range (its box: the start box); the selection as a whole spans to the end box.
+  // Both are read from the test's variables, so a test can move them between the open and a resize.
+  let boxes = { start: { top: 100, bottom: 120 }, end: { top: 100, bottom: 300 } };
+  function stubBoxes(): void {
+    Range.prototype.getBoundingClientRect = function boxed(this: Range): DOMRect {
+      const b = this.collapsed ? boxes.start : boxes.end;
+      return { x: 50, y: b.top, left: 50, top: b.top, right: 90, bottom: b.bottom, width: 40, height: b.bottom - b.top, toJSON: () => ({}) } as DOMRect;
+    };
+  }
+
+  // A stateful owner, as ProjectsView keeps the composer: the position it stores is what the test reads.
+  function mountOwner(): { latest: () => ComposerState | null } {
+    let composer: ComposerState | null = null;
+    const { api } = notesApi();
+    function Owner() {
+      const [state, setState] = useState<ComposerState | null>(null);
+      composer = state;
+      const owned = { ...api, composer: state, setComposer: setState } as unknown as ReviewNotesApi;
+      return createElement(FilePreviewer, { scope: SCOPE, entry: entryFor('notes.txt'), notes: owned, inputStatus: 'idle' });
+    }
+    act(() => root.render(createElement(Owner)));
+    return { latest: () => composer };
+  }
+
+  async function flush(): Promise<void> {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+
+  // Selects the first word, then opens the note field with the chord (focus in the shown content).
+  async function openOverFirstWord(): Promise<void> {
+    await flush();
+    const text = host.querySelector<HTMLElement>('.files-preview__text')?.firstChild;
+    if (text === undefined || text === null) throw new Error('no text node');
+    host.querySelector<HTMLElement>('.files-preview__content')?.focus();
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 5);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    await act(async () => {
+      host.querySelector<HTMLElement>('.files-preview__content')?.dispatchEvent(chord());
+    });
+    await flush();
+  }
+
+  it('places the field from the selection start (box 100-120), not from its end (box to 300)', async () => {
+    stubBoxes();
+    const owner = mountOwner();
+    await openOverFirstWord();
+    // Start bottom 120 plus the 8 px gap; from the end it would be 308.
+    expect(owner.latest()?.position).toEqual({ left: 50, top: 128 });
+  });
+
+  it('re-places the open field when the window resizes', async () => {
+    stubBoxes();
+    const owner = mountOwner();
+    await openOverFirstWord();
+    expect(owner.latest()?.position.top).toBe(128);
+    // The selection moves down the pane (the window was resized); the resize listener follows it.
+    boxes.start = { top: 400, bottom: 420 };
+    boxes.end = { top: 400, bottom: 500 };
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(owner.latest()?.position.top).toBe(428);
   });
 });

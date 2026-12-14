@@ -22,6 +22,8 @@ export type ShortcutAction =
   | 'changes'
   | 'worktrees'
   | 'switchFocus'
+  // 060: a palette action without a chord: shows the review notes footer.
+  | 'showReviewNotes'
   | 'toggleSidePaneMode'
   | 'zoomIn'
   | 'zoomOut'
@@ -208,6 +210,24 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
       ],
     },
     {
+      // 060: the review notes keys, as the footer, the note editor and the note composer take them.
+      title: 'Review notes',
+      rows: [
+        row('Add review note (Changes or Files)', chordsFor('addReviewNote', platform)),
+        row('Show or hide the notes list', ['Click the chevron on the footer']),
+        row('Move between notes in the list', ['↑ or ↓']),
+        row('Select several notes in the list', [platform === 'mac' ? 'Cmd+click' : 'Ctrl+click', 'Shift+click']),
+        row('Edit a note in the list', ['Enter or double-click', 'Edit icon']),
+        row('Delete the selected notes in the list', ['Delete or Backspace']),
+        row('Back from the list to the marker in the file', ['Esc']),
+        row('Save the note being edited', ['Enter', platform === 'mac' ? 'Cmd+Enter' : 'Ctrl+Enter']),
+        row('New line while editing or writing a note', ['Shift+Enter']),
+        row('Cancel an edit or a new note', ['Esc']),
+        row('Add a note (new note field)', ['Enter']),
+        row('Add a note and insert the list (new note field)', [platform === 'mac' ? 'Cmd+Enter' : 'Ctrl+Enter']),
+      ],
+    },
+    {
       title: 'Terminal',
       rows: [
         row('Search in terminal', chordsFor('search', platform)),
@@ -215,7 +235,6 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
         row('Switch between session and shell', chordsFor('toggleShell', platform)),
         row('Switch between session and files', chordsFor('files', platform)),
         row('Switch between session and changes', chordsFor('changes', platform)),
-        row('Add review note', chordsFor('addReviewNote', platform)),
         row('Switch between session and worktrees', chordsFor('worktrees', platform)),
         row('Switch focus between session and side pane', chordsFor('switchFocus', platform)),
         row('Toggle side-pane mode', chordsFor('toggleSidePaneMode', platform)),

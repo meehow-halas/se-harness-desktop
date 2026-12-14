@@ -16,6 +16,7 @@
 
 ### Changed
 
+- 060-feature-session-review-notes-gaps (2026-12-14): Review notes: note editor popover, footer Edit button, icon-only changed marker, shared omp gate and shortcut/palette gaps closed in Changes and Files
 - 059-feature-session-review-notes-files (2026-12-14): Review notes in the Files preview and non-source views (Markdown, CSV, rendered), with marks and a header count
 - 057-feature-changes-worktrees-shortcuts (2026-12-14): Changes side-pane shortcut moves to Cmd+Shift+D (macOS) and Ctrl+Shift+D (Linux), matching Claude Code's diff view (was Cmd/Ctrl+Shift+G); on Linux the side-pane mode toggle moves from Ctrl+Shift+D to Ctrl+Shift+S; tooltips of the Changes and Worktrees tabs and of the mode button show their chords (0.17.0)
 - 056-bug-archive-actions-column-aligned (2026-12-14): Project details: Archive Actions column and workspace-row buttons aligned across groups; Overview, Costs and Archive tabs made consistent (square tabs, shared heading, filter row, shared empty state, bordered group cards, single scroll)

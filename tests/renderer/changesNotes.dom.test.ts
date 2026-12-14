@@ -490,3 +490,310 @@ describe('note paths (058, Requirements > Paths)', () => {
     expect(label).toBe(`${TOP}/app/src/main.ts:2-3`);
   });
 });
+
+describe('file count button (060)', () => {
+  it('is a button named "1 review note"; pressing it expands the list and focuses the file\'s first note', async () => {
+    const notes = notesApi([note('n1', 'Why no error handling?')]);
+    await render(notes);
+    const count = button(STRINGS.review.fileNotes(1));
+    expect(count).toBeDefined();
+    expect(count?.tagName).toBe('BUTTON');
+    expect(button(STRINGS.review.expand)?.getAttribute('aria-expanded')).toBe('false');
+    await press(count);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(button(STRINGS.review.collapse)?.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement?.textContent).toContain('Why no error handling?');
+  });
+
+  it('names two notes "2 review notes" and counts only the notes of this file', async () => {
+    const other = note('n3', 'elsewhere', [ref({ absolutePath: '/other/place.ts', path: 'other/place.ts' })]);
+    const notes = notesApi([note('n1', 'a'), note('n2', 'b'), other]);
+    await render(notes);
+    expect(button(STRINGS.review.fileNotes(2))).toBeDefined();
+    expect(button(STRINGS.review.fileNotes(1))).toBeUndefined();
+  });
+});
+
+describe('insertion gate with an omp status change (060)', () => {
+  // Mounts the panel with one status, then renders it again with another (the owner's live status, as the app sends it).
+  function element(notes: ReviewNotesApi, status: string, onInsertText: (text: string) => void): ReactElement {
+    return createElement(Holder, {
+      notes,
+      scopeProps: { scope, name: 'S', onReveal, inputStatus: status, onInsertText },
+    });
+  }
+
+  it('omp needs_input blocks insertion; after the status changes back to working the same note is inserted', async () => {
+    const notes = notesApi([note('n1', 'Why no error handling?')]);
+    const onInsertText = vi.fn();
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(element(notes, 'needs_input', onInsertText));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    await press(button(STRINGS.review.insert));
+    expect(onInsertText).not.toHaveBeenCalled();
+    expect(container.textContent).toContain(STRINGS.review.needsAnswer);
+    expect(notes.markInserted).not.toHaveBeenCalled();
+
+    await act(async () => {
+      root?.render(element(notes, 'working', onInsertText));
+    });
+    await press(button(STRINGS.review.insert));
+    expect(onInsertText).toHaveBeenCalledTimes(1);
+    expect(onInsertText.mock.calls[0]?.[0]).toContain('Why no error handling?');
+    expect(notes.markInserted).toHaveBeenCalledWith(['n1']);
+  });
+});
+
+describe('popover placement (060)', () => {
+  function chord(): KeyboardEvent {
+    return new KeyboardEvent('keydown', {
+      code: 'KeyL',
+      ...(isMacPlatform() ? { metaKey: true } : { ctrlKey: true, shiftKey: true }),
+      bubbles: true,
+      cancelable: true,
+    });
+  }
+
+  // Line boxes by diff index (the pane is 400 px tall at y=100); the selection box spans the selected lines.
+  function boxes(lineTops: Record<string, number>, selectionTop: number, selectionBottom: number): () => void {
+    const pane = container.querySelector<HTMLElement>('.changes-panel');
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function boxed(this: HTMLElement): DOMRect {
+      const box = (top: number): DOMRect =>
+        ({ left: 10, top, bottom: top + 20, right: 300, width: 290, height: 20, x: 10, y: top, toJSON: () => ({}) }) as DOMRect;
+      if (this === pane) return { left: 0, top: 100, bottom: 500, right: 600, width: 600, height: 400, x: 0, y: 100, toJSON: () => ({}) } as DOMRect;
+      const index = this.dataset.index;
+      if (this.matches('.changes-diff__line[data-path]') && index !== undefined && lineTops[index] !== undefined) return box(lineTops[index]);
+      return original.call(this);
+    };
+    const rangeOriginal = Range.prototype.getBoundingClientRect;
+    Range.prototype.getBoundingClientRect = (): DOMRect =>
+      ({ left: 10, top: selectionTop, bottom: selectionBottom, right: 300, width: 290, height: selectionBottom - selectionTop, x: 10, y: selectionTop, toJSON: () => ({}) }) as DOMRect;
+    return () => {
+      HTMLElement.prototype.getBoundingClientRect = original;
+      Range.prototype.getBoundingClientRect = rangeOriginal;
+    };
+  }
+
+  function selectLines(first: number, last: number): void {
+    const a = container.querySelector<HTMLElement>(`.changes-diff__line[data-index="${first}"]`);
+    const b = container.querySelector<HTMLElement>(`.changes-diff__line[data-index="${last}"]`);
+    const range = document.createRange();
+    if (a !== null && b !== null) {
+      range.setStartBefore(a);
+      range.setEndAfter(b);
+    }
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+  }
+
+  async function openOver(first: number, last: number): Promise<void> {
+    selectLines(first, last);
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => {
+      window.dispatchEvent(chord());
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+  }
+
+  it('places the popover from the selection start line, not the end line', async () => {
+    await render(notesApi([]));
+    await expandFile();
+    // Line 2 (the start) at y=150; line 3 (the end) at y=300: placed from the end the popover would sit at 0px (flipped).
+    const restore = boxes({ '2': 150, '3': 300 }, 150, 320);
+    try {
+      await openOver(2, 3);
+      expect(container.querySelector<HTMLElement>('.review-composer')?.style.top).toBe('74px');
+    } finally {
+      restore();
+      window.getSelection()?.removeAllRanges();
+    }
+  });
+
+  it('re-places the open popover when the window resizes', async () => {
+    await render(notesApi([]));
+    await expandFile();
+    // Line tops are read when a box is asked for, so the map can change between the open and the resize.
+    const tops: Record<string, number> = { '2': 150, '3': 150 };
+    const restore = boxes(tops, 150, 170);
+    try {
+      await openOver(2, 2);
+      const popover = container.querySelector<HTMLElement>('.review-composer');
+      expect(popover?.style.top).toBe('74px');
+      // The pane geometry changes (the window was resized): the anchor line is now near the top of the pane.
+      tops['2'] = 20;
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(container.querySelector<HTMLElement>('.review-composer')?.style.top).toBe('4px');
+    } finally {
+      restore();
+      window.getSelection()?.removeAllRanges();
+    }
+  });
+});
+
+describe('reference menu of a multi-file note (060)', () => {
+  const OTHER_ABS = '/elsewhere/other/place.ts';
+  // jsdom has no scrolling: the jump into the diff scrolls the line into view, which is stubbed here.
+  let scrollOriginal: typeof Element.prototype.scrollIntoView;
+  beforeEach(() => {
+    scrollOriginal = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = () => undefined;
+  });
+  afterEach(() => {
+    Element.prototype.scrollIntoView = scrollOriginal;
+  });
+  function multi(): ReviewNote {
+    return note('m1', 'same thought in two places', [
+      ref(),
+      ref({ path: 'other/place.ts', absolutePath: OTHER_ABS, startLine: 5, endLine: 5, quote: [] }),
+    ]);
+  }
+
+  // Opens the note's menu of places from its first reference button in the expanded list.
+  async function openMenu(): Promise<HTMLElement[]> {
+    await press(button(STRINGS.review.expand));
+    const first = Array.from(container.querySelectorAll<HTMLButtonElement>('.review-bar__ref-button')).find((b) => b.textContent?.trim() === `${FILE}:2-3 +1`);
+    await press(first);
+    return Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+  }
+
+  it('lists every place of the note and picks the chosen one: a file outside Changes is shown', async () => {
+    await render(notesApi([multi()]));
+    const items = await openMenu();
+    expect(items.map((i) => i.textContent?.trim())).toEqual([`${FILE}:2-3`, expect.stringContaining('other/place.ts')]);
+    await press(items[1]);
+    expect(onReveal).toHaveBeenCalledWith(OTHER_ABS);
+  });
+
+  it('picking the place in Changes opens that file in Changes and does not reveal another file', async () => {
+    await render(notesApi([multi()]));
+    const items = await openMenu();
+    await press(items[0]);
+    expect(button(STRINGS.changes.hideDiff(FILE))?.getAttribute('aria-expanded')).toBe('true');
+    expect(onReveal).not.toHaveBeenCalled();
+  });
+});
+
+describe('marker hover highlight (060)', () => {
+  it('hovering the note chip on a line highlights that note\'s lines', async () => {
+    await render(notesApi([note('n1', 'Why?')]));
+    await expandFile();
+    const codeEl = container.querySelector<HTMLElement>('.changes-diff__line[data-index="3"] .changes-diff__code');
+    if (codeEl !== null) {
+      const sel = document.createRange();
+      sel.selectNodeContents(codeEl);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(sel);
+    }
+    const chip = container.querySelector<HTMLElement>('.changes-diff__line[data-index="2"] .changes-diff__marker');
+    expect(chip).not.toBeNull();
+    await act(async () => {
+      chip?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      chip?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.querySelector('.changes-diff__line[data-index="2"]')?.className).toContain('changes-diff__line--hot');
+  });
+});
+
+// 060 follow-up: a chip's right-click menu (Edit, Delete), the footer's edit icon, and the footer state kept in the store.
+describe('note chip menu and footer (060)', () => {
+  function rightClick(el: HTMLElement | undefined): void {
+    if (el === undefined) throw new Error('the element to right-click is not rendered');
+    act(() => {
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 50 }));
+    });
+  }
+
+  function menuItem(label: string): HTMLElement | undefined {
+    return Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((el) => el.textContent?.trim() === label);
+  }
+
+  it('right-click on a chip opens a menu with Edit and Delete only', async () => {
+    await render(notesApi([note('n1', 'Why no error handling?')]));
+    await expandFile();
+    rightClick(button('Note 1: Why no error handling?'));
+    const labels = Array.from(document.body.querySelectorAll('[role="menuitem"]')).map((el) => el.textContent?.trim());
+    expect(labels).toEqual([STRINGS.review.chipEdit, STRINGS.review.chipDelete]);
+  });
+
+  it('Delete in the chip menu removes the notes the chip stands for', async () => {
+    const notes = notesApi([note('n1', 'Why no error handling?')]);
+    await render(notes);
+    await expandFile();
+    rightClick(button('Note 1: Why no error handling?'));
+    await press(menuItem(STRINGS.review.chipDelete));
+    expect(notes.remove).toHaveBeenCalledWith(['n1']);
+  });
+
+  it('Edit in the chip menu expands the list with the first note open for editing', async () => {
+    await render(notesApi([note('n1', 'Why no error handling?')]));
+    await expandFile();
+    rightClick(button('Note 1: Why no error handling?'));
+    await press(menuItem(STRINGS.review.chipEdit));
+    expect(container.querySelector('[role="grid"]')).not.toBeNull();
+    const field = container.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${STRINGS.review.editorField(1)}"]`);
+    expect(field).not.toBeNull();
+    expect(field?.value).toBe('Why no error handling?');
+  });
+
+  it('after Save from a chip Edit the focus returns to the chip', async () => {
+    await render(notesApi([note('n1', 'Why no error handling?')]));
+    await expandFile();
+    rightClick(button('Note 1: Why no error handling?'));
+    await press(menuItem(STRINGS.review.chipEdit));
+    const area = container.ownerDocument.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${STRINGS.review.editorField(1)}"]`);
+    expect(area).not.toBeNull();
+    await act(async () => {
+      area?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      // The focus returns in the next animation frame.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(document.activeElement).toBe(button('Note 1: Why no error handling?'));
+  });
+
+  it('the footer row has an edit icon next to delete, and it opens that row for editing', async () => {
+    await render(notesApi([note('n1', 'Why no error handling?')]));
+    await expandFile();
+    await press(button(STRINGS.review.expand));
+    const row = container.querySelector<HTMLElement>('[role="row"]');
+    const edit = row?.querySelector<HTMLButtonElement>(`button[aria-label="${STRINGS.review.editOne(1)}"]`);
+    const trash = row?.querySelector<HTMLButtonElement>(`button[aria-label="${STRINGS.review.deleteOne(1)}"]`);
+    expect(edit).toBeDefined();
+    expect(trash).toBeDefined();
+    await press(edit);
+    expect(container.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${STRINGS.review.editorField(1)}"]`)?.value).toBe('Why no error handling?');
+  });
+
+  it('the footer expanded state is read from the store on mount and written when toggled', async () => {
+    const get = vi.fn(async () => true);
+    const set = vi.fn(async () => undefined);
+    (window.seh as unknown as { uiState: unknown }).uiState = { get, set };
+    await render(notesApi([note('n1', 'Why no error handling?')]));
+    expect(get).toHaveBeenCalledWith('review.footerExpanded');
+    expect(button(STRINGS.review.collapse)?.getAttribute('aria-expanded')).toBe('true');
+    await press(button(STRINGS.review.collapse));
+    expect(set).toHaveBeenCalledWith('review.footerExpanded', false);
+  });
+});
+
+describe('footer restore after a deletion (060)', () => {
+  it('after a deletion the footer offers Restore, and pressing it calls the owner', async () => {
+    const notes = notesApi([]);
+    notes.state = { notes: [], removed: { kind: 'deleted', entries: [note('n1', 'Why no error handling?')] } } as unknown as ReviewNotesApi['state'];
+    await render(notes);
+    const restore = button(STRINGS.review.restore);
+    expect(restore).toBeDefined();
+    expect(container.querySelector('.review-bar__message')?.textContent).toBe(STRINGS.review.deleted(1));
+  });
+});

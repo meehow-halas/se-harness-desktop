@@ -38,6 +38,9 @@ export function ompStatus(event: string, payload: unknown): StatusForEvent {
       return 'working';
     case 'tool_approval_requested':
       return 'needs_input';
+    // 060: the answer to an approval: the agent goes on (or ends with agent_end), so the status is working again.
+    case 'tool_approval_resolved':
+      return 'working';
     case 'agent_end':
       return field(payload, 'willContinue') === true ? null : 'idle';
     case 'session_shutdown':

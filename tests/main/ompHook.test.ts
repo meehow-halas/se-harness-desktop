@@ -246,18 +246,20 @@ describe('omp status hook module (009)', () => {
     pi.handlers.get('agent_start')?.({}, child);
     pi.handlers.get('message_end')?.({ message: { role: 'assistant', model: 'm', usage: { output: 5 } } }, child);
     pi.handlers.get('tool_approval_requested')?.({}, child);
+    pi.handlers.get('tool_approval_resolved')?.({ approved: true }, child);
     pi.handlers.get('agent_end')?.({}, child);
     pi.handlers.get('session_shutdown')?.({}, child);
     // A subagent turn without usage sends nothing.
     pi.handlers.get('agent_end')?.({}, child);
-    expect(recorded.spawned.map((s) => s.args[1])).toEqual(['tool_approval_requested', 'subagent_usage']);
-    expect(JSON.parse(recorded.spawned[1]?.stdin[0] ?? '')).toEqual({ usage: [{ model: 'm', output: 5 }] });
+    expect(recorded.spawned.map((s) => s.args[1])).toEqual(['tool_approval_requested', 'tool_approval_resolved', 'subagent_usage']);
+    expect(JSON.parse(recorded.spawned[2]?.stdin[0] ?? '')).toEqual({ usage: [{ model: 'm', output: 5 }] });
 
     recorded.spawned.length = 0;
     const parent = ctx(join(dir, 'parent.jsonl'));
     pi.handlers.get('agent_start')?.({}, parent);
+    pi.handlers.get('tool_approval_resolved')?.({ approved: true }, parent);
     pi.handlers.get('session_shutdown')?.({}, parent);
-    expect(recorded.spawned.map((s) => s.args[1])).toEqual(['agent_start', 'session_shutdown']);
+    expect(recorded.spawned.map((s) => s.args[1])).toEqual(['agent_start', 'tool_approval_resolved', 'session_shutdown']);
     rmSync(dir, { recursive: true, force: true });
   });
 
