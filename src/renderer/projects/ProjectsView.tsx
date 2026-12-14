@@ -22,7 +22,8 @@ import { ShellPanel } from '../shells/ShellPanel';
 import { SidePane } from '../shells/SidePane';
 import { shellButtonLabel, shellButtonTooltip } from '../shells/sidePaneHints';
 import { FilesPanel } from '../files/FilesPanel';
-import { ChangesPanel } from '../changes/ChangesPanel';
+import { SessionChangesPane } from '../notes/SessionChangesPane';
+import { useReviewNotes } from '../notes/useReviewNotes';
 import { WorktreesPanel } from '../worktrees/WorktreesPanel';
 import { acceptsHarnessDrop, FILES_DRAG_TYPE, insertText, osFilePaths, parseDraggedPaths } from '../files/filesModel';
 import {
@@ -507,6 +508,8 @@ export function ProjectsView() {
   const [searchTarget, setSearchTarget] = useState<SessionDto | null>(null);
   // The open session as the list shows it now (status can change without a user action).
   const openNow = openSession ? (Object.values(sessionsByWorkspace).flat().find((s) => s.id === openSession.id) ?? openSession) : null;
+  // The review notes (058) live here, above the side pane's kind, so a switch to another pane and back keeps them.
+  const reviewNotes = useReviewNotes(openNow?.id ?? null, () => toasts.show({ text: STRINGS.review.saveFailed, retry: null }));
   // The row's session as the list holds it now (043): null once it is gone (deleted, archived), so its search panel hides.
   const searchNow = searchTarget ? (Object.values(sessionsByWorkspace).flat().find((s) => s.id === searchTarget.id) ?? null) : null;
   // One history panel at a time (043): a row's search replaces the open session's panel, and the open session's search
@@ -801,6 +804,15 @@ export function ProjectsView() {
       : osFilePaths(e.dataTransfer.files, (file) => window.seh.files.pathForFile(file));
     if (paths.length === 0) return;
     pasteIntoHarness(paths);
+  }
+
+  // Review notes (058): the text goes into the harness input as a paste, never with Enter. The harness is shown as
+  // insertIntoHarness does it (Replace mode hides the side pane).
+  function pasteTextIntoHarness(text: string): void {
+    if (openSession === null || sessionLayoutNow === null) return;
+    terminalRef.current?.paste(text);
+    requestAnimationFrame(() => terminalRef.current?.focus());
+    if (displayedMode(sessionLayoutNow, bodyPx) === 'replace') updateSessionLayout({ shellShown: false });
   }
 
   // Pastes the paths into the harness input (no Enter) and moves focus there; the focus is deferred one frame so it
@@ -2589,7 +2601,14 @@ export function ProjectsView() {
                               onOpenInTerminal={(directory) => void openTerminalAt({ kind: 'session', id: openNow.id }, openNow.name, directory)}
                             />
                           ) : sessionLayoutNow?.kind === 'changes' ? (
-                            <ChangesPanel scope={{ kind: 'session', id: openNow.id }} name={openNow.name} onReveal={revealInFiles} />
+                            <SessionChangesPane
+                              notes={reviewNotes}
+                              scope={{ kind: 'session', id: openNow.id }}
+                              name={openNow.name}
+                              onReveal={revealInFiles}
+                              inputStatus={liveStatus[openNow.id]}
+                              onInsertText={pasteTextIntoHarness}
+                            />
                           ) : sessionLayoutNow?.kind === 'files' ? (
                             <FilesPanel
                               scope={{ kind: 'session', id: openNow.id }}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { ChangeDiffDto, ChangeEntryDto, ChangesSnapshotDto, ChangeActionResultDto, DiffLineDto } from '../../shared/changes';
 import { changePathAbsolute } from '../../shared/changes';
 import { commitPushReadyState, commitPushState, commitReadyState, commitState, expandAllPaths, pushState, type ActionState } from '../../shared/changes';
@@ -11,6 +11,13 @@ import { Menu, useMenu, type MenuItem } from '../ui/Menu';
 import { TextAreaField } from '../ui/Forms';
 import { createRefreshGate, type RefreshGate } from './refreshGate';
 
+import { matchShortcut, platformOf } from '../../shared/shortcuts';
+import { isMacPlatform } from '../terminal/chords';
+import { applyStale, asInputStatus, checkStale, fileNoteCount, insertGate, lineMarkers, refFromLines, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
+import { insertTextFor, ReviewNotesBar } from '../notes/ReviewNotesBar';
+import { NoteComposer } from '../notes/NoteComposer';
+import type { ComposerState, ReviewNotesApi } from '../notes/useReviewNotes';
+
 // The Changes pane (050): git changed files of the session's repository as an accordion, with a diff per item.
 // Footer: Commit and Commit + Push open the commit form (message field, submit, cancel); Push runs at once.
 // Options menu: Collapse all / Expand all, also Shift+Left / Shift+Right anywhere in the pane. The list refreshes while
@@ -20,6 +27,8 @@ type DiffState = { status: 'loading' } | { status: 'ready'; diff: ChangeDiffDto 
 type ActionKind = 'commit' | 'push' | 'commitPush';
 type FormKind = 'commit' | 'commitPush';
 
+const COMPOSER_WIDTH = 320;
+const COMPOSER_HEIGHT = 200;
 const POLL_FOCUSED_MS = 2000;
 const POLL_UNFOCUSED_MS = 6000;
 const DEBOUNCE_MS = 500;
@@ -45,23 +54,94 @@ function markerOf(line: DiffLineDto): string {
   return ' ';
 }
 
-function DiffBody({ state, fileName }: { state: DiffState | undefined; fileName: string }) {
+// One marker on a diff line: its position and what it says (058 markers).
+export interface MarkerView {
+  index: number;
+  ids: string[];
+  label: string;
+  // The notes' numbers in the bar, shown on the marker.
+  nums: number[];
+}
+
+function DiffBody({
+  state,
+  path,
+  fileName,
+  refreshShown,
+  onRefresh,
+  markers,
+  strip,
+  hot,
+  onMarker,
+  onMarkerHover,
+}: {
+  state: DiffState | undefined;
+  path: string;
+  fileName: string;
+  refreshShown: boolean;
+  onRefresh(): void;
+  markers: MarkerView[];
+  strip: Set<number>;
+  // Lines of the note the pointer is on (a bar row or a marker): highlighted.
+  hot: Set<number>;
+  onMarker(ids: string[]): void;
+  onMarkerHover(ids: string[]): void;
+}) {
+  // Leaving the diff (collapse, unmount) ends a marker hover it may have shown.
+  useEffect(() => () => onMarkerHover([]), [onMarkerHover]);
   if (state === undefined || state.status === 'loading') return <p className="changes-diff__state">{STRINGS.changes.loadingDiff}</p>;
   if (state.status === 'error') return <p className="changes-diff__state changes-diff__state--error">{STRINGS.changes.diffError(state.message)}</p>;
   const diff = state.diff;
   if (diff.kind === 'binary') return <p className="changes-diff__state">{STRINGS.changes.binary}</p>;
   if (diff.kind === 'large') return <p className="changes-diff__state">{STRINGS.changes.large(diff.size, diff.limit)}</p>;
   if (diff.lines.length === 0) return <p className="changes-diff__state">{STRINGS.changes.noDiff}</p>;
+  const markerAt = new Map(markers.map((m) => [m.index, m]));
   return (
-    <div className="changes-diff" role="group" aria-label={fileName}>
-      {diff.lines.map((line: DiffLineDto, i: number) => (
-        <div key={i} className={`changes-diff__line changes-diff__line--${line.type}`}>
-          <span className="changes-diff__marker" aria-hidden="true">{markerOf(line)}</span>
-          <span className="changes-diff__code" dangerouslySetInnerHTML={{ __html: highlightCode(line.text, fileName) }} />
-        </div>
-      ))}
-    </div>
+    <>
+      {refreshShown ? (
+        <Button compact className="changes-diff__refresh" onPress={onRefresh}>
+          {STRINGS.review.changedRefresh}
+        </Button>
+      ) : null}
+      <div className="changes-diff" role="group" aria-label={fileName}>
+        {diff.lines.map((line: DiffLineDto, i: number) => {
+          const marker = markerAt.get(i);
+          return (
+            <div
+              key={i}
+              className={`changes-diff__line changes-diff__line--${line.type}${strip.has(i) ? ' changes-diff__line--strip' : ''}${hot.has(i) ? ' changes-diff__line--hot' : ''}`}
+              data-path={path}
+              data-index={i}
+            >
+              <span className="changes-diff__gutter" aria-hidden="true">{line.oldLine ?? ''}</span>
+              <span className="changes-diff__gutter" aria-hidden="true">{line.newLine ?? ''}</span>
+              <span
+                className="changes-diff__marker"
+                onMouseEnter={marker !== undefined ? () => onMarkerHover(marker.ids) : undefined}
+                onMouseLeave={marker !== undefined ? () => onMarkerHover([]) : undefined}
+              >
+                {marker !== undefined ? (
+                  // The note marker takes the sign's cell on its line, so the number columns keep their alignment.
+                  <Button compact className="changes-diff__marker-button" aria-label={marker.label} title={marker.label} onPress={() => onMarker(marker.ids)}>
+                    {marker.nums.join(',')}
+                  </Button>
+                ) : (
+                  <span aria-hidden="true">{markerOf(line)}</span>
+                )}
+              </span>
+              <span className="changes-diff__code" dangerouslySetInnerHTML={{ __html: highlightCode(line.text, fileName) }} />
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
+}
+
+const NO_PLAN = { markers: [] as MarkerView[], strip: new Set<number>(), hot: new Set<number>() };
+
+function asNote(id: string, text: string, refs: NoteRef[]): ReviewNote {
+  return { id, text, refs };
 }
 
 // React Aria's Button does not forward aria-controls, aria-disabled or aria-describedby: they are set on the element here.
@@ -78,8 +158,47 @@ function reasonText(state: ActionState): string | undefined {
 }
 
 // `onReveal` (054): the file's absolute path, for the Files pane. The path button calls it; the row toggles only with its chevron.
-export function ChangesPanel({ scope, name, onReveal }: { scope: ShellScopeDto; name: string; onReveal(absolutePath: string): void }) {
+// The text a reference is checked against (058 stale matching).
+type SourceText = { kind: 'text'; lines: string[] } | { kind: 'missing' } | { kind: 'skip' };
+
+export interface ChangesPanelProps {
+  scope: ShellScopeDto;
+  name: string;
+  onReveal(absolutePath: string): void;
+  // The session's review notes (058), shared with Files; the insertion text goes through onInsertText.
+  notes: ReviewNotesApi;
+  // The session's live status string, for the insertion gate.
+  inputStatus: string | undefined;
+  onInsertText(text: string): void;
+}
+
+// A note field waiting to be added: the references captured at the chord, and where its popover sits.
+export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInsertText }: ChangesPanelProps) {
   const [snap, setSnap] = useState<ChangesSnapshotDto | null>(null);
+  // The open composer is held by the notes owner, so it comes back after a switch of pane kind.
+  const composing = notes.composer;
+  const setComposing = notes.setComposer;
+  // The unfinished note text is held by the notes owner, so it survives a pane switch.
+  const draft = notes.draft;
+  const setDraft = notes.setDraft;
+  const [selectionActive, setSelectionActive] = useState(false);
+  const [changedWhileFrozen, setChangedWhileFrozen] = useState<Set<string>>(() => new Set());
+  const [barWarning, setBarWarning] = useState<{ text: string; tone: 'blocked' | 'warning' } | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const composingRef = useRef<ComposerState | null>(null);
+  composingRef.current = composing;
+  const openComposerRef = useRef<() => Promise<void>>(async () => undefined);
+  openComposerRef.current = openComposer;
+  const frozenRef = useRef(false);
+  const [focusReq, setFocusReq] = useState<{ ids: string[]; token: number } | null>(null);
+  const [hoverIds, setHoverIds] = useState<string[]>([]);
+  // Stable: DiffBody's cleanup depends on it. A no-op clear keeps the same state, so no re-render.
+  const hoverChange = useCallback((ids: string[]) => setHoverIds((prev) => (ids.length === 0 && prev.length === 0 ? prev : ids)), []);
+  const focusToken = useRef(0);
+  const [jumpRefs, setJumpRefs] = useState<NoteRef[]>([]);
+  const jumpMenu = useMenu();
+  const notesRef = useRef<ReviewNote[]>(notes.state.notes);
+  notesRef.current = notes.state.notes;
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [diffs, setDiffs] = useState<Record<string, DiffState>>({});
   const [message, setMessage] = useState('');
@@ -110,6 +229,28 @@ export function ChangesPanel({ scope, name, onReveal }: { scope: ShellScopeDto; 
     diffsRef.current = diffs;
   }, [diffs]);
 
+  // Frozen while a note field is open or text is selected in the pane (058): diffs keep their content. When it
+  // unfreezes, the diffs refresh by themselves.
+  useEffect(() => {
+    const onSelection = () => {
+      const sel = window.getSelection();
+      const inside = sel !== null && !sel.isCollapsed && sel.anchorNode !== null && panelRef.current?.contains(sel.anchorNode) === true;
+      setSelectionActive(inside);
+    };
+    document.addEventListener('selectionchange', onSelection);
+    return () => document.removeEventListener('selectionchange', onSelection);
+  }, []);
+  const wasFrozen = useRef(false);
+  useEffect(() => {
+    const frozen = composing !== null || selectionActive;
+    frozenRef.current = frozen;
+    if (wasFrozen.current && !frozen) {
+      setChangedWhileFrozen(new Set());
+      gateRef.current?.request();
+    }
+    wasFrozen.current = frozen;
+  }, [composing, selectionActive]);
+
   // One refresh: the list, then the expanded diffs that changed. Runs are serialized by the gate.
   const refreshRun = useMemo(
     () => async () => {
@@ -135,6 +276,7 @@ export function ChangesPanel({ scope, name, onReveal }: { scope: ShellScopeDto; 
         if (!expandedRef.current.has(entry.path)) continue;
         await loadDiff(entry, target, true);
       }
+      await checkOpenNotes(next.top);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -175,6 +317,11 @@ export function ChangesPanel({ scope, name, onReveal }: { scope: ShellScopeDto; 
     try {
       const diff = await window.seh.changes.diff(target, entry.path, entry.origPath, entry.untracked);
       if (quiet && sameDiff(diffsRef.current[entry.path], diff)) return;
+      // While a selection or a note field holds the diffs, a changed file only shows "Changed, refresh" (058).
+      if (quiet && frozenRef.current && diffsRef.current[entry.path]?.status === 'ready') {
+        setChangedWhileFrozen((s) => new Set(s).add(entry.path));
+        return;
+      }
       setDiffs((d) => ({ ...d, [entry.path]: { status: 'ready', diff } }));
     } catch (err) {
       setDiffs((d) => ({ ...d, [entry.path]: { status: 'error', message: err instanceof Error ? err.message : String(err) } }));
@@ -216,6 +363,332 @@ export function ChangesPanel({ scope, name, onReveal }: { scope: ShellScopeDto; 
     if (note !== null) setAnnounce(note);
   }
 
+  // --- Review notes (058) -------------------------------------------------------------------------------------------
+
+  // The file a note is about when nothing is selected: the focused file when open, else the first open file.
+  function openFileEntry(): ChangeEntryDto | undefined {
+    if (snap === null) return undefined;
+    const focused = snap.entries[focusIndex];
+    if (focused !== undefined && expandedRef.current.has(focused.path)) return focused;
+    return snap.entries.find((e) => expandedRef.current.has(e.path));
+  }
+
+  // The references of the selection: per file, the rendered diff lines from the first to the last selected line.
+  function captureSelection(): NoteRef[] {
+    const sel = window.getSelection();
+    if (sel === null || sel.rangeCount === 0 || sel.isCollapsed) return [];
+    const range = sel.getRangeAt(0);
+    const byPath = new Map<string, number[]>();
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('.changes-diff__line[data-path]'))) {
+      if (!range.intersectsNode(el)) continue;
+      const path = el.dataset.path ?? '';
+      const index = Number(el.dataset.index);
+      if (path === '' || !Number.isInteger(index)) continue;
+      byPath.set(path, [...(byPath.get(path) ?? []), index]);
+    }
+    const refs: NoteRef[] = [];
+    for (const [path, indexes] of byPath) {
+      const shown = diffsRef.current[path];
+      if (shown === undefined || shown.status !== 'ready' || shown.diff.kind !== 'text') continue;
+      const lo = Math.min(...indexes);
+      const hi = Math.max(...indexes);
+      const absolute = absoluteOf(path, snap?.top ?? null);
+      refs.push(refFromLines(path, absolute, shown.diff.lines.slice(lo, hi + 1)));
+    }
+    return refs;
+  }
+
+  // The display path: relative to the session's folder when the file is inside it, else absolute (Requirements > Paths).
+  async function displayPath(absolute: string): Promise<string> {
+    try {
+      return (await window.seh.files.relativeTo(scopeRef.current, absolute)) ?? absolute;
+    } catch {
+      return absolute;
+    }
+  }
+
+  // Places the popover below the anchor rectangle inside the pane, or above it when there is no room below.
+  function placeOn(rect: { left: number; top: number; bottom: number }, pr: DOMRect): { left: number; top: number } {
+    const left = Math.min(Math.max(rect.left - pr.left, 0), Math.max(pr.width - COMPOSER_WIDTH, 0));
+    let top = rect.bottom - pr.top + 4;
+    if (top + COMPOSER_HEIGHT > pr.height) top = Math.max(rect.top - pr.top - COMPOSER_HEIGHT - 4, 0);
+    return { left, top };
+  }
+
+  function composerPosition(): { left: number; top: number } {
+    const panel = panelRef.current;
+    if (panel === null) return { left: 0, top: 0 };
+    const pr = panel.getBoundingClientRect();
+    const sel = window.getSelection();
+    const selected = sel !== null && sel.rangeCount > 0 && !sel.isCollapsed ? sel.getRangeAt(0).getBoundingClientRect() : null;
+    return placeOn(selected ?? headers.current[focusIndex]?.getBoundingClientRect() ?? pr, pr);
+  }
+
+  // The diff line where the selection starts, or null (no selection, or a line that is not rendered).
+  function selectionAnchor(): ComposerState['anchor'] {
+    const sel = window.getSelection();
+    if (sel === null || sel.rangeCount === 0) return null;
+    const range = sel.getRangeAt(0);
+    const node = range.startContainer;
+    // A range that starts before an element (a container offset) hangs on the element at that offset.
+    const start: Node = node.nodeType === Node.ELEMENT_NODE ? (node.childNodes[range.startOffset] ?? node) : node;
+    const line = (start instanceof Element ? start : start.parentElement)?.closest<HTMLElement>('.changes-diff__line[data-path]');
+    if (!line?.dataset.path || line.dataset.index === undefined) return null;
+    return { path: line.dataset.path, index: Number(line.dataset.index) };
+  }
+
+  function anchorLine(anchor: NonNullable<ComposerState['anchor']>): HTMLElement | undefined {
+    return Array.from(panelRef.current?.querySelectorAll<HTMLElement>('.changes-diff__line[data-path]') ?? []).find(
+      (el) => el.dataset.path === anchor.path && el.dataset.index === String(anchor.index),
+    );
+  }
+
+  // Where the open popover sits now: it follows its anchor, and sticks to the nearer pane edge while the anchor is out
+  // of view. Null when the anchor is not rendered (a collapsed file): the place is kept.
+  function followedPosition(c: ComposerState): { left: number; top: number } | null {
+    const panel = panelRef.current;
+    if (panel === null) return null;
+    const pr = panel.getBoundingClientRect();
+    const target = c.anchor !== null ? anchorLine(c.anchor) : c.headerIndex >= 0 ? (headers.current[c.headerIndex] ?? undefined) : undefined;
+    if (target === undefined) return null;
+    const r = target.getBoundingClientRect();
+    const top = Math.min(Math.max(r.top, pr.top), pr.bottom);
+    const bottom = Math.min(Math.max(r.bottom, pr.top), pr.bottom);
+    return placeOn({ left: r.left, top, bottom }, pr);
+  }
+
+  // Follows the anchor while a popover is open: on scroll of the pane (capture, so nested scrollers count) and on resize.
+  const composerOpen = composing !== null;
+  const setComposingRef = useRef(setComposing);
+  setComposingRef.current = setComposing;
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!composerOpen || panel === null) return;
+    const follow = () => {
+      const c = composingRef.current;
+      if (c === null) return;
+      const next = followedPosition(c);
+      if (next !== null && (next.left !== c.position.left || next.top !== c.position.top)) {
+        setComposingRef.current({ ...c, position: next });
+      }
+    };
+    panel.addEventListener('scroll', follow, { capture: true, passive: true });
+    window.addEventListener('resize', follow);
+    return () => {
+      panel.removeEventListener('scroll', follow, { capture: true });
+      window.removeEventListener('resize', follow);
+    };
+    // followedPosition reads the current refs and DOM only; the listeners follow the open state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [composerOpen]);
+
+  async function openComposer(): Promise<void> {
+    let refs = captureSelection();
+    if (refs.length === 0) {
+      const entry = openFileEntry();
+      if (entry === undefined) return;
+      const absolute = absoluteOf(entry.path, snap?.top ?? null);
+      refs = [{ path: entry.path, absolutePath: absolute, startLine: null, endLine: null, side: 'new', quote: [], codeChanged: false }];
+    }
+    // Read before the await: the selection and focus may change while the paths are resolved.
+    const position = composerPosition();
+    const anchor = selectionAnchor();
+    const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const displays = await Promise.all(refs.map((r) => displayPath(r.absolutePath)));
+    const named = refs.map((r, i) => ({ ...r, path: displays[i] }));
+    const headerIndex = snap?.entries.findIndex((e) => e.path === refs[0].path) ?? -1;
+    setDraft('');
+    setComposing({ refs: named, position, returnFocus, headerIndex, anchor });
+  }
+
+  // Inserts the given notes (all when ids is null) through the status gate. Returns true when they were inserted.
+  async function performInsert(list: ReviewNote[], ids: string[] | null): Promise<boolean> {
+    const fresh = await checkNotes(list);
+    const { text, ids: chosen } = insertTextFor(fresh, ids);
+    if (chosen.length === 0) return false;
+    const gate = insertGate(asInputStatus(inputStatus), { ompInputEmpty: false });
+    if (!gate.allowed) {
+      const msg = gate.reason === 'needs-answer' ? STRINGS.review.needsAnswer : STRINGS.review.notReady;
+      setBarWarning({ text: msg, tone: 'blocked' });
+      setAnnounce(msg);
+      return false;
+    }
+    setBarWarning(gate.warning === 'maybe-waiting' ? { text: STRINGS.review.maybeWaiting, tone: 'warning' } : null);
+    onInsertText(text);
+    notes.markInserted(chosen);
+    return true;
+  }
+
+  // Enter adds, Cmd/Ctrl+Enter adds and inserts the whole list, Esc cancels (the selection stays).
+  function finishComposer(mode: 'add' | 'addInsert'): void {
+    const c = composing;
+    if (c === null) return;
+    const note = asNote(crypto.randomUUID(), draft, c.refs);
+    notes.add(note);
+    setBarWarning(null);
+    setComposing(null);
+    setDraft('');
+    window.getSelection()?.removeAllRanges();
+    if (mode === 'addInsert') {
+      void performInsert([...notes.state.notes, note], null);
+      return;
+    }
+    requestAnimationFrame(() => headers.current[c.headerIndex >= 0 ? c.headerIndex : 0]?.focus());
+  }
+
+  function cancelComposer(): void {
+    const c = composing;
+    setComposing(null);
+    setDraft('');
+    requestAnimationFrame(() => c?.returnFocus?.focus());
+  }
+
+  // --- Markers, jump and stale checks (058) -----------------------------------------------------------------------
+
+  function absoluteOf(path: string, top: string | null): string {
+    return top ? changePathAbsolute(top, path) : path;
+  }
+
+  // The markers of one file, from its shown diff and the notes (line numbers from the diff).
+  function markersFor(entry: ChangeEntryDto, state: DiffState | undefined): { markers: MarkerView[]; strip: Set<number>; hot: Set<number> } {
+    const absolute = absoluteOf(entry.path, snap?.top ?? null);
+    if (state === undefined || state.status !== 'ready' || state.diff.kind !== 'text') return { markers: [], strip: new Set(), hot: new Set() };
+    const all = notes.state.notes;
+    const plan = lineMarkers(state.diff.lines, all, absolute);
+    const numbers = new Map(all.map((n, i) => [n.id, i + 1]));
+    const markers = plan.markers.map(({ index, noteIds }) => {
+      const nums = noteIds.map((id) => numbers.get(id) ?? 0);
+      const first = all.find((n) => n.id === noteIds[0]);
+      // Array.from keeps surrogate pairs whole when the text is cut.
+      const text = first === undefined ? '' : Array.from(first.text.split('\n')[0]).slice(0, 60).join('');
+      return { index, ids: noteIds, nums, label: STRINGS.review.markerLabel(nums, text) };
+    });
+    const hot = lineMarkers(state.diff.lines, all.filter((n) => hoverIds.includes(n.id)), absolute).strip;
+    return { markers, strip: plan.strip, hot };
+  }
+
+  // Pressing a marker: the list expands and the notes it groups are focused (several: selected).
+  function onMarkerPress(ids: string[]): void {
+    setFocusReq({ ids, token: ++focusToken.current });
+  }
+
+  // The line of a reference in the shown diff, as an index; -1 when the diff has no such line.
+  function lineIndexOf(path: string, ref: NoteRef): number {
+    const shown = diffsRef.current[path];
+    if (shown === undefined || shown.status !== 'ready' || shown.diff.kind !== 'text' || ref.startLine === null) return -1;
+    return shown.diff.lines.findIndex((l) => (ref.side === 'new' ? l.newLine === ref.startLine : l.oldLine === ref.startLine));
+  }
+
+  // Scrolls the diff to the reference's first line once the diff is shown (it may still be loading).
+  function scrollToLine(path: string, ref: NoteRef, attempt: number): void {
+    requestAnimationFrame(() => {
+      const index = lineIndexOf(path, ref);
+      if (index >= 0) {
+        const el = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('.changes-diff__line[data-path]') ?? []).find(
+          (node) => node.dataset.path === path && node.dataset.index === String(index),
+        );
+        el?.scrollIntoView({ block: 'center' });
+        return;
+      }
+      if (attempt < 20) setTimeout(() => scrollToLine(path, ref, attempt + 1), 50);
+    });
+  }
+
+  // Whether a file still exists under the session folder. Outside the folder it cannot be checked: true (reveal decides).
+  async function fileExists(absolute: string): Promise<boolean> {
+    try {
+      const rel = await window.seh.files.relativeTo(scopeRef.current, absolute);
+      if (rel === null) return true;
+      await window.seh.files.readPreview(scopeRef.current, rel);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // A note's reference: in Changes (not deleted) it opens the file and scrolls to the line; otherwise the file opens in
+  // the session's Files pane, or "File not found" shows when the file is gone.
+  async function jumpTo(ref: NoteRef): Promise<void> {
+    const top = snap?.top ?? null;
+    const entry = snap?.entries.find((e) => absoluteOf(e.path, top) === ref.absolutePath);
+    if (entry !== undefined && entry.letter !== 'D') {
+      if (!expandedRef.current.has(entry.path)) setOpen(entry.path, true);
+      if (ref.startLine !== null) scrollToLine(entry.path, ref, 0);
+      return;
+    }
+    if (!(await fileExists(ref.absolutePath))) {
+      setBarWarning({ text: STRINGS.review.fileNotFound, tone: 'warning' });
+      setAnnounce(STRINGS.review.fileNotFound);
+      return;
+    }
+    onReveal(ref.absolutePath);
+  }
+
+  function onJumpNote(note: ReviewNote, anchor: HTMLElement | null): void {
+    if (note.refs.length === 1) {
+      void jumpTo(note.refs[0]);
+      return;
+    }
+    setJumpRefs(note.refs);
+    if (anchor !== null) jumpMenu.toggleFrom(anchor);
+  }
+
+  // Stale matching (058): each reference's remembered code is looked up in the current file. Returns the notes with
+  // their references updated; a changed note is stored through the hook.
+  async function checkNotes(list: ReviewNote[]): Promise<ReviewNote[]> {
+    const cache = new Map<string, SourceText>();
+    const out: ReviewNote[] = [];
+    for (const note of list) {
+      let touched = false;
+      const refs: NoteRef[] = [];
+      for (const ref of note.refs) {
+        if (ref.startLine === null || ref.side !== 'new') {
+          refs.push(ref);
+          continue;
+        }
+        const source = await sourceOf(ref.absolutePath, cache);
+        if (source.kind === 'skip') {
+          refs.push(ref);
+          continue;
+        }
+        const result = source.kind === 'missing' ? { kind: 'changed' as const } : checkStale(ref, source.lines);
+        const next = result.kind === 'same' ? (ref.codeChanged ? { ...ref, codeChanged: false } : ref) : applyStale(ref, result);
+        if (next !== ref) touched = true;
+        refs.push(next);
+      }
+      if (touched) notes.replaceRefs(note.id, refs);
+      out.push(touched ? { ...note, refs } : note);
+    }
+    return out;
+  }
+
+  // After a refresh: only notes on files that are open in the pane are checked.
+  async function checkOpenNotes(top: string | null): Promise<void> {
+    const openAbsolute = new Set([...expandedRef.current].map((p) => absoluteOf(p, top)));
+    const list = notesRef.current.filter((n) => n.refs.some((r) => openAbsolute.has(r.absolutePath)));
+    if (list.length > 0) await checkNotes(list);
+  }
+
+  // The text a reference is checked against: the file's lines, or skipped (outside the folder, binary), or missing.
+  async function sourceOf(absolute: string, cache: Map<string, SourceText>): Promise<SourceText> {
+    const hit = cache.get(absolute);
+    if (hit !== undefined) return hit;
+    let value: SourceText;
+    const rel = await window.seh.files.relativeTo(scopeRef.current, absolute).catch(() => null);
+    if (rel === null) {
+      value = { kind: 'skip' };
+    } else {
+      try {
+        const preview = await window.seh.files.readPreview(scopeRef.current, rel);
+        value = preview.kind === 'text' ? { kind: 'text', lines: preview.text.split('\n') } : { kind: 'skip' };
+      } catch {
+        value = { kind: 'missing' };
+      }
+    }
+    cache.set(absolute, value);
+    return value;
+  }
+
   const total = snap?.entries.length ?? 0;
   const ok = snap !== null && snap.state === 'ok';
   const hasChanges = ok && total > 0;
@@ -243,9 +716,32 @@ export function ChangesPanel({ scope, name, onReveal }: { scope: ShellScopeDto; 
     }
   }
 
-  // Shift+Left / Shift+Right collapse and expand all, anywhere in the pane except the commit message field.
+  // Cmd/Ctrl+L opens the note field from anywhere in the pane or with a diff selection in it: a mouse selection does not
+  // move focus, so a handler on the pane alone misses it (058). Window listener, so it runs once per press.
+  useEffect(() => {
+    const onWindowKey = (e: globalThis.KeyboardEvent) => {
+      if (matchShortcut(e, platformOf(isMacPlatform()))?.action !== 'addReviewNote') return;
+      const panel = panelRef.current;
+      if (panel === null || composingRef.current !== null) return;
+      // Another text field or the terminal has focus: the chord belongs to it, even if a diff selection lingers.
+      const active = document.activeElement;
+      const elsewhereEditable = active !== null && !panel.contains(active) && (active.matches('input, textarea, [contenteditable="true"]') || active.closest('.xterm') !== null);
+      if (elsewhereEditable) return;
+      const sel = window.getSelection();
+      const selectedHere = sel !== null && sel.rangeCount > 0 && panel.contains(sel.anchorNode);
+      if (!panel.contains(active) && !selectedHere) return;
+      e.preventDefault();
+      void openComposerRef.current();
+    };
+    window.addEventListener('keydown', onWindowKey);
+    return () => window.removeEventListener('keydown', onWindowKey);
+  }, []);
+
+  // Shift+Left / Shift+Right collapse and expand all, anywhere in the pane except the commit message field and while
+  // text is selected (058). Cmd/Ctrl+L opens the review note field (058).
   function onPanelKey(e: KeyboardEvent<HTMLDivElement>): void {
     if (!e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    if ((window.getSelection()?.toString() ?? '') !== '') return;
     const tag = (e.target as HTMLElement).tagName;
     if (tag === 'TEXTAREA' || tag === 'INPUT') return;
     if (!hasChanges) return;
@@ -392,7 +888,7 @@ export function ChangesPanel({ scope, name, onReveal }: { scope: ShellScopeDto; 
   ];
 
   return (
-    <div className="changes-panel" aria-label={STRINGS.changes.region(name)} onKeyDown={onPanelKey}>
+    <div ref={panelRef} className="changes-panel" aria-label={STRINGS.changes.region(name)} onKeyDown={onPanelKey}>
       <header className="changes-panel__head">
         <span className="changes-panel__branch" title={snap && snap.state === 'ok' ? STRINGS.changes.branch(snap.branch) : undefined}>{snap && snap.state === 'ok' ? STRINGS.changes.branch(snap.branch) : ''}</span>
         <span className="changes-panel__count">{ok ? STRINGS.changes.count(total) : ''}</span>
@@ -467,6 +963,8 @@ export function ChangesPanel({ scope, name, onReveal }: { scope: ShellScopeDto; 
             const chipId = `${baseId}-chip-${index}`;
             const status = STRINGS.changes.statusLabel[entry.letter];
             const absolute = snap.top === null ? null : changePathAbsolute(snap.top, entry.path);
+            const plan = isOpen ? markersFor(entry, diffs[entry.path]) : NO_PLAN;
+            const fileNotes = absolute === null ? { count: 0, codeChanged: false } : fileNoteCount(notes.state.notes, absolute);
             return (
               <li key={entry.path} className="changes-item">
                 <div className="changes-item__head">
@@ -511,13 +1009,37 @@ export function ChangesPanel({ scope, name, onReveal }: { scope: ShellScopeDto; 
                     </span>
                   </Button>
                   {entry.origPath !== null ? <span className="changes-item__dir">← {entry.origPath}</span> : null}
+                  {fileNotes.count > 0 ? (
+                    <span className={`changes-item__notes${fileNotes.codeChanged ? ' changes-item__notes--changed' : ''}`}>
+                      {fileNotes.codeChanged ? <Icon name="warning" /> : null}
+                      {STRINGS.review.fileNotes(fileNotes.count)}
+                    </span>
+                  ) : null}
                   <span className="changes-item__counts">{countText(entry)}</span>
                 </div>
                 <div id={bodyId} role="region" aria-labelledby={pathTextId} className="changes-item__body" hidden={!isOpen}>
                   {isOpen ? (
                     <>
                       <p className="changes-item__status">{status}</p>
-                      <DiffBody state={diffs[entry.path]} fileName={fileName} />
+                      <DiffBody
+                        state={diffs[entry.path]}
+                        path={entry.path}
+                        fileName={fileName}
+                        refreshShown={changedWhileFrozen.has(entry.path)}
+                        markers={plan.markers}
+                        strip={plan.strip}
+                        hot={plan.hot}
+                        onMarker={onMarkerPress}
+                        onMarkerHover={hoverChange}
+                        onRefresh={() => {
+                          setChangedWhileFrozen((s) => {
+                            const next = new Set(s);
+                            next.delete(entry.path);
+                            return next;
+                          });
+                          void loadDiff(entry, scopeRef.current, false);
+                        }}
+                      />
                     </>
                   ) : null}
                 </div>
@@ -531,6 +1053,42 @@ export function ChangesPanel({ scope, name, onReveal }: { scope: ShellScopeDto; 
           {STRINGS.changes.actionFailed(actionError)}
         </p>
       ) : null}
+      {composing !== null ? (
+        <NoteComposer
+          references={composing.refs.map(refLabel)}
+          position={composing.position}
+          value={draft}
+          shortcutHint={STRINGS.review.hint}
+          onChange={setDraft}
+          onAdd={(insert) => finishComposer(insert ? 'addInsert' : 'add')}
+          onCancel={cancelComposer}
+        />
+      ) : null}
+      <ReviewNotesBar
+        notes={notes.state.notes}
+        removed={notes.state.removed === null ? null : { kind: notes.state.removed.kind, count: notes.state.removed.entries.length }}
+        warning={barWarning}
+        onInsert={(ids) => {
+          void performInsert(notes.state.notes, ids);
+        }}
+        onEdit={notes.edit}
+        onDelete={(ids) => {
+          setBarWarning(null);
+          notes.remove(ids);
+        }}
+        onClear={() => {
+          setBarWarning(null);
+          notes.clear();
+        }}
+        onRestore={notes.restore}
+        onHoverNote={(id) => setHoverIds(id === null ? [] : [id])}
+        focusRequest={focusReq}
+        onJump={onJumpNote}
+        onExpand={() => {
+          void checkNotes(notesRef.current);
+        }}
+      />
+      <Menu menu={jumpMenu} label={STRINGS.review.jumpMenu} items={jumpRefs.map((r, i) => ({ key: String(i), label: refLabel(r), onSelect: () => void jumpTo(r) }))} />
     </div>
   );
 }

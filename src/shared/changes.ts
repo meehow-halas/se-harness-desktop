@@ -45,6 +45,9 @@ export interface DiffLineDto {
   type: DiffLineType;
   // Line text without the leading marker (+, -, space).
   text: string;
+  // Line number in the old and new file (from the @@ headers, 058). null where the side has no line (add: old; remove: new; hunk/meta: both).
+  oldLine: number | null;
+  newLine: number | null;
 }
 
 export type ChangeDiffDto =
@@ -158,33 +161,62 @@ export const EMPTY_SNAPSHOT: ChangesSnapshotDto = {
 };
 
 // One diff line from one line of `git diff` output. `inHunk` says whether the header block of the file has ended.
+// Line numbers are not known here: parseUnifiedDiff fills them from the @@ headers.
 export function classifyDiffLine(line: string, inHunk: boolean): DiffLineDto | null {
-  if (line.startsWith('@@')) return { type: 'hunk', text: line };
+  if (line.startsWith('@@')) return { type: 'hunk', text: line, oldLine: null, newLine: null };
   if (!inHunk) {
     // File headers before the first hunk (diff --git, index, ---, +++): not shown.
     return null;
   }
   const marker = line.charAt(0);
   const text = line.slice(1);
-  if (marker === '+') return { type: 'add', text };
-  if (marker === '-') return { type: 'remove', text };
-  if (marker === ' ') return { type: 'context', text };
-  if (marker === '\\') return { type: 'meta', text: line };
+  if (marker === '+') return { type: 'add', text, oldLine: null, newLine: null };
+  if (marker === '-') return { type: 'remove', text, oldLine: null, newLine: null };
+  if (marker === ' ') return { type: 'context', text, oldLine: null, newLine: null };
+  if (marker === '\\') return { type: 'meta', text: line, oldLine: null, newLine: null };
   return null;
 }
 
+// The old and new start line of a hunk header `@@ -a[,b] +c[,d] @@`; null when the line is not a hunk header.
+export function parseHunkHeader(line: string): { oldStart: number; newStart: number } | null {
+  const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+  if (match === null) return null;
+  return { oldStart: Number(match[1]), newStart: Number(match[2]) };
+}
+
 // Parses unified diff output into displayed lines and counts. Lines of the file headers are dropped.
+// Each line gets its old and new line numbers from the hunk headers (058).
 export function parseUnifiedDiff(output: string): { lines: DiffLineDto[]; added: number; removed: number } {
   const lines: DiffLineDto[] = [];
   let inHunk = false;
   let added = 0;
   let removed = 0;
+  let oldNext = 0;
+  let newNext = 0;
   for (const raw of output.split('\n')) {
     if (raw.startsWith('@@')) inHunk = true;
     const parsed = classifyDiffLine(raw, inHunk);
     if (parsed === null) continue;
-    if (parsed.type === 'add') added += 1;
-    if (parsed.type === 'remove') removed += 1;
+    if (parsed.type === 'hunk') {
+      const header = parseHunkHeader(raw);
+      if (header !== null) {
+        oldNext = header.oldStart;
+        newNext = header.newStart;
+      }
+    } else if (parsed.type === 'add') {
+      added += 1;
+      parsed.newLine = newNext;
+      newNext += 1;
+    } else if (parsed.type === 'remove') {
+      removed += 1;
+      parsed.oldLine = oldNext;
+      oldNext += 1;
+    } else if (parsed.type === 'context') {
+      parsed.oldLine = oldNext;
+      parsed.newLine = newNext;
+      oldNext += 1;
+      newNext += 1;
+    }
     lines.push(parsed);
   }
   return { lines, added, removed };

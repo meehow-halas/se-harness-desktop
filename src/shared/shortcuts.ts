@@ -16,6 +16,7 @@ export type ShortcutAction =
   | 'settings'
   | 'search'
   | 'focusBar'
+  | 'addReviewNote'
   | 'toggleShell'
   | 'files'
   | 'changes'
@@ -56,6 +57,8 @@ export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
   { action: 'settings', code: 'Comma', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'search', code: 'KeyF', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
   { action: 'focusBar', code: 'KeyB', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
+  // 058: Cmd+L on macOS, Ctrl+Shift+L on Linux. Handled only with focus in the Changes pane or its note field (D18).
+  { action: 'addReviewNote', code: 'KeyL', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
   // 032: Cmd+J on macOS only (Claude Code's Ctrl+J stays a line feed). Placed first so it is the shown chord.
   { action: 'toggleShell', code: 'KeyJ', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' }, platforms: ['mac'] },
   { action: 'toggleShell', code: 'KeyT', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
@@ -212,6 +215,7 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
         row('Switch between session and shell', chordsFor('toggleShell', platform)),
         row('Switch between session and files', chordsFor('files', platform)),
         row('Switch between session and changes', chordsFor('changes', platform)),
+        row('Add review note', chordsFor('addReviewNote', platform)),
         row('Switch between session and worktrees', chordsFor('worktrees', platform)),
         row('Switch focus between session and side pane', chordsFor('switchFocus', platform)),
         row('Toggle side-pane mode', chordsFor('toggleSidePaneMode', platform)),

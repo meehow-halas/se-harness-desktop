@@ -45,6 +45,7 @@ import { registerProjectArchiveIpc } from './projects/archiveProjectIpc';
 import { SessionOutputStore } from './sessions/outputStore';
 import { SessionService } from './sessions/sessionService';
 import { IPC, type AutoArchivedEvent } from '../shared/api';
+import { reviewNotesKey } from '../shared/reviewNotes';
 import { SessionStore, type Session } from './sessions/sessionStore';
 import { StatusRouter } from './status/router';
 import { SqliteTokenStore } from './status/tokenStore';
@@ -486,6 +487,7 @@ async function bootstrap(): Promise<void> {
     profileBuiltIn: (profileId) => profiles.get(profileId)?.builtIn ?? null,
     now: () => new Date().toISOString(),
     forgetSession: (id) => summary?.forget(id),
+    forgetNotes: (id) => uiState.delete(reviewNotesKey(id)),
     changed: () => {
       mainWindow?.webContents.send(IPC.sessionsChanged);
       mainWindow?.webContents.send(IPC.usageChanged);
@@ -497,6 +499,7 @@ async function bootstrap(): Promise<void> {
     db,
     endShell: (scope) => shells.end(scope),
     changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
+    forgetSession: (id) => uiState.delete(reviewNotesKey(id)),
   });
   // The `sehd` commands (016) over the status socket: the caller is the token's session.
   const turns = new TurnStore(db);

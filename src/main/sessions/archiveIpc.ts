@@ -12,6 +12,8 @@ export interface SessionRestoreDeps {
   db: Db;
   endShell?(scope: ShellScope): Promise<void>;
   changed?(): void;
+  // Drops what the renderer keeps per session (the review notes, 058) once the session is gone for good.
+  forgetSession?(id: string): void;
 }
 
 function sessionIdArg(id: unknown): string {
@@ -30,6 +32,7 @@ export function registerSessionRestoreIpc(ipc: IpcHandleTarget, deps: SessionRes
     assertDeletableArchivedSession(deps.db, sessionId);
     await deps.endShell?.({ kind: 'session', id: sessionId });
     const removed = hardDeleteArchivedSession(deps.db, sessionId);
+    deps.forgetSession?.(sessionId);
     deps.changed?.();
     return removed;
   });

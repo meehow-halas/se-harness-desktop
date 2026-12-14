@@ -43,6 +43,12 @@ export class KeyValueStore {
     return row ? (JSON.parse(row.value) as JsonValue) : fallback;
   }
 
+  // Removes the key; a key that was never written is left alone.
+  delete(key: unknown): void {
+    assertKey(key);
+    this.db.prepare(`DELETE FROM ${this.table} WHERE key = ?`).run(key);
+  }
+
   set(key: unknown, value: unknown): void {
     assertKey(key);
     if (!isJsonValue(value)) throw new Error('Invalid value: not JSON-serialisable');
