@@ -47,7 +47,7 @@ Decide this before **Resolve the input**. In this order:
 
 Never search `docs/features/` or the tracker for a task that might fit.
 
-For a task, read its status where it lives: `agents.tracker.statuses` through `.seh/scripts/jira get <task>` / `.seh/scripts/ado get <task>` (bound task with `status` ON), else the `status:` line of its spec. Read its repo files in the task worktree (`.git/seh-worktrees/<task>`) when that exists, else in the launch checkout. With git enabled and no task worktree, also run the read-only `.seh/scripts/pr-state <task>`: the launch checkout may hold an old copy.
+For a task, read its status where it lives: `agents.tracker.statuses` through `.seh/scripts/jira get <task>` / `.seh/scripts/ado get <task>` (bound task with `status` ON), else the `status:` line of its spec. Read its repo files in the task worktree (`.git/seh-worktrees/<task>`) when that exists, else in the launch checkout. With git enabled and no task worktree, also run the read-only `.seh/scripts/pr-state <task>`: the launch checkout may hold an old copy. A `BLOCKED:` from this check (for example no `gh`) is not a stop, as an exception to X3: go by the status you read, and say in the report that an existing pull request could not be checked.
 
 - **Finished**: status is the configured `done` string, `pr-state` prints `state: open` or `state: merged`, or the spec is only in `docs/archive/features/`. The task takes no more changes: write a design file and offer it as a new task (**After the Designer finishes**).
 - `pr-state` prints `local_branch:` and there is no task worktree: the current files are on that branch. `BLOCKED: <task> has work on local branch <name> — run /_runit <task> to continue it, or ask for a separate design file`.

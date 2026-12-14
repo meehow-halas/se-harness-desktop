@@ -69,7 +69,7 @@ VERDICT: rework | continue
 
 A `ux-a11y` rule listed under **Deviations from ux-a11y** in `docs/designs/ux-conventions.md` is not a violation (not must-fix, not a nit) when that file has `status: ready`. Match the rule by its quoted text (the pack file name there is a hint; generated rule files may be named differently). Any other rule, and a file with `status: draft`, change nothing.
 
-Ids are stable for the phase (`C2.1` stays `C2.1` on pass 2).
+Ids are stable for the phase (`C2.1` stays `C2.1` on pass 2). Numbering is shared by `must-fix` and `should-fix`, continuous from 1 within the phase. When the launch gives the highest id already used in the phase (pass 2, a fix round), number new findings after it.
 
 On **pass 2**: only leftover must-fix ids **or** must-fix **introduced by the fix**. Do not add `should-fix` or a new theme.
 

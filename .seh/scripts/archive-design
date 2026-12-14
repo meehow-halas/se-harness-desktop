@@ -69,20 +69,56 @@ is_tracked() {
   [ -n "$in_git" ] && git -C "$1" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1
 }
 
-# State of the launch copy: none, clean (committed there), dirty, untracked.
-launch=none
-if [ "$main" != "$here" ] && [ -f "$main/$rel" ]; then
-  if ! is_tracked "$main"; then
-    launch=untracked
-  elif [ -n "$(git -C "$main" status --porcelain -- "$rel")" ]; then
-    launch=dirty
+# Names in the frontmatter line `tasks: [a, b]`, one per line.
+design_tasks() {
+  awk '
+    NR == 1 && $0 !~ /^---[ \t\r]*$/ { exit }
+    NR > 1 && /^---[ \t\r]*$/ { exit }
+    /^tasks:/ { sub(/^tasks:/, ""); sub(/[ \t]#.*/, ""); gsub(/[][,"\047\r\t]/, " "); print }
+  ' "$1" | tr -s ' ' '\n' | sed '/^$/d'
+}
+
+# State of the copy in checkout $1: none, clean (committed there), dirty, untracked.
+copy_state() {
+  if [ ! -f "$1/$rel" ]; then
+    echo none
+  elif ! is_tracked "$1"; then
+    echo untracked
+  elif [ -n "$(git -C "$1" status --porcelain -- "$rel")" ]; then
+    echo dirty
   else
-    launch=clean
+    echo clean
   fi
+}
+
+# The launch checkout is the main one or a linked worktree of the user. Take the
+# one whose uncommitted copy names this task, else the main one.
+from=$main
+launch=none
+if [ "$main" != "$here" ]; then
+  launch=$(copy_state "$main")
+  seh_worktrees=$(abs_git_common_dir)/seh-worktrees/
+  while IFS= read -r dir; do
+    case $dir in
+      ''|"$seh_worktrees"*) continue ;;
+    esac
+    state=$(copy_state "$dir")
+    case $state in
+      dirty|untracked)
+        if design_tasks "$dir/$rel" | grep -Fxq -- "$task"; then
+          from=$dir
+          launch=$state
+          break
+        fi
+        ;;
+    esac
+  done <<EOT
+$(git worktree list --porcelain | sed -n 's/^worktree //p')
+EOT
 fi
 
 case $launch in
-  dirty|untracked) src=$main/$rel ;;
+  dirty|untracked) src=$from/$rel ;;
   *)
     if [ -f "$here/$rel" ]; then
       src=$here/$rel
@@ -93,15 +129,6 @@ case $launch in
     fi
     ;;
 esac
-
-# Names in the frontmatter line `tasks: [a, b]`, one per line.
-design_tasks() {
-  awk '
-    NR == 1 && $0 !~ /^---[ \t\r]*$/ { exit }
-    NR > 1 && /^---[ \t\r]*$/ { exit }
-    /^tasks:/ { sub(/^tasks:/, ""); sub(/[ \t]#.*/, ""); gsub(/[][,"\047\r\t]/, " "); print }
-  ' "$1" | tr -s ' ' '\n' | sed '/^$/d'
-}
 
 archived_in_dir() {
   for _f in "features/$2.feature.md" "prompt/$2.prompt.md" "feature-log/$2.log.md"; do
@@ -185,13 +212,13 @@ if is_tracked "$here"; then
 fi
 rm -f "${here:?}/${rel:?}"
 case $launch in
-  untracked) rm -f "${main:?}/${rel:?}" ;;
+  untracked) rm -f "${from:?}/${rel:?}" ;;
   dirty)
     # Staged but never committed: HEAD has nothing to restore.
-    if git -C "$main" cat-file -e "HEAD:$rel" 2>/dev/null; then
-      git -C "$main" restore --source=HEAD --worktree --staged -- "$rel"
+    if git -C "$from" cat-file -e "HEAD:$rel" 2>/dev/null; then
+      git -C "$from" restore --source=HEAD --worktree --staged -- "$rel"
     else
-      git -C "$main" rm -q -f -- "$rel"
+      git -C "$from" rm -q -f -- "$rel"
     fi
     ;;
 esac

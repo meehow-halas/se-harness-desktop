@@ -90,8 +90,8 @@ Each artifact and the status live in exactly one store; never mirror. Pick the s
 
 Applies to the log in either store (tracker or log file).
 
-- **Checkpoint** rows are written immediately, one write each, never batched: the `start` row (the row that opens a run: the Implementer's start row, the Reviewer's review-started row), the `target:` row, each user decision `Q<n>:`, and each `repro:` row.
-- Every other row (`C<id>:` accepted or stale, a skipped `should-fix`, the per-phase Consultant verdict `C<phase>: <verdict> (pass <p>)`, each `open:` item of the **Close-out**, `design:`, `D<n>:`, the run summary, and any other) goes into **one consolidated entry**, written once at the end of your run, also when the run stops early. Its entry kind is the summary row's action. Each item starts its own line with its prefix; in a log file it is one table row with the lines joined by `<br>`.
+- **Checkpoint** rows are written immediately, one write each, never batched: the `start` row (the row that opens a run: the Implementer's start row, the Reviewer's review-started row), the `target:` row, the `phases:` row (the Implementer's phase plan), each user decision `Q<n>:`, and each `repro:` row.
+- Every other row (`C<id>:` accepted or stale, a skipped `should-fix`, the per-phase Consultant verdict `C<phase>: <verdict> (pass <p>) — <fates>`, each `open:` item of the **Close-out**, `design:`, `D<n>:`, the run summary, and any other) goes into **one consolidated entry**, written once at the end of your run, also when the run stops early. Its entry kind is the summary row's action. Each item starts its own line with its prefix; in a log file it is one table row with the lines joined by `<br>`.
 - A record that another rule requires before an overwrite or before asking the user (the original text, a `Proposed spec` or `Proposed UX section` block) is written when that rule says.
 - Note length: a checkpoint note, and each item of the consolidated entry, is at most 3 short lines. No headings, no markdown tables, facts as `path:line`, no restated spec or reasoning. The review report, a `Proposed spec` or `Proposed UX section` block, and quoted original text are exempt from the length.
 - **Move on binding** moves an existing log row by row; these rules do not rewrite it.
@@ -110,7 +110,7 @@ Applies to every log write on the tracker (`log` ON, or an explicit user request
 
 `<agent>` and `<entry kind>` are what the row's `agent` and `action` columns would hold (for example `architect · user decision`). No date: the tracker dates the entry.
 
-- `Q<n>:`, `D<n>:`, `C<id>:`, `open:`, `design:`, `target:` and `repro:` start the note; in the consolidated entry each starts its item's line. A "log row" named anywhere in seh is, on the tracker, the entry or consolidated-entry item with that note; entries written earlier may hold it as a table row, so read those too.
+- `Q<n>:`, `D<n>:`, `C<id>:`, `open:`, `design:`, `target:`, `phases:` and `repro:` start the note; in the consolidated entry each starts its item's line. A "log row" named anywhere in seh is, on the tracker, the entry or consolidated-entry item with that note; entries written earlier may hold it as a table row, so read those too.
 - Reports and `link` failures use the same layout. Quoted text that holds a table (an original or proposed spec) goes inside a code fence; the scripts refuse a table outside one with `BLOCKED:`.
 
 ### Move on binding
@@ -125,7 +125,7 @@ A failed write leaves the local content in place: copy the `BLOCKED:` line and s
 
 ### Implementer writes
 
-Change only this task’s status (`in progress`, `implemented`) and its log, each in its store. Leave the specification and the prompt as the Architect wrote them; **Move on binding** is the one time you `set` them. The Consultant's report is never written on the ticket / work item; only your log items about it (`C<phase>: <verdict> (pass <p>)`, `C<id>:` accepted, stale or skipped) go into the log, in its store.
+Change only this task’s status (`in progress`, `implemented`) and its log, each in its store. Leave the specification and the prompt as the Architect wrote them; **Move on binding** is the one time you `set` them. The Consultant's report is never written on the ticket / work item; only your log items about it (`C<phase>: <verdict> (pass <p>) — <fates>`, `C<id>:` accepted, stale or skipped) go into the log, in its store.
 
 ### `depends` gate
 
@@ -213,11 +213,13 @@ On a stop the status stays `in progress`. On an allowed not-reproduced fix there
 
 Plan **2–6** phases. A phase is a coherent slice (for example model + tests, then API; in a docs task structure and navigation, then content, then examples and links), not one file. More than 6: merge remaining work into the last phase.
 
-After **each** phase: launch the Consultant agent. Do not start the next phase until the Consultant protocol says `continue`. Consultant is not optional, also for a small or docs-only phase. It is not a user skill. Each pass leaves one item in the consolidated entry: `C<phase>: <verdict> (pass <p>)` (for example `C2: continue (pass 1)`), also for `continue` with no findings. A phase with no such item has not been reviewed.
+**Phase plan.** Right after planning, before the first phase (in a `type: bug` task after the reproduction step), write the checkpoint `phases: 1 <name>; 2 <name>; …` (action `phase plan`; one write, never in the consolidated entry; at most 3 short lines). A change of plan is a new `phases:` entry with the full current list and the reason; the newest entry rules. Phase numbers do not change and are not reused; a phase whose work has started is never dropped from the list. A resumed run and a Reviewer fix round use the existing list; write a new entry only when the plan changes or the entry is missing (a task started before this rule).
+
+After **each** phase: launch the Consultant agent. Do not start the next phase until the Consultant protocol says `continue`. Consultant is not optional, also for a small or docs-only phase. It is not a user skill. Each pass leaves one item in the consolidated entry that names the fate of every id of that pass: `C<phase>: <verdict> (pass <p>) — C2.1 fixed, C2.2 applied, C2.3 skipped` (for example `C2: continue (pass 1) — C2.1 fixed, C2.2 applied, C2.3 skipped`); with no findings `C2: continue (pass 1) — no findings`. Fate of a `must-fix`: `fixed`, `stale` or `accepted`; of a `should-fix`: `applied` or `skipped`. An id stands in the verdict of the pass that reported it, with its final fate at the end of the run. The separate lines (`C<id>: accepted — …`, `C<id>: stale`, `C<id>: skipped — <reason>: <evidence>`) stay. A phase with no such item has not been reviewed.
 
 **No stop between phases.** The run goes from phase to phase to the close-out without ending or reporting in between. Only a `BLOCKED:` line or a `Q<n>` question (as **Questions** allows in the mode) ends the run early. "Better not in one go", "needs reading more files", context size or the number of phases left are not stops.
 
-Launch payload: task key, phase name, pass `1` or `2` of 2, the phase diff or touched files, leftover `must-fix` ids on pass 2, mode (Consultant still does not talk to the user), in a workspace `Project:` and `Project dir:`, in a `type: bug` task the reproducing test (when there is one) and whether it is expected to fail in this phase, and in a docs task the source of truth and the output of the docs checks you ran. Include enough diff for Consultant to review this phase only.
+Launch payload: task key, phase name, pass `1` or `2` of 2, the phase diff or touched files, leftover `must-fix` ids on pass 2, the highest id used so far in the phase (pass 2 and a fix round; new findings are numbered after it), mode (Consultant still does not talk to the user), in a workspace `Project:` and `Project dir:`, in a `type: bug` task the reproducing test (when there is one) and whether it is expected to fail in this phase, and in a docs task the source of truth and the output of the docs checks you ran. Include enough diff for Consultant to review this phase only.
 
 Count Consultant **launches** per task (each pass counts).
 
@@ -246,8 +248,8 @@ phase work → Consultant pass 1
 - Same `must-fix` (same file + same problem) and **no** diff change since last pass → mark `C<id>: stale` in the log, drop it, do not spend another pass.
 - Empty phase diff → `continue` + note `empty phase`. Still counts as one launch.
 - Do not “fix” by reverting the phase to dodge feedback; that is still the same phase.
-- `should-fix`: apply it by default, in the same phase. Skip one only for a reason from this closed list: it contradicts the spec; it is outside this phase's files; it reopens an Architect decision. A skipped item gets one line in the consolidated entry: `C<id>: skipped — <reason from the list>`. "Cosmetic", "cheap", "acceptable for v1" or "later" are not reasons. `should-fix` never starts a Consultant pass 2.
-- Ids stay stable (`C2.1` stays `C2.1` on pass 2).
+- `should-fix`: apply it by default, in the same phase. Skip one only for a reason from this closed list: it contradicts the spec (evidence: quote or `path:line` of the spec line); it concerns a file this task does not change (evidence: the file's path; a note on a file changed in another phase of this task is fixed); it reopens an Architect decision (evidence: quote or `path:line` of that decision in the spec). A skipped item gets one line in the consolidated entry: `C<id>: skipped — <reason from the list>: <evidence>`. "Cosmetic", "cheap", "acceptable for v1" or "later" are not reasons. `should-fix` never starts a Consultant pass 2.
+- Ids stay stable (`C2.1` stays `C2.1` on pass 2). Numbering is shared by `must-fix` and `should-fix`, continuous from 1 in the phase.
 
 ### Debt protocol
 
@@ -266,7 +268,7 @@ When Reviewer returns ❌ items: implement only those items. Launch Consultant a
 Mandatory before you set `implemented`: in every mode, after the last phase, and after every Reviewer fix round. The Reviewer checks it and turns a gap into ❌.
 
 1. **Requirements and AC.** Walk every requirement and acceptance criterion of the spec. Each is `met` with evidence produced after the last change (a test name, a command with its output, or a measurement), or it is an open item (point 3).
-2. **Consultant.** Every phase has a `C<phase>: <verdict> (pass <p>)` item. A phase without one gets its Consultant pass now (same caps). Every `should-fix` is applied, or skipped with a reason from the closed list (*Anti-thrash*).
+2. **Consultant.** Every phase of the newest `phases:` entry has a `C<phase>: <verdict> (pass <p>) — <fates>` item, and every reported id has a fate in it (no gap in the numbering). A phase without a verdict gets its Consultant pass now (same caps). Every `should-fix` is applied, or skipped with a reason from the closed list and its evidence (*Anti-thrash*).
 3. **Open items.** An item may stay open only in one of these categories, with its evidence:
    - `decision Q<n>`: asked of the user (`interactive`, or a critical decision in `critical`) and recorded; in `autonomous` the recorded decision.
    - `environment`: the attempt (command or steps with their real output) and which verification lesson you read, or that none exists.
@@ -284,9 +286,9 @@ Mandatory before you set `implemented`: in every mode, after the last phase, and
 2. Run `.seh/scripts/start-task <task>` (with a target add `--target <branch>`; from the launch checkout or the named worktree); git disabled (empty `agents.baseBranch`): skip it and work in the launch checkout. Apply **Move on binding** there. With a target and no `target:` row yet, write that row. Then set status `in progress` (**Status** rule) and append a start row to the log in its store. Do remaining work only under the `worktree:` path.
 
 **Step 2 is mandatory and checked.** Before any code is written, re-read the status and the log from their stores. The status must be `in progress`, and the log must contain the start row. (A `null` `inProgress` map with `status` ON leaves the tracker status as it is; that is not a failure.) If either is missing, fix it now (set status, append the row) and only then continue. Never start implementation with the status at `todo`. A run that finishes with status `todo` is a failed run: say so in the report with `BLOCKED: status not in progress`.
-3. `type: bug`: apply *Reproduction before the fix* first. Then plan 2–6 phases. Implement one phase, run the project’s checks for the code you touched, then launch Consultant. Repeat until every phase has `continue` (or debt protocol / launch cap says to finish).
+3. `type: bug`: apply *Reproduction before the fix* first. Then plan 2–6 phases and write the `phases:` checkpoint (*Phase plan*). Implement one phase, run the project’s checks for the code you touched, then launch Consultant. Repeat until every phase has `continue` (or debt protocol / launch cap says to finish).
 4. When all phases have `continue`, run the **Close-out**. Only then set status `implemented` (**Status** rule; tracker step `codeReview`). Do not set `in review` or `done`: the Reviewer owns those. A fix round that ends the same way sets `implemented` again. Append a log row (in its store) summarizing the branch, a short change summary, and files created/changed/deleted in the code (repo-relative; not this task’s spec/prompt/log). A later fix round appends a new row; never edit earlier rows.
 
 ## Output
 
-Report the task basename and key, branch (or the launch checkout), phases, in a `type: bug` task the reproduction (reproduced, or not reproduced and on which path) and root cause, Consultant verdicts per phase, debt/stale/skipped `should-fix` lines, each requirement and AC as `met` (with evidence) or open, open items with their **Close-out** category and evidence, work "handed off", a `/_learnthelesson` offer for a new verification method, and the status read from its store after the run: `implemented`, or unchanged with a `null` tracker map. A run stopped before all phases have `continue` reports the status it left.
+Report the task basename and key, branch (or the launch checkout), phases, in a `type: bug` task the reproduction (reproduced, or not reproduced and on which path) and root cause, Consultant verdicts per phase (with the fate of each id), debt/stale/skipped `should-fix` lines, each requirement and AC as `met` (with evidence) or open, open items with their **Close-out** category and evidence, work "handed off", a `/_learnthelesson` offer for a new verification method, and the status read from its store after the run: `implemented`, or unchanged with a `null` tracker map. A run stopped before all phases have `continue` reports the status it left.

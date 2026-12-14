@@ -6,9 +6,10 @@
 # missing, a changed CHANGELOG.md at the project root is added too. Otherwise
 # (false, invalid, or unreadable) nothing extra is added; listed paths always are.
 # Commit disabled in agents.git: UNCHANGED, unless --user-request carries the
-# user's explicit request. With the worktree operation also off, such a request
-# made on the base branch creates the task branch from HEAD in this checkout,
-# switches to it (uncommitted changes stay), and commits there.
+# user's explicit request. With the worktree operation also off and no seh
+# worktree for the task, such a request commits on the checked-out branch, whatever
+# its name. Only on the base branch it creates the task branch from HEAD in this
+# checkout, switches to it (uncommitted changes stay), and commits there.
 # No rebase, reset, or force.
 
 . "$(dirname "$0")/lib.sh"

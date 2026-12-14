@@ -1,6 +1,8 @@
 #!/bin/sh
 # open-pr <task> [--target <branch>] [--title <text>] [--body <text>] [--user-request <words>]
-# gh pr create --base <agents.baseBranch, or --target> --head <task>
+# gh pr create --base <agents.baseBranch, or --target> --head <task branch>
+# The head is the task's seh worktree branch, else with the worktree operation off
+# the checked-out branch (any name, never agents.baseBranch or the target), else <task>.
 # Does not merge the pull request. PR disabled in agents.git: UNCHANGED, unless
 # --user-request carries the user's explicit request.
 
