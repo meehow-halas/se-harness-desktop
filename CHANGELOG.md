@@ -38,6 +38,7 @@
 
 ### Fixed
 
+- 062-feature-session-view-state-files-changes (2026-12-16): A review note chosen in Changes whose file opens in Files shows a JSON file in Raw, as the note's jump does, not in Pretty (0.19.0)
 - 051-feature-active-worktree-list-terminal-focus: Worktrees tab: the current worktree no longer has a blue inset bar (it stays marked by the "current" badge, text not colour only) (0.16.0)
 - 061-feature-worktree-view-files-changes (2026-12-16): The Changes list scrolls instead of squeezing its cards; a Markdown file's leading YAML block shows line by line; a JSON note's jump opens Raw at its quoted line; focus rings of Changes rows, Files rows, review rows and Settings harness rows follow the element's radius (0.19.0)
 

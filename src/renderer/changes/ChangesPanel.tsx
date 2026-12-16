@@ -194,7 +194,7 @@ export interface ChangesPanelProps {
   vanishedNotice?: boolean;
   onWorktreeVanished?(): void;
   name: string;
-  onReveal(absolutePath: string): void;
+  onReveal(absolutePath: string, ref?: NoteRef): void;
   // The session's review notes (058), shared with Files; the insertion text goes through onInsertText.
   notes: ReviewNotesApi;
   // The session's live status string, for the insertion gate.
@@ -682,7 +682,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       setAnnounce(STRINGS.review.fileNotFound);
       return;
     }
-    onReveal(ref.absolutePath);
+    onReveal(ref.absolutePath, ref);
   }
 
   function onJumpNote(note: ReviewNote, anchor: HTMLElement | null): void {

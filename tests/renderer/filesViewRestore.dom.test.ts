@@ -7,6 +7,7 @@ import { viewScopeKey } from '../../src/renderer/worktrees/viewKey';
 import { filesViewState, setFilesFolders, setFilesPreview } from '../../src/renderer/worktrees/viewState';
 import type { FileEntryDto, ShellScopeDto } from '../../src/shared/api';
 import type { RevealRequest } from '../../src/shared/revealPath';
+import type { NoteRef } from '../../src/shared/reviewNotes';
 
 // 062: what a Files view remembers across its mounts and across scopes. The files bridge is a fake; the view state
 // store is the module-level one the panel reads on mount. Each test uses its own session ids.
@@ -18,13 +19,18 @@ const B: ShellScopeDto = { kind: 'session', id: 'view-b' };
 const KEY_A = viewScopeKey(A, null);
 const KEY_B = viewScopeKey(B, null);
 
+const SRC_APP: FileEntryDto[] = [
+  { name: 'main.ts', path: 'src/app/main.ts', absolutePath: `${ROOT}/src/app/main.ts`, kind: 'file', ignored: false },
+  { name: 'data.json', path: 'src/app/data.json', absolutePath: `${ROOT}/src/app/data.json`, kind: 'file', ignored: false },
+];
+
 const tree: Record<string, FileEntryDto[] | undefined> = {
   '': [
     { name: 'src', path: 'src', absolutePath: `${ROOT}/src`, kind: 'directory', ignored: false },
     { name: 'README.md', path: 'README.md', absolutePath: `${ROOT}/README.md`, kind: 'file', ignored: false },
   ],
   src: [{ name: 'app', path: 'src/app', absolutePath: `${ROOT}/src/app`, kind: 'directory', ignored: false }],
-  'src/app': [{ name: 'main.ts', path: 'src/app/main.ts', absolutePath: `${ROOT}/src/app/main.ts`, kind: 'file', ignored: false }],
+  'src/app': SRC_APP,
 };
 
 // Per-call overrides for the list bridge: a rejection for a folder, once or always.
@@ -183,7 +189,7 @@ describe('Files view restore (062)', () => {
       expect(filesViewState(KEY_A).preview).toBeNull();
       expect(container.querySelector('[role="alert"]')).toBeNull();
     } finally {
-      tree['src/app'] = [{ name: 'main.ts', path: 'src/app/main.ts', absolutePath: `${ROOT}/src/app/main.ts`, kind: 'file', ignored: false }];
+      tree['src/app'] = SRC_APP;
     }
   });
 
@@ -207,7 +213,7 @@ describe('Files view restore (062)', () => {
       await flush();
       expect(filesViewState(KEY_A).preview).toEqual(readme);
     } finally {
-      tree['src/app'] = [{ name: 'main.ts', path: 'src/app/main.ts', absolutePath: `${ROOT}/src/app/main.ts`, kind: 'file', ignored: false }];
+      tree['src/app'] = SRC_APP;
     }
   });
 
@@ -231,5 +237,27 @@ describe('Files view restore (062)', () => {
     await flush();
     await flush();
     expect(filesViewState(KEY_A).preview?.path).toBe('src/app/main.ts');
+  });
+
+  it('a note reveal from another pane opens the JSON file in Raw, as a note jump does', async () => {
+    readPreview.mockImplementation(async () => ({ kind: 'text', text: '{"a":1}', size: 7, mtimeMs: 0 }));
+    const ref: NoteRef = {
+      path: 'src/app/data.json',
+      absolutePath: `${ROOT}/src/app/data.json`,
+      startLine: 1,
+      endLine: 1,
+      side: 'new',
+      quote: [],
+      codeChanged: false,
+      kind: 'json',
+    };
+    const reveal: RevealRequest = { scopeKey: KEY_A, absolutePath: `${ROOT}/src/app/data.json`, token: 1, ref };
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(createElement(FilesPanel, { scope: A, name: 'n', mode: 'session', onInsert: () => undefined, onOpenInTerminal: () => undefined, reveal, onRevealSettled: () => undefined, notes: undefined }));
+    });
+    await flush();
+    await flush();
+    expect(container.querySelector('[data-view="json-raw"]')).not.toBeNull();
   });
 });

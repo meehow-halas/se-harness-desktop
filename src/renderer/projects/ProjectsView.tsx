@@ -51,6 +51,7 @@ import {
 } from '../shells/sessionLayout';
 import type { ShellScopeDto } from '../../shared/api';
 import type { RevealRequest } from '../../shared/revealPath';
+import type { NoteRef } from '../../shared/reviewNotes';
 import { hasShellDirectory, type ShellDirectoryRows } from '../shells/shellDirectory';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
@@ -819,10 +820,10 @@ export function ProjectsView() {
   }, [openSession]);
 
   // The Changes pane's path button (054): show the file in the session's Files pane. The request carries the session key.
-  function revealInFiles(absolutePath: string): void {
+  function revealInFiles(absolutePath: string, ref?: NoteRef): void {
     if (openSession === null) return;
     const scopeKey = `session:${openSession.id}`;
-    setRevealRequest((prev) => ({ scopeKey, absolutePath, token: (prev?.token ?? 0) + 1 }));
+    setRevealRequest((prev) => ({ scopeKey, absolutePath, token: (prev?.token ?? 0) + 1, ...(ref === undefined ? {} : { ref }) }));
     switchPaneKind('files');
   }
 

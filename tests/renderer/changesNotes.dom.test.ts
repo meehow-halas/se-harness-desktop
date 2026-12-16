@@ -227,7 +227,7 @@ describe('jump from a reference (058)', () => {
     await render(notes);
     await press(button(STRINGS.review.expand));
     await press(Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'lib/other.ts:1'));
-    expect(onReveal).toHaveBeenCalledWith(`${TOP}/lib/other.ts`);
+    expect(onReveal).toHaveBeenCalledWith(`${TOP}/lib/other.ts`, expect.objectContaining({ path: 'lib/other.ts' }));
     window.seh.files.readPreview = original;
   });
 });
@@ -678,7 +678,7 @@ describe('reference menu of a multi-file note (060)', () => {
     const items = await openMenu();
     expect(items.map((i) => i.textContent?.trim())).toEqual([`${FILE}:2-3`, expect.stringContaining('other/place.ts')]);
     await press(items[1]);
-    expect(onReveal).toHaveBeenCalledWith(OTHER_ABS);
+    expect(onReveal).toHaveBeenCalledWith(OTHER_ABS, expect.objectContaining({ absolutePath: OTHER_ABS }));
   });
 
   it('picking the place in Changes opens that file in Changes and does not reveal another file', async () => {

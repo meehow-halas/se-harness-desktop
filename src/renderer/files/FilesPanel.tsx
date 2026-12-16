@@ -279,6 +279,11 @@ function FilesPanelBody({
       pendingFocus.current = rel;
       selectOnly(rel);
       previewIfFile(entry);
+      // A note's reveal opens the note's view (Raw for JSON, as a jump does), so the note can be placed (062 fix).
+      if (reveal.ref !== undefined) {
+        jumpTokenRef.current += 1;
+        setJump({ ref: reveal.ref, token: jumpTokenRef.current });
+      }
       settle();
     })();
     return () => {

@@ -1,3 +1,4 @@
+import type { NoteRef } from './reviewNotes';
 // Maps an absolute path under a root to a root-relative path (054, Q1 option a). Pure: no file system access.
 // Returns '' for the root itself, null when the path lies outside the root, is not absolute, or has an empty, '.' or '..'
 // segment. A root of '/' is allowed.
@@ -19,4 +20,6 @@ export interface RevealRequest {
   scopeKey: string;
   absolutePath: string;
   token: number;
+  // The review note the request comes from (062 fix): the Files preview opens it in the view that can place the note.
+  ref?: NoteRef;
 }
