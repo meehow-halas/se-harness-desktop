@@ -7,6 +7,10 @@ import type { ReviewNotesApi } from './useReviewNotes';
 export interface SessionChangesPaneProps {
   notes: ReviewNotesApi;
   scope: ShellScopeDto;
+  worktree: string | null;
+  onWorktreeChange(path: string | null): void;
+  vanishedNotice: boolean;
+  onWorktreeVanished(): void;
   name: string;
   onReveal(absolutePath: string): void;
   inputStatus: string | undefined;
@@ -14,10 +18,14 @@ export interface SessionChangesPaneProps {
 }
 
 export function SessionChangesPane(props: SessionChangesPaneProps) {
-  const { notes, scope, name, onReveal, inputStatus, onInsertText } = props;
+  const { notes, scope, worktree, onWorktreeChange, vanishedNotice, onWorktreeVanished, name, onReveal, inputStatus, onInsertText } = props;
   return (
     <ChangesPanel
       scope={scope}
+      worktree={worktree}
+      onWorktreeChange={onWorktreeChange}
+      vanishedNotice={vanishedNotice}
+      onWorktreeVanished={onWorktreeVanished}
       name={name}
       onReveal={onReveal}
       notes={notes}

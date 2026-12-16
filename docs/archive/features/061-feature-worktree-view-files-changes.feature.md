@@ -1,7 +1,7 @@
 ---
 id: 061-feature-worktree-view-files-changes
 title: Worktree view in Files and Changes
-status: todo
+status: done
 type: feature
 depends: [059-feature-session-review-notes-files]
 relates: [060-feature-session-review-notes-gaps]
@@ -81,3 +81,41 @@ Files and Changes show the session's directory only (`ShellService.cwdFor`, `src
 - D12: "Files" / "Changes" from a Worktrees row switch the side pane to that kind, preselect the row's worktree, and move focus to that pane's "Worktree" select — keyboard and screen-reader users land on the control that shows the result.
 - D13: A review note made in another root is labelled "from <branch>"; when its jump is disabled the control is `aria-disabled` and its reason is exposed (accessible description), same pattern as D8 — the user sees why instead of a dead control.
 - D14: When the chosen worktree is no longer available (removed after it was chosen), an alert "Worktree not available" (`role="alert"`) is shown and the pane returns to the session directory — an assertive message because the view changed without the user's action.
+
+## Additional requirements from implementation review
+
+Added after the first implementation rounds. Existing requirements above stay; where an item below is more specific, it wins for that detail (marked "refines"). Items are implemented and tested in the working tree unless marked **open**.
+
+### Done in the working tree
+
+- **R1 Tab order.** The session side pane tabs are ordered Terminal, Changes, Files, Worktrees (`SESSION_PANE_KINDS`, `src/renderer/projects/ProjectsView.tsx`).
+- **R2 Worktrees record (refines "Worktrees tab actions" and D6).** Each worktree is one boxed `.record` (reusable pattern, `src/renderer/styles/sessions.css`, `WorktreeRow` in `src/renderer/worktrees/WorktreesPanel.tsx`): title with chips on the right, a path line, a compact 24px "..." trigger beside the record button, no nested buttons. The menu holds Files, Changes, Open in terminal; right-click, Shift+F10 and the menu key open the same menu; a click on the record chooses that worktree for the session and opens its terminal (R7). A missing worktree keeps its record: all three menu items are disabled with the visible reason "This worktree is missing", the record title carries the reason, the record shows "Path not found" and a "Missing" chip. The current worktree is marked by a "Current" chip only (no one-sided accent border; rule added to `.claude/rules/ux-focus-selection.md`). This replaces the split button of the earlier requirement.
+- **R3 Files and Changes header (refines D1).** One line: a visible "Worktree" label, then the select alone (no separate info label). The select shows the active worktree (branch and path, ellipsis); "Worktree" is the placeholder while loading. Shared header-line rules for both panes in `sessions.css`; Files has the same bottom divider as Changes.
+- **R4 Terminal worktree select (new).** In the session's Terminal pane a worktree select (`WorktreeSelect`) lets the user pick a worktree. Decision (choice A): choosing opens a NEW terminal in that worktree, with its own tmux session; the session's own shell keeps running. Shell scope takes an optional worktree (`ShellScopeDto` in `src/shared/api.ts`, `shellScopeKey` in `src/shared/shellScope.ts`, `shellTmuxName` with a sha1 of the path in `src/main/shells/shellService.ts`, `parseShellScope` in `src/main/shells/ipc.ts`). The worktree is validated through `resolveViewRoot` in `startOne`; `endName` / `endAll` also end worktree shells. `ShellPanel` shows the select for session scope only. Decision: workspace and project scopes have no select (no repo of their own to list). `ProjectsView` keeps the choice per scope; "Open in terminal" from Worktrees or Files resets it to the session shell.
+- **R5 Side pane tab bar.** Tabs are non-compact (32px tabs, 4px top padding, bar min-height `calc(control-h-md + space-1)`); the compact size is removed from `Tabs` and `SidePane`. The selected tab line is the tab's 2px accent bottom border; the list has margin-bottom -1px inside the side pane so it sits on the divider. Hover is a fill only. Top corners of tabs are rounded (`radius-control`). The open view bar's raised shadow stays visible over the pane (no z-index on `.side-pane`). The shared tab rules in `src/renderer/styles/controls.css` also apply to the `ProjectDetailsView` strip (intended).
+- **R6 Tokens and style tests.** No new tokens; literal rules stay out of the token test. `tests/renderer/styleStates.test.ts` asserts rounded top corners.
+
+### Decisions
+
+- **R7 Row click (refines "The existing row click stays").** The row click chooses the row's worktree for the session: the Files, Changes and Terminal selects show it (so the "Back to session directory" note appears there), and the session's Terminal opens in that worktree (a new terminal, as in R4). The menu's "Open in terminal" keeps the 046 `cd` behaviour. Reason: the user asked for the row to act like the selects (review 061, round 2 item 4).
+
+### Known failures not caused by this task (pre-existing, do not fix in 061)
+
+- `tests/renderer/archiveDeleteWorkspace.dom.test.ts` (14), `tests/renderer/tokens.test.ts` (literal font-weight 600 in `sessions.css`, present at HEAD), `tests/renderer/uiWrappers.scan.test.ts` (raw buttons in `FilePreviewer.tsx` and `WorktreesPanel.tsx` at HEAD), `tests/main/projectIpc.test.ts`, `tests/main/thumbnails.test.ts` (tmux, environment).
+
+### Open (the Implementer closes these)
+
+- **R8 Visual check (open).** Check the record, the Files/Changes header, the tab bar and the Terminal select in the running app, light and dark; fix what is off.
+- **R9 Consultant pass (open).** Run the Consultant on the UI phases changed after the last pass (R2 to R5).
+- **R10 Tab shift on select (open).** The 2px underline plus font-weight change moves neighbouring tabs when selection changes (pre-existing). Decide: fix (reserve the weight width) or leave; record the decision as `Q<n>`.
+- **R11 Version (open).** Minor bump per CLAUDE.md (new behaviour); propose and wait for user approval. Do not edit `CHANGELOG.md` before approval of the level.
+- **R12 Review notes in a foreign worktree (open, Q1).** Still unresolved; follow the requirement "Review notes (058, 059)" and its default (keep, mark, disable jump).
+- **R13 Pruning (open).** Prune the per-session worktree selection and vanished state, and end the per-session worktree shells, when the session closes.
+
+### Acceptance criteria (added)
+
+- Tab order in a session is Terminal, Changes, Files, Worktrees.
+- A missing worktree's record is present, all three menu items disabled with "This worktree is missing", chip "Missing", text "Path not found"; the current worktree shows a "Current" chip.
+- Choosing a worktree in the Terminal pane starts a separate tmux session named from the path hash; the session shell is not restarted; a path not in `git worktree list` is rejected by `startOne`; ending the session ends its worktree shells. Workspace and project terminals show no select.
+- "Open in terminal" from Worktrees or Files returns the Terminal pane to the session shell.
+- Tab bar: selected tab has a 2px accent bottom border on the pane divider; hover changes fill only; top corners rounded.

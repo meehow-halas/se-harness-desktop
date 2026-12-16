@@ -80,7 +80,6 @@ export function SidePane({
       {onKindChange ? (
         <Tabs
           label={STRINGS.files.switchLabel}
-          compact
           items={(kinds.includes(kind) ? kinds : [kind, ...kinds]).map((value) => ({ id: value, label: kindLabel(value), title: kindTooltip(value, platform) }))}
           selectedId={kind}
           onSelectionChange={(id) => onKindChange(id as SidePaneKind)}

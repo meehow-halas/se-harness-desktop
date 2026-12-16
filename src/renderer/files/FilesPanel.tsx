@@ -9,10 +9,13 @@ import { FilePreviewer } from './FilePreviewer';
 import type { ReviewNotesApi } from '../notes/useReviewNotes';
 import { ReviewNotesBar } from '../notes/ReviewNotesBar';
 import { insertNotesThroughGate } from '../notes/insertNotes';
-import { refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
+import { isForeignNote, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
 import { FilesSplit } from './FilesSplit';
 import { refreshStaleNotes, type SourceState } from './filesStale';
 import { terminalDirectoryOf } from './terminalTarget';
+import { viewScopeKey } from '../worktrees/viewKey';
+import { ForeignWorktreeBar, WorktreeSelect } from '../worktrees/WorktreeSelect';
+import type { WorktreeEntryDto } from '../../shared/worktrees';
 import {
   FILES_DRAG_TYPE,
   entryAccessibleName,
@@ -44,8 +47,19 @@ export function FilesPanel({
   notes,
   inputStatus,
   onInsertText,
+  worktree = null,
+  onWorktreeChange,
+  vanishedNotice = false,
+  onWorktreeVanished,
 }: {
   scope: ShellScopeDto;
+  // The chosen worktree's path (061); null is the scope's own root. The pane is remounted when it changes.
+  worktree?: string | null;
+  // Choosing a worktree in the select (061); the owner keeps it per session.
+  onWorktreeChange?(path: string | null): void;
+  // The alert of a chosen worktree that disappeared, and the reset it causes (061, D14); owned by the caller.
+  vanishedNotice?: boolean;
+  onWorktreeVanished?(): void;
   name: string;
   mode: 'session' | 'scope';
   // Inserts absolute paths into the harness input; present only in session mode.
@@ -61,7 +75,7 @@ export function FilesPanel({
   inputStatus?: string;
   onInsertText?(text: string): void;
 }) {
-  const key = `${scope.kind}:${scope.id}`;
+  const key = viewScopeKey(scope, worktree);
   const [dirs, setDirs] = useState<Record<string, DirState | undefined>>({});
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(expandedByScope.get(key) ?? []));
   const [selected, setSelected] = useState<string[]>([]);
@@ -70,6 +84,8 @@ export function FilesPanel({
   // The file the previewer shows (032): set by selecting a file; a folder never changes it.
   const [previewEntry, setPreviewEntry] = useState<FileEntryDto | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // The worktree entry the select shows (061), for the foreign-worktree note.
+  const [viewEntry, setViewEntry] = useState<WorktreeEntryDto | null>(null);
   const treeRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   // The latest notes for callbacks that run after an await.
@@ -102,7 +118,7 @@ export function FilesPanel({
       setDirs((d) => ({ ...d, [path]: { kind: 'loading' } }));
       let next: DirState;
       try {
-        next = { kind: 'loaded', entries: sortEntries(await window.seh.files.list(scope, path)) };
+        next = { kind: 'loaded', entries: sortEntries(await window.seh.files.list(scope, path, worktree)) };
       } catch (err) {
         next = { kind: 'error', reason: reasonOf(err) };
       }
@@ -118,7 +134,7 @@ export function FilesPanel({
     let cancelled = false;
     void readFolder('').then((state) => {
       if (cancelled || state.kind !== 'loaded') return;
-      void window.seh.files.watch(scope, '').catch(() => undefined);
+      void window.seh.files.watch(scope, '', worktree).catch(() => undefined);
       for (const path of expandedByScope.get(key) ?? []) {
         void readFolder(path).then((restored) => {
           if (cancelled) return;
@@ -129,7 +145,7 @@ export function FilesPanel({
               return copy;
             });
           } else {
-            void window.seh.files.watch(scope, path).catch(() => undefined);
+            void window.seh.files.watch(scope, path, worktree).catch(() => undefined);
           }
         });
       }
@@ -143,7 +159,7 @@ export function FilesPanel({
       cancelled = true;
       stop();
       // Hiding the pane or leaving the view releases every watch (031 architecture).
-      for (const path of ['', ...expandedRef.current]) void window.seh.files.unwatch(scope, path).catch(() => undefined);
+      for (const path of ['', ...expandedRef.current]) void window.seh.files.unwatch(scope, path, worktree).catch(() => undefined);
     };
     // The scope is the key: a new scope gets a new panel from the parent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -156,7 +172,7 @@ export function FilesPanel({
   function expand(path: string) {
     setExpanded((set) => new Set(set).add(path));
     void readFolder(path).then((state) => {
-      if (state.kind === 'loaded') void window.seh.files.watch(scope, path).catch(() => undefined);
+      if (state.kind === 'loaded') void window.seh.files.watch(scope, path, worktree).catch(() => undefined);
     });
   }
 
@@ -166,7 +182,7 @@ export function FilesPanel({
       copy.delete(path);
       return copy;
     });
-    void window.seh.files.unwatch(scope, path).catch(() => undefined);
+    void window.seh.files.unwatch(scope, path, worktree).catch(() => undefined);
   }
 
   // Refresh re-reads the root and every expanded folder; a selected item that no longer exists is dropped.
@@ -212,7 +228,7 @@ export function FilesPanel({
       settle();
     };
     void (async () => {
-      const rel = await window.seh.files.relativeTo(scope, reveal.absolutePath).catch(() => null);
+      const rel = await window.seh.files.relativeTo(scope, reveal.absolutePath, worktree).catch(() => null);
       if (cancelled) return settle();
       if (rel === null || rel === '') return fail();
       const segments = rel.split('/');
@@ -233,7 +249,7 @@ export function FilesPanel({
       if (entry === undefined) return fail();
       setNotice(null);
       setExpanded((set) => new Set([...set, ...toExpand]));
-      for (const dir of toExpand) void window.seh.files.watch(scope, dir).catch(() => undefined);
+      for (const dir of toExpand) void window.seh.files.watch(scope, dir, worktree).catch(() => undefined);
       pendingFocus.current = rel;
       selectOnly(rel);
       previewIfFile(entry);
@@ -409,7 +425,7 @@ export function FilesPanel({
     jumpTokenRef.current += 1;
     const token = jumpTokenRef.current;
     try {
-      await window.seh.files.readPreview(scope, ref.path);
+      await window.seh.files.readPreview(scope, ref.path, worktree);
     } catch {
       if (token === jumpTokenRef.current) setBarWarning({ text: STRINGS.review.fileNotFound, tone: 'warning' });
       return;
@@ -462,10 +478,10 @@ export function FilesPanel({
   // Reads a file of the session's folder for the stale check (059). Outside the folder, or not text: skipped. A file that
   // is gone: missing. Any other failure is skipped too, so a transient error never marks a reference changed.
   async function loadSource(absolutePath: string): Promise<SourceState> {
-    const rel = await window.seh.files.relativeTo(scope, absolutePath).catch(() => null);
+    const rel = await window.seh.files.relativeTo(scope, absolutePath, worktree).catch(() => null);
     if (rel === null) return { kind: 'skip' };
     try {
-      const preview = await window.seh.files.readPreview(scope, rel);
+      const preview = await window.seh.files.readPreview(scope, rel, worktree);
       return preview.kind === 'text' ? { kind: 'text', lines: preview.text.split('\n') } : { kind: 'skip' };
     } catch (err) {
       return /ENOENT|File not found|FILE_NOT_FOUND/.test(reasonOf(err)) ? { kind: 'missing' } : { kind: 'skip' };
@@ -496,7 +512,7 @@ export function FilesPanel({
       await queueStale(async () => {
         const current = notesRef.current ?? [];
         const list = ids === null ? current : current.filter((n) => ids.includes(n.id));
-        const fresh = await refreshStaleNotes(list, loadSource);
+        const fresh = await refreshStaleNotes(list, loadSource, isForeignNote);
         storeChanged(list, fresh);
         // The notes as they are after the check: a note deleted meanwhile is not inserted; an edited one inserts its
         // current text, with the references the check just gave it.
@@ -519,7 +535,7 @@ export function FilesPanel({
       const current = notesRef.current ?? [];
       const list = current.filter((n) => n.refs.some((r) => r.absolutePath === absolutePath));
       if (list.length === 0) return;
-      storeChanged(list, await refreshStaleNotes(list, loadSource));
+      storeChanged(list, await refreshStaleNotes(list, loadSource, isForeignNote));
     }).catch(() => undefined);
   }
 
@@ -541,10 +557,26 @@ export function FilesPanel({
 
   return (
     <div className="files-panel" ref={panelRef}>
+      {session ? (
+        <>
+          <WorktreeSelect
+            scope={scope}
+            value={worktree}
+            onChange={(path) => onWorktreeChange?.(path)}
+            onResolved={setViewEntry}
+            vanishedNotice={vanishedNotice}
+            onVanished={() => onWorktreeVanished?.()}
+          />
+          {worktree !== null ? (
+            <ForeignWorktreeBar branch={viewEntry?.branch ?? worktree} onBack={() => onWorktreeChange?.(null)} />
+          ) : null}
+        </>
+      ) : null}
       <FilesSplit
         preview={
           <FilePreviewer
             scope={scope}
+            worktree={worktree}
             entry={previewEntry}
             notes={session ? notes : undefined}
             inputStatus={inputStatus}

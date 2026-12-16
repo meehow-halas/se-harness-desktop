@@ -301,6 +301,8 @@ export type ShellScopeKind = 'session' | 'workspace' | 'project';
 export interface ShellScopeDto {
   kind: ShellScopeKind;
   id: string;
+  // A worktree of the session's repository (061): the shell runs there and is a shell of its own. Absolute path, or null/absent.
+  worktree?: string | null;
 }
 export type ShellStateDto = 'absent' | 'running' | 'exited';
 export interface ShellStartDto {
@@ -344,13 +346,14 @@ export type FilePreviewDto =
   | { kind: 'image'; mime: string; dataUrl: string; size: number; mtimeMs: number }
   | { kind: 'none'; reason: 'binary' | 'too-large'; size: number; mtimeMs: number; limit: number };
 export interface FilesApi {
-  list(scope: ShellScopeDto, relPath: string): Promise<FileEntryDto[]>;
-  readPreview(scope: ShellScopeDto, relPath: string): Promise<FilePreviewDto>;
+  // worktree (061): an absolute worktree path of the scope's repository, or null for the scope's root; validated in main.
+  list(scope: ShellScopeDto, relPath: string, worktree?: string | null): Promise<FileEntryDto[]>;
+  readPreview(scope: ShellScopeDto, relPath: string, worktree?: string | null): Promise<FilePreviewDto>;
   // 054: the path of an absolute file under the scope's root, relative to it; null when the file lies outside the root.
   // The absolute path must already be resolved (no symbolic link on the way): Changes passes its git top-level path.
-  relativeTo(scope: ShellScopeDto, absolutePath: string): Promise<string | null>;
-  watch(scope: ShellScopeDto, relPath: string): Promise<void>;
-  unwatch(scope: ShellScopeDto, relPath: string): Promise<void>;
+  relativeTo(scope: ShellScopeDto, absolutePath: string, worktree?: string | null): Promise<string | null>;
+  watch(scope: ShellScopeDto, relPath: string, worktree?: string | null): Promise<void>;
+  unwatch(scope: ShellScopeDto, relPath: string, worktree?: string | null): Promise<void>;
   onChanged(listener: (event: FilesChangedEvent) => void): () => void;
   // The absolute path of a File dropped from the OS (041). A sandboxed renderer cannot read it, so the preload resolves it.
   pathForFile(file: File): string;
@@ -358,11 +361,11 @@ export interface FilesApi {
 
 // The Changes pane (050): git changed files of the session's repository. Git runs in the main process only.
 export interface ChangesApi {
-  status(scope: ShellScopeDto): Promise<ChangesSnapshotDto>;
-  diff(scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean): Promise<ChangeDiffDto>;
-  commit(scope: ShellScopeDto, message: string): Promise<ChangeActionResultDto>;
-  push(scope: ShellScopeDto): Promise<ChangeActionResultDto>;
-  commitAndPush(scope: ShellScopeDto, message: string): Promise<ChangeActionResultDto>;
+  status(scope: ShellScopeDto, worktree?: string | null): Promise<ChangesSnapshotDto>;
+  diff(scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null): Promise<ChangeDiffDto>;
+  commit(scope: ShellScopeDto, message: string, worktree?: string | null): Promise<ChangeActionResultDto>;
+  push(scope: ShellScopeDto, worktree?: string | null): Promise<ChangeActionResultDto>;
+  commitAndPush(scope: ShellScopeDto, message: string, worktree?: string | null): Promise<ChangeActionResultDto>;
 }
 
 // The Worktrees pane (051): the git worktrees of the session's repository, read-only. Git runs in the main process only.

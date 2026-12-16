@@ -925,7 +925,9 @@ dialog h3,
 .tree-node:hover,
 .tree-node.selected,
 .changes-item__head:hover,
-.worktrees-row:hover {
+.record:hover,
+.record:has([aria-expanded='true']),
+.record[data-selected='true'] {
   --chip-fill: var(--color-chip-bg-on-row);
   --chip-text: var(--color-fg);
 }

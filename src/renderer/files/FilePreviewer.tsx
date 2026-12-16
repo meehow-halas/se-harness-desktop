@@ -19,6 +19,7 @@ import { highlightCode } from './codeHighlight';
 import { renderMarkdown } from './markdownPreview';
 import { prettyJson } from './jsonView';
 import { textPreviewKindFor } from './previewKind';
+import { viewScopeKey } from '../worktrees/viewKey';
 
 // A stable empty list: a new array each render would re-run the layout effects that depend on it.
 const NO_REFS: NoteRef[] = [];
@@ -57,6 +58,7 @@ function parentOf(path: string): string {
 
 export function FilePreviewer({
   scope,
+  worktree = null,
   entry,
   notes,
   inputStatus,
@@ -71,6 +73,8 @@ export function FilePreviewer({
   onMarkerDelete,
 }: {
   scope: ShellScopeDto;
+  // The chosen worktree's path (061); null is the scope's root.
+  worktree?: string | null;
   entry: FileEntryDto | null;
   // The session's review notes (059). Absent in workspace and project Files: no note action there.
   notes?: ReviewNotesApi;
@@ -111,7 +115,7 @@ export function FilePreviewer({
   const requestRef = useRef(0);
   const loadingTimerRef = useRef<number | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const scopeKey = `${scope.kind}:${scope.id}`;
+  const scopeKey = viewScopeKey(scope, worktree);
   const entryPath = entry?.path ?? null;
 
   // Loads the shown file. `silent` keeps the current content on screen (a refresh after a change on disk).
@@ -133,7 +137,7 @@ export function FilePreviewer({
       }, LOADING_DELAY_MS);
     }
     try {
-      const data = await window.seh.files.readPreview(scope, path);
+      const data = await window.seh.files.readPreview(scope, path, worktree);
       if (requestRef.current !== id) return;
       clearLoadingTimer();
       setContent({ state: 'ready', data });
@@ -365,7 +369,7 @@ export function FilePreviewer({
   }
 
   async function displayPath(absolute: string): Promise<string> {
-    const rel = await window.seh.files.relativeTo(scopeRef.current, absolute).catch(() => null);
+    const rel = await window.seh.files.relativeTo(scopeRef.current, absolute, worktree).catch(() => null);
     return rel ?? absolute;
   }
 
@@ -474,7 +478,7 @@ export function FilePreviewer({
     const current = notesRef.current;
     const composer = current?.composer;
     if (current === undefined || composer === null || composer === undefined) return;
-    const note = { id: crypto.randomUUID(), text: current.draft, refs: composer.refs };
+    const note: ReviewNote = { id: crypto.randomUUID(), text: current.draft, refs: composer.refs, worktree };
     const list = [...current.state.notes, note];
     current.add(note);
     current.setDraft('');

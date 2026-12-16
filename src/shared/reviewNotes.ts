@@ -44,6 +44,15 @@ export interface ReviewNote {
   // The note text; empty allowed (the note then inserts the reference only).
   text: string;
   refs: NoteRef[];
+  // The worktree the note was made in (its path); null is the session's own folder. Absent in notes stored before 061
+  // means null. The references are checked and opened in that worktree only.
+  worktree?: string | null;
+}
+
+// A note made in a worktree other than the session's folder, where the agent works (061): its reference is shown and
+// marked, but not opened or checked against files here. The shown worktree does not matter.
+export function isForeignNote(note: ReviewNote): boolean {
+  return typeof note.worktree === 'string';
 }
 
 export const MAX_QUOTE_LINES = 10;
@@ -95,9 +104,11 @@ export function noteBlock(note: ReviewNote, number: number): string {
   const refs = note.refs.map(refLabel).join(', ');
   const removed = note.refs.some((ref) => ref.quote.some((line) => line.type === 'remove'));
   const header = `${number}. ${refs}${removed ? ' (removed lines)' : ''}`;
+  // A note made in a chosen worktree names it: the agent works in the session's folder, so the file may be elsewhere (061).
+  const worktree = typeof note.worktree === 'string' ? [`Worktree: ${sanitizeLine(note.worktree)}`] : [];
   const quote = note.refs.flatMap((ref) => quoteBlock(ref.quote));
   const text = sanitizeText(note.text).replace(/\s+$/, '');
-  return [header, ...quote, ...(text === '' ? [] : [text])].join('\n');
+  return [header, ...worktree, ...quote, ...(text === '' ? [] : [text])].join('\n');
 }
 
 // The text inserted into the harness for the given notes, numbered in the order given. No trailing newline: the
@@ -332,11 +343,13 @@ export function parseStoredNotes(value: unknown): ReviewNote[] {
   const notes: ReviewNote[] = [];
   for (const item of value) {
     if (!isRecord(item)) continue;
-    const { id, text, refs } = item;
+    const { id, text, refs, worktree } = item;
     if (typeof id !== 'string' || typeof text !== 'string' || !Array.isArray(refs)) continue;
     const parsedRefs = refs.map(parseRef).filter(isNoteRef);
     if (parsedRefs.length === 0 || parsedRefs.length !== refs.length) continue;
-    notes.push({ id, text, refs: parsedRefs });
+    const note: ReviewNote = { id, text, refs: parsedRefs };
+    if (typeof worktree === 'string' || worktree === null) note.worktree = worktree;
+    notes.push(note);
   }
   return notes;
 }

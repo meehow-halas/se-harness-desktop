@@ -37,6 +37,7 @@ async function render(element: ReactElement): Promise<void> {
 function fakeBridge(projects: Record<string, unknown>): void {
   const pending = () => new Promise<never>(() => undefined);
   (window as { seh?: unknown }).seh = {
+    worktrees: { list: async () => ({ state: 'ok', message: null, entries: [] }) },  // 061: the view's select reads the list
     projects,
     sessions: {},
     uiState: { get: async (_key: string, fallback: unknown) => fallback, set: async () => undefined },

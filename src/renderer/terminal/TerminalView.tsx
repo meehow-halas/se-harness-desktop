@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
+import { shellScopeKey } from '../../shared/shellScope';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -37,7 +38,7 @@ export function sessionChannel(sessionId: string): TerminalChannel {
 }
 
 export function shellChannel(scope: ShellScopeDto): TerminalChannel {
-  const key = `${scope.kind}:${scope.id}`;
+  const key = shellScopeKey(scope);
   return {
     input: (data) => window.seh.openShells.input(key, data),
     resize: (cols, rows) => window.seh.openShells.resize(key, cols, rows),

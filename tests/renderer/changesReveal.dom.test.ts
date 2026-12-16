@@ -57,6 +57,7 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
   (window as { seh?: unknown }).seh = {
+    worktrees: { list: async () => ({ state: 'ok', message: null, entries: [] }) },  // 061: the view's select reads the list
     changes: {
       status: async () => snapshot,
       diff: async () => ({ kind: 'binary' }),

@@ -120,22 +120,29 @@ const api: SehApi = {
       ipcRenderer.invoke(IPC.sessionsVisibility, { sessionId, windowFocused }),
   },
   changes: {
-    status: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.changesStatus, scope),
-    diff: (scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean) =>
-      ipcRenderer.invoke(IPC.changesDiff, scope, path, origPath, untracked),
-    commit: (scope: ShellScopeDto, message: string) => ipcRenderer.invoke(IPC.changesCommit, scope, message),
-    push: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.changesPush, scope),
-    commitAndPush: (scope: ShellScopeDto, message: string) => ipcRenderer.invoke(IPC.changesCommitPush, scope, message),
+    status: (scope: ShellScopeDto, worktree?: string | null) => ipcRenderer.invoke(IPC.changesStatus, scope, worktree ?? null),
+    diff: (scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.changesDiff, scope, path, origPath, untracked, worktree ?? null),
+    commit: (scope: ShellScopeDto, message: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.changesCommit, scope, message, worktree ?? null),
+    push: (scope: ShellScopeDto, worktree?: string | null) => ipcRenderer.invoke(IPC.changesPush, scope, worktree ?? null),
+    commitAndPush: (scope: ShellScopeDto, message: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.changesCommitPush, scope, message, worktree ?? null),
   },
   worktrees: {
     list: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.worktreesList, scope),
   },
   files: {
-    list: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesList, scope, relPath),
-    readPreview: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesReadPreview, scope, relPath),
-    relativeTo: (scope: ShellScopeDto, absolutePath: string) => ipcRenderer.invoke(IPC.filesRelativeTo, scope, absolutePath),
-    watch: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesWatch, scope, relPath),
-    unwatch: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesUnwatch, scope, relPath),
+    list: (scope: ShellScopeDto, relPath: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.filesList, scope, relPath, worktree ?? null),
+    readPreview: (scope: ShellScopeDto, relPath: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.filesReadPreview, scope, relPath, worktree ?? null),
+    relativeTo: (scope: ShellScopeDto, absolutePath: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.filesRelativeTo, scope, absolutePath, worktree ?? null),
+    watch: (scope: ShellScopeDto, relPath: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.filesWatch, scope, relPath, worktree ?? null),
+    unwatch: (scope: ShellScopeDto, relPath: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.filesUnwatch, scope, relPath, worktree ?? null),
     pathForFile: (file: File) => webUtils.getPathForFile(file),
     onChanged: (listener: (event: FilesChangedEvent) => void) => {
       const wrapped = (_event: IpcRendererEvent, payload: FilesChangedEvent): void => listener(payload);

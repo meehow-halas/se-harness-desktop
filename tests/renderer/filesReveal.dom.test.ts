@@ -50,6 +50,7 @@ beforeEach(() => {
   gate = null;
   relativeTo = (abs) => (abs.startsWith(`${ROOT}/`) ? abs.slice(ROOT.length + 1) : null);
   (window as { seh?: unknown }).seh = {
+    worktrees: { list: async () => ({ state: 'ok', message: null, entries: [] }) },  // 061: the view's select reads the list
     settings: {
       get: async (_key: string, fallback: unknown) => fallback,
       set: async () => undefined,

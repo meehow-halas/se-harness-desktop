@@ -36,6 +36,7 @@ beforeEach(() => {
     throw new Error('FILE_NOT_FOUND');
   });
   (window as { seh?: unknown }).seh = {
+    worktrees: { list: async () => ({ state: 'ok', message: null, entries: [] }) },  // 061: the view's select reads the list
     settings: { get: async (_key: string, fallback: unknown) => fallback, set: async () => undefined },
     files: {
       list: async () => [README],
@@ -118,7 +119,7 @@ describe('Files jump from the shared list (059)', () => {
       ref?.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(readPreview).toHaveBeenCalledWith(SCOPE, 'README.md');
+    expect(readPreview).toHaveBeenCalledWith(SCOPE, 'README.md', null);  // 061: null = the scope's own root
     expect(container.textContent).toContain(STRINGS.review.fileNotFound);
     // The previewer keeps its empty state: no file was opened.
     expect(container.querySelector('.files-preview')?.getAttribute('data-view')).toBe('idle');
@@ -164,7 +165,7 @@ describe('Files jump from the shared list (059)', () => {
       items[1].click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(readPreview).toHaveBeenCalledWith(SCOPE, 'README.md');
+    expect(readPreview).toHaveBeenCalledWith(SCOPE, 'README.md', null);  // 061: null = the scope's own root
     expect(container.querySelector('.files-preview')?.getAttribute('data-view')).not.toBe('idle');
     // The chosen place (line 4) is the one highlighted: 8 px pad + 3 lines of 18 px (line 2 would be at 26 px).
     expect(container.querySelector<HTMLElement>('.files-preview__jump')?.style.top).toBe('62px');

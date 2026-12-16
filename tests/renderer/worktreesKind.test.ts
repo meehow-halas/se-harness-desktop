@@ -34,17 +34,17 @@ describe('Worktrees pane kind', () => {
 });
 
 describe('activating a worktree row', () => {
-  it('passes the row directory to the Open in terminal path', () => {
-    const opened: string[] = [];
-    activateEntry(entry({ path: "/work/it's a tree" }), (dir) => opened.push(dir));
-    expect(opened).toEqual(["/work/it's a tree"]);
+  it('chooses the row worktree', () => {
+    const chosen: string[] = [];
+    activateEntry(entry({ path: "/work/it's a tree" }), (e) => chosen.push(e.path));
+    expect(chosen).toEqual(["/work/it's a tree"]);
   });
 
   it('does nothing for a missing row, which cannot be activated', () => {
     const opened: string[] = [];
     const missing = entry({ prunable: true });
     expect(isActivatable(missing)).toBe(false);
-    activateEntry(missing, (dir) => opened.push(dir));
+    activateEntry(missing, (e) => opened.push(e.path));
     expect(opened).toEqual([]);
   });
 

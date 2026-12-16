@@ -8,15 +8,50 @@ import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { SkeletonRows } from '../ui/Skeleton';
 import { activateEntry, isActivatable } from './worktreeRows';
+import { Menu, useMenu, type MenuItem, type MenuState } from '../ui/Menu';
 
 // The Worktrees pane (051): the git worktrees of the session's repository, read-only. The list is read when the pane is
 // shown and on Refresh (no watcher). A reload keeps the list on screen; a failed reload puts an error banner above it.
-export function WorktreesPanel({ scope, onOpenInTerminal }: { scope: ShellScopeDto; onOpenInTerminal(directory: string): void }) {
+export function WorktreesPanel({
+  scope,
+  onChoose,
+  onOpenInTerminal,
+  onOpenView,
+}: {
+  scope: ShellScopeDto;
+  // A row click or Enter: the owner chooses the row's worktree for the session and opens its terminal (061).
+  onChoose(entry: WorktreeEntryDto): void;
+  onOpenInTerminal(directory: string): void;
+  // The row's Files / Changes action (061): the owner switches the side pane and selects the row's worktree.
+  onOpenView?(kind: 'files' | 'changes', entry: WorktreeEntryDto): void;
+}) {
   const [snap, setSnap] = useState<WorktreesSnapshotDto | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const runSeq = useRef(0);
   const refreshButton = useRef<HTMLButtonElement | null>(null);
+  // One menu for the pane's rows (061, D6/D7): right-click, the menu key, Shift+F10 or the row's trigger.
+  const menu = useMenu();
+  const [menuEntry, setMenuEntry] = useState<WorktreeEntryDto | null>(null);
+  // The entry a closed menu was opened for is dropped, so a later refresh never shows its items for a stale row.
+  useEffect(() => {
+    if (!menu.isOpen) setMenuEntry(null);
+  }, [menu.isOpen]);
+
+  // The row's menu (061): Files and Changes (when the owner can show them) and Open in terminal. For a missing row all
+  // three are disabled with the same reason (the menu's hint is its accessible description).
+  function rowItems(entry: WorktreeEntryDto): MenuItem[] {
+    const missing = !isActivatable(entry);
+    // The reason is visible text under each disabled item (detail) and also the accessible hint.
+    const hint = missing ? STRINGS.worktreeView.rowMissingReason : undefined;
+    const items: MenuItem[] = [];
+    if (onOpenView !== undefined) {
+      items.push({ key: 'files', label: STRINGS.worktreeView.rowFiles, disabled: missing, hint, detail: hint, onSelect: () => onOpenView('files', entry) });
+      items.push({ key: 'changes', label: STRINGS.worktreeView.rowChanges, disabled: missing, hint, detail: hint, onSelect: () => onOpenView('changes', entry) });
+    }
+    items.push({ key: 'terminal', label: STRINGS.worktreeView.openInTerminal, disabled: missing, hint, detail: hint, onSelect: () => onOpenInTerminal(entry.path) });
+    return items;
+  }
 
   async function run(): Promise<void> {
     const seq = ++runSeq.current;
@@ -115,46 +150,94 @@ export function WorktreesPanel({ scope, onOpenInTerminal }: { scope: ShellScopeD
         {snap !== null && snap.state === 'ok' && entries.length > 0 ? (
           <ul className="worktrees-list" aria-label={STRINGS.worktrees.title}>
             {entries.map((entry) => (
-              <WorktreeRow key={entry.path} entry={entry} onActivate={() => activateEntry(entry, onOpenInTerminal)} />
+              <WorktreeRow
+                key={entry.path}
+                entry={entry}
+                onActivate={() => activateEntry(entry, onChoose)}
+                menu={menu}
+                setMenuEntry={setMenuEntry}
+              />
             ))}
           </ul>
         ) : null}
       </div>
+      {menuEntry !== null ? <Menu menu={menu} label={STRINGS.worktreeView.menuLabel} items={rowItems(menuEntry)} /> : null}
     </div>
   );
 }
 
-function WorktreeRow({ entry, onActivate }: { entry: WorktreeEntryDto; onActivate(): void }) {
+// One row (061): the record is one line, a native button (click = Open in terminal), and a sibling "..." trigger that opens
+// the row menu. Right-click and the menu key / Shift+F10 on the row open the same menu. Chips keep their meaning and sit
+// at the right, before the trigger, so the column of triggers lines up across rows.
+function WorktreeRow({
+  entry,
+  onActivate,
+  menu,
+  setMenuEntry,
+}: {
+  entry: WorktreeEntryDto;
+  onActivate(): void;
+  menu: MenuState;
+  setMenuEntry(entry: WorktreeEntryDto): void;
+}) {
   const missing = !isActivatable(entry);
   const branch = entry.branch ?? STRINGS.worktrees.detached(shortHead(entry.head));
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  // The record (061, reusable pattern): the box is the <li>; the record button and the trigger are siblings inside it.
+  // Line 1 is the branch and the chips, line 2 the path (or "Path not found" for a missing worktree).
+  const pathLine = missing ? STRINGS.worktreeView.pathNotFound : entry.path;
+  const clickTitle = missing ? `${entry.path} — ${STRINGS.worktreeView.rowMissingReason}` : `${entry.path} — ${STRINGS.worktreeView.rowOpenHint}`;
   return (
-    <li>
-      {/* A native button: Enter and Space click it. A missing row keeps focus and announces aria-disabled, but does nothing. */}
+    <li className="record" data-current={entry.current ? 'true' : undefined} data-missing={missing ? 'true' : undefined}>
       <button
         type="button"
-        className="files-row worktrees-row"
+        className="record__main"
         aria-disabled={missing}
-        title={entry.path}
-        data-current={entry.current ? 'true' : undefined}
-        data-missing={missing ? 'true' : undefined}
+        title={clickTitle}
         onClick={() => {
           if (!missing) onActivate();
         }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenuEntry(entry);
+          menu.openAtPoint(e.clientX, e.clientY, e.currentTarget);
+        }}
+        onKeyDown={(e) => {
+          // The menu key or Shift+F10 opens the same menu on the focused record; other keys are not handled here.
+          if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return;
+          e.preventDefault();
+          setMenuEntry(entry);
+          menu.openAtElement(e.currentTarget);
+        }}
       >
-        <span className="worktrees-row__line">
-          <span className="worktrees-row__branch" title={branch}>
-            {branch}
-          </span>
-          {/* Badges sit at the right edge; the main/linked badge is always last so that column lines up across rows. */}
-          <span className="worktrees-row__badges">
-            {entry.current ? <span className="chip worktrees-row__badge">{STRINGS.worktrees.currentBadge}</span> : null}
-            {entry.locked ? <span className="chip worktrees-row__badge">{STRINGS.worktrees.lockedBadge}</span> : null}
-            {missing ? <span className="chip worktrees-row__badge worktrees-row__badge--missing">{STRINGS.worktrees.missingBadge}</span> : null}
-            <span className="chip worktrees-row__badge">{entry.main ? STRINGS.worktrees.mainBadge : STRINGS.worktrees.linkedBadge}</span>
+        <span className="record__line">
+          <span className="record__title">{branch}</span>
+          <span className="record__chips">
+            {entry.current ? <span className="chip">{STRINGS.worktrees.currentBadge}</span> : null}
+            {entry.locked ? <span className="chip">{STRINGS.worktrees.lockedBadge}</span> : null}
+            {missing ? <span className="chip record__chip--missing">{STRINGS.worktrees.missingBadge}</span> : null}
+            <span className="chip">{entry.main ? STRINGS.worktrees.mainBadge : STRINGS.worktrees.linkedBadge}</span>
           </span>
         </span>
-        <span className="worktrees-row__path">{entry.path}</span>
+        <span className="record__meta">{pathLine}</span>
       </button>
+      <Button
+        ref={triggerRef}
+        iconOnly
+        compact
+        className="record__trigger"
+        aria-label={`${STRINGS.worktreeView.rowMenu}: ${branch}`}
+        aria-haspopup="menu"
+        aria-expanded={menu.isOpen && menu.anchor?.returnTo === triggerRef.current}
+        onPress={() => {
+          const trigger = triggerRef.current;
+          if (!trigger) return;
+          setMenuEntry(entry);
+          menu.toggleFrom(trigger);
+        }}
+      >
+        <Icon name="more" />
+      </Button>
     </li>
   );
 }
