@@ -82,6 +82,11 @@
   --color-grad-sidebar-bottom: #f0f0f0;
   /* The side pane's background: the sidebar tone as one solid colour (the pane's terminal cannot draw a gradient). */
   --color-side-pane-bg: #eeeeee;
+  /* The tab workspace under the side pane's tab strip: the terminal's tone, so every tab's workspace matches Terminal. */
+  --color-side-pane-body-bg: #ffffff;
+  /* Cards and rows inside the workspace (Changes, Worktrees): lighter fill and a clear edge against the white workspace. */
+  --color-side-pane-card-bg: #f4f4f4;
+  --color-side-pane-card-border: #c4c4c4;
   /* The terminal inside the side pane: lighter than the pane chrome so the two read apart. */
   --color-side-pane-term-bg: #ffffff;
   --color-grad-surface-top: #ffffff;
@@ -219,6 +224,9 @@
   --color-grad-sidebar-bottom: #141414;
   /* The side pane's background: the sidebar tone as one solid colour (the pane's terminal cannot draw a gradient). */
   --color-side-pane-bg: #191919;
+  --color-side-pane-body-bg: #222222;
+  --color-side-pane-card-bg: #2a2a2a;
+  --color-side-pane-card-border: #454545;
   --color-side-pane-term-bg: #222222;
   --color-grad-surface-top: #2e2e2e;
   --color-grad-surface-bottom: #262626;

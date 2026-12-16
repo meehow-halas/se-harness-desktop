@@ -99,7 +99,6 @@ export function WorktreesPanel({
   return (
     <div className="worktrees-panel">
       <header className="worktrees-panel__head">
-        <span className="worktrees-panel__title">{STRINGS.worktrees.title}</span>
         <span className="worktrees-panel__count">{countText}</span>
         <span className="worktrees-panel__spacer" />
         <button

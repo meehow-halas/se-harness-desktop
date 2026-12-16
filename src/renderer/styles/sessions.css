@@ -1324,6 +1324,7 @@ button.archive-restore {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  background: var(--color-side-pane-body-bg);
 }
 
 .shell-panel__terminal {
@@ -1376,7 +1377,7 @@ button.archive-restore {
   min-height: 0;
   overflow: auto;
   /* Room at the end for the refresh button, so rows do not run under it. */
-  padding: var(--space-1) var(--space-5) var(--space-1) 0;
+  padding: var(--space-1) var(--space-5) var(--space-1) var(--space-1);
 }
 .files-row {
   display: flex;
@@ -1384,6 +1385,7 @@ button.archive-restore {
   gap: var(--space-1);
   min-height: var(--control-h-sm);
   padding-inline-end: var(--space-2);
+  border-radius: var(--radius-control);
   white-space: nowrap;
   cursor: default;
   user-select: none;
@@ -1544,7 +1546,7 @@ button.archive-restore {
   min-height: var(--control-h-sm);
   padding: 0 6px;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-fg);
   cursor: pointer;
@@ -1693,7 +1695,9 @@ button.archive-restore {
 /* The header line of Files and Changes (061): one shared rule set. The worktree select is part of it, without its own
    padding or border; the count and options sit at the right edge. Sizes from the scale: 24px compact controls. */
 .worktree-select,
-.changes-panel__head {
+.changes-panel__head,
+.worktrees-panel__head {
+  background: var(--color-side-pane-bg);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -1707,8 +1711,14 @@ button.archive-restore {
 .changes-panel__head > [aria-haspopup="menu"] { flex: 0 0 auto; }
 .changes-panel__state, .changes-panel__note { padding: var(--space-3); color: var(--color-muted); }
 .changes-panel__error { margin: var(--space-1) 0 0; color: var(--color-error); }
-.changes-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1 1 auto; min-height: 0; }
-.changes-item { border-bottom: 1px solid var(--color-border); }
+.changes-list { list-style: none; margin: 0; padding: var(--space-2); overflow: auto; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+/* Each file is a card: its fill and edge tell it apart from the white workspace; the head's hover is clipped by the rounded card. */
+.changes-item {
+  background: var(--color-side-pane-card-bg);
+  border: 1px solid var(--color-side-pane-card-border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
 .changes-item__head {
   display: flex;
   align-items: center;
@@ -1742,7 +1752,7 @@ button.archive-restore {
 .changes-item__toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: var(--control-h-sm); }
 .changes-item__chevron { display: inline-flex; }
 .changes-item__toggle:focus-visible,
-.changes-item__path:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.changes-item__path:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; border-radius: var(--radius-control); }
 .changes-item__path { display: block; flex: 1; min-width: var(--control-h-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
 .changes-item__path:hover:not(:disabled) { text-decoration: underline; }
 .changes-item__status { font: var(--text-caption); color: var(--color-muted); margin: 0 0 var(--space-1); }
@@ -1797,16 +1807,16 @@ button.archive-restore {
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   border-radius: var(--radius-card);
   overflow: hidden;
-  background: var(--color-surface);
+  background: var(--color-side-pane-card-bg);
   /* A full 1px border (no state changes its width). The focus ring is an outline inside the box. */
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-side-pane-card-border);
 }
 .record:hover { background: var(--color-hover); }
 .record[data-selected='true'],
 .record:has([aria-expanded='true']) { background: var(--color-selected-row); }
 /* A missing worktree is unavailable, like a disabled control: no fill, its text is dimmed as disabled controls are (0.45). */
 .record[data-missing='true'],
-.record[data-missing='true']:hover { background: var(--color-surface); }
+.record[data-missing='true']:hover { background: var(--color-side-pane-card-bg); }
 .record:has(.record__main:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 .record__main,
 .record__main:hover:not(:disabled),
@@ -1856,7 +1866,7 @@ button.archive-restore {
 .review-bar__message--blocked { color: var(--color-error); }
 /* Rows are one control height each: the list shows up to five, then scrolls, and its height is a whole number of rows. */
 .review-bar__list { max-height: calc(5 * var(--control-h-sm) + 2 * var(--space-1)); padding: var(--space-1); overflow: auto; }
-.review-bar__row { display: grid; grid-template-columns: var(--control-h-sm) minmax(6em, 12em) 1fr auto; gap: var(--space-1); align-items: center; padding: 0 var(--space-2); height: var(--control-h-sm); }
+.review-bar__row { display: grid; grid-template-columns: var(--control-h-sm) minmax(6em, 12em) 1fr auto; gap: var(--space-1); align-items: center; padding: 0 var(--space-2); height: var(--control-h-sm); border-radius: var(--radius-control); }
 /* A row being edited holds a text field and grows; the others stay at one control height. */
 /* The row's actions: edit and delete, side by side. */
 .review-bar__cell-trash { display: inline-flex; gap: var(--space-1); }
@@ -1898,7 +1908,7 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 .files-preview__content { position: relative; isolation: isolate; padding-left: 30px; }
 .files-preview__marker { position: absolute; left: 12px; z-index: 2; }
 .files-preview__strip-bar { position: absolute; left: 0; width: 2px; background: var(--color-need); pointer-events: none; }
-.files-preview__jump { position: absolute; left: 30px; right: 0; z-index: -1; pointer-events: none; outline: 2px solid var(--color-need); background: var(--color-need-bg); }
+.files-preview__jump { position: absolute; left: 30px; right: 0; z-index: -1; pointer-events: none; outline: 2px solid var(--color-need); outline-offset: -2px; background: var(--color-need-bg); }
 .files-preview__hover { position: absolute; left: 30px; right: 0; z-index: -1; pointer-events: none; background: var(--color-need-bg); }
 
 /* Worktree view (061): the select in the Files and Changes headers, the foreign-worktree bar, the row actions. Tokens only. */
