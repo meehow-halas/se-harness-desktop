@@ -2,6 +2,10 @@ import type { FileEntryDto } from '../../shared/api';
 
 // The Files tree's state, pure (031). The renderer keeps one of these per scope; the main process lists the disk.
 
+// The message prefix of a folder that is missing (main process FolderNotFoundError). Over IPC only the message survives,
+// so the renderer tells "missing" from a transient read error by this prefix (062).
+export const FOLDER_NOT_FOUND_PREFIX = 'Folder not found: ';
+
 // One directory's read state. A directory is read only when it is expanded (lazy).
 export type DirState =
   | { kind: 'loading' }

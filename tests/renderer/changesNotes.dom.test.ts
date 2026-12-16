@@ -3,6 +3,8 @@ import { createElement, act, useState, type ComponentProps, type ReactElement } 
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChangesPanel } from '../../src/renderer/changes/ChangesPanel';
+import { viewScopeKey } from '../../src/renderer/worktrees/viewKey';
+import { changesExpanded, setChangesExpanded } from '../../src/renderer/worktrees/viewState';
 import { isMacPlatform } from '../../src/renderer/terminal/chords';
 import { relativeUnder } from '../../src/shared/revealPath';
 import type { ComposerState, ReviewNotesApi } from '../../src/renderer/notes/useReviewNotes';
@@ -17,7 +19,9 @@ import type { NoteRef, ReviewNote } from '../../src/shared/reviewNotes';
 
 const TOP = '/var/repos/monorepo';
 const FILE = 'app/src/main.ts';
-const scope: ShellScopeDto = { kind: 'session', id: 'c1' };
+// Each test gets its own session id: ChangesPanel keeps expanded files per view for the whole module (062).
+let changesScopeId = 0;
+let scope: ShellScopeDto = { kind: 'session', id: 'c1' };
 
 const entry: ChangeEntryDto = { path: FILE, origPath: null, letter: 'M', untracked: false, conflicted: false, added: 1, removed: 0 };
 const snapshot: ChangesSnapshotDto = {
@@ -96,6 +100,8 @@ let container: HTMLDivElement;
 let onReveal: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  changesScopeId += 1;
+  scope = { kind: 'session', id: `c-${changesScopeId}` };
   container = document.createElement('div');
   document.body.appendChild(container);
   diffLines = baseLines();
@@ -797,5 +803,41 @@ describe('footer restore after a deletion (060)', () => {
     const restore = button(STRINGS.review.restore);
     expect(restore).toBeDefined();
     expect(container.querySelector('.review-bar__message')?.textContent).toBe(STRINGS.review.deleted(1));
+  });
+});
+
+// 062: the expanded files of a Changes view are remembered for its session, across mounts and not across sessions.
+describe('view restore (062)', () => {
+  async function unmountPane(): Promise<void> {
+    if (root) await act(async () => root?.unmount());
+    root = null;
+  }
+
+  it('a remount of the same session shows the expanded file again, with its diff', async () => {
+    await render(notesApi([]));
+    await expandFile();
+    expect(container.querySelector('.changes-diff__line')).not.toBeNull();
+    await unmountPane();
+    await render(notesApi([]));
+    expect(container.querySelector('.changes-diff__line')).not.toBeNull();
+  });
+
+  it("another session does not get the expansion of the first one", async () => {
+    await render(notesApi([]));
+    await expandFile();
+    const first = scope;
+    scope = { kind: 'session', id: `${first.id}-other` };
+    await unmountPane();
+    await render(notesApi([]));
+    expect(button(STRINGS.changes.showDiff(FILE))).toBeDefined();
+    expect(container.querySelector('.changes-diff__line')).toBeNull();
+    scope = first;
+  });
+
+  it('a remembered Changes path no longer in the list is dropped from the view state', async () => {
+    const key = viewScopeKey(scope, null);
+    setChangesExpanded(key, ['gone.txt', FILE]);
+    await render(notesApi([]));
+    expect(changesExpanded(key)).toEqual([FILE]);
   });
 });
