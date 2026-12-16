@@ -5,6 +5,12 @@
 - Message: "tmux is not installed." or "tmux X is older than the required 3.4."
 - Fix: install or update tmux. macOS: `brew install tmux`. Ubuntu/Debian: `sudo apt install tmux`. Then start the session again.
 
+## Status hooks or `sehd` fail on Linux (netcat)
+
+- Symptom: `sehd` exits with "nc is not installed", or the status hooks send nothing and sessions show **Unknown**.
+- Cause: the socket client is `nc.openbsd`, or `nc` when `nc.openbsd` is missing. A different netcat variant behind `nc` (for example `netcat-traditional`) is not supported.
+- Fix: `sudo apt install netcat-openbsd`. The deb installs it; this only matters if it was removed. Then start the session again.
+
 ## Harness not found
 
 - Settings > Harnesses shows **Unavailable** with "Command not found on PATH".

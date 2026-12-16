@@ -4,6 +4,7 @@
   "private": true,
   "description": "Electron desktop app for running several AI agent sessions in parallel",
   "main": "dist/main/main.js",
+  "desktopName": "se-harness.desktop",
   "type": "commonjs",
   "scripts": {
     "postinstall": "node node_modules/electron/install.js && node scripts/fix-spawn-helper.mjs",
@@ -15,7 +16,8 @@
     "test": "vitest run",
     "dist:mac": "npm run build && electron-builder --mac --arm64 --dir",
     "dist:mac:dmg": "npm run build && electron-builder --mac --arm64",
-    "dist:linux": "npm run build && electron-builder --linux --x64",
+    "dist:linux": "npm run build && electron-builder --linux deb",
+    "check:deb": "node scripts/check-deb.mjs",
     "check:electron-dist": "node scripts/check-electron-dist.mjs",
     "check:packaged": "node scripts/check-packaged.mjs",
     "smoke:packaged": "node scripts/smoke-packaged.mjs"
@@ -85,13 +87,28 @@
     "linux": {
       "icon": "build/icon.png",
       "target": [
-        "AppImage",
         "deb"
       ],
       "category": "Development",
       "executableName": "se-harness",
+      "syncDesktopName": true,
       "maintainer": "SE Harness <noreply@localhost>",
-      "vendor": "SE Harness"
+      "vendor": "SE Harness",
+      "deb": {
+        "depends": [
+          "libgtk-3-0",
+          "libnotify4",
+          "libnss3",
+          "libxss1",
+          "libxtst6",
+          "xdg-utils",
+          "libatspi2.0-0",
+          "libuuid1",
+          "libsecret-1-0",
+          "tmux (>= 3.4)",
+          "netcat-openbsd"
+        ]
+      }
     },
     "publish": null
   }

@@ -87,7 +87,8 @@ import { THEME_COLOURS, THEME_KEY, tmuxScrollbarStyle, tmuxWindowStyle } from '.
 import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath } from './status/harnessArgs';
 import { ompConfigOverlayArgs } from './status/ompOverlay';
 import { TmuxServer } from './sessions/tmuxServer';
-import { runPtySmoke, SMOKE_MARKER } from './packagingSmoke';
+import { combineSmoke, runPtySmoke, runSqliteSmoke, SMOKE_MARKER } from './packagingSmoke';
+import Database from 'better-sqlite3';
 import { ensureSingleInstance } from './singleInstance';
 import { NOTIFY_KEYS, type OpenRequestDto } from '../shared/notifications';
 import { NotificationDelivery } from './notify/delivery';
@@ -971,15 +972,18 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-// Packaging smoke mode: prove that a PTY works inside the packed app, then exit. No window, no database.
+// Packaging smoke mode: prove that a PTY works and that better-sqlite3 loads (in-memory database) inside the packed app,
+// then exit. No window.
 async function runPackagingSmoke(): Promise<void> {
   await app.whenReady();
-  const result = await runPtySmoke(
+  const ptyResult = await runPtySmoke(
     (file, args, options) => pty.spawn(file, args, options),
     '/bin/sh',
     ['-c', `echo ${SMOKE_MARKER}`],
     process.env,
   );
+  const sqliteResult = runSqliteSmoke(() => new Database(':memory:'));
+  const result = combineSmoke(ptyResult, sqliteResult);
   console.log(JSON.stringify({ packagingSmoke: result }));
   app.exit(result.ok ? 0 : 1);
 }

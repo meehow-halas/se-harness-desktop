@@ -52,6 +52,22 @@ export function checkExecutables(unpackedDir, names) {
   return problems.length === 0 ? { ok: true } : { ok: false, reason: problems.join('; ') };
 }
 
+// The packed app prints one line {"packagingSmoke":{"ok":...,"pty":{...},"sqlite":{...}}} (src/main/main.ts). The smoke
+// passes only when that line exists and the whole result and both parts are ok.
+export function smokeOutputPassed(text) {
+  for (const line of text.split('\n')) {
+    let parsed;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const smoke = parsed && parsed.packagingSmoke;
+    if (smoke) return smoke.ok === true && smoke.pty?.ok === true && smoke.sqlite?.ok === true;
+  }
+  return false;
+}
+
 // Electron's binary is downloaded during install; a silent failure leaves dist/ empty or without path.txt.
 export function checkElectronDist(projectRoot) {
   const electronDir = path.join(projectRoot, 'node_modules', 'electron');

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 064-feature-linux-deb-packaging-and-runtime-dependencies (2026-12-16): Linux: deb only for Ubuntu 24.04 (x64 and arm64), AppImage removed; deb depends on tmux (>= 3.4) and netcat-openbsd; sehd and status hooks prefer nc.openbsd; packaged smoke also checks better-sqlite3; check:deb validates the deb in CI.
+
 ## [0.19.1] - 2026-12-16
 
 ### Fixed

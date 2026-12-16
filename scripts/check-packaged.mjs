@@ -3,7 +3,7 @@
 import { checkExecutables, checkSpawnHelpers } from './lib/packaged-checks.mjs';
 
 // The status helpers (008 sehd-hook, 016 sehd) must be packed unpacked and executable.
-const REQUIRED_HELPERS = ['sehd-hook', 'sehd'];
+const REQUIRED_HELPERS = ['sehd-hook', 'sehd', 'claude-statusline.sh'];
 
 const unpacked = process.argv[2];
 if (!unpacked) {

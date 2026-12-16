@@ -252,3 +252,60 @@ describe('sehd-hook helper (008)', () => {
     expect(seen).toHaveLength(0);
   });
 });
+
+// Stub netcat binaries on PATH: each one records its own name in `log` and reads its stdin to the end.
+// PATH is only this directory, so no system netcat (nc.openbsd on Debian/Ubuntu, nc on macOS) can be picked up.
+function stubNetcats(dir: string, names: string[], log: string): void {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const name of names) {
+    fs.writeFileSync(path.join(dir, name), `#!/bin/sh\necho ${name} >> '${log}'\n/bin/cat >/dev/null\n`, { mode: 0o755 });
+  }
+}
+
+describe('sehd-hook socket client choice (nc.openbsd first, then nc)', () => {
+  it('sends through nc.openbsd when nc.openbsd and another nc are both on PATH', async () => {
+    const dir = tempDir();
+    const log = path.join(dir, 'calls.log');
+    const bin = path.join(dir, 'bin');
+    stubNetcats(bin, ['nc.openbsd', 'nc'], log);
+    const result = await runHelper(['claude-code', 'Stop'], '{"a":1}', {
+      PATH: bin,
+      SEHD_TOKEN: TOKEN,
+      SEHD_SOCKET: path.join(dir, 's.sock'),
+    });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('{}');
+    expect(fs.readFileSync(log, 'utf8')).toBe('nc.openbsd\n');
+  });
+
+  it('sends through nc when nc.openbsd is not on PATH', async () => {
+    const dir = tempDir();
+    const log = path.join(dir, 'calls.log');
+    const bin = path.join(dir, 'bin');
+    stubNetcats(bin, ['nc'], log);
+    const result = await runHelper(['claude-code', 'Stop'], '{"a":1}', {
+      PATH: bin,
+      SEHD_TOKEN: TOKEN,
+      SEHD_SOCKET: path.join(dir, 's.sock'),
+    });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('{}');
+    expect(fs.readFileSync(log, 'utf8')).toBe('nc\n');
+  });
+
+  it('with neither on PATH, prints {} and exits 0 without calling any socket client', async () => {
+    const dir = tempDir();
+    const log = path.join(dir, 'calls.log');
+    const bin = path.join(dir, 'bin');
+    fs.mkdirSync(bin, { recursive: true });
+    fs.symlinkSync('/bin/bash', path.join(bin, 'bash'));
+    const result = await runHelper(['claude-code', 'Stop'], '{"a":1}', {
+      PATH: bin,
+      SEHD_TOKEN: TOKEN,
+      SEHD_SOCKET: path.join(dir, 's.sock'),
+    });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('{}');
+    expect(fs.existsSync(log)).toBe(false);
+  });
+});

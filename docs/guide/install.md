@@ -15,12 +15,20 @@ Download installers from the [GitHub Releases page](https://github.com/meehow-ha
 
 3. Start the app. Check the signature with `codesign -dv "/Applications/SE Harness.app"`; it reports `Signature=adhoc`.
 
-## Linux (x64)
+## Linux (Ubuntu 24.04 LTS, GNOME, x64 and arm64)
 
-- AppImage: download the `.AppImage` file from the release, then `chmod +x <file>.AppImage` and run it.
-- deb: `sudo apt install ./se-harness-desktop_<version>_amd64.deb`.
+Ubuntu 24.04 LTS with the GNOME desktop (Wayland or Xorg) is the supported Linux target. Other distributions and desktops are not tested. The package is a deb only; there is no AppImage.
 
-Sessions need tmux 3.4 or newer on `PATH`. Ubuntu 24.04 ships a suitable version; check with `tmux -V`.
+Download the deb for your machine from the release, then install it with apt so the dependencies are pulled in:
+
+```bash
+sudo apt install ./se-harness-desktop_<version>_amd64.deb   # x64
+sudo apt install ./se-harness-desktop_<version>_arm64.deb   # arm64 (for example Ubuntu on Apple Silicon)
+```
+
+The deb depends on `tmux (>= 3.4)` and `netcat-openbsd`, and on the GTK, notification, NSS, keyring and accessibility libraries that Electron needs. apt installs them with the package. Ubuntu 24.04 ships a suitable tmux; check with `tmux -V`.
+
+The installed app runs with the Chromium sandbox on. The package installs its AppArmor profile, so do not add `--no-sandbox`.
 
 ## Verifying a build from source
 

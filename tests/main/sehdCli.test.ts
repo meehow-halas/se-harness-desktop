@@ -237,3 +237,56 @@ describe('sehd location (016)', () => {
     expect(sehdBinDir(false, '/repo', '/unused')).toBe('/repo/resources/bin');
   });
 });
+
+// Stub netcat on PATH: records its own name in `log` and answers the request with a 200 reply carrying `[]`.
+// The PATH of these tests is only `dir` (plus bash and tr, which sehd needs), so no system netcat can be picked up.
+function stubNetcat(dir: string, name: string, log: string): void {
+  fs.mkdirSync(dir, { recursive: true });
+  const body = `#!/bin/sh\necho ${name} >> '${log}'\n/bin/cat >/dev/null\nprintf '%s' '{"status":200,"body":[]}'\n`;
+  fs.writeFileSync(path.join(dir, name), body, { mode: 0o755 });
+  for (const tool of ['bash', 'tr']) {
+    const link = path.join(dir, tool);
+    if (!fs.existsSync(link)) fs.symlinkSync(`/${tool === 'bash' ? 'bin' : 'usr/bin'}/${tool}`, link);
+  }
+}
+
+describe('sehd socket client choice (nc.openbsd first, then nc, 016)', () => {
+  const TOKEN = 'c'.repeat(64);
+
+  it('sends the request through nc.openbsd when it is on PATH, even with another nc', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'seh-sehd-nc-'));
+    roots.push(root);
+    const bin = path.join(root, 'bin');
+    const log = path.join(root, 'calls.log');
+    stubNetcat(bin, 'nc.openbsd', log);
+    stubNetcat(bin, 'nc', log);
+    const result = await run(['session', 'list'], { PATH: bin, SEHD_TOKEN: TOKEN, SEHD_SOCKET: path.join(root, 's.sock') });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('[]\n');
+    expect(fs.readFileSync(log, 'utf8')).toBe('nc.openbsd\n');
+  });
+
+  it('sends the request through nc when nc.openbsd is not on PATH', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'seh-sehd-nc-'));
+    roots.push(root);
+    const bin = path.join(root, 'bin');
+    const log = path.join(root, 'calls.log');
+    stubNetcat(bin, 'nc', log);
+    const result = await run(['session', 'list'], { PATH: bin, SEHD_TOKEN: TOKEN, SEHD_SOCKET: path.join(root, 's.sock') });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('[]\n');
+    expect(fs.readFileSync(log, 'utf8')).toBe('nc\n');
+  });
+
+  it('with neither on PATH, exits 3 with "nc is not installed"', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'seh-sehd-nc-'));
+    roots.push(root);
+    const bin = path.join(root, 'bin');
+    fs.mkdirSync(bin, { recursive: true });
+    fs.symlinkSync('/bin/bash', path.join(bin, 'bash'));
+    fs.symlinkSync('/usr/bin/tr', path.join(bin, 'tr'));
+    const result = await run(['session', 'list'], { PATH: bin, SEHD_TOKEN: TOKEN, SEHD_SOCKET: path.join(root, 's.sock') });
+    expect(result.code).toBe(3);
+    expect(result.stderr).toBe('sehd: nc is not installed\n');
+  });
+});

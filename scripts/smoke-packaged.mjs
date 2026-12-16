@@ -2,6 +2,7 @@
 // Runs the packed app in packaging-smoke mode (a PTY inside the packed app) and exits with its code.
 // On Linux CI, pass --no-sandbox (no setuid chrome-sandbox on the runner) and run under xvfb-run.
 import { spawn } from 'node:child_process';
+import { smokeOutputPassed } from './lib/packaged-checks.mjs';
 
 const [exe, ...extra] = process.argv.slice(2);
 if (!exe) {
@@ -24,7 +25,7 @@ const timer = setTimeout(() => {
 }, 60_000);
 child.on('exit', (code) => {
   clearTimeout(timer);
-  const marker = stdout.includes('"ok":true');
-  console.log(marker ? 'smoke: PTY ok' : 'smoke: PTY not ok');
-  process.exit(code === 0 && marker ? 0 : 1);
+  const passed = smokeOutputPassed(stdout);
+  console.log(passed ? 'smoke: PTY ok, better-sqlite3 select 1 ok' : 'smoke: PTY or better-sqlite3 not ok');
+  process.exit(code === 0 && passed ? 0 : 1);
 });
