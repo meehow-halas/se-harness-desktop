@@ -28,8 +28,21 @@ markdown.renderer.renderToken = (tokens, index, options) => {
   return renderTokenDefault(tokens, index, options);
 };
 
+// A leading YAML block (---, lines, ---) is shown as its own preformatted block, one key per line. Its lines are blanked
+// for the Markdown parse, so the line numbers of the rest (review notes) do not move.
+const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?=\r?\n|$)/;
+
 export function renderMarkdown(source: string): string {
-  return DOMPurify.sanitize(markdown.render(source), {
+  const match = FRONTMATTER.exec(source);
+  let head = '';
+  let body = source;
+  if (match !== null) {
+    const block = match[0];
+    const inner = block.slice(block.indexOf('\n') + 1, block.lastIndexOf('\n'));
+    head = `<pre class="md-frontmatter">${markdown.utils.escapeHtml(inner.replace(/\r/g, ''))}</pre>`;
+    body = '\n'.repeat(block.split('\n').length - 1) + source.slice(block.length);
+  }
+  return DOMPurify.sanitize(head + markdown.render(body), {
     FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'img', 'form', 'input', 'svg', 'math'],
     FORBID_ATTR: ['style'],
   });

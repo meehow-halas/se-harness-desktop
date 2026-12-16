@@ -30,6 +30,21 @@ describe('renderMarkdown (032 sanitised)', () => {
     expect(host.textContent).toContain('[image: logo]');
   });
 
+  it('shows a leading YAML block line by line and renders the body after it as Markdown', () => {
+    const host = render('---\nid: 062\ntitle: One\nrelates: [a, b]\n---\n\n# Heading\n');
+    const front = host.querySelector('pre.md-frontmatter');
+    expect(front?.textContent).toBe('id: 062\ntitle: One\nrelates: [a, b]');
+    expect(host.querySelector('h1')?.textContent).toBe('Heading');
+    expect(host.textContent).not.toContain('---');
+  });
+
+  it('keeps the line numbers of the body when a YAML block is shown', () => {
+    // Lines: 1-3 YAML, 4 blank, 5 'first', 6 blank, 7 'second'. The body keeps these numbers for review notes.
+    const host = render('---\nid: 062\n---\n\nfirst\n\nsecond\n');
+    const starts = [...host.querySelectorAll('p')].map((p) => p.getAttribute('data-src-start'));
+    expect(starts).toEqual(['5', '7']);
+  });
+
   it('shows a link as text with the target in a tooltip and no anchor', () => {
     const host = render('[docs](https://example.com/docs)');
     expect(host.querySelector('a')).toBeNull();
