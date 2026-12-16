@@ -247,6 +247,7 @@ export function FilePreviewer({
     const kind = jump.ref.kind ?? 'lines';
     const kindOfShown = textPreviewKindFor(entry.name);
     if (kind === 'markdown') setMarkdownView('formatted');
+    else if (kind === 'json') setJsonView('raw');
     else if (kind === 'csv') setCsvView('table');
     else if (kind === 'lines' && kindOfShown === 'markdown') setMarkdownView('source');
     else if (kind === 'lines' && kindOfShown === 'json') setJsonView('raw');
@@ -879,10 +880,26 @@ function measureMarks(root: HTMLElement, notes: ReviewNote[], absolutePath: stri
   return out;
 }
 
-// Where a jump lands in the rendered view, or null (a whole-file, JSON or unknown place).
+// The lines of the raw JSON text that hold a note's quote (made in Pretty, which has no source lines): the first quoted
+// line is found by its trimmed text, and the quote's line count is taken from there. Null when it is not found.
+function jsonQuoteLines(root: HTMLElement, ref: NoteRef): { start: number; end: number } | null {
+  const lines = (root.querySelector('.files-preview__text')?.textContent ?? '').split('\n');
+  const first = ref.quote[0]?.text.trim() ?? '';
+  if (first === '') return null;
+  const index = lines.findIndex((line) => line.trim() === first);
+  if (index < 0) return null;
+  return { start: index + 1, end: Math.min(lines.length, index + ref.quote.length) };
+}
+
+// Where a jump lands in the rendered view, or null (a whole-file or unknown place).
 function jumpBox(root: HTMLElement, ref: NoteRef): Box | null {
   const geo = geometryOf(root);
-  if (geo === null || ref.startLine === null || ref.endLine === null) return null;
+  if (geo === null) return null;
+  if (ref.kind === 'json') {
+    const range = root.dataset.view === 'json-raw' ? jsonQuoteLines(root, ref) : null;
+    return range === null ? null : geo.lineBox(range.start, range.end);
+  }
+  if (ref.startLine === null || ref.endLine === null) return null;
   const view = root.dataset.view ?? '';
   if (LINE_VIEWS.has(view) && (ref.kind ?? 'lines') === 'lines') return geo.lineBox(ref.startLine, ref.endLine);
   if (view === 'markdown-formatted' && ref.kind === 'markdown') {
@@ -897,6 +914,7 @@ function jumpBox(root: HTMLElement, ref: NoteRef): Box | null {
 function viewForRef(ref: NoteRef, kindOfShown: string): string {
   const kind = ref.kind ?? 'lines';
   if (kind === 'markdown') return 'markdown-formatted';
+  if (kind === 'json') return 'json-raw';
   if (kind === 'csv') return 'csv-table';
   if (kind === 'lines' && kindOfShown === 'markdown') return 'markdown-source';
   if (kind === 'lines' && kindOfShown === 'json') return 'json-raw';
