@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { IPC, type FileEntryDto, type FilesChangedEvent, type ShellScopeDto } from '../../src/shared/api';
 import { registerChangesIpc } from '../../src/main/changes/ipc';
 import { registerFilesIpc } from '../../src/main/files/ipc';
@@ -12,14 +12,26 @@ import { runMigrations } from '../../src/main/db/migrate';
 import type { IpcHandleTarget } from '../../src/main/ipc';
 
 // The Files and Changes IPC handlers, called through a stub IPC target with real temporary git repositories.
-const ENV = {
-  ...process.env,
+// Git identity of the test repositories, independent of ~/.gitconfig (063). The code under test runs git with
+// process.env (commitAll, commitAndPush), so the identity is set there for this file and restored after it.
+const IDENTITY = {
   GIT_AUTHOR_NAME: 'Test',
   GIT_AUTHOR_EMAIL: 'test@example.invalid',
   GIT_COMMITTER_NAME: 'Test',
   GIT_COMMITTER_EMAIL: 'test@example.invalid',
   GIT_CONFIG_GLOBAL: '/dev/null',
 };
+const ENV = { ...process.env, ...IDENTITY };
+const savedEnv = Object.fromEntries(Object.keys(IDENTITY).map((k) => [k, process.env[k]]));
+beforeAll(() => {
+  Object.assign(process.env, IDENTITY);
+});
+afterAll(() => {
+  for (const [k, v] of Object.entries(savedEnv)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+});
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown;
 
@@ -123,9 +135,15 @@ describe('files IPC with a worktree argument', () => {
     setup(() => repo);
     await call(IPC.filesWatch, PROJECT, '', linked);
     await call(IPC.filesWatch, PROJECT, '');
-    writeFileSync(path.join(linked, 'touched.txt'), 'z\n');
     const deadline = Date.now() + 10_000;
+    let writes = 0;
+    let nextWrite = 0;
     while (!events.some((e) => e.scopeKey.includes('\u0000wt:')) && Date.now() < deadline) {
+      // fs.watch can coalesce or drop one notification under full-suite load: rewrite the file until one arrives.
+      if (Date.now() >= nextWrite) {
+        writeFileSync(path.join(linked, 'touched.txt'), `z${writes++}\n`);
+        nextWrite = Date.now() + 500;
+      }
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     const keys = events.map((e) => e.scopeKey);
@@ -133,7 +151,7 @@ describe('files IPC with a worktree argument', () => {
     expect(keys).not.toContain(`project:p1\u0000wt:${repo}`);
     await call(IPC.filesUnwatch, PROJECT, '', linked);
     await call(IPC.filesUnwatch, PROJECT, '');
-  });
+  }, 15_000); // the poll above waits up to 10 s for the watcher; the default 5 s timeout cut it short under full-suite load
 
   it('unwatch without a worktree needs no directory, as before (a scope with no root)', async () => {
     setup(() => null);

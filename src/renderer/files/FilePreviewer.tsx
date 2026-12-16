@@ -951,14 +951,13 @@ function MarkLayer({
         m.kind === 'strip' ? (
           <span key={`strip-${i}`} className="files-preview__strip-bar" aria-hidden="true" style={{ top: m.top, height: m.height }} />
         ) : (
-          <button
+          <Button
             key={`marker-${i}`}
-            type="button"
             className="files-preview__marker review-chip"
             aria-label={STRINGS.review.markerLabel(m.nums, m.label)}
             data-note-ids={m.ids.join(' ')}
             style={{ top: m.top }}
-            onClick={() => onPress(m.ids)}
+            onPress={() => onPress(m.ids)}
             onMouseEnter={() => onHover(m.ids)}
             onMouseLeave={() => onHover(null)}
             onContextMenu={
@@ -971,7 +970,7 @@ function MarkLayer({
             }
           >
             {m.nums.join(',')}
-          </button>
+          </Button>
         ),
       )}
       {chipMenu.element}

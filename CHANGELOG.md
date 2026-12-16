@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-16
+
+### Fixed
+
+- 063-bug-unit-tests-green-on-macos-and-linux (2026-12-16): Updating a project whose saved folder no longer exists keeps that folder and does not block the edit (004); the Worktrees tab refresh button, its rows and the Files review-note markers use the shared Button (026), so the UI scan has no raw controls (0.19.1)
+
 ## [0.19.0] - 2026-12-16
 
 ### Added

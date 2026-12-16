@@ -72,11 +72,19 @@ beforeEach(() => {
   };
 });
 
+// jsdom has no scrolling: the reveal scrolls the line into view (063 test-environment fix, as in changesNotes).
+let scrollOriginal: typeof Element.prototype.scrollIntoView;
+beforeEach(() => {
+  scrollOriginal = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = () => undefined;
+});
+
 afterEach(() => {
   if (root) act(() => root?.unmount());
   root = null;
   container.remove();
   delete (window as { seh?: unknown }).seh;
+  Element.prototype.scrollIntoView = scrollOriginal;
   vi.restoreAllMocks();
 });
 

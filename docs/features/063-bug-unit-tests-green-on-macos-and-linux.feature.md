@@ -1,7 +1,7 @@
 ---
 id: 063-bug-unit-tests-green-on-macos-and-linux
 title: Unit test suite green on clean HEAD on macOS and Ubuntu 24.04
-status: todo
+status: done
 type: bug
 depends: []
 relates: [064-feature-linux-deb-packaging-and-runtime-dependencies, 068-feature-linux-release-workflow]

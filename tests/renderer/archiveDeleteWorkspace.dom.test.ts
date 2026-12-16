@@ -38,8 +38,9 @@ function fakeBridge(projects: Record<string, unknown>): void {
   const pending = () => new Promise<never>(() => undefined);
   (window as { seh?: unknown }).seh = {
     worktrees: { list: async () => ({ state: 'ok', message: null, entries: [] }) },  // 061: the view's select reads the list
-    projects,
-    sessions: {},
+    projects: { listWorkspaces: async () => [], ...projects },  // SessionLimitSection lists the project's workspaces (025)
+    sessions: { onChanged: () => () => undefined },  // ProjectDetailsView refreshes on session changes (045)
+    settings: { get: async (_key: string, fallback: unknown) => fallback, set: async () => undefined },  // SessionLimitSection (025)
     uiState: { get: async (_key: string, fallback: unknown) => fallback, set: async () => undefined },
     costs: { onChanged: () => () => undefined, summary: pending, breakdown: pending },
   };

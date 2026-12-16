@@ -734,7 +734,7 @@ describe('hook events', () => {
       return svc.get(session.id)?.status === 'exited' ? true : null;
     });
     expect(router.handle(JSON.stringify({ token: issued[0], kind: 'event', harness: 'h', event: 'e', payload: {} })).status).toBe(401);
-  });
+  }, 15_000); // waitFor above allows 8 s for the stub to exit; the default 5 s timeout cut it short under load (063)
 
   it('a session asks for its status variables at start and keeps them out of its command', async () => {
     const issued: string[] = [];
