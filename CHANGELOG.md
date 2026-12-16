@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-16
+
 ### Added
 
 - 062-feature-session-view-state-files-changes (2026-12-16): Changes and Files remember their view per session while the app runs: expanded Changes files, expanded Files folders and the previewed file come back when the pane or the session is shown again; a folder or file that is gone is dropped silently, and a transient read error keeps the remembered folder (0.19.0)
