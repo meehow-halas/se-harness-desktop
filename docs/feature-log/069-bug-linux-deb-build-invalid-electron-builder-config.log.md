@@ -7,3 +7,6 @@
 | 2026-12-16 | implementer | reproduction | repro: `npx vitest run tests/packaging/build-config.test.ts` — "accepts the build object of package.json" fails: `configuration.linux should be one of these: null` (as CI run 49892365941). Cause `package.json` `build.linux.deb`: schema allows `deb` only at `build.deb`. |
 | 2026-12-16 | implementer | phase plan | phases: 1 config test (repro); 2 move deb to build.deb |
 | 2026-12-16 | implementer | reproduction | repro: fixed — `npx vitest run tests/packaging` 35/35; `npm test` 2402/2402 on macOS. |
+| 2026-12-16 | implementer | ci fail | run 49893953455 (285d96c): deb builds on x64. x64 fails check:packaged (`claude-statusline.sh` 100644); arm64 fails `npm test` (EPIPE, `tests/main/sehdHook.test.ts` helper exits before reading stdin). |
+| 2026-12-16 | implementer | phase plan | phases: 1 config test (repro); 2 move deb to build.deb; 3 CI failures needed by the green-run AC (added after run 49893953455). Decision (critical): fixed inside 069, not as new tasks. |
+| 2026-12-16 | implementer | consultant | C1: continue (pass 1) — C1.1 applied, C1.2 applied, C1.3 applied<br>C2: continue (pass 1) — no findings<br>C3: continue (pass 1) — C3.1 applied |

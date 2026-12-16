@@ -64,6 +64,10 @@ function runHelper(
     let stdout = '';
     child.stdout.on('data', (d: Buffer) => (stdout += d.toString('utf8')));
     child.on('error', reject);
+    // The helper may exit without reading stdin (bad token); on Linux the write can then fail with EPIPE.
+    child.stdin.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EPIPE') reject(error);
+    });
     child.on('close', (code) => resolve({ code: code ?? -1, stdout, ms: Date.now() - started }));
     if (!holdOpen) child.stdin.end(stdin);
     else child.stdin.write(stdin);
