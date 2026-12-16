@@ -6,7 +6,7 @@ import type { IpcHandleTarget } from '../../src/main/ipc';
 // The port is the only stub (Electron's clipboard, whose methods return Promises). Handlers are called as Electron
 // would call them.
 
-function harness(initial: string) {
+function harness(initial: string, files: string[] = []) {
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
   const target: IpcHandleTarget = { handle: (channel, listener) => handlers.set(channel, listener) };
   const written: string[] = [];
@@ -16,6 +16,7 @@ function harness(initial: string) {
       return Promise.resolve();
     },
     readText: () => Promise.resolve(initial),
+    readFilePaths: () => Promise.resolve(files),
   };
   registerClipboardIpc(target, port);
   const call = (channel: string, ...args: unknown[]): Promise<unknown> => {
@@ -36,6 +37,16 @@ describe('clipboard IPC', () => {
   it('reads the clipboard text back', async () => {
     const h = harness('from the system');
     expect(await h.call(IPC.clipboardRead)).toBe('from the system');
+  });
+
+  it('returns the file paths the port reads from the clipboard', async () => {
+    const h = harness('', ['/Users/me/a.txt', '/Users/me/My Folder']);
+    expect(await h.call(IPC.clipboardReadFiles)).toEqual(['/Users/me/a.txt', '/Users/me/My Folder']);
+  });
+
+  it('returns an empty list when the clipboard holds no file', async () => {
+    const h = harness('plain text');
+    expect(await h.call(IPC.clipboardReadFiles)).toEqual([]);
   });
 
   it('refuses a non-string and writes nothing', async () => {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { Db } from '../db/database';
 import type { ProfileReferences } from '../harness/profiles';
-import { fitLayout, hugLayout, minFrameHeight, NEW_FRAME_COLUMNS, frameWidthForColumns, SNAP } from '../../shared/canvasLayout';
+import { fitLayout, hugLayout, minFrameHeight, NEW_FRAME_COLUMNS, frameWidthForColumns, SNAP, widthForNewTile, workspaceFrame } from '../../shared/canvasLayout';
 
 export interface Project {
   id: string;
@@ -114,6 +114,12 @@ function cleanDirectory(directory: unknown): string | null {
   return directory;
 }
 
+// A project always has a directory: workspaces and sessions without their own inherit it.
+function cleanProjectDirectory(directory: unknown): string {
+  if (directory === null || directory === undefined || directory === '') throw new ValidationError('Project directory is required.');
+  return cleanDirectory(directory) as string;
+}
+
 function cleanHarness(id: unknown): string {
   if (typeof id !== 'string' || id.length === 0) throw new ValidationError('Choose a harness profile.');
   return id;
@@ -152,7 +158,7 @@ export class ProjectStore implements ProfileReferences {
       id: randomUUID(),
       name: cleanName(input.name, 'Project'),
       harnessProfileId: cleanHarness(input.harnessProfileId),
-      directory: cleanDirectory(input.directory),
+      directory: cleanProjectDirectory(input.directory),
       createdAt: this.now(),
       deletedAt: null,
     };
@@ -169,7 +175,7 @@ export class ProjectStore implements ProfileReferences {
       ...current,
       name: cleanName(input.name, 'Project'),
       harnessProfileId: cleanHarness(input.harnessProfileId),
-      directory: cleanDirectory(input.directory),
+      directory: cleanProjectDirectory(input.directory),
     };
     this.db
       .prepare('UPDATE projects SET name = ?, harness_profile_id = ?, directory = ? WHERE id = ?')
@@ -214,6 +220,24 @@ export class ProjectStore implements ProfileReferences {
         if (y !== w.y || width !== w.width || height !== w.height) this.setGeometry(w.id, { x, y, width, height });
       });
     })();
+  }
+
+  // A new session tile in a frame (047): the frame widens one column when it is one full row below `tilesPerRow`.
+  // `tilesBefore` is the frame's tiles before the new one; `tilesOf` gives every frame's tiles, and other frames are read as drawn.
+  widenForNewTile(
+    workspaceId: string,
+    tilesBefore: number,
+    tilesPerRow: number,
+    tilesOf: (workspaceId: string) => number,
+    collapsed: ReadonlySet<string>,
+  ): void {
+    const self = this.getWorkspace(workspaceId);
+    if (!self || collapsed.has(self.id)) return;
+    const others = this.listWorkspaces(self.projectId)
+      .filter((w) => w.id !== self.id)
+      .map((w) => workspaceFrame(w, tilesOf(w.id), collapsed.has(w.id)));
+    const width = widthForNewTile(self, tilesBefore, tilesPerRow, others);
+    if (width !== self.width) this.setGeometry(self.id, { x: self.x, y: self.y, width, height: self.height });
   }
 
   // Soft delete (014): the workspace moves to the archive; its sessions and usage records stay.

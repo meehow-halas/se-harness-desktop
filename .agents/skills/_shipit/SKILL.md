@@ -1,6 +1,6 @@
 ---
 name: _shipit
-description: Run many specced tasks in parallel, one session per task, each /_runit with auto-merge; a dependent task starts after its dependency is merged. Use when the user wants several or all specced tasks implemented and merged at once, even without naming the skill; also when the user runs /_shipit.
+description: Run many specced tasks in parallel, one session per task, each $_runit with auto-merge; a dependent task starts after its dependency is merged. Use when the user wants several or all specced tasks implemented and merged at once, even without naming the skill; also when the user runs $_shipit.
 ---
 
 # $_shipit
@@ -173,7 +173,7 @@ Sections, in this order:
 2. **Summary counts**: merged / blocked / not started (dependency blocked) / skipped (already merged before the run).
 3. **Per-task table**: key, title (from spec), wave number, session link, start, end, duration, status, PR URL, merge commit, merged at, result (`merged` / `BLOCKED: …` / `Q<n>` / not started).
 4. **Done**: per merged task, what was delivered (one or two lines from the spec goal / the change record line the child added).
-5. **Agent runs**: one line per task, counts only, read from the task log, plus the log path (do not copy log rows): `Implementer phases N · Consultant passes N (C items N, debt accepted N) · Reviewer rounds N (❌ N, ⚠️ N)`. A task log read from the tracker (`log` ON, via `get`): Consultant `n/a` (not logged on the work item); the other counts come from the entries’ `<agent> · <entry kind>` headers and notes. Brainstorm personae are not reported (they do not run inside `$_shipit`).
+5. **Agent runs**: one line per task, counts only, read from the task log, plus the log path (do not copy log rows; `Implementer phases N` is the number of phases in the newest `phases:` entry, `C items N` the number of distinct ids `C<phase>.<n>` in the verdict items, a `C<id>:` line is not counted twice): `Implementer phases N · Consultant passes N (C items N, debt accepted N) · Reviewer rounds N (❌ N, ⚠️ N)`. A task log read from the tracker (`log` ON, via `get`): Consultant `n/a` (not logged on the work item); the other counts come from the entries’ `<agent> · <entry kind>` headers and notes. Brainstorm personae are not reported (they do not run inside `$_shipit`).
 6. **Not done and why**: per task not merged, the exact `BLOCKED:` line or open `Q<n>` and the session where it is; tasks never started and which dependency stopped them.
 7. **Decisions taken by agents** (`autonomous` / `critical`): the `Q<n>` decisions recorded in each task log, as facts, so the user can review them.
 8. **Open warnings**: ⚠️ items the Reviewer left (not blocking, not fixed).

@@ -17,9 +17,9 @@ If you do not name a session, the app names it from the first line of your first
 ## Open, leave and end
 
 1. Open a session tile on the canvas, or choose **Open** from its menu, to see its terminal.
-2. Press **Cmd+W** (Linux: **Ctrl+Shift+W**) or use **Back to canvas** to close the view. The process keeps running.
+2. Press **Cmd+W** (Linux: **Ctrl+W**) or use **Back to canvas** to close the view. The process keeps running.
 3. To stop a session, choose **End session…** in its menu. This stops the process. Its output stays readable (read-only) until you delete the session.
-4. To remove a session, choose **Delete session…**. See [Session archive](session-archive.md).
+4. To archive a session, choose **Archive session…** (Cmd+Shift+W on macOS, Ctrl+Shift+W on Linux, on the session screen). See [Session archive](session-archive.md).
 
 Other tile actions: **Search history**, **Rename…**, **Send now** (used with orchestration; see [Orchestration](orchestration.md)). Unverified: exact behaviour of **Send now**.
 

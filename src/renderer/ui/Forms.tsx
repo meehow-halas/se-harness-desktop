@@ -36,10 +36,10 @@ export interface FieldShellProps {
 }
 
 // Plain text field: value and onChange are controlled.
-export function TextField(props: FieldShellProps & { id: string; value: string; onChange?(value: string): void; inputMode?: 'numeric' | 'decimal' | 'text'; readOnly?: boolean; placeholder?: string; autoFocus?: boolean; onBlur?(): void; inputRef?: Ref<HTMLInputElement>; autoComplete?: string; inputClassName?: string; // Icon buttons drawn inside the field, at its end (for example Browse for a folder).
+export function TextField(props: FieldShellProps & { id: string; value: string; onChange?(value: string): void; inputMode?: 'numeric' | 'decimal' | 'text'; readOnly?: boolean; placeholder?: string; autoFocus?: boolean; onBlur?(): void; onKeyDown?(e: KeyboardEvent<HTMLInputElement>): void; inputRef?: Ref<HTMLInputElement>; autoComplete?: string; inputClassName?: string; // Icon buttons drawn inside the field, at its end (for example Browse for a folder).
   suffix?: ReactNode }) {
-  const { id, value, onChange, label, hint, error, hideLabel, className, inputMode, placeholder, readOnly, autoFocus, onBlur, inputRef, autoComplete, inputClassName, suffix } = props;
-  const input = <Input ref={inputRef} className={inputClassName} inputMode={inputMode} placeholder={placeholder} autoComplete={autoComplete} />;
+  const { id, value, onChange, label, hint, error, hideLabel, className, inputMode, placeholder, readOnly, autoFocus, onBlur, onKeyDown, inputRef, autoComplete, inputClassName, suffix } = props;
+  const input = <Input ref={inputRef} className={inputClassName} inputMode={inputMode} placeholder={placeholder} autoComplete={autoComplete} onKeyDown={onKeyDown} />;
   return (
     <AriaTextField id={id} value={value} onChange={onChange} onBlur={onBlur} isInvalid={Boolean(error)} isReadOnly={readOnly} autoFocus={autoFocus} className={['field', className].filter(Boolean).join(' ')}>
       <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
@@ -51,22 +51,32 @@ export function TextField(props: FieldShellProps & { id: string; value: string; 
 }
 
 // A multi-line text field.
-export function TextAreaField(props: FieldShellProps & { id: string; value: string; onChange(value: string): void; rows?: number }) {
-  const { id, value, onChange, label, hint, error, hideLabel, className, rows } = props;
+export function TextAreaField(props: FieldShellProps & { id: string; value: string; onChange(value: string): void; rows?: number; onKeyDown?(e: KeyboardEvent<HTMLTextAreaElement>): void }) {
+  const { id, value, onChange, label, hint, error, hideLabel, className, rows, onKeyDown } = props;
   return (
     <AriaTextField id={id} value={value} onChange={onChange} isInvalid={Boolean(error)} className={['field', className].filter(Boolean).join(' ')}>
       <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
-      <TextArea rows={rows} />
+      <TextArea rows={rows} onKeyDown={onKeyDown} />
       {hint ? <Text slot="description" className="field-hint">{hint}</Text> : null}
       {error ? <FieldError className="field-error">{error}</FieldError> : null}
     </AriaTextField>
   );
 }
 
+// A multi-line field named by aria-label, without a visible label: the review note field and the inline note edit (058).
+export function NoteTextArea(props: { label: string; value: string; onChange(value: string): void; rows?: number; autoFocus?: boolean; onKeyDown?(e: KeyboardEvent<HTMLTextAreaElement>): void; onBlur?(): void; className?: string }) {
+  const { label, value, onChange, rows, autoFocus, onKeyDown, onBlur, className } = props;
+  return (
+    <AriaTextField aria-label={label} value={value} onChange={onChange} className={['field', className].filter(Boolean).join(' ')}>
+      <TextArea rows={rows} autoFocus={autoFocus} onKeyDown={onKeyDown} onBlur={onBlur} />
+    </AriaTextField>
+  );
+}
+
 // A number field: rejects values outside min and max with the caller's message (`error` is set by the caller
 // from the same range), increments by step with Arrow Up / Down. No spin buttons (026 D9).
-export function NumberField(props: FieldShellProps & { id: string; value: number | null; onChange(value: number | null): void; minValue?: number; maxValue?: number; step?: number; onBlur?(): void; onEnter?(): void }) {
-  const { id, value, onChange, label, hint, error, hideLabel, className, minValue, maxValue, step, onBlur, onEnter } = props;
+export function NumberField(props: FieldShellProps & { id: string; value: number | null; onChange(value: number | null): void; minValue?: number; maxValue?: number; step?: number; onBlur?(): void; onEnter?(): void; onEdit?(): void }) {
+  const { id, value, onChange, label, hint, error, hideLabel, className, minValue, maxValue, step, onBlur, onEnter, onEdit } = props;
   return (
     <AriaNumberField
       id={id}
@@ -80,7 +90,7 @@ export function NumberField(props: FieldShellProps & { id: string; value: number
       className={['field', className].filter(Boolean).join(' ')}
     >
       <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
-      <Input inputMode="numeric" onKeyDown={(e) => { if (e.key === 'Enter') onEnter?.(); }} />
+      <Input inputMode="numeric" onInput={() => onEdit?.()} onKeyDown={(e) => { if (e.key === 'Enter') onEnter?.(); }} />
       {hint ? <Text slot="description" className="field-hint">{hint}</Text> : null}
       {error ? <FieldError className="field-error">{error}</FieldError> : null}
     </AriaNumberField>

@@ -9,22 +9,27 @@ export type ShortcutAction =
   | 'palette'
   | 'newSession'
   | 'backToCanvas'
+  | 'archiveSession'
   | 'nextSession'
   | 'previousSession'
   | 'nextNeedsInput'
   | 'settings'
   | 'search'
   | 'focusBar'
+  | 'addReviewNote'
   | 'toggleShell'
   | 'files'
+  | 'changes'
+  | 'worktrees'
   | 'switchFocus'
+  // 060: a palette action without a chord: shows the review notes footer.
+  | 'showReviewNotes'
   | 'toggleSidePaneMode'
   | 'zoomIn'
   | 'zoomOut'
   | 'zoomReset';
 
-// 'either': Shift may or may not be held (Cmd+W and Cmd+Shift+W).
-type ShiftRule = 'no' | 'yes' | 'either';
+type ShiftRule = 'no' | 'yes';
 type Modifier = 'meta' | 'ctrl';
 
 export interface ShortcutBinding {
@@ -42,7 +47,9 @@ const CMD_OR_CTRL_SHIFT = { mac: 'yes', linux: 'yes' } as const;
 export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
   { action: 'shortcutList', code: 'Slash', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
   { action: 'newSession', code: 'KeyN', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
-  { action: 'backToCanvas', code: 'KeyW', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'either', linux: 'yes' } },
+  { action: 'backToCanvas', code: 'KeyW', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
+  // 048: Cmd+Shift+W on macOS, Ctrl+Shift+W on Linux. Archives the open session (confirmation dialog).
+  { action: 'archiveSession', code: 'KeyW', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   { action: 'nextSession', code: 'Tab', mod: { mac: 'ctrl', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'previousSession', code: 'Tab', mod: { mac: 'ctrl', linux: 'ctrl' }, shift: { mac: 'yes', linux: 'yes' } },
   { action: 'nextSession', code: 'BracketRight', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
@@ -52,15 +59,23 @@ export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
   { action: 'settings', code: 'Comma', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'search', code: 'KeyF', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
   { action: 'focusBar', code: 'KeyB', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
+  // 058: Cmd+L on macOS, Ctrl+Shift+L on Linux. Handled only with focus in the Changes pane or its note field (D18).
+  { action: 'addReviewNote', code: 'KeyL', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
   // 032: Cmd+J on macOS only (Claude Code's Ctrl+J stays a line feed). Placed first so it is the shown chord.
   { action: 'toggleShell', code: 'KeyJ', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' }, platforms: ['mac'] },
   { action: 'toggleShell', code: 'KeyT', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   { action: 'files', code: 'KeyF', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'yes', linux: 'no' }, platforms: ['mac'] },
   { action: 'files', code: 'KeyE', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'yes', linux: 'yes' }, platforms: ['linux'] },
+  // 057: Cmd+Shift+D on macOS, Ctrl+Shift+D on Linux (matches Claude Code's diff view). The side pane's Changes kind.
+  { action: 'changes', code: 'KeyD', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
+  // 057: Cmd+Shift+G on macOS, Ctrl+Shift+G on Linux. The side pane's Worktrees kind (051).
+  { action: 'worktrees', code: 'KeyG', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   // 033: Cmd+` on macOS, Ctrl+` on Linux. Moves focus between the harness and the side pane.
   { action: 'switchFocus', code: 'Backquote', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
-  // 038 R7: Cmd+D on macOS, Ctrl+Shift+D on Linux (Ctrl+D is EOF for the harness). Full view ⇄ split view.
-  { action: 'toggleSidePaneMode', code: 'KeyD', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' } },
+  // 038 R7: Cmd+D on macOS (Ctrl+D is EOF for the harness). Full view ⇄ split view.
+  { action: 'toggleSidePaneMode', code: 'KeyD', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' }, platforms: ['mac'] },
+  // 057: Ctrl+Shift+S on Linux (Ctrl+Shift+D is Changes there).
+  { action: 'toggleSidePaneMode', code: 'KeyS', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'yes' }, platforms: ['linux'] },
   { action: 'zoomIn', code: 'Equal', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomOut', code: 'Minus', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   { action: 'zoomReset', code: 'Digit0', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
@@ -90,7 +105,6 @@ function appliesTo(b: ShortcutBinding, platform: ShortcutPlatform): boolean {
 }
 
 function shiftMatches(e: ShortcutKeyLike, rule: ShiftRule): boolean {
-  if (rule === 'either') return true;
   return rule === 'yes' ? e.shiftKey : !e.shiftKey;
 }
 
@@ -188,10 +202,29 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
       rows: [
         row('New session', chordsFor('newSession', platform)),
         row('Back to canvas', chordsFor('backToCanvas', platform)),
+        row('Archive session', chordsFor('archiveSession', platform)),
         row('Hide side pane (when it has focus)', chordsFor('backToCanvas', platform)),
         row('Next session', chordsFor('nextSession', platform)),
         row('Previous session', chordsFor('previousSession', platform)),
         row('Next session needing input', chordsFor('nextNeedsInput', platform)),
+      ],
+    },
+    {
+      // 060: the review notes keys, as the footer, the note editor and the note composer take them.
+      title: 'Review notes',
+      rows: [
+        row('Add review note (Changes or Files)', chordsFor('addReviewNote', platform)),
+        row('Show or hide the notes list', ['Click the chevron on the footer']),
+        row('Move between notes in the list', ['↑ or ↓']),
+        row('Select several notes in the list', [platform === 'mac' ? 'Cmd+click' : 'Ctrl+click', 'Shift+click']),
+        row('Edit a note in the list', ['Enter or double-click', 'Edit icon']),
+        row('Delete the selected notes in the list', ['Delete or Backspace']),
+        row('Back from the list to the marker in the file', ['Esc']),
+        row('Save the note being edited', ['Enter', platform === 'mac' ? 'Cmd+Enter' : 'Ctrl+Enter']),
+        row('New line while editing or writing a note', ['Shift+Enter']),
+        row('Cancel an edit or a new note', ['Esc']),
+        row('Add a note (new note field)', ['Enter']),
+        row('Add a note and insert the list (new note field)', [platform === 'mac' ? 'Cmd+Enter' : 'Ctrl+Enter']),
       ],
     },
     {
@@ -201,6 +234,8 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
         row('Focus session bar', chordsFor('focusBar', platform)),
         row('Switch between session and shell', chordsFor('toggleShell', platform)),
         row('Switch between session and files', chordsFor('files', platform)),
+        row('Switch between session and changes', chordsFor('changes', platform)),
+        row('Switch between session and worktrees', chordsFor('worktrees', platform)),
         row('Switch focus between session and side pane', chordsFor('switchFocus', platform)),
         row('Toggle side-pane mode', chordsFor('toggleSidePaneMode', platform)),
         row('Copy', [copy]),
@@ -224,7 +259,7 @@ export function electronAccelerator(action: ShortcutAction, platform: ShortcutPl
   // Linux has no menu bar, so its chords are matched by the window only.
   if (platform !== 'mac') return undefined;
   const candidates = ALL_BINDINGS.filter((b) => b.action === action && appliesTo(b, platform));
-  const b = candidates.find((c) => c.shift[platform] !== 'either') ?? candidates[0];
+  const b = candidates[0];
   if (!b) return undefined;
   const shift = b.shift[platform] === 'yes' ? 'Shift+' : '';
   const mod = b.mod[platform] === 'meta' ? 'Cmd' : 'Ctrl';
@@ -238,8 +273,8 @@ export function menuCommandFor(action: ShortcutAction): string {
 
 export function parseMenuCommand(command: string): { action: ShortcutAction } | null {
   const known: readonly ShortcutAction[] = [
-    'shortcutList', 'palette', 'newSession', 'backToCanvas', 'nextSession', 'previousSession',
-    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'files', 'switchFocus', 'toggleSidePaneMode', 'zoomIn', 'zoomOut', 'zoomReset',
+    'shortcutList', 'palette', 'newSession', 'backToCanvas', 'archiveSession', 'nextSession', 'previousSession',
+    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'files', 'changes', 'worktrees', 'switchFocus', 'toggleSidePaneMode', 'zoomIn', 'zoomOut', 'zoomReset',
   ];
   const action = known.find((k) => k === command);
   return action === undefined ? null : { action };
@@ -264,10 +299,15 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
     case 'nextSession':
     case 'previousSession':
       return state.sessionOpen || state.hasWorkspace;
+    case 'archiveSession':
+      return state.sessionOpen;
     case 'backToCanvas':
     case 'toggleShell':
     case 'files':
       return state.sessionOpen || state.paneOpen === true;
+    case 'changes':
+    case 'worktrees':
+      return state.sessionOpen;
     case 'search':
     case 'focusBar':
     case 'switchFocus':

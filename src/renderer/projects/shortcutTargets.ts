@@ -58,6 +58,19 @@ export function cycleSessionTarget(input: {
   return direction === 1 ? (pool[0] ?? null) : (pool[pool.length - 1] ?? null);
 }
 
+// Archive navigation (049): after the open session is archived, the session directly before it in its workspace's list
+// order, else the next one (when it was first); null when the workspace has no other session. `order` is the list the
+// workspace shows; sessions of other workspaces are never chosen. The caller passes only live, non-archived sessions.
+export function archiveNeighbourTarget(input: { order: readonly SessionRef[]; archivedId: string }): SessionRef | null {
+  const archived = input.order.find((s) => s.id === input.archivedId);
+  if (!archived) return null;
+  const pool = input.order.filter((s) => s.workspaceId === archived.workspaceId);
+  const at = pool.findIndex((s) => s.id === input.archivedId);
+  const previous = at > 0 ? pool[at - 1] : undefined;
+  if (previous) return previous;
+  return pool[at + 1] ?? null;
+}
+
 export type NeedsInputResult = { kind: 'open'; sessionId: string } | { kind: 'message'; text: string };
 
 // Next session needing input (018): in tree order, starting after the open session, wrapping. The open session is

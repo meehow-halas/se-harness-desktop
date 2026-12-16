@@ -122,9 +122,9 @@ export function EndSessionDialog({ session, onEnded, onClose }: EndSessionDialog
   );
 }
 
-// Delete session (014): the session moves to the archive; its cost history and stored output stay. No undo in v1.
-// Cancel has the initial focus; the destructive button is "Delete session".
-export function DeleteSessionDialog({ session, onDeleted, onClose }: { session: SessionDto; onDeleted(): void; onClose(): void }) {
+// Permanent delete of one archived session (048): modelled on DeleteArchivedWorkspaceDialog. Cancel has the initial
+// focus; the confirm button is destructive. Irreversible: the session, its stored output and cost rows are removed.
+export function DeleteArchivedSessionDialog({ session, onDeleted, onClose }: { session: { id: string; name: string }; onDeleted(): void; onClose(): void }) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -135,22 +135,18 @@ export function DeleteSessionDialog({ session, onDeleted, onClose }: { session: 
     setDeleting(true);
     setError(null);
     try {
-      await window.seh.sessions.archive(session.id);
+      await window.seh.projects.deleteSessionPermanently(session.id);
       onDeleted();
     } catch (err) {
-      setError(`Could not delete "${session.name}". ${reasonOf(err)}. The session was not changed.`);
-    } finally {
+      setError(`Could not delete "${session.name}" permanently. ${reasonOf(err)}. The session stays archived.`);
       setDeleting(false);
     }
   }
 
-  const running = session.status === 'running';
   return (
-    <Modal title={`Delete session "${session.name}"?`} onClose={onClose} busy={deleting}>
+    <Modal title={`Delete session "${session.name}" permanently?`} onClose={onClose} busy={deleting}>
       <p>
-        {running
-          ? 'This stops the process and moves the session to the archive. Its cost history is kept and its output stays readable in project details. It cannot be restored in this version.'
-          : 'This moves the session to the archive. Its cost history is kept and its output stays readable in project details. It cannot be restored in this version.'}
+        This removes the session, its stored output and its cost history. This cannot be undone.
       </p>
       {error !== null ? (
         <Banner tone="error" role="alert">
@@ -162,7 +158,54 @@ export function DeleteSessionDialog({ session, onDeleted, onClose }: { session: 
           Cancel
         </Button>
         <Button className="destructive" type="button" onPress={() => void remove()} isDisabled={deleting} aria-busy={deleting}>
-          {deleting ? 'Deleting…' : error !== null ? 'Try again' : 'Delete session'}
+          {deleting ? 'Deleting…' : error !== null ? 'Try again' : 'Delete permanently'}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+// Archive session (014, renamed 048): the session moves to the archive; its cost history and stored output stay, and it
+// can be restored from the project's Archive tab. Reversible, so the confirm button is not destructive-styled.
+// Cancel has the initial focus.
+export function ArchiveSessionDialog({ session, onArchived, onClose }: { session: SessionDto; onArchived(): void; onClose(): void }) {
+  const [archiving, setArchiving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
+
+  async function archive() {
+    if (archiving) return;
+    setArchiving(true);
+    setError(null);
+    try {
+      await window.seh.sessions.archive(session.id);
+      onArchived();
+    } catch (err) {
+      setError(`Could not archive the session. ${reasonOf(err)}`);
+    } finally {
+      setArchiving(false);
+    }
+  }
+
+  const running = session.status === 'running';
+  return (
+    <Modal title={`Archive session "${session.name}"?`} onClose={onClose} busy={archiving}>
+      <p>
+        {running ? 'The running session is stopped first. ' : ''}
+        Its output and cost history are kept. You can restore it from the project&apos;s Archive tab.
+      </p>
+      {error !== null ? (
+        <Banner tone="error" role="alert">
+          <p>{error}</p>
+        </Banner>
+      ) : null}
+      <div className="dialog-actions">
+        <Button className="dialog-cancel" type="button" ref={cancel} onPress={onClose} isDisabled={archiving}>
+          Cancel
+        </Button>
+        <Button type="button" onPress={() => void archive()} isDisabled={archiving} aria-busy={archiving}>
+          {archiving ? 'Archiving…' : error !== null ? 'Try again' : 'Archive session'}
         </Button>
       </div>
     </Modal>

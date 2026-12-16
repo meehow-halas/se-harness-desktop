@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { chordsFor, electronAccelerator, isMenuStateDto, matchShortcut, menuItemEnabled, parseMenuCommand, shortcutGroups, type ShortcutKeyLike } from '../../src/shared/shortcuts';
-import { cycleSessionTarget, filterPalette, frameOrder, nextNeedsInput, type PaletteItem } from '../../src/renderer/projects/shortcutTargets';
+import { chordsFor, electronAccelerator, isMenuStateDto, matchShortcut, menuItemEnabled, parseMenuCommand, SHORTCUT_BINDINGS, shortcutGroups, type ShortcutKeyLike, type ShortcutPlatform } from '../../src/shared/shortcuts';
+import { archiveNeighbourTarget, cycleSessionTarget, filterPalette, frameOrder, nextNeedsInput, type PaletteItem } from '../../src/renderer/projects/shortcutTargets';
 
 const press = (code: string, mods: Partial<Omit<ShortcutKeyLike, 'code'>> = {}): ShortcutKeyLike => ({
   code,
@@ -16,8 +16,9 @@ describe('matchShortcut (018 table)', () => {
     ['mac Cmd+N', press('KeyN', { metaKey: true }), 'mac', { action: 'newSession' }],
     ['linux Ctrl+Shift+N', press('KeyN', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'newSession' }],
     ['mac Cmd+W', press('KeyW', { metaKey: true }), 'mac', { action: 'backToCanvas' }],
-    ['mac Cmd+Shift+W', press('KeyW', { metaKey: true, shiftKey: true }), 'mac', { action: 'backToCanvas' }],
-    ['linux Ctrl+Shift+W', press('KeyW', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'backToCanvas' }],
+    ['mac Cmd+Shift+W is archive session (048)', press('KeyW', { metaKey: true, shiftKey: true }), 'mac', { action: 'archiveSession' }],
+    ['linux Ctrl+Shift+W is archive session (048)', press('KeyW', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'archiveSession' }],
+    ['linux Ctrl+W is back to canvas (048)', press('KeyW', { ctrlKey: true }), 'linux', { action: 'backToCanvas' }],
     ['mac Ctrl+Tab', press('Tab', { ctrlKey: true }), 'mac', { action: 'nextSession' }],
     ['linux Ctrl+Shift+Tab', press('Tab', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'previousSession' }],
     ['mac Cmd+Shift+]', press('BracketRight', { metaKey: true, shiftKey: true }), 'mac', { action: 'nextSession' }],
@@ -55,7 +56,6 @@ describe('matchShortcut (018 table)', () => {
   it.each([
     ['linux plain Ctrl+K reaches the harness', press('KeyK', { ctrlKey: true }), 'linux'],
     ['linux plain Ctrl+N reaches the harness', press('KeyN', { ctrlKey: true }), 'linux'],
-    ['linux Ctrl+W (no Shift) reaches the harness', press('KeyW', { ctrlKey: true }), 'linux'],
     ['linux Ctrl+C reaches the harness', press('KeyC', { ctrlKey: true }), 'linux'],
     ['linux Esc reaches the harness', press('Escape'), 'linux'],
     ['mac Cmd+Q is not an app chord', press('KeyQ', { metaKey: true }), 'mac'],
@@ -92,11 +92,25 @@ describe('shortcut list and menu (one map)', () => {
     expect(chordsFor('nextSession', 'mac')).toEqual(['⌃Tab', '⇧⌘]']);
     expect(chordsFor('previousSession', 'linux')).toEqual(['Ctrl+Shift+Tab', 'Ctrl+Shift+[']);
     expect(chordsFor('backToCanvas', 'mac')).toEqual(['⌘W']);
+    expect(chordsFor('backToCanvas', 'linux')).toEqual(['Ctrl+W']);
+    expect(chordsFor('archiveSession', 'mac')).toEqual(['⇧⌘W']);
+    expect(chordsFor('archiveSession', 'linux')).toEqual(['Ctrl+Shift+W']);
+    expect(electronAccelerator('archiveSession', 'mac')).toBe('Shift+Cmd+W');
+    expect(electronAccelerator('backToCanvas', 'mac')).toBe('Cmd+W');
   });
 
-  it('lists only the current platform keys in four groups', () => {
+  it('lists Archive session and the new Back to canvas chord in the Sessions group', () => {
+    const sessions = shortcutGroups('mac').find((g) => g.title === 'Sessions');
+    expect(sessions?.rows).toContainEqual({ label: 'Back to canvas', chords: ['⌘W'] });
+    expect(sessions?.rows).toContainEqual({ label: 'Archive session', chords: ['⇧⌘W'] });
+  });
+
+  it('lists only the current platform keys in five groups, with the review notes keys (060)', () => {
     const linux = JSON.stringify(shortcutGroups('linux'));
-    expect(shortcutGroups('linux').map((g) => g.title)).toEqual(['General', 'Sessions', 'Terminal', 'Canvas']);
+    expect(shortcutGroups('linux').map((g) => g.title)).toEqual(['General', 'Sessions', 'Review notes', 'Terminal', 'Canvas']);
+    const notes = shortcutGroups('linux').find((g) => g.title === 'Review notes');
+    expect(notes?.rows.find((r) => r.label === 'Add review note (Changes or Files)')?.chords).toEqual(['Ctrl+Shift+L']);
+    expect(notes?.rows.find((r) => r.label === 'Save the note being edited')?.chords).toEqual(['Enter', 'Ctrl+Enter']);
     expect(linux).not.toContain('⌘');
     expect(JSON.stringify(shortcutGroups('mac'))).not.toContain('Ctrl+');
   });
@@ -134,13 +148,16 @@ describe('shortcut list and menu (one map)', () => {
   });
 
   // 038 R7, D7: the side-pane mode chord.
-  it('matches Cmd+D on mac and Ctrl+Shift+D on Linux for the side-pane mode, and nothing else on D', () => {
+  it('matches Cmd+D on mac and Ctrl+Shift+S on Linux for the side-pane mode, and nothing else on D', () => {
     expect(matchShortcut(press('KeyD', { metaKey: true }), 'mac')).toEqual({ action: 'toggleSidePaneMode' });
-    expect(matchShortcut(press('KeyD', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'toggleSidePaneMode' });
+    expect(matchShortcut(press('KeyS', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'toggleSidePaneMode' });
+    // 057: Ctrl+Shift+D is Changes on Linux, no longer the mode toggle.
+    expect(matchShortcut(press('KeyD', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'changes' });
     // Ctrl+D stays EOF for the harness on both platforms.
     expect(matchShortcut(press('KeyD', { ctrlKey: true }), 'linux')).toBeNull();
     expect(matchShortcut(press('KeyD', { ctrlKey: true }), 'mac')).toBeNull();
-    expect(matchShortcut(press('KeyD', { metaKey: true, shiftKey: true }), 'mac')).toBeNull();
+    // 057: Cmd+Shift+D is Changes on mac, so only Alt+Cmd+D stays unmatched.
+    expect(matchShortcut(press('KeyD', { metaKey: true, shiftKey: true }), 'mac')).toEqual({ action: 'changes' });
     expect(matchShortcut(press('KeyD', { metaKey: true, altKey: true }), 'mac')).toBeNull();
   });
 
@@ -148,11 +165,51 @@ describe('shortcut list and menu (one map)', () => {
     const rowOf = (platform: 'mac' | 'linux') =>
       shortcutGroups(platform).find((g) => g.title === 'Terminal')?.rows.find((r) => r.label === 'Toggle side-pane mode');
     expect(rowOf('mac')?.chords).toEqual(['⌘D']);
-    expect(rowOf('linux')?.chords).toEqual(['Ctrl+Shift+D']);
+    expect(rowOf('linux')?.chords).toEqual(['Ctrl+Shift+S']);
     expect(electronAccelerator('toggleSidePaneMode', 'mac')).toBe('Cmd+D');
     expect(parseMenuCommand('toggleSidePaneMode')).toEqual({ action: 'toggleSidePaneMode' });
     expect(menuItemEnabled('toggleSidePaneMode', { sessionOpen: true, canvas: false, hasWorkspace: true })).toBe(true);
     expect(menuItemEnabled('toggleSidePaneMode', { sessionOpen: false, canvas: true, hasWorkspace: true })).toBe(false);
+  });
+
+  // 057: the table is the single source of truth, so a chord moved between actions must never clash on a platform.
+  it('table test: no two different actions share a chord on the same platform', () => {
+    const platforms: ShortcutPlatform[] = ['mac', 'linux'];
+    const clashes: string[] = [];
+    for (const platform of platforms) {
+      const owners = new Map<string, string>();
+      for (const b of SHORTCUT_BINDINGS) {
+        if (b.platforms !== undefined && !b.platforms.includes(platform)) continue;
+        const chord = `${platform} ${b.mod[platform]} shift=${b.shift[platform]} ${b.code}`;
+        const owner = owners.get(chord);
+        if (owner !== undefined && owner !== b.action) clashes.push(`${chord}: ${owner} and ${b.action}`);
+        owners.set(chord, b.action);
+      }
+    }
+    expect(clashes).toEqual([]);
+  });
+
+  // 057: Changes is Cmd/Ctrl+Shift+D, Worktrees is Cmd/Ctrl+Shift+G, on both platforms.
+  it('matches Changes to D and Worktrees to G with Shift on each platform, and drops the old G chord for Changes', () => {
+    expect(matchShortcut(press('KeyD', { metaKey: true, shiftKey: true }), 'mac')).toEqual({ action: 'changes' });
+    expect(matchShortcut(press('KeyG', { metaKey: true, shiftKey: true }), 'mac')).toEqual({ action: 'worktrees' });
+    expect(matchShortcut(press('KeyD', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'changes' });
+    expect(matchShortcut(press('KeyG', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'worktrees' });
+    // Cmd+D without Shift is still the mode toggle, not Changes.
+    expect(matchShortcut(press('KeyD', { metaKey: true }), 'mac')).toEqual({ action: 'toggleSidePaneMode' });
+    // Old Linux chords: Ctrl+Shift+G no longer opens Changes; Ctrl+Shift+D no longer toggles the mode.
+    expect(matchShortcut(press('KeyG', { ctrlKey: true, shiftKey: true }), 'linux')).not.toEqual({ action: 'changes' });
+    expect(matchShortcut(press('KeyD', { ctrlKey: true, shiftKey: true }), 'linux')).not.toEqual({ action: 'toggleSidePaneMode' });
+  });
+
+  it('shows Changes and Worktrees chords per platform and enables Worktrees in the menu only with a session', () => {
+    expect(chordsFor('changes', 'mac')).toEqual(['⇧⌘D']);
+    expect(chordsFor('worktrees', 'mac')).toEqual(['⇧⌘G']);
+    expect(chordsFor('changes', 'linux')).toEqual(['Ctrl+Shift+D']);
+    expect(chordsFor('worktrees', 'linux')).toEqual(['Ctrl+Shift+G']);
+    expect(parseMenuCommand('worktrees')).toEqual({ action: 'worktrees' });
+    expect(menuItemEnabled('worktrees', { sessionOpen: true, canvas: false, hasWorkspace: true })).toBe(true);
+    expect(menuItemEnabled('worktrees', { sessionOpen: false, canvas: true, hasWorkspace: true })).toBe(false);
   });
 
   // A workspace or project pane that fills the body: back, Terminal and Files act on it; session-only items do not.
@@ -257,6 +314,32 @@ describe('session targets', () => {
   });
 });
 
+describe('archive navigation target (049)', () => {
+  // Workspace wA lists a1, a2, a3; workspace wB lists b1 (another workspace of the same project, interleaved in order).
+  const order = [
+    { id: 'a1', workspaceId: 'wA' },
+    { id: 'b1', workspaceId: 'wB' },
+    { id: 'a2', workspaceId: 'wA' },
+    { id: 'a3', workspaceId: 'wA' },
+  ];
+  it('picks the session directly before the archived one in its workspace', () => {
+    expect(archiveNeighbourTarget({ order, archivedId: 'a3' })?.id).toBe('a2');
+    expect(archiveNeighbourTarget({ order, archivedId: 'a2' })?.id).toBe('a1');
+  });
+  it('falls back to the next session of the same workspace when the archived one was first', () => {
+    expect(archiveNeighbourTarget({ order, archivedId: 'a1' })?.id).toBe('a2');
+  });
+  it('never picks a session of another workspace (previous of a2 is a1, not b1)', () => {
+    expect(archiveNeighbourTarget({ order, archivedId: 'a2' })?.id).toBe('a1');
+  });
+  it('returns null when the workspace has no other session, even if other workspaces do', () => {
+    expect(archiveNeighbourTarget({ order, archivedId: 'b1' })).toBeNull();
+  });
+  it('returns null when the archived session is not in the list', () => {
+    expect(archiveNeighbourTarget({ order, archivedId: 'zz' })).toBeNull();
+  });
+});
+
 describe('command palette filter', () => {
   const items: PaletteItem[] = [
     { id: 'session:1', group: 'Sessions', name: 'Refactor parser', context: 'Core / Backend' },
@@ -295,6 +378,9 @@ describe('macOS menu state (018: disabled items when they do nothing)', () => {
   it('enables the actions that apply to the state', () => {
     expect(menuItemEnabled('backToCanvas', canvas)).toBe(false);
     expect(menuItemEnabled('backToCanvas', open)).toBe(true);
+    // 048: archive needs an open session; a workspace or project pane alone is not enough.
+    expect(menuItemEnabled('archiveSession', { ...canvas, paneOpen: true })).toBe(false);
+    expect(menuItemEnabled('archiveSession', open)).toBe(true);
     expect(menuItemEnabled('zoomIn', open)).toBe(false);
     expect(menuItemEnabled('zoomIn', canvas)).toBe(true);
     expect(menuItemEnabled('newSession', noWorkspace)).toBe(false);

@@ -14,6 +14,8 @@ export interface MenuItem {
   ariaLabel?: string;
   // A second, muted line under the label.
   detail?: string;
+  // Why the item is disabled: a tooltip and accessible description, not a visible line.
+  hint?: string;
   // A key chord, muted, at the end of the label's line.
   shortcut?: string;
   onSelect(): void;
@@ -136,13 +138,15 @@ export function Menu({ menu, label, items, header }: { menu: MenuState; label: s
                 textValue={item.label}
                 aria-label={item.ariaLabel}
                 isDisabled={item.disabled}
+                aria-description={item.hint}
+                {...(item.hint ? { title: item.hint } : {})}
                 className={({ isFocused, isDisabled }) =>
                   ['menu__item', item.danger ? 'menu__item--danger' : null, item.shortcut ? 'menu__item--shortcut' : null, isFocused ? 'is-focused' : null, isDisabled ? 'is-disabled' : null]
                     .filter(Boolean)
                     .join(' ')
                 }
               >
-                <span>{item.label}</span>
+                <span title={item.hint}>{item.label}</span>
                 {item.detail ? <span className="menu__detail">{item.detail}</span> : null}
                 {item.shortcut ? <span className="menu__detail">{item.shortcut}</span> : null}
               </AriaMenuItem>

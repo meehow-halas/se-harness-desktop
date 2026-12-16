@@ -495,7 +495,8 @@ require_user_request() {
   fi
 }
 
-# Sets SEH_BASE_BRANCH. Must not be called from command substitution
+# Sets SEH_BASE_BRANCH and SEH_CONFIG_BASE (the configured base, kept when
+# use_target replaces SEH_BASE_BRANCH). Must not be called from command substitution
 # (BLOCKED: has to print on the script's stdout).
 read_base_branch() {
   _cfg=$(config_path)
@@ -511,6 +512,7 @@ read_base_branch() {
   if [ -z "$SEH_BASE_BRANCH" ]; then
     unchanged "git: disabled"
   fi
+  SEH_CONFIG_BASE=$SEH_BASE_BRANCH
 }
 
 require_task() {
@@ -553,13 +555,15 @@ is_task_suffix_branch() {
 }
 
 # Sets SEH_BRANCH to the branch of task $1: task_branch, except that with the
-# worktree operation off a <task>-N checked out in this checkout is the task's.
-# Must not be called from command substitution.
+# worktree operation off and no seh worktree for the task, the branch checked
+# out in this checkout is the task's, whatever its name, unless it is the
+# configured base (SEH_CONFIG_BASE) or the PR target (SEH_BASE_BRANCH after
+# use_target), or HEAD is detached. Must not be called from command substitution.
 resolve_task_branch() {
   SEH_BRANCH=$(task_branch "$1")
   if ! git_op_enabled worktree && [ ! -d "$(seh_worktree_path "$1")" ]; then
     _here=$(current_branch)
-    if is_task_suffix_branch "$_here" "$1"; then
+    if [ "$_here" != HEAD ] && [ "$_here" != "$SEH_CONFIG_BASE" ] && [ "$_here" != "$SEH_BASE_BRANCH" ]; then
       SEH_BRANCH=$_here
     fi
   fi

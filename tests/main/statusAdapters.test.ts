@@ -40,6 +40,8 @@ describe('omp event mapping (009)', () => {
   it('maps the other omp events, and session_stop is not an idle marker', () => {
     expect(ompStatus('agent_start', {})).toBe('working');
     expect(ompStatus('tool_approval_requested', { toolName: 'bash' })).toBe('needs_input');
+    expect(ompStatus('tool_approval_resolved', { approved: true, toolName: 'bash' })).toBe('working');
+    expect(ompStatus('tool_approval_resolved', { approved: false, toolName: 'bash' })).toBe('working');
     expect(ompStatus('session_shutdown', {})).toBe('exited');
     expect(ompStatus('session_stop', { stop_hook_active: false })).toBeNull();
     expect(harnessStatus('omp', 'agent_start', {})).toBe('working');

@@ -16,14 +16,15 @@ describe('chordFor', () => {
   it.each([
     ['macOS Cmd+C', key('c', { metaKey: true }), true, 'copy'],
     ['macOS Cmd+V', key('v', { metaKey: true }), true, 'paste'],
-    ['macOS Cmd+Shift+W', key('W', { metaKey: true, shiftKey: true }), true, 'back'],
+    ['macOS Cmd+Shift+W is archive, not back (048)', key('W', { metaKey: true, shiftKey: true }), true, null],
     ['macOS Cmd+Shift+B', key('B', { metaKey: true, shiftKey: true }), true, 'focusBar'],
     ['macOS Cmd+Shift+F is the Files chord, not search (031)', key('F', { metaKey: true, shiftKey: true }), true, null],
     ['macOS Cmd+W (018)', key('w', { metaKey: true }), true, 'back'],
     ['macOS Cmd+F (018)', key('f', { metaKey: true }), true, 'search'],
     ['Windows Ctrl+Shift+C', key('C', { ctrlKey: true, shiftKey: true }), false, 'copy'],
     ['Windows Ctrl+Shift+V', key('V', { ctrlKey: true, shiftKey: true }), false, 'paste'],
-    ['Windows Ctrl+Shift+W', key('W', { ctrlKey: true, shiftKey: true }), false, 'back'],
+    ['Linux Ctrl+W is back to canvas (048)', key('w', { ctrlKey: true }), false, 'back'],
+    ['Linux Ctrl+Shift+W is archive, not back (048)', key('W', { ctrlKey: true, shiftKey: true }), false, null],
   ])('%s is %s', (_label, event, isMac, expected) => {
     expect(chordFor(event, isMac)).toBe(expected);
   });
@@ -44,8 +45,11 @@ describe('chordFor', () => {
 describe('enterSequenceFor', () => {
   it.each([
     ['macOS Cmd+Enter sends ESC CR', key('Enter', { metaKey: true }), true, '\x1b\r'],
+    ['macOS Shift+Enter sends ESC CR', key('Enter', { shiftKey: true }), true, '\x1b\r'],
+    ['Windows Shift+Enter sends ESC CR', key('Enter', { shiftKey: true }), false, '\x1b\r'],
     ['plain Enter is left to xterm', key('Enter'), true, null],
     ['Cmd+Shift+Enter is not this chord', key('Enter', { metaKey: true, shiftKey: true }), true, null],
+    ['Ctrl+Shift+Enter is not this chord', key('Enter', { ctrlKey: true, shiftKey: true }), false, null],
     ['Cmd+Ctrl+Enter is not this chord', key('Enter', { metaKey: true, ctrlKey: true }), true, null],
     ['Windows Ctrl+Enter is not this chord', key('Enter', { ctrlKey: true }), false, null],
     ['Windows Meta+Enter is not this chord', key('Enter', { metaKey: true }), false, null],

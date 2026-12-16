@@ -1,5 +1,72 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.19.0] - 2026-12-16
+
+### Added
+
+- 062-feature-session-view-state-files-changes (2026-12-16): Changes and Files remember their view per session while the app runs: expanded Changes files, expanded Files folders and the previewed file come back when the pane or the session is shown again; a folder or file that is gone is dropped silently, and a transient read error keeps the remembered folder (0.19.0)
+- 061-feature-worktree-view-files-changes (2026-12-16): Worktree view in the session Files and Changes panes and the session Terminal: a Worktree select in each header shows the chosen worktree (branch and path), with a note and "Back to session directory" when it is not the session folder; Changes commit, push and commit + push show the branch and path in their confirmation, with the lock state; the Terminal select opens a new terminal in a chosen worktree; the Worktrees tab rows are boxed, with a menu (Files, Changes, Open in terminal), and a missing worktree is shown and disabled; review notes record their worktree, are marked in another one, and their insert names it (0.19.0)
+- 058-feature-session-review-notes-changes (2026-12-14): Review notes on selected code in the session Changes pane: select diff lines (or a file) and press Cmd+L (Ctrl+Shift+L on Linux) or click Add review note; a popover follows its line; notes list in a bar at the bottom of the pane with edit, delete, Insert, Restore and Clear; notes are inserted into the session input as file:line quotes with the note text, without pressing Enter; notes stay with the session through archive and are removed with a permanent delete (0.17.0)
+- 057-feature-changes-worktrees-shortcuts (2026-12-14): Worktrees side-pane tab has its own shortcut, Cmd+Shift+G (Ctrl+Shift+G on Linux); the macOS Session menu gets "Browse Changes" (⇧⌘D) and "Browse Worktrees" (⇧⌘G) after "Browse Files", disabled without an open session; the shortcut list has a Worktrees row (0.17.0)
+- 051-feature-active-worktree-list-terminal-focus (2026-12-12): Worktrees tab in the session side pane (Terminal | Files | Worktrees): read-only list of the session repository's git worktrees with the main and current ones marked, missing ones flagged and not clickable; a click or Enter/Space opens the session Terminal in that worktree (as Open in terminal) (0.16.0)
+- 050-feature-session-changes-tab (2026-12-12): Changes pane in the session side pane (Terminal | Files | Changes, Cmd/Ctrl+Shift+G): git changed files of the session's repository as an accordion with a diff per file, a live refresh while visible, Collapse all / Expand all in an Options menu (Shift+Left / Shift+Right), and Commit, Push and Commit + Push in the same menu with the commit message form above the list (0.16.0)
+- 048-feature-archive-session-restore-and-permanent-delete (2026-12-10): The Archive tab in project details lists archived sessions with Restore (returns the session to its workspace, no confirmation) and Delete permanently (removes the session, its stored output and cost history; cannot be undone); Restore is not offered while the session's workspace is archived (0.15.0)
+- 047-feature-new-session-row-layout (2026-12-10): New sessions fill canvas rows of N tiles (default 3, setting "Session tiles per row" in Settings > General, 1 to 6); a workspace frame widens one column per new session while it is one full row, so tiles form rows instead of a tall column; blocked widening falls back to the next row (0.15.0)
+- 046-feature-files-context-menu-open-in-terminal (2026-12-10): Files rows (session, workspace and project) open an item menu on right-click, or Shift+F10 / the ContextMenu key; its first item "Open in terminal" shows the scope's Terminal in the row's folder (a file's parent folder) and focuses it: a running shell gets a quoted `cd`, otherwise a new shell starts there; session Files keep "Insert path into session" after it (0.15.0)
+- 045-feature-session-limit-auto-archive-oldest (2026-12-10): Session limit per workspace, default 30 (0–100, 0 = no limit), set globally in Settings > General and overridden per project and per workspace in the project's Overview; when a new session would exceed the limit, the oldest idle sessions of the workspace are archived without confirmation (running ones only when no idle one is left), with a toast and a "Show archive" action (0.15.0)
+- 043-feature-sidebar-session-menu-parity (2026-12-09): Session rows in the sidebar offer the session action menu ("..." button, right-click, Shift+F10): End, Rename, Resume, Search history, Shell, Send now, Delete, from the same model as the session screen; actions run on the row's session without opening it (0.15.0)
+
+### Changed
+
+- 062-feature-session-view-state-files-changes (2026-12-16): Files and Changes panels remember and restore their view state per session
+- 061-feature-worktree-view-files-changes (2026-12-16): Worktrees tab: a click on a row chooses that worktree for the session and opens its terminal there (was: Open in terminal with cd); the menu's Open in terminal keeps the cd behaviour; the session side pane tabs are Terminal, Changes, Files, Worktrees (0.19.0)
+- 061-feature-worktree-view-files-changes (2026-12-16): Side pane: the tab workspace (below the toolbar) is white in light and #222 in dark, the terminal's tone; the tab strip and toolbars take the project column gradient; Changes files and Worktrees records are cards with their own fill and edge; the Files refresh button moves into the toolbar row, at the right edge; the Worktrees toolbar title is removed (the count stays); a note on JSON is made in Raw only, Pretty shows a notice (0.19.0)
+- 060-feature-session-review-notes-gaps (2026-12-14): Review notes: note editor popover, footer Edit button, icon-only changed marker, shared omp gate and shortcut/palette gaps closed in Changes and Files
+- 059-feature-session-review-notes-files (2026-12-14): Review notes in the Files preview and non-source views (Markdown, CSV, rendered), with marks and a header count
+- 057-feature-changes-worktrees-shortcuts (2026-12-14): Changes side-pane shortcut moves to Cmd+Shift+D (macOS) and Ctrl+Shift+D (Linux), matching Claude Code's diff view (was Cmd/Ctrl+Shift+G); on Linux the side-pane mode toggle moves from Ctrl+Shift+D to Ctrl+Shift+S; tooltips of the Changes and Worktrees tabs and of the mode button show their chords (0.17.0)
+- 056-bug-archive-actions-column-aligned (2026-12-14): Project details: Archive Actions column and workspace-row buttons aligned across groups; Overview, Costs and Archive tabs made consistent (square tabs, shared heading, filter row, shared empty state, bordered group cards, single scroll)
+- 055-feature-consistent-tab-strip (2026-12-13): Consistent underline tab strip: shared Tabs for session side pane kinds and project details tabs (0.16.0)
+- 054-feature-changes-reveal-in-files (2026-12-13): Changes pane: compact status chips (square letter, shared chip style with a contrast fix for light theme and hovered or selected rows), reveal-in-Files path button, chevron-only toggle, absolute top-level path from the git snapshot (0.16.0)
+- 049-feature-session-archive-navigation (2026-12-10): Archiving the open session opens its neighbour in the workspace (previous, else next) or the canvas; previously always the canvas
+- 048-feature-archive-session-restore-and-permanent-delete (2026-12-10): "Delete session" renamed to "Archive session" (reversible, confirmation says it can be restored); Cmd+Shift+W / Ctrl+Shift+W now archives the session and Cmd+W / Ctrl+W returns to the canvas (Linux Ctrl+W was not bound before) (0.15.0)
+- 046-feature-files-context-menu-open-in-terminal (2026-12-10): Files: menu kontekstowe z „Otwórz w terminalu” (cd w działającej powłoce lub nowa powłoka z cwd), strony przewodnika Files i Terminal
+- 043-feature-sidebar-session-menu-parity (2026-12-10): Sidebar session rows offer the same menu as the session screen, from one shared model; actions run on the chosen session, Resume also opens it
+- 042-bug-sidebar-session-order-newest-first (2026-12-09): Sidebar lists sessions of each workspace newest first by creation time (0.15.0)
+- 041-feature-harness-input-os-file-drop-and-paste (2026-12-09): Drop and paste OS files into the harness input: paths inserted from Finder/file manager drops (Split and Replace) and clipboard file lists; image paste sends Ctrl+V
+
+- 051-feature-active-worktree-list-terminal-focus: Worktrees tab: linked worktrees (not the main one) carry a "linked" badge, so each row has a main or linked badge (0.16.0)
+
+### Fixed
+
+- 062-feature-session-view-state-files-changes (2026-12-16): A review note chosen in Changes whose file opens in Files shows a JSON file in Raw, as the note's jump does, not in Pretty (0.19.0)
+- 051-feature-active-worktree-list-terminal-focus: Worktrees tab: the current worktree no longer has a blue inset bar (it stays marked by the "current" badge, text not colour only) (0.16.0)
+- 061-feature-worktree-view-files-changes (2026-12-16): The Changes list scrolls instead of squeezing its cards; a Markdown file's leading YAML block shows line by line; a JSON note's jump opens Raw at its quoted line; focus rings of Changes rows, Files rows, review rows and Settings harness rows follow the element's radius (0.19.0)
+
+## [0.13.0] - 2026-12-09
+
+### Added
+
+- Files dragged from Finder or the Linux file manager onto the harness pane (Split or harness only) insert their absolute paths into the harness input, as a Files drop does; the pane highlights as a drop target
+- Cmd/Ctrl+V in the harness terminal with files copied in a file manager inserts their absolute paths; copied text pastes as before; an image on the clipboard is passed to the harness as Ctrl+V, so it pastes the image itself
+
+### Fixed
+
+- After a Files drop onto the harness (Split), keyboard focus moves to the harness input
+
+## [0.12.0] - 2026-12-09
+
+### Fixed
+
+- Shift+Enter in a session terminal sends Alt+Enter (ESC CR) too, so omp inserts a newline; on macOS Cmd+Enter does the same
+- Saving a new project while a session view is open closes that view and shows the canvas with the project selected (the "No workspaces in this project" state), instead of staying on the session
+
+### Changed
+
+- Disabled "Open shell" and "Browse files" in the project and workspace menus show "No directory set" as a tooltip and accessible description, not as a second visible line
+- A project needs a directory on create and on edit (the Save button stays disabled until one is chosen); workspaces and sessions may still leave theirs empty and inherit the project's. Existing projects without a directory are not changed
+
 ## [0.11.1] - 2026-12-09
 
 ### Fixed

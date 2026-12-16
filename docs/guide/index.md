@@ -8,6 +8,8 @@ Detailed documentation for se-harness-desktop. The [README](../../README.md) has
 - [Getting started](getting-started.md)
 - [Projects and workspaces](projects-and-workspaces.md)
 - [Sessions](sessions.md)
+- [Files](files.md)
+- [Terminal](terminal.md)
 - [Harnesses](harnesses.md)
 - [Status and unread](status-and-unread.md)
 - [Costs and usage](costs-and-usage.md)

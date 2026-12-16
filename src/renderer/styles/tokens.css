@@ -24,6 +24,9 @@
   /* Status and danger */
   --color-need: #a34d14;
   --color-need-bg: #fbebd8;
+  /* The note chip (060): a stronger tint and a darker figure than the need tint, so it stands out on white. */
+  --color-need-chip-bg: #f3c48e;
+  --color-need-chip-fg: #7a360d;
   --color-error: #be3627;
   --color-error-bg: #fff1eb;
   --color-working: #036a96;
@@ -31,6 +34,9 @@
   --color-idle: #14710a;
   --color-idle-bg: #e3f0dc;
   --color-neutral-bg: #ededed;
+  /* Neutral chip fill (054): darker than the side pane so a chip shows on it; the on-row fill is for hovered or selected rows. */
+  --color-chip-bg: #d9d9d9;
+  --color-chip-bg-on-row: #ffffff;
   --color-danger-fill: #cb3a2a;
   --color-danger-hover: #b32f21;
   --color-danger-active: #9c281c;
@@ -75,7 +81,14 @@
   --color-grad-sidebar-top: #ebebeb;
   --color-grad-sidebar-bottom: #f0f0f0;
   /* The side pane's background: the sidebar tone as one solid colour (the pane's terminal cannot draw a gradient). */
-  --color-side-pane-bg: #eeeeee;
+  --color-side-pane-bg: #f0f0f0;
+  /* The tab workspace under the side pane's tab strip: the terminal's tone, so every tab's workspace matches Terminal. */
+  --color-side-pane-body-bg: #ffffff;
+  /* Cards and rows inside the workspace (Changes, Worktrees): lighter fill and a clear edge against the white workspace. */
+  --color-side-pane-card-bg: #f4f4f4;
+  --color-side-pane-card-border: #c4c4c4;
+  /* The terminal inside the side pane: lighter than the pane chrome so the two read apart. */
+  --color-side-pane-term-bg: #ffffff;
   --color-grad-surface-top: #ffffff;
   --color-grad-surface-bottom: #fafafa;
   /* Terminal palette (006, official Dracula / Alucard since 023): tile previews and the open view map ANSI names here */
@@ -155,6 +168,8 @@
   /* Status and danger */
   --color-need: #ffb86c;
   --color-need-bg: #3d3328;
+  --color-need-chip-bg: #3d3328;
+  --color-need-chip-fg: #ffb86c;
   --color-error: #ff7a7a;
   --color-error-bg: #3d2730;
   --color-working: #8be9fd;
@@ -162,6 +177,8 @@
   --color-idle: #50fa7b;
   --color-idle-bg: #22392b;
   --color-neutral-bg: #333333;
+  --color-chip-bg: #333333;
+  --color-chip-bg-on-row: #444444;
   --color-danger-fill: #ff5555;
   --color-danger-hover: #ff6e6e;
   --color-danger-active: #ff8787;
@@ -206,7 +223,11 @@
   --color-grad-sidebar-top: #1e1e1e;
   --color-grad-sidebar-bottom: #141414;
   /* The side pane's background: the sidebar tone as one solid colour (the pane's terminal cannot draw a gradient). */
-  --color-side-pane-bg: #191919;
+  --color-side-pane-bg: #141414;
+  --color-side-pane-body-bg: #222222;
+  --color-side-pane-card-bg: #2a2a2a;
+  --color-side-pane-card-border: #454545;
+  --color-side-pane-term-bg: #222222;
   --color-grad-surface-top: #2e2e2e;
   --color-grad-surface-bottom: #262626;
   /* Terminal palette (006, official Dracula / Alucard since 023): tile previews and the open view map ANSI names here */
@@ -334,6 +355,8 @@
   --radius-card: 8px;
   --radius-panel: 12px;
   --radius-pill: 999px;
+  --radius-chip: 4px;
+  --chip-size: 20px;
   --motion: 120ms;
   --elevation-flat: none;
   /* Selection marks that look the same way in both themes; their colours come from the theme. */

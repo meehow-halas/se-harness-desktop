@@ -1,3 +1,5 @@
+import type { ChangeActionResultDto, ChangeDiffDto, ChangesSnapshotDto } from './changes';
+import type { WorktreesSnapshotDto } from './worktrees';
 import type { MenuStateDto } from './shortcuts';
 // Shared between main, preload and renderer. Channel names and the bridge shape live here only.
 
@@ -47,7 +49,14 @@ export const IPC = {
   filesWatch: 'files:watch',
   filesUnwatch: 'files:unwatch',
   filesReadPreview: 'files:readPreview',
+  filesRelativeTo: 'files:relativeTo',
   filesChanged: 'files:changed',
+  changesStatus: 'changes:status',
+  changesDiff: 'changes:diff',
+  changesCommit: 'changes:commit',
+  changesPush: 'changes:push',
+  changesCommitPush: 'changes:commit-push',
+  worktreesList: 'worktrees:list',
   sessionStatus: 'sessions:status',
   sessionStatusList: 'sessions:status-list',
   sessionList: 'sessions:list',
@@ -55,6 +64,9 @@ export const IPC = {
   sessionEnd: 'sessions:end',
   sessionResume: 'sessions:resume',
   sessionArchive: 'sessions:archive',
+  // Restore and permanent delete of one archived session (048).
+  sessionRestore: 'sessions:restore',
+  sessionDeleteHard: 'sessions:delete-hard',
   workspaceArchive: 'workspaces:archive',
   projectDeleteCounts: 'projects:delete-counts',
   projectDeleteHard: 'projects:delete-hard',
@@ -74,6 +86,8 @@ export const IPC = {
   sessionThumbnails: 'sessions:thumbnails',
   sessionThumbnail: 'sessions:thumbnail',
   sessionsChanged: 'sessions:changed',
+  // Sessions archived automatically to make room for a new one (045).
+  sessionsAutoArchived: 'sessions:auto-archived',
   // Status summary per workspace and project, with unread marks (011). Read on demand.
   statusSummary: 'status:summary',
   // Price overrides (013 Q5, Q7): list, save and reprice, remove.
@@ -91,6 +105,7 @@ export const IPC = {
   sessionsVisibility: 'sessions:visibility',
   clipboardWrite: 'clipboard:write',
   clipboardRead: 'clipboard:read',
+  clipboardReadFiles: 'clipboard:read-files',
   sessionSearch: 'sessions:search',
   sessionJump: 'sessions:jump',
   appAccessibilityEnabled: 'app:accessibility-enabled',
@@ -277,6 +292,8 @@ export interface SehApi {
   shell: ShellApi;
   openShells: OpenShellsApi;
   files: FilesApi;
+  changes: ChangesApi;
+  worktrees: WorktreesApi;
 }
 
 // In-app shell (029): the scope whose shell this is. The shell key the renderer uses is `<kind>:<id>`.
@@ -284,6 +301,8 @@ export type ShellScopeKind = 'session' | 'workspace' | 'project';
 export interface ShellScopeDto {
   kind: ShellScopeKind;
   id: string;
+  // A worktree of the session's repository (061): the shell runs there and is a shell of its own. Absolute path, or null/absent.
+  worktree?: string | null;
 }
 export type ShellStateDto = 'absent' | 'running' | 'exited';
 export interface ShellStartDto {
@@ -296,7 +315,8 @@ export type ShellAttachEvent =
   | { kind: 'exit'; key: string; exitCode: number };
 
 export interface OpenShellsApi {
-  open(scope: ShellScopeDto, cols: number, rows: number): Promise<ShellStartDto>;
+  // `directory` (046): absolute path for a new shell's cwd; ignored when the scope's shell is already running.
+  open(scope: ShellScopeDto, cols: number, rows: number, directory?: string): Promise<ShellStartDto>;
   state(scope: ShellScopeDto): Promise<ShellStateDto | null>;
   input(key: string, data: string): void;
   resize(key: string, cols: number, rows: number): void;
@@ -326,11 +346,31 @@ export type FilePreviewDto =
   | { kind: 'image'; mime: string; dataUrl: string; size: number; mtimeMs: number }
   | { kind: 'none'; reason: 'binary' | 'too-large'; size: number; mtimeMs: number; limit: number };
 export interface FilesApi {
-  list(scope: ShellScopeDto, relPath: string): Promise<FileEntryDto[]>;
-  readPreview(scope: ShellScopeDto, relPath: string): Promise<FilePreviewDto>;
-  watch(scope: ShellScopeDto, relPath: string): Promise<void>;
-  unwatch(scope: ShellScopeDto, relPath: string): Promise<void>;
+  // worktree (061): an absolute worktree path of the scope's repository, or null for the scope's root; validated in main.
+  list(scope: ShellScopeDto, relPath: string, worktree?: string | null): Promise<FileEntryDto[]>;
+  readPreview(scope: ShellScopeDto, relPath: string, worktree?: string | null): Promise<FilePreviewDto>;
+  // 054: the path of an absolute file under the scope's root, relative to it; null when the file lies outside the root.
+  // The absolute path must already be resolved (no symbolic link on the way): Changes passes its git top-level path.
+  relativeTo(scope: ShellScopeDto, absolutePath: string, worktree?: string | null): Promise<string | null>;
+  watch(scope: ShellScopeDto, relPath: string, worktree?: string | null): Promise<void>;
+  unwatch(scope: ShellScopeDto, relPath: string, worktree?: string | null): Promise<void>;
   onChanged(listener: (event: FilesChangedEvent) => void): () => void;
+  // The absolute path of a File dropped from the OS (041). A sandboxed renderer cannot read it, so the preload resolves it.
+  pathForFile(file: File): string;
+}
+
+// The Changes pane (050): git changed files of the session's repository. Git runs in the main process only.
+export interface ChangesApi {
+  status(scope: ShellScopeDto, worktree?: string | null): Promise<ChangesSnapshotDto>;
+  diff(scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null): Promise<ChangeDiffDto>;
+  commit(scope: ShellScopeDto, message: string, worktree?: string | null): Promise<ChangeActionResultDto>;
+  push(scope: ShellScopeDto, worktree?: string | null): Promise<ChangeActionResultDto>;
+  commitAndPush(scope: ShellScopeDto, message: string, worktree?: string | null): Promise<ChangeActionResultDto>;
+}
+
+// The Worktrees pane (051): the git worktrees of the session's repository, read-only. Git runs in the main process only.
+export interface WorktreesApi {
+  list(scope: ShellScopeDto): Promise<WorktreesSnapshotDto>;
 }
 
 // Opens a link in the system browser. Only http and https links are opened (006 D9, Cmd/Ctrl+click in the terminal).
@@ -378,6 +418,8 @@ export interface NotificationsApi {
 export interface ClipboardApi {
   writeText(text: string): Promise<void>;
   readText(): Promise<string>;
+  // Absolute paths of files copied in a file manager (041); [] when the clipboard holds no file.
+  readFilePaths(): Promise<string[]>;
 }
 
 // Open view (006): one attached session at a time. Output and exit come back as events.
@@ -448,9 +490,19 @@ export interface HistorySearchDto {
   matches: HistoryMatchDto[];
 }
 
+// Sessions archived automatically in a workspace when a new session exceeded its limit (045).
+export interface AutoArchivedEvent {
+  projectId: string;
+  workspaceName: string;
+  count: number;
+  limit: number;
+}
+
 export interface SessionsApi {
   // Sent when a session ended or was lost in main; the window reloads its session lists (006 D2).
   onChanged(listener: () => void): () => void;
+  // Sent after sessions were archived to make room for a new one (045).
+  onAutoArchived(listener: (event: AutoArchivedEvent) => void): () => void;
   list(workspaceId: string): Promise<SessionDto[]>;
   search(sessionId: string, query: string): Promise<HistorySearchDto>;
   jump(sessionId: string, line: number): Promise<void>;
@@ -603,6 +655,9 @@ export interface ProjectsApi {
   deleteWorkspace(workspaceId: string): Promise<WorkspaceDeleteCountsDto>;
   archiveList(projectId: string): Promise<ArchiveListGroupDto[]>;
   storedOutput(sessionId: string): Promise<StoredOutputDto | null>;
+  // Restore and permanent delete of one archived session (048). Restore clears the archive mark; delete removes rows.
+  restoreSession(sessionId: string): Promise<{ status: 'restored' | 'not-archived' }>;
+  deleteSessionPermanently(sessionId: string): Promise<{ output: number; turns: number; usage: number }>;
   // Archive and restore (019). Archive stops running sessions first; restore never starts a process.
   archiveProject(projectId: string): Promise<ProjectArchiveResultDto>;
   archivedList(): Promise<ArchivedProjectDto[]>;

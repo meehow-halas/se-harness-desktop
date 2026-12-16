@@ -14,6 +14,7 @@ import { StartupReport } from './lifecycle/startupReport';
 import { watchSystemQuit } from './lifecycle/systemQuit';
 import { keepWindowState, readWindowState, windowBounds } from './lifecycle/windowState';
 import { KEEP_AWAKE_KEY, type QuitRequest, type QuitResult } from '../shared/lifecycle';
+import { TILES_PER_ROW_KEY, clampTilesPerRow } from '../shared/canvasLayout';
 import { registerHarnessIpc } from './harness/ipc';
 import { ProfileStore } from './harness/profiles';
 import { createProbe, loadTestedCursorVersions } from './harness/probe';
@@ -22,20 +23,30 @@ import { registerDirectoryPicker } from './projects/directoryPicker';
 import { hugStoredFrames, registerProjectIpc } from './projects/ipc';
 import { ProjectStore } from './projects/projectStore';
 import { EventLog } from './sessions/eventLog';
-import { registerClipboardIpc } from './clipboard';
+import { electronClipboardPort, registerClipboardIpc } from './clipboard';
 import { AttachManager } from './sessions/attach';
 import { ThumbnailService, ThumbnailStore } from './sessions/thumbnails';
 import { registerSessionIpc } from './sessions/ipc';
 import { ShellService } from './shells/shellService';
 import { registerShellIpc } from './shells/ipc';
 import { registerFilesIpc } from './files/ipc';
+import { registerChangesIpc } from './changes/ipc';
+import { registerWorktreesIpc } from './worktrees/ipc';
 import { promptFromPayload } from './sessions/sessionName';
-import { registerArchiveIpc, registerStoredOutputIpc } from './sessions/archiveIpc';
+import { registerArchiveIpc, registerSessionRestoreIpc, registerStoredOutputIpc } from './sessions/archiveIpc';
+import { archiveSession } from './sessions/archiveFlow';
+import {
+  SESSION_LIMIT_GLOBAL_KEY,
+  effectiveSessionLimit,
+  projectSessionLimitKey,
+  workspaceSessionLimitKey,
+} from '../shared/sessionLimit';
 import { registerProjectArchiveIpc } from './projects/archiveProjectIpc';
 import { SessionOutputStore } from './sessions/outputStore';
 import { SessionService } from './sessions/sessionService';
-import { IPC } from '../shared/api';
-import { SessionStore } from './sessions/sessionStore';
+import { IPC, type AutoArchivedEvent } from '../shared/api';
+import { reviewNotesKey } from '../shared/reviewNotes';
+import { SessionStore, type Session } from './sessions/sessionStore';
 import { StatusRouter } from './status/router';
 import { SqliteTokenStore } from './status/tokenStore';
 import { startStatusServer, stopStatusServer } from './status/server';
@@ -284,6 +295,30 @@ async function bootstrap(): Promise<void> {
     profiles,
     projects,
     guard: () => harness.tmuxGuard(),
+    // 045: the effective session limit of the workspace, and the archiving that makes room for a new session.
+    sessionLimit: (workspaceId, projectId) =>
+      effectiveSessionLimit({
+        workspace: appSettings.get(workspaceSessionLimitKey(workspaceId), null),
+        project: appSettings.get(projectSessionLimitKey(projectId), null),
+        global: appSettings.get(SESSION_LIMIT_GLOBAL_KEY, null),
+      }).value,
+    archive: (session: Session, at: string): Promise<void> => archiveSession(archiveFlow, session, at),
+    onAutoArchived: ({ workspaceId, count, limit }) => {
+      const workspace = projects.getWorkspace(workspaceId);
+      if (!workspace) return;
+      const event: AutoArchivedEvent = { projectId: workspace.projectId, workspaceName: workspace.name, count, limit };
+      mainWindow?.webContents.send(IPC.sessionsAutoArchived, event);
+      // The archive list and the sidebar reload on sessions:changed, as for any other archive (014).
+      mainWindow?.webContents.send(IPC.sessionsChanged);
+    },
+    // 047: a new tile widens its frame when the frame is one full row below the tiles-per-row setting.
+    tileAdded: (workspaceId, tilesBefore) => {
+      const workspace = projects.getWorkspace(workspaceId);
+      if (!workspace) return;
+      const stored = collapsedFrames(workspace.projectId);
+      const collapsed = new Set(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []);
+      projects.widenForNewTile(workspaceId, tilesBefore, clampTilesPerRow(appSettings.get(TILES_PER_ROW_KEY, null)), tileCount, collapsed);
+    },
     baseEnv: getSessionEnv,
     // Scrollback is stored when a session ends (014), from its dead pane. Best effort: a failure keeps no copy.
     onEnded: (sessionId) => {
@@ -395,6 +430,8 @@ async function bootstrap(): Promise<void> {
     baseEnv: getSessionEnv,
   });
   registerShellIpc(ipcMain, shells, shellAttach);
+  registerChangesIpc(ipcMain, { rootFor: (scope) => shells.cwdFor(scope) });
+  registerWorktreesIpc(ipcMain, { rootFor: (scope) => shells.cwdFor(scope) });
   registerFilesIpc(ipcMain, {
     rootFor: (scope) => shells.cwdFor(scope),
     settings: ipcSettings,
@@ -450,12 +487,20 @@ async function bootstrap(): Promise<void> {
     profileBuiltIn: (profileId) => profiles.get(profileId)?.builtIn ?? null,
     now: () => new Date().toISOString(),
     forgetSession: (id) => summary?.forget(id),
+    forgetNotes: (id) => uiState.delete(reviewNotesKey(id)),
     changed: () => {
       mainWindow?.webContents.send(IPC.sessionsChanged);
       mainWindow?.webContents.send(IPC.usageChanged);
     },
   });
   registerStoredOutputIpc(ipcMain, sessionOutput);
+  // Restore and permanent delete of archived sessions (048).
+  registerSessionRestoreIpc(ipcMain, {
+    db,
+    endShell: (scope) => shells.end(scope),
+    changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
+    forgetSession: (id) => uiState.delete(reviewNotesKey(id)),
+  });
   // The `sehd` commands (016) over the status socket: the caller is the token's session.
   const turns = new TurnStore(db);
   const links = new AgentLinks(db);
@@ -637,7 +682,7 @@ async function bootstrap(): Promise<void> {
     setList: (list) => settingsStore.set(OVERRIDES_KEY, list.map((o) => ({ ...o }))),
     store: usageStore,
   });
-  registerClipboardIpc(ipcMain, clipboard);
+  registerClipboardIpc(ipcMain, electronClipboardPort(clipboard));
   ipcMain.handle(IPC.appAccessibilityEnabled, () => app.accessibilitySupportEnabled);
   ipcMain.handle(IPC.appQuit, () => app.quit());
   ipcMain.handle(IPC.appMenuState, (_event, state: unknown) => {

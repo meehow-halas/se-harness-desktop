@@ -349,12 +349,7 @@ button.icon-button.tree-chevron[aria-expanded]:active:not(:disabled) {
   justify-content: center;
   /* Fits the digits; the slot keeps a 22 px minimum so a one-digit row still lines up with a two-digit one. */
   min-width: 22px;
-  height: 20px;
   padding: 0 var(--space-1);
-  border-radius: var(--radius-pill);
-  background: var(--color-neutral-bg);
-  color: var(--color-muted);
-  font: var(--text-caption);
   font-variant-numeric: tabular-nums;
 }
 

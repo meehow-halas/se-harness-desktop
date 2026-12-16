@@ -47,9 +47,9 @@ describe('fields, tabs and menu items', () => {
     expect(declarations('base.css', 'textarea')['min-height']).toBe('calc(4lh + 2 * var(--space-2) + 2px)');
   });
 
-  it('project tabs use the control radius, md padding and body type', () => {
-    const tab = declarations('sessions.css', ".project-details__tabs [role='tab']");
-    expect([tab['border-radius'], tab.padding, tab.font]).toEqual(['var(--radius-control)', '0 var(--control-pad-md)', 'var(--text-body)']);
+  it('tabs have rounded top corners, md padding and body type', () => {
+    const tab = declarations('controls.css', '.tabs__tab');
+    expect([tab['border-radius'], tab.padding, tab.font]).toEqual(['var(--radius-control) var(--radius-control) 0 0', '0 var(--control-pad-md)', 'var(--text-body)']);
     expect(tab['font-weight']).toBeUndefined();
   });
 
@@ -109,8 +109,8 @@ describe('archive workspace row', () => {
   it('centres its text and pads it, without the heading margin', () => {
     expect(declarations('sessions.css', '.archive-group').margin).toBe('0');
     const toggle = declarations('sessions.css', '.archive-group__toggle');
-    expect([toggle['align-content'], toggle.padding]).toEqual(['center', 'var(--space-1) var(--control-pad-md)']);
-    expect(declarations('sessions.css', '.archive-group-row').padding).toBe('var(--space-2) 0');
+    expect([toggle['align-content'], toggle.padding]).toEqual(['center', 'var(--space-1) var(--space-2)']);
+    expect(declarations('sessions.css', '.archive-group-row').padding).toBe('0 var(--space-2) 0 0');
   });
 });
 

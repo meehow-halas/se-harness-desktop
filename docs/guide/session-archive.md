@@ -4,11 +4,15 @@ Archiving is a soft delete. Archived items keep their output and cost history.
 
 ## Archive a session
 
-1. Open the session's menu and choose **Delete session…**.
+1. Open the session's menu and choose **Archive session…** (on the session screen: Cmd+Shift+W on macOS, Ctrl+Shift+W on Linux).
 2. Read the dialog and confirm. If the session is running, the process is stopped first.
 3. The session moves to the archive. Its output stays readable in **project details** (**Archive** tab).
 
-A deleted session cannot be restored in this version. The dialog says so, and the source has no session-level restore action.
+## Restore or delete an archived session
+
+1. In **project details**, open the **Archive** tab.
+2. **Restore** returns the session to its workspace in its ended state. It is not available while its workspace is archived; restore the workspace first.
+3. **Delete permanently** removes the session, its stored output and its cost history. This cannot be undone.
 
 ## Archive a workspace or project
 

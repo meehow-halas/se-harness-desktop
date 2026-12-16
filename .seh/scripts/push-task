@@ -1,6 +1,8 @@
 #!/bin/sh
 # push-task <task> [--user-request <words>]
-# Push only the task branch. No force. Does not push agents.baseBranch.
+# Push only the task branch: the branch of the task's seh worktree, else with the
+# worktree operation off the checked-out branch (any name, not agents.baseBranch),
+# else <task>. No force. Does not push agents.baseBranch.
 # Push disabled in agents.git: UNCHANGED, unless --user-request carries the
 # user's explicit request.
 

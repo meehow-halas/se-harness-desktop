@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import type { ShellScopeKind } from '../../shared/api';
+import { resolveViewRoot } from '../worktrees/viewRoot';
 import { buildSessionCommand } from '../sessions/command';
 import { SERVER_OPTIONS } from '../sessions/sessionService';
 import type { TmuxServer } from '../sessions/tmuxServer';
@@ -10,6 +12,8 @@ import type { TmuxServer } from '../sessions/tmuxServer';
 export interface ShellScope {
   kind: ShellScopeKind;
   id: string;
+  // A worktree (061): the requested path, validated when a shell starts. Absent: the scope's own shell.
+  worktree?: string | null;
 }
 
 export type ShellState = 'absent' | 'running' | 'exited';
@@ -52,7 +56,10 @@ const isPassedEnvKey = (key: string): boolean => key === 'PATH' || key === 'LANG
 const FALLBACK_SHELLS = ['/bin/zsh', '/bin/bash'] as const;
 
 export function shellTmuxName(scope: ShellScope): string {
-  return `seh-shell-${scope.kind}-${scope.id}`;
+  const base = `seh-shell-${scope.kind}-${scope.id}`;
+  if (!scope.worktree) return base;
+  // A worktree's shell has its own tmux session: the hash of the requested path (validated again on start).
+  return `${base}-wt${createHash('sha1').update(scope.worktree).digest('hex').slice(0, 12)}`;
 }
 
 function isExistingDirectory(path: string): boolean {
@@ -99,13 +106,13 @@ export class ShellService {
   }
 
   // Opens the scope's shell: shows the live one, or starts a new one (also after the previous one exited).
-  start(scope: ShellScope): Promise<ShellStart> {
-    return this.queued(scope, () => this.startOne(scope));
+  // `directory` (046) replaces the scope's cwd for a new shell only; a running shell is shown as it is.
+  start(scope: ShellScope, directory?: string): Promise<ShellStart> {
+    return this.queued(shellTmuxName(scope), () => this.startOne(scope, directory));
   }
 
   // Start and end of one scope run one at a time, so an end never overtakes a start still in progress.
-  private queued<T>(scope: ShellScope, task: () => Promise<T>): Promise<T> {
-    const key = shellTmuxName(scope);
+  private queued<T>(key: string, task: () => Promise<T>): Promise<T> {
     const run = (this.queues.get(key) ?? Promise.resolve()).catch(() => undefined).then(task);
     const tail = run.then(
       () => undefined,
@@ -118,8 +125,8 @@ export class ShellService {
     return run;
   }
 
-  private async startOne(scope: ShellScope): Promise<ShellStart> {
-    const cwd = this.cwdFor(scope);
+  private async startOne(scope: ShellScope, directory?: string): Promise<ShellStart> {
+    const cwd = scope.worktree ? await this.worktreeCwd(scope) : (directory ?? this.cwdFor(scope));
     if (cwd === null || cwd === '') throw new Error('No directory set');
     if (!isExistingDirectory(cwd)) throw new Error(`Can't start a shell: the folder ${cwd} no longer exists.`);
 
@@ -147,6 +154,13 @@ export class ShellService {
     });
     await this.useAppBackground(name);
     return { tmuxName: name, reused: false, cwd };
+  }
+
+  // The worktree's real path, only if git lists it for the scope's repository (061). Otherwise the start is refused.
+  private async worktreeCwd(scope: ShellScope): Promise<string> {
+    const defaultRoot = this.cwdFor(scope);
+    if (defaultRoot === null || defaultRoot === '') throw new Error('No directory set');
+    return (await resolveViewRoot(defaultRoot, scope.worktree)).root;
   }
 
   // The server-wide window-style paints every cell of a session with the app theme's terminal colours. A shell's window
@@ -192,9 +206,21 @@ export class ShellService {
   }
 
   // Ends the shell (SIGHUP to its processes, via kill-session). A missing shell is already ended.
-  end(scope: ShellScope): Promise<void> {
-    return this.queued(scope, async () => {
-      const name = shellTmuxName(scope);
+  // A session's end (archive, restore, delete) also ends the terminals it opened in worktrees (061): they belong to the
+  // session and would otherwise run on in tmux with nothing to close them.
+  async end(scope: ShellScope): Promise<void> {
+    await this.endName(shellTmuxName(scope));
+    if (scope.kind !== 'session' || scope.worktree) return;
+    const names = await this.deps.tmux.sessionNames();
+    if (names === null) throw new Error('tmux did not answer; the worktree shells of the session were not ended.');
+    const prefix = `seh-shell-session-${scope.id}-wt`;
+    for (const name of names) {
+      if (name.startsWith(prefix)) await this.endName(name);
+    }
+  }
+
+  private endName(name: string): Promise<void> {
+    return this.queued(name, async () => {
       const has = await this.deps.tmux.hasSession(name);
       if (has === null) throw new Error(`tmux did not answer; the shell ${name} was not ended.`);
       if (has === false) return;
@@ -209,9 +235,8 @@ export class ShellService {
     if (names === null) throw new Error('tmux did not answer; the shells were not ended.');
     let ended = 0;
     for (const name of names) {
-      const match = /^seh-shell-(session|workspace|project)-(.+)$/.exec(name);
-      if (match === null) continue;
-      await this.end({ kind: match[1] as ShellScopeKind, id: match[2] });
+      if (!/^seh-shell-(session|workspace|project)-/.test(name)) continue;
+      await this.endName(name);
       ended += 1;
     }
     return ended;

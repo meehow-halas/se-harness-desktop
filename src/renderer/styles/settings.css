@@ -138,6 +138,11 @@
   background: var(--color-hover);
 }
 
+.harness-row:has(.harness-row__name:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
 button.harness-row__name {
   justify-content: flex-start;
   padding: 0;

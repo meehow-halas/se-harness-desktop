@@ -1,4 +1,5 @@
 import { IPC, type ShellScopeDto, type ShellStartDto, type ShellStateDto } from '../../shared/api';
+import { shellScopeKey } from '../../shared/shellScope';
 import type { IpcHandleTarget } from '../ipc';
 import type { AttachManager } from '../sessions/attach';
 import { isSize } from '../sessions/ipc';
@@ -16,20 +17,30 @@ export function parseShellScope(value: unknown): ShellScope {
   const scope = value as Partial<Record<keyof ShellScopeDto, unknown>>;
   if (!KINDS.some((kind) => kind === scope.kind)) throw new Error('The shell scope kind is not known');
   if (typeof scope.id !== 'string' || scope.id === '') throw new Error('A shell scope id is required');
-  return { kind: scope.kind as ShellScope['kind'], id: scope.id };
+  const worktree = scope.worktree;
+  if (worktree === undefined || worktree === null) return { kind: scope.kind as ShellScope['kind'], id: scope.id };
+  if (typeof worktree !== 'string' || !worktree.startsWith('/')) throw new Error('The worktree must be an absolute path');
+  return { kind: scope.kind as ShellScope['kind'], id: scope.id, worktree };
+}
+
+// The optional directory for a new shell (046): an absolute path, or nothing (the scope's own cwd).
+export function parseShellDirectory(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string' || !value.startsWith('/')) throw new Error('The shell directory must be an absolute path');
+  return value;
 }
 
 // The renderer's key for a shell: one per scope object. The attach manager uses the same key.
 export function shellKey(scope: ShellScope): string {
-  return `${scope.kind}:${scope.id}`;
+  return shellScopeKey(scope);
 }
 
 // The shell service and the view's PTY (a second attach manager: a session view and its shell are open together).
 export function registerShellIpc(ipc: ShellIpcTarget, shells: ShellService, attach: AttachManager): void {
-  ipc.handle(IPC.shellsOpen, async (_e, scopeValue, cols, rows): Promise<ShellStartDto> => {
+  ipc.handle(IPC.shellsOpen, async (_e, scopeValue, cols, rows, directoryValue): Promise<ShellStartDto> => {
     const scope = parseShellScope(scopeValue);
     if (!isSize(cols) || !isSize(rows)) throw new Error('cols and rows must be whole numbers between 1 and 1000');
-    const started = await shells.start(scope);
+    const started = await shells.start(scope, parseShellDirectory(directoryValue));
     const target = await shells.attachCommand(scope);
     const key = shellKey(scope);
     attach.open(key, target, cols, rows);

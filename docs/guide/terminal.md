@@ -1,0 +1,25 @@
+# Terminal
+
+Each session, workspace and project has its own **Terminal**: a shell in the app, kept in tmux so it keeps running when you hide its pane. The Terminal sits beside the session in Replace or Split, and fills the view for a workspace or a project.
+
+## Where the shell starts
+
+When a shell starts, it opens in the first folder that is set, in this order:
+
+1. the session's folder,
+2. else the workspace's folder,
+3. else the project's folder.
+
+If that folder no longer exists, the Terminal shows an error and does not start.
+
+## Open in terminal
+
+The Files item menu has **Open in terminal** (see [Files](files.md#item-menu)). It shows the same scope's Terminal in the row's folder and puts keyboard focus in it.
+
+- **A shell is already running:** the app types `cd` into it, quoted so that spaces and apostrophes stay in the path, and presses Enter. Your history and any running process stay as they are.
+- **No shell is running, or it has exited:** a new shell starts in the folder.
+- **The folder no longer exists:** the error appears as a notice. A running shell is not changed.
+
+### Limit
+
+The `cd` goes to whatever is in the foreground of the terminal. If a program such as an editor or a test run is active there, the `cd` text goes to that program instead of the shell. Finish or stop the program first, or open a new shell by ending the current one.

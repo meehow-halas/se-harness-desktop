@@ -2,6 +2,10 @@ import type { FileEntryDto } from '../../shared/api';
 
 // The Files tree's state, pure (031). The renderer keeps one of these per scope; the main process lists the disk.
 
+// The message prefix of a folder that is missing (main process FolderNotFoundError). Over IPC only the message survives,
+// so the renderer tells "missing" from a transient read error by this prefix (062).
+export const FOLDER_NOT_FOUND_PREFIX = 'Folder not found: ';
+
 // One directory's read state. A directory is read only when it is expanded (lazy).
 export type DirState =
   | { kind: 'loading' }
@@ -90,4 +94,30 @@ export function parseDraggedPaths(value: string): string[] {
     return [];
   }
   return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === 'string') : [];
+}
+
+// The harness pane accepts a drag from session Files (FILES_DRAG_TYPE) or an OS file drag (the standard 'Files' type, 041).
+// Any other drag (text, links) is not accepted.
+export function acceptsHarnessDrop(types: ArrayLike<string>): boolean {
+  return Array.from(types).some((t) => t === FILES_DRAG_TYPE || t === 'Files');
+}
+
+// The text a paste inserts for files on the clipboard (041 D6): the drop's format; null when there are none (the text route).
+export function filePasteText(paths: readonly string[]): string | null {
+  return paths.length > 0 ? insertText(paths) : null;
+}
+
+// Absolute paths of OS-dropped files (041). A File with no resolvable path (the resolver throws or gives '') is skipped,
+// so the rest still insert.
+export function osFilePaths(files: ArrayLike<File>, resolve: (file: File) => string): string[] {
+  const paths: string[] = [];
+  for (const file of Array.from(files)) {
+    try {
+      const path = resolve(file);
+      if (path !== '') paths.push(path);
+    } catch {
+      // not a local file: skipped
+    }
+  }
+  return paths;
 }

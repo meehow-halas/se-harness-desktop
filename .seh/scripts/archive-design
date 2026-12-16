@@ -1,0 +1,226 @@
+#!/bin/sh
+# archive-design <task> <docs/designs/<slug>.design.md> [--done <other-task>] ...
+# Moves a UX design file to docs/archive/designs/ of the current checkout (the
+# task worktree) once no other unfinished task uses it. The users are the names
+# in the file's `tasks:` line. Another task counts as finished when its files are
+# in docs/archive/ (its worktree, else its branch or this project), or with --done.
+# The file is taken from the launch checkout when it is uncommitted there, and
+# that copy is then removed. Does not stage or commit: commit-task does that.
+# Works with git disabled.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=1
+. "$(dirname "$0")/lib-project.sh"
+
+usage='usage: archive-design <task> docs/designs/<slug>.design.md [--done <other-task>]'
+task=
+rel=
+done_tasks=
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    --done)
+      if [ -z "${2-}" ]; then
+        blocked "missing value for --done" "$usage"
+      fi
+      done_tasks="$done_tasks
+$2"
+      shift 2
+      ;;
+    -*)
+      blocked "unknown option $1" "$usage"
+      ;;
+    *)
+      if [ -z "$task" ]; then
+        task=$1
+      elif [ -z "$rel" ]; then
+        rel=$1
+      else
+        blocked "unexpected argument $1" "$usage"
+      fi
+      shift
+      ;;
+  esac
+done
+
+require_task "$task"
+name=${rel#docs/designs/}
+case $name in
+  "$rel"|*/*|.design.md) name= ;;
+  *.design.md) ;;
+  *) name= ;;
+esac
+if [ -z "$name" ]; then
+  blocked "not a design file path: ${rel:-(none)}" "$usage"
+fi
+require_local_config
+
+here=$(project_root)
+main=$here
+in_git=
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  in_git=yes
+  if is_seh_worktree; then
+    main=$(CDPATH= cd -- "$(abs_git_common_dir)/.." && pwd)
+  fi
+fi
+
+is_tracked() {
+  [ -n "$in_git" ] && git -C "$1" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1
+}
+
+# Names in the frontmatter line `tasks: [a, b]`, one per line.
+design_tasks() {
+  awk '
+    NR == 1 && $0 !~ /^---[ \t\r]*$/ { exit }
+    NR > 1 && /^---[ \t\r]*$/ { exit }
+    /^tasks:/ { sub(/^tasks:/, ""); sub(/[ \t]#.*/, ""); gsub(/[][,"\047\r\t]/, " "); print }
+  ' "$1" | tr -s ' ' '\n' | sed '/^$/d'
+}
+
+# State of the copy in checkout $1: none, clean (committed there), dirty, untracked.
+copy_state() {
+  if [ ! -f "$1/$rel" ]; then
+    echo none
+  elif ! is_tracked "$1"; then
+    echo untracked
+  elif [ -n "$(git -C "$1" status --porcelain -- "$rel")" ]; then
+    echo dirty
+  else
+    echo clean
+  fi
+}
+
+# The launch checkout is the main one or a linked worktree of the user. Take the
+# one whose uncommitted copy names this task, else the main one.
+from=$main
+launch=none
+if [ "$main" != "$here" ]; then
+  launch=$(copy_state "$main")
+  seh_worktrees=$(abs_git_common_dir)/seh-worktrees/
+  while IFS= read -r dir; do
+    case $dir in
+      ''|"$seh_worktrees"*) continue ;;
+    esac
+    state=$(copy_state "$dir")
+    case $state in
+      dirty|untracked)
+        if design_tasks "$dir/$rel" | grep -Fxq -- "$task"; then
+          from=$dir
+          launch=$state
+          break
+        fi
+        ;;
+    esac
+  done <<EOT
+$(git worktree list --porcelain | sed -n 's/^worktree //p')
+EOT
+fi
+
+case $launch in
+  dirty|untracked) src=$from/$rel ;;
+  *)
+    if [ -f "$here/$rel" ]; then
+      src=$here/$rel
+    elif [ "$launch" = "clean" ]; then
+      src=$main/$rel
+    else
+      unchanged "design: not found" "path: $rel"
+    fi
+    ;;
+esac
+
+archived_in_dir() {
+  for _f in "features/$2.feature.md" "prompt/$2.prompt.md" "feature-log/$2.log.md"; do
+    if [ -f "$1/docs/archive/$_f" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+archived_in_ref() {
+  for _f in "features/$2.feature.md" "prompt/$2.prompt.md" "feature-log/$2.log.md"; do
+    if git cat-file -e "$1:docs/archive/$_f" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+is_finished() {
+  if printf '%s\n' "$done_tasks" | grep -Fxq -- "$1"; then
+    return 0
+  fi
+  if [ -n "$in_git" ]; then
+    # A live worktree holds the current state of the task, whatever older
+    # branches or the base say.
+    _wt=$(seh_worktree_path "$1")
+    if [ -d "$_wt" ]; then
+      archived_in_dir "$_wt" "$1"
+      return
+    fi
+  fi
+  if archived_in_dir "$here" "$1" || archived_in_dir "$main" "$1"; then
+    return 0
+  fi
+  if [ -n "$in_git" ]; then
+    for _ref in $(git for-each-ref --format='%(refname)' "refs/heads/$1" "refs/heads/$1-*" \
+      "refs/remotes/origin/$1" "refs/remotes/origin/$1-*"); do
+      if archived_in_ref "$_ref" "$1"; then
+        return 0
+      fi
+    done
+  fi
+  return 1
+}
+
+users=$({
+  design_tasks "$src"
+  if [ -f "$here/$rel" ]; then
+    design_tasks "$here/$rel"
+  fi
+} | sort -u)
+open=
+set -f
+for other in $users; do
+  if [ "$other" != "$task" ] && ! is_finished "$other"; then
+    open="${open:+$open, }$other"
+  fi
+done
+set +f
+if [ -n "$open" ]; then
+  unchanged "design: kept" "path: $rel" "used_by: $open"
+fi
+
+# A slug can be used again after its first file was archived.
+dest=docs/archive/designs/$name
+n=2
+while [ -e "$here/$dest" ]; do
+  dest=docs/archive/designs/${name%.design.md}-$n.design.md
+  n=$((n + 1))
+done
+
+if ! out=$(mkdir -p "$here/docs/archive/designs" 2>&1 && cp "$src" "$here/$dest" 2>&1); then
+  blocked "could not write $dest ($out)" "check docs/archive is writable, then retry archive-design"
+fi
+
+# The content is in $dest now: remove the copies it replaces.
+removed=
+if is_tracked "$here"; then
+  removed="removed: $rel"
+fi
+rm -f "${here:?}/${rel:?}"
+case $launch in
+  untracked) rm -f "${from:?}/${rel:?}" ;;
+  dirty)
+    # Staged but never committed: HEAD has nothing to restore.
+    if git -C "$from" cat-file -e "HEAD:$rel" 2>/dev/null; then
+      git -C "$from" restore --source=HEAD --worktree --staged -- "$rel"
+    else
+      git -C "$from" rm -q -f -- "$rel"
+    fi
+    ;;
+esac
+
+ok "task: $task" "archived: $dest" ${removed:+"$removed"}

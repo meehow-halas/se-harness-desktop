@@ -658,8 +658,9 @@ button.session-tile__open:focus-visible {
   color: var(--color-fg);
 }
 
-/* 024: heading on the left, the "Include archived" filter at the right end of the same line. */
-.cost-heading-row {
+/* 056 tab screens: one head for Overview, Costs and Archive. The heading sits on the left; a control (the Costs
+   "Include archived" checkbox) sits at the right end of the same line. */
+.details-panel__head {
   display: flex;
   align-items: last baseline;
   justify-content: space-between;
@@ -667,8 +668,18 @@ button.session-tile__open:focus-visible {
   margin-bottom: var(--space-3);
 }
 
-.cost-heading-row > h2 {
+.details-panel__head > h2 {
   margin: 0;
+}
+
+/* The Archive filters are taller than the heading: their control text shares the heading's last baseline, and the
+   row wraps on narrow widths. */
+.details-panel__head {
+  flex-wrap: wrap;
+}
+
+.details-panel__head > .archive-toolbar {
+  align-self: last baseline;
 }
 
 .cost-filter {
@@ -796,10 +807,9 @@ button.cost-set-price:active:not(:disabled) {
   gap: var(--space-3);
 }
 
-/* The archive list grows with its rows up to a limit, then scrolls inside. */
+/* 056 tab screens: one page scroll; the archive list no longer scrolls inside its own box. */
 .project-details__list-scroll {
-  max-height: min(70vh, 720px);
-  overflow: auto;
+  min-width: 0;
 }
 
 .archive-item {
@@ -903,7 +913,24 @@ button.archive-row[aria-current='true'] {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) 0;
+  /* 056 tab screens: no inline-start padding (the toggle's own padding gives the inset); the right inset equals the
+     table cell padding. The toggle gives the height. */
+  min-height: calc(var(--control-h-md) + var(--space-1));
+  padding: 0 var(--space-2) 0 0;
+  background: var(--color-frame);
+}
+
+.archive-table .archive-actions button.archive-restore {
+  margin-left: 0;
+}
+
+/* 056 tab screens: the empty message in a workspace panel starts on the table's text inset (--space-2). */
+/* Inside a workspace card the icon and the sentence sit on one line, so the message reads as one row, not a block. */
+.archive-panel .empty-state--start {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2);
 }
 
 .archived-projects__body {
@@ -944,12 +971,6 @@ button.archive-row[aria-current='true'] {
 
 .tree-badge {
   margin-left: auto;
-  min-width: 20px;
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-control);
-  background: var(--color-hover);
-  color: var(--color-fg);
-  font: var(--text-caption);
   text-align: center;
 }
 
@@ -958,14 +979,10 @@ button.archive-row[aria-current='true'] {
 .archive-toolbar {
   display: flex;
   flex-wrap: wrap;
-  /* Both filter fields start at the same top edge, so their labels and controls line up (026 review). */
-  align-items: flex-start;
+  /* 056 tab screens: the filters sit on the panel head's line, at its right end; both fields share one bottom edge. */
+  align-items: flex-end;
   gap: var(--space-3);
-  margin-bottom: var(--space-3);
-}
-
-.archive-toolbar h2 {
-  margin: 0 auto 0 0;
+  margin-left: auto;
 }
 
 .archive-toolbar__field {
@@ -989,6 +1006,9 @@ button.archive-row[aria-current='true'] {
 }
 
 .archive-group {
+  display: flex;
+  /* The row centres its items, so the heading wrapper must stretch to the row height; the toggle then fills it. */
+  align-self: stretch;
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
@@ -1000,6 +1020,8 @@ button.archive-row[aria-current='true'] {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
+  /* 056 tab screens: the toggle fills the header band's full height, so its hover fill has no dark strip above or below. */
+  align-self: stretch;
   flex-wrap: wrap;
   /* One line or several, the text sits in the middle of the button; the chevron is centred on the line. */
   align-content: center;
@@ -1007,9 +1029,11 @@ button.archive-row[aria-current='true'] {
   justify-content: flex-start;
   gap: var(--space-2);
   min-height: var(--control-h-md);
-  padding: var(--space-1) var(--control-pad-md);
+  /* 056 group card: the chevron and the name start on the same inset as the table's first column (--space-2). */
+  padding: var(--space-1) var(--space-2);
   border: 0;
-  border-radius: var(--radius-control);
+  /* 056 tab screens: square, so the hover fill covers the header band exactly; the card clips the outer corners. */
+  border-radius: 0;
   background: none;
   color: inherit;
   font: inherit;
@@ -1017,7 +1041,25 @@ button.archive-row[aria-current='true'] {
   cursor: pointer;
 }
 
-.archive-group__toggle[data-hovered]:not([data-disabled]) {
+/* 056: the group toggle takes the global button hover fill (base.css); the row's fill is the only one in the header. */
+.archive-group__toggle:hover:not(:disabled) {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 056: the header buttons sit on the row's gap only, so their x matches the Actions column buttons below. */
+.archive-group-row > button.archive-restore {
+  margin-left: 0;
+}
+
+/* 056: the header's Restore button has no fill of its own on hover; the row's fill shows behind it. */
+.archive-group-row .archive-restore:not(.destructive):hover:not(:disabled) {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 056: the row is the only hover target: the toggle's own hover state lags behind the pointer and left a partial fill. */
+.archive-group-row:hover {
   background: var(--color-hover);
 }
 
@@ -1026,13 +1068,59 @@ button.archive-row[aria-current='true'] {
   font: var(--text-caption);
 }
 
-.archive-panel__empty {
-  color: var(--color-muted);
+/* 056: one fixed layout for every group table, so the Actions column (and the header buttons, see .archive-group-row) keep
+   the same x and width in each group. The width token is shared; the other columns share the rest. */
+/* 056 tab screens: each workspace group is a card. overflow: clip keeps the rounded border; the sticky table header
+   still sticks to the page scroll, and tooltips and dialogs are portalled (checked in the builder step). */
+.archive-section {
+  --archive-actions-width: calc(2 * var(--control-h-sm) + 3 * var(--space-2));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  overflow: clip;
+  margin-bottom: var(--space-3);
 }
 
 .archive-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.archive-table .archive-table__harness {
+  width: 14%;
+}
+
+.archive-table .archive-table__status {
+  width: 12%;
+}
+
+.archive-table .archive-table__date {
+  width: 18%;
+}
+
+.archive-table .archive-table__cost {
+  width: 9%;
+}
+
+.archive-table .archive-table__actions {
+  box-sizing: border-box;
+  width: var(--archive-actions-width);
+}
+
+.archive-table th:last-child {
+  text-align: right;
+}
+
+/* Cells clip with an ellipsis and never wrap; the Actions cell stays visible so focus rings are not cut. */
+.archive-table td:not(:first-child):not(:last-child) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archive-table td:last-child {
+  overflow: visible;
+  text-align: right;
 }
 
 .archive-table th {
@@ -1040,7 +1128,8 @@ button.archive-row[aria-current='true'] {
   top: 0;
   z-index: 1;
   padding: var(--space-1) var(--space-2);
-  background: var(--color-canvas);
+  /* 056 tab screens: the column header continues the group header band (same frame colour), so no seam shows. */
+  background: var(--color-frame);
   color: var(--color-muted);
   font: var(--text-caption);
   font-weight: var(--weight-strong);
@@ -1058,6 +1147,31 @@ button.archive-row[aria-current='true'] {
 .archive-table .archive-row {
   width: 100%;
   min-height: var(--control-h-md);
+  flex-wrap: nowrap;
+}
+
+.archive-table .archive-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The Actions cell holds the row buttons, and a per-session error line below them (wraps inside the cell). */
+.archive-table .archive-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A per-session error takes its own line under the buttons; the buttons keep their x and the column keeps its width. */
+.archive-table .archive-actions__error {
+  flex: 0 0 100%;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .archive-more {
@@ -1075,58 +1189,19 @@ button.archive-restore {
   gap: var(--space-3);
 }
 
-/* Project details tabs: a segmented control. The selected tab uses the selection token and the accent text. */
-.project-details__tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin: var(--space-2) 0 var(--space-4);
-  padding: var(--space-1);
-  border-radius: var(--radius-control);
-  background: var(--color-track);
-  box-shadow: var(--shadow-pressed);
-}
-
-.project-details__tabs [role='tab'] {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-h-md);
-  padding: 0 var(--control-pad-md);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-muted);
-  font: var(--text-body);
-  white-space: nowrap;
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.project-details__tabs [role='tab'][data-hovered]:not([data-disabled]) {
-  background: var(--color-hover-strong);
-  color: var(--color-fg);
-  box-shadow: none;
-}
-
-.project-details__tabs [role='tab'][aria-selected='true'],
-.project-details__tabs [role='tab'][aria-selected='true'][data-hovered]:not([data-disabled]),
-.project-details__tabs [role='tab'][aria-selected='true'][data-pressed]:not([data-disabled]) {
-  background: var(--gradient-selected);
-  color: var(--color-fg);
-  font-weight: var(--weight-strong);
-  box-shadow: var(--selection-tab);
-}
-
-.project-details__tabs [role='tab'][data-focus-visible] {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
+/* Project details tabs use the shared tab strip (controls.css, 055). The space under the divider belongs to each panel
+   (056 tab screens), not to the strip. */
+.project-overview,
+.project-details__panel {
+  padding-top: var(--space-4);
 }
 
 .project-overview__facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: var(--space-3);
-  margin: 0;
+  /* 056 tab screens: the Session limit section starts --space-4 below the fact cards. */
+  margin: 0 0 var(--space-4);
 }
 
 .project-overview__facts > div {
@@ -1210,9 +1285,9 @@ button.archive-restore {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  /* The side pane takes the sidebar's tone; its terminal and Files split read --term-bg, so it is set here too. */
-  --term-bg: var(--color-side-pane-bg);
-  background: var(--color-side-pane-bg);
+  /* The side pane takes the sidebar's gradient, so its tab strip matches the project column; its workspace has its own tone. */
+  --term-bg: var(--color-side-pane-term-bg);
+  background: var(--gradient-sidebar);
 }
 
 .side-pane--full {
@@ -1249,6 +1324,7 @@ button.archive-restore {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  background: var(--color-side-pane-body-bg);
 }
 
 .shell-panel__terminal {
@@ -1263,31 +1339,17 @@ button.archive-restore {
 }
 
 /* Files pane (031): a read-only tree in the side pane. */
-/* Compact segmented control (like the project tabs): the selected kind is a raised chip on a recessed track. */
-.side-pane__kinds {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-control);
-  background: var(--color-track);
-  box-shadow: var(--shadow-pressed);
-}
-.side-pane__kinds > button.ghost {
+/* Session pane kinds use the shared tab strip (controls.css, 055). The bar keeps the strip flush with its bottom divider. */
+.side-pane > .tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-height: 0;
-  height: var(--control-h-sm);
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-muted);
-  font: var(--text-caption);
-  box-shadow: none;
 }
-.side-pane__kinds > button.ghost[aria-pressed="true"] {
-  background: var(--color-surface);
-  color: var(--color-fg);
-  font-weight: var(--weight-strong);
-  box-shadow: var(--selection-tab);
+.side-pane__bar--tabs {
+  align-items: stretch;
+  min-height: calc(var(--control-h-md) + var(--space-1));
+  padding: var(--space-1) var(--space-2) 0;
 }
 .files-panel {
   display: flex;
@@ -1314,8 +1376,17 @@ button.archive-restore {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  /* Room at the end for the refresh button, so rows do not run under it. */
-  padding: var(--space-1) var(--space-5) var(--space-1) 0;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+}
+/* Files without a session: a toolbar row holding only the refresh button, at the right edge (061). */
+.files-panel__head {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: calc(var(--control-h-sm) + 2 * var(--space-1));
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--gradient-sidebar);
 }
 .files-row {
   display: flex;
@@ -1323,6 +1394,7 @@ button.archive-restore {
   gap: var(--space-1);
   min-height: var(--control-h-sm);
   padding-inline-end: var(--space-2);
+  border-radius: var(--radius-control);
   white-space: nowrap;
   cursor: default;
   user-select: none;
@@ -1430,13 +1502,6 @@ button.archive-restore {
   min-height: 0;
 }
 /* The refresh button sits in the tree's top corner and takes no row of its own (032). */
-.files-panel__refresh {
-  position: absolute;
-  top: var(--space-1);
-  /* Clear of the tree's scrollbar, which sits at the far edge of the column. */
-  inset-inline-end: 14px;
-  z-index: 1;
-}
 
 /* Previewer (032) */
 .files-preview {
@@ -1483,7 +1548,7 @@ button.archive-restore {
   min-height: var(--control-h-sm);
   padding: 0 6px;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-fg);
   cursor: pointer;
@@ -1574,6 +1639,17 @@ button.archive-restore {
   padding: 8px 12px;
   line-height: 1.5;
 }
+/* The YAML block at the top of a Markdown file keeps its lines: one key per line, in the mono font. */
+.files-preview__markdown .md-frontmatter {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  white-space: pre-wrap;
+}
 .files-preview__markdown .md-link {
   color: var(--color-accent);
   text-decoration: underline;
@@ -1617,3 +1693,246 @@ button.archive-restore {
 .files-preview__mismatch {
   color: var(--color-error);
 }
+
+/* Changes pane (050): git changed files, accordion with diffs, commit / push footer. Colours are theme tokens; the
+   diff rows keep the text colour (--color-fg) and tint the background, with +/- markers as the second signal. */
+.changes-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font: var(--text-body);
+  color: var(--color-fg);
+}
+/* The header line of Files and Changes (061): one shared rule set. The worktree select is part of it, without its own
+   padding or border; the count and options sit at the right edge. Sizes from the scale: 24px compact controls. */
+.worktree-select,
+.changes-panel__head,
+.worktrees-panel__head {
+  background: var(--gradient-sidebar);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: calc(var(--control-h-sm) + 2 * var(--space-1));
+  min-width: 0;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+.changes-panel__head > .worktree-select { flex: 1 1 auto; min-width: 0; min-height: 0; padding: 0; border: 0; }
+.changes-panel__count { flex: 0 0 auto; font: var(--text-caption); color: var(--color-muted); white-space: nowrap; }
+.changes-panel__head > [aria-haspopup="menu"] { flex: 0 0 auto; }
+.changes-panel__state, .changes-panel__note { padding: var(--space-3); color: var(--color-muted); }
+.changes-panel__error { margin: var(--space-1) 0 0; color: var(--color-error); }
+.changes-list { list-style: none; margin: 0; padding: var(--space-2); overflow: auto; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+/* Each file is a card: its fill and edge tell it apart from the white workspace; the head's hover is clipped by the rounded card. */
+.changes-item {
+  /* A card keeps its height: the list scrolls instead of squeezing the cards. */
+  flex: none;
+  background: var(--color-side-pane-card-bg);
+  border: 1px solid var(--color-side-pane-card-border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.changes-item__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+}
+.changes-item__head:hover { background: var(--color-hover); }
+/* 054: the chevron (toggle) and the path (reveal) are two sibling buttons; the chip between them is not interactive. */
+/* The app-wide button rule adds a box, shadow, radius and hover fill: reset here, for these two buttons only. */
+.changes-item__toggle,
+.changes-item__path {
+  min-height: var(--control-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transition: none;
+  gap: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.changes-item__toggle:hover:not(:disabled),
+.changes-item__toggle:active:not(:disabled),
+.changes-item__path:hover:not(:disabled),
+.changes-item__path:active:not(:disabled) { background: transparent; box-shadow: none; }
+.changes-item__toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: var(--control-h-sm); }
+.changes-item__chevron { display: inline-flex; }
+.changes-item__toggle:focus-visible,
+.changes-item__path:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; border-radius: var(--radius-control); }
+.changes-item__path { display: block; flex: 1; min-width: var(--control-h-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
+.changes-item__path:hover:not(:disabled) { text-decoration: underline; }
+.changes-item__status { font: var(--text-caption); color: var(--color-muted); margin: 0 0 var(--space-1); }
+.changes-item__dir { color: var(--color-muted); }
+.changes-item__name { font-weight: var(--weight-strong); }
+.changes-item__counts { font: var(--text-caption);  color: var(--color-muted); white-space: nowrap; }
+.changes-item__body { padding: 0 var(--space-2) var(--space-1); }
+/* Status chips (054) use the shared .chip (base.css); a missing worktree takes the error tone pair. */
+.changes-badge__letter { font-family: var(--font-mono); font-weight: var(--weight-bold); }
+.changes-diff { font: var(--text-caption);  overflow-x: auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+.changes-diff__line { display: flex; white-space: pre; min-height: 1.4em; }
+.changes-diff__marker { flex: 0 0 2.5em; font-family: var(--font-mono); font-variant-numeric: tabular-nums; display: flex; align-items: center; justify-content: center; color: var(--color-muted); user-select: none; overflow: visible; }
+.changes-diff__code { flex: 1; padding-right: var(--space-2); }
+.changes-diff__line--add { background: color-mix(in srgb, var(--color-working) 18%, transparent); }
+.changes-diff__line--add .changes-diff__marker { color: var(--color-working); font-weight: var(--weight-bold); }
+.changes-diff__line--remove { background: color-mix(in srgb, var(--color-error) 16%, transparent); }
+.changes-diff__line--remove .changes-diff__marker { color: var(--color-error); font-weight: var(--weight-bold); }
+.changes-diff__line--hunk { color: var(--color-muted); }
+.changes-diff__state {  color: var(--color-muted); margin: var(--space-1) 0; }
+.changes-diff__state--error { color: var(--color-error); }
+.changes-diff .hljs-keyword { color: var(--syntax-keyword); }
+.changes-diff .hljs-string { color: var(--syntax-string); }
+.changes-diff .hljs-comment { color: var(--syntax-comment); }
+.changes-diff .hljs-number { color: var(--syntax-number); }
+.changes-diff .hljs-title, .changes-diff .hljs-function { color: var(--syntax-function); }
+.changes-diff .hljs-type, .changes-diff .hljs-built_in { color: var(--syntax-type); }
+.changes-panel__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.changes-panel__actions [aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.changes-panel__form { display: flex; flex-direction: column; gap: var(--space-2); }
+.changes-panel__formwrap { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border); }
+
+/* Worktrees pane (051): a header with Refresh, then a scrolling list of rows (rows take the Files row height). */
+.worktrees-panel { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+/* The same header line as the Changes and Files headers (061): one height, padding and bottom rule. */
+.worktrees-panel__head { display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--control-h-sm) + 2 * var(--space-1)); padding: var(--space-1) var(--space-3); min-width: 0; border-bottom: 1px solid var(--color-border); }
+.worktrees-panel__title { font: var(--text-caption); color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.worktrees-panel__count { font: var(--text-caption); color: var(--color-muted); white-space: nowrap; }
+.worktrees-panel__spacer { flex: 1 1 auto; }
+.worktrees-panel__head .icon-button { flex: 0 0 auto; min-width: var(--control-h-sm); min-height: var(--control-h-sm); }
+.worktrees-panel__body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.worktrees-panel__state, .worktrees-panel .banner { margin: var(--space-2); }
+.worktrees-panel__state { color: var(--color-muted); }
+/* The list record (061, reusable): a bordered box per record, two lines (title with chips, meta), one trigger.
+   The box is the only visual row: hover, focus ring, menu-open and current/missing states are drawn on it. Sizes and
+   colours are tokens. The record button and the trigger are siblings (no nested buttons). */
+.worktrees-list { list-style: none; margin: 0; padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); }
+.record {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--row-h);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--color-side-pane-card-bg);
+  /* A full 1px border (no state changes its width). The focus ring is an outline inside the box. */
+  border: 1px solid var(--color-side-pane-card-border);
+}
+.record:hover { background: var(--color-hover); }
+.record[data-selected='true'],
+.record:has([aria-expanded='true']) { background: var(--color-selected-row); }
+/* A missing worktree is unavailable, like a disabled control: no fill, its text is dimmed as disabled controls are (0.45). */
+.record[data-missing='true'],
+.record[data-missing='true']:hover { background: var(--color-side-pane-card-bg); }
+.record:has(.record__main:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.record__main,
+.record__main:hover:not(:disabled),
+.record__main:active:not(:disabled) { background: transparent; box-shadow: none; }
+.record__main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.record__main:focus-visible { outline: none; }
+.record__main[aria-disabled='true'] { cursor: default; }
+/* Text in the muted token (contrast checked in both themes), so it reads as unavailable without opacity. */
+.record[data-missing='true'] .record__main { color: var(--color-muted); }
+.record[data-missing='true'] .record__main .chip { color: var(--color-muted); }
+.record__line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.record__title { flex: 0 1 auto; min-width: 8ch; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font: var(--text-emphasis); }
+.record__chips { display: flex; align-items: center; gap: var(--space-1); flex: 0 0 auto; margin-inline-start: auto; }
+.record__meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--text-caption); color: var(--color-muted); }
+.record__trigger { flex: 0 0 auto; min-width: var(--control-h-sm); min-height: var(--control-h-sm); }
+.record__chip--missing { background: var(--color-error-bg); color: var(--color-error); }
+
+/* Review notes (058): gutter columns in the diff, the note field, the list bar. Theme tokens only. */
+.changes-diff__gutter { flex: 0 0 2.5em; min-width: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; padding-right: var(--space-1); color: var(--color-muted); user-select: none; }
+.changes-diff__refresh { margin: var(--space-1) 0; }
+.review-composer, .review-editor { position: absolute; z-index: 5; width: 320px; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); box-shadow: var(--elevation-raised); }
+.review-composer__refs { margin: 0; padding: 0; list-style: none; font: var(--text-caption); color: var(--color-muted); }
+.review-composer__text { width: 100%; resize: vertical; min-height: 3lh; }
+.review-composer__hint { margin: 0; font: var(--text-caption); color: var(--color-muted); }
+/* Dialog buttons: the app's dialog spacing (space-2 between) and size, on the right. */
+.review-composer__actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-1); }
+/* The footer stays at the bottom of its pane while the list is still loading or empty. */
+.review-bar { border-top: 1px solid var(--color-border); background: var(--color-surface); margin-top: auto; }
+.review-bar__line { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h-sm); padding: var(--space-1) var(--space-2); }
+.review-bar__count { color: var(--color-muted); }
+.review-bar__message { margin-left: auto; color: var(--color-muted); }
+.review-bar__message--blocked { color: var(--color-error); }
+/* Rows are one control height each: the list shows up to five, then scrolls, and its height is a whole number of rows. */
+.review-bar__list { max-height: calc(5 * var(--control-h-sm) + 2 * var(--space-1)); padding: var(--space-1); overflow: auto; }
+.review-bar__row { display: grid; grid-template-columns: var(--control-h-sm) minmax(6em, 12em) 1fr auto; gap: var(--space-1); align-items: center; padding: 0 var(--space-2); height: var(--control-h-sm); border-radius: var(--radius-control); }
+/* A row being edited holds a text field and grows; the others stay at one control height. */
+/* The row's actions: edit and delete, side by side. */
+.review-bar__cell-trash { display: inline-flex; gap: var(--space-1); }
+.review-bar__row:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+/* Focus ring of a row button stays inside the row's box: the list scrolls and clips anything outside it. */
+.review-bar__row button[data-focus-visible] { outline-offset: -2px; border-radius: var(--radius-control); }
+.review-bar__row--selected { background: var(--color-selected-row); }
+/* The row being edited: an outline, not a size change or colour alone (060 D9). */
+.review-bar__row--editing { outline: 2px solid var(--color-accent); outline-offset: -2px; border-radius: var(--radius-control); }
+/* The note editor (060 D1-D10) shares the composer's look; the bar sets its fixed place, width and height limit inline. */
+.review-bar__ref { font: var(--text-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Note text truncates; the changed marker sits in a fixed place at the cell's right edge, so it lines up across rows. */
+.review-bar__text { display: flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; white-space: nowrap; }
+.review-bar__text > span:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The marker fills the sign cell at line height: a taller button would make its row taller than the others. */
+/* The default control shadow draws a halo around the marker on hover and press: the marker is a flat chip. */
+/* The note chip (060): one look for a note's number on its line, in Changes and in Files. A flat chip, no default control shadow. */
+/* Written as button.review-chip so it outranks the base button and button.compact rules, in every state. */
+button.review-chip, button.review-chip:hover:not(:disabled), button.review-chip:active:not(:disabled) { box-shadow: none; background: var(--color-need-chip-bg); }
+button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padding: 0 3px; line-height: 1; font: var(--text-caption); font-weight: var(--weight-bold); color: var(--color-need-chip-fg); border: 0; border-radius: 3px; }
+/* An absolutely placed bar, not a border: a border would push the row's content right and misalign the numbers. */
+/* Review notes use the amber 'need' pair, not the accent blue (focus, selection) or the add/remove diff tints. */
+.changes-diff__line--hot .changes-diff__code { background: var(--color-need-bg); }
+.changes-diff__line--strip { position: relative; }
+.changes-diff__line--strip::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 2px; background: var(--color-need); }
+.changes-item__notes { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-muted); font: var(--text-caption); }
+.changes-item__notes--changed { color: var(--color-error); }
+/* The path keeps its end (the file name and lines) when it is cut: right-to-left clipping puts the ellipsis at the start. */
+.review-bar__ref-button { font: var(--text-caption); display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+/* A note from another worktree (061): an icon in the error colour, named and explained by its label and tooltip. */
+.review-bar__row--foreign .review-bar__ref,
+.review-bar__row--foreign .review-bar__text { color: var(--color-error); }
+.review-bar__foreign { display: inline-flex; align-items: center; color: var(--color-error); flex: 0 0 auto; }
+.review-bar__changed { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-error); font: var(--text-caption); flex: 0 0 auto; }
+
+/* Review notes in Files (059): marks sit in the scrolling content, outside the selectable text. */
+/* The highlight and hover tints sit behind the text (z-index -1 in this stacking context), never over it. */
+/* The note chips sit in a 30 px left gutter: 12 px in, clear of the session splitter that covers the pane's left 11 px. */
+.files-preview__content { position: relative; isolation: isolate; padding-left: 30px; }
+.files-preview__marker { position: absolute; left: 12px; z-index: 2; }
+.files-preview__strip-bar { position: absolute; left: 0; width: 2px; background: var(--color-need); pointer-events: none; }
+.files-preview__jump { position: absolute; left: 30px; right: 0; z-index: -1; pointer-events: none; outline: 2px solid var(--color-need); outline-offset: -2px; background: var(--color-need-bg); }
+.files-preview__hover { position: absolute; left: 30px; right: 0; z-index: -1; pointer-events: none; background: var(--color-need-bg); }
+
+/* Worktree view (061): the select in the Files and Changes headers, the foreign-worktree bar, the row actions. Tokens only. */
+.worktree-select__control { flex: 1 1 auto; min-width: 0; }
+.worktree-select__error { color: var(--color-error); font-size: var(--text-caption); }
+.worktree-foreign { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) var(--space-3); padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-fg); font-size: var(--text-caption); }
+
+/* Worktree header line (061): info label (branch, path, ellipsis) and the Change control at the right edge. */
+.worktree-select__label { flex: 0 0 auto; font: var(--text-caption); color: var(--color-muted); white-space: nowrap; }
+.worktree-select .select { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; }
+.worktree-select .select__trigger { width: 100%; min-height: var(--control-h-sm); padding: 0 var(--control-pad-sm); font: var(--text-caption); gap: var(--space-1); }
+.worktree-select .select__chevron { width: var(--icon-sm); height: var(--icon-sm); }

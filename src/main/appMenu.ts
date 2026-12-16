@@ -49,6 +49,7 @@ export function appMenuTemplate(send: (command: string) => void, state: MenuStat
       submenu: [
         item('New Session', 'newSession'),
         item('Back to Canvas', 'backToCanvas'),
+        item('Archive Session', 'archiveSession'),
         { type: 'separator' },
         item('Next Session', 'nextSession'),
         item('Previous Session', 'previousSession'),
@@ -58,6 +59,8 @@ export function appMenuTemplate(send: (command: string) => void, state: MenuStat
         item('Focus Session Bar', 'focusBar'),
         item('Switch Between Session and Terminal', 'toggleShell'),
         item('Browse Files', 'files'),
+        item('Browse Changes', 'changes'),
+        item('Browse Worktrees', 'worktrees'),
         item('Switch Focus Between Session and Side Pane', 'switchFocus'),
         item('Toggle Side Pane Mode', 'toggleSidePaneMode'),
       ],

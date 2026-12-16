@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -215,6 +216,30 @@ describe('ShellService (029)', () => {
     expect(tmux.created[1].cwd).toBe(dirs.project);
   });
 
+  it('starts a new shell in the given directory instead of the scope directory', async () => {
+    const { service, tmux } = build();
+    const started = await service.start(project, dirs.session);
+    expect(started.cwd).toBe(dirs.session);
+    expect(tmux.created[0].cwd).toBe(dirs.session);
+  });
+
+  it('names the given path and leaves a running shell untouched when that folder is gone', async () => {
+    const { service, tmux } = build();
+    await service.start(project);
+    const gone = path.join(root, 'removed-by-user');
+    await expect(service.start(project, gone)).rejects.toThrow(`the folder ${gone} no longer exists`);
+    expect(tmux.created).toHaveLength(1);
+    expect(tmux.killed).toHaveLength(0);
+  });
+
+  it('ignores the given directory when the scope shell is already running', async () => {
+    const { service, tmux } = build();
+    await service.start(project);
+    const again = await service.start(project, dirs.session);
+    expect(again.reused).toBe(true);
+    expect(tmux.created).toHaveLength(1);
+  });
+
   it('starts the login shell from $SHELL with only PATH, LANG and LC_* from the environment', async () => {
     const { service, tmux } = build();
     await service.start(project);
@@ -283,5 +308,58 @@ describe('ShellService (029)', () => {
     expect(ended).toBe(3);
     expect(tmux.killed.sort()).toEqual(['seh-shell-project-proj-1', 'seh-shell-session-abc', 'seh-shell-workspace-ws-1'].sort());
     expect(tmux.paneMap.has('seh-some-harness-session')).toBe(true);
+  });
+
+  // Worktree shells (061): a real repository with one linked worktree; git lists it, so the shell may start there.
+  function worktreeRepo(): { repo: string; wt: string; outside: string } {
+    const repo = fs.mkdtempSync(path.join(root, 'wt-repo-'));
+    const wt = path.join(root, `wt-linked-${path.basename(repo)}`);
+    const outside = path.join(root, `wt-outside-${path.basename(repo)}`);
+    fs.mkdirSync(outside);
+    const git = (args: string[], cwd: string) => execFileSync('git', args, { cwd, stdio: 'pipe' });
+    git(['init', '-q', '-b', 'main'], repo);
+    git(['-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '--allow-empty', '-q', '-m', 'init'], repo);
+    git(['worktree', 'add', '-q', '-b', 'feature/x', wt], repo);
+    return { repo, wt, outside };
+  }
+
+  it('starts a worktree shell in its own tmux session, separate from the scope shell, in the worktree folder', async () => {
+    const { repo, wt } = worktreeRepo();
+    const { service, tmux } = build({ sessionDirectory: repo });
+    await service.start(session);
+    const wtScope: ShellScope = { ...session, worktree: wt };
+    const started = await service.start(wtScope);
+    const expected = shellTmuxName(wtScope);
+    expect(expected).not.toBe(shellTmuxName(session));
+    expect(tmux.created.map((c) => c.name)).toEqual([shellTmuxName(session), expected]);
+    expect(tmux.created[1]?.cwd).toBe(fs.realpathSync(wt));
+    expect(started.cwd).toBe(fs.realpathSync(wt));
+  });
+
+  it('refuses a worktree that git does not list for the scope repository and starts nothing', async () => {
+    const { repo, outside } = worktreeRepo();
+    const { service, tmux } = build({ sessionDirectory: repo });
+    await expect(service.start({ ...session, worktree: outside })).rejects.toThrow('Worktree not available');
+    expect(tmux.created).toEqual([]);
+  });
+
+  it('ends the worktree shells of a session when the session shell ends, and leaves other sessions alone', async () => {
+    const { repo, wt } = worktreeRepo();
+    const { service, tmux } = build({ sessionDirectory: repo });
+    await service.start(session);
+    await service.start({ ...session, worktree: wt });
+    tmux.paneMap.set('seh-shell-session-sess-2-wt0123456789ab', { sessionName: 'seh-shell-session-sess-2-wt0123456789ab', pid: 7, dead: false, deadStatus: null });
+    await service.end(session);
+    expect(tmux.killed).toEqual([shellTmuxName(session), shellTmuxName({ ...session, worktree: wt })]);
+    expect(tmux.paneMap.has('seh-shell-session-sess-2-wt0123456789ab')).toBe(true);
+  });
+
+  it('ends a worktree shell with the other shells at endAll', async () => {
+    const { repo, wt } = worktreeRepo();
+    const { service, tmux } = build({ sessionDirectory: repo });
+    await service.start({ ...session, worktree: wt });
+    const ended = await service.endAll();
+    expect(ended).toBe(1);
+    expect(tmux.killed).toEqual([shellTmuxName({ ...session, worktree: wt })]);
   });
 });

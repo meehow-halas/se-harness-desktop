@@ -119,7 +119,7 @@ export function ProjectDialog(props: ProjectDialogProps) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const noHarness = props.profiles.length === 0;
-  const canSave = name.trim().length > 0 && harness !== '' && !noHarness && !saving;
+  const canSave = name.trim().length > 0 && harness !== '' && !noHarness && directory !== null && !saving;
 
   async function submit(e: FormEvent) {
     e.preventDefault();

@@ -11,7 +11,8 @@ Open the list with **Cmd+/** (Linux: **Ctrl+Shift+/**), or **Help > Keyboard Sho
 | Settings | Cmd+, |
 | Close dialog or menu | Esc |
 | New session | Cmd+N |
-| Back to canvas | Cmd+W (also Cmd+Shift+W) |
+| Back to canvas | Cmd+W (Linux: Ctrl+W) |
+| Archive session | Cmd+Shift+W (Linux: Ctrl+Shift+W) |
 | Next session | Ctrl+Tab, or Cmd+] |
 | Previous session | Ctrl+Shift+Tab, or Cmd+[ |
 | Next session needing input | Cmd+Shift+J |

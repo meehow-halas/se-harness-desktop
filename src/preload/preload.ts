@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { QuitChoice, QuitRequest } from '../shared/lifecycle';
 import {
   IPC,
@@ -13,6 +13,7 @@ import {
   type ShellScopeDto,
   type SessionStartDto,
   type SessionHookStatusDto,
+  type AutoArchivedEvent,
   type SessionThumbnailEvent,
   type WorkspaceInputDto,
 } from '../shared/api';
@@ -42,6 +43,7 @@ const api: SehApi = {
   clipboard: {
     writeText: (text: string) => ipcRenderer.invoke(IPC.clipboardWrite, text),
     readText: () => ipcRenderer.invoke(IPC.clipboardRead),
+    readFilePaths: () => ipcRenderer.invoke(IPC.clipboardReadFiles),
   },
   shell: {
     openExternal: (url: string) => ipcRenderer.invoke(IPC.shellOpenExternal, url),
@@ -117,11 +119,31 @@ const api: SehApi = {
     setVisibility: (sessionId: string | null, windowFocused: boolean) =>
       ipcRenderer.invoke(IPC.sessionsVisibility, { sessionId, windowFocused }),
   },
+  changes: {
+    status: (scope: ShellScopeDto, worktree?: string | null) => ipcRenderer.invoke(IPC.changesStatus, scope, worktree ?? null),
+    diff: (scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.changesDiff, scope, path, origPath, untracked, worktree ?? null),
+    commit: (scope: ShellScopeDto, message: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.changesCommit, scope, message, worktree ?? null),
+    push: (scope: ShellScopeDto, worktree?: string | null) => ipcRenderer.invoke(IPC.changesPush, scope, worktree ?? null),
+    commitAndPush: (scope: ShellScopeDto, message: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.changesCommitPush, scope, message, worktree ?? null),
+  },
+  worktrees: {
+    list: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.worktreesList, scope),
+  },
   files: {
-    list: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesList, scope, relPath),
-    readPreview: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesReadPreview, scope, relPath),
-    watch: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesWatch, scope, relPath),
-    unwatch: (scope: ShellScopeDto, relPath: string) => ipcRenderer.invoke(IPC.filesUnwatch, scope, relPath),
+    list: (scope: ShellScopeDto, relPath: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.filesList, scope, relPath, worktree ?? null),
+    readPreview: (scope: ShellScopeDto, relPath: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.filesReadPreview, scope, relPath, worktree ?? null),
+    relativeTo: (scope: ShellScopeDto, absolutePath: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.filesRelativeTo, scope, absolutePath, worktree ?? null),
+    watch: (scope: ShellScopeDto, relPath: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.filesWatch, scope, relPath, worktree ?? null),
+    unwatch: (scope: ShellScopeDto, relPath: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.filesUnwatch, scope, relPath, worktree ?? null),
+    pathForFile: (file: File) => webUtils.getPathForFile(file),
     onChanged: (listener: (event: FilesChangedEvent) => void) => {
       const wrapped = (_event: IpcRendererEvent, payload: FilesChangedEvent): void => listener(payload);
       ipcRenderer.on(IPC.filesChanged, wrapped);
@@ -129,7 +151,8 @@ const api: SehApi = {
     },
   },
   openShells: {
-    open: (scope: ShellScopeDto, cols: number, rows: number) => ipcRenderer.invoke(IPC.shellsOpen, scope, cols, rows),
+    open: (scope: ShellScopeDto, cols: number, rows: number, directory?: string) =>
+      ipcRenderer.invoke(IPC.shellsOpen, scope, cols, rows, directory),
     state: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.shellsState, scope),
     input: (key: string, data: string) => ipcRenderer.send(IPC.shellsInput, key, data),
     resize: (key: string, cols: number, rows: number) => ipcRenderer.send(IPC.shellsResize, key, cols, rows),
@@ -156,6 +179,11 @@ const api: SehApi = {
       const wrapped = (): void => listener();
       ipcRenderer.on(IPC.sessionsChanged, wrapped);
       return () => ipcRenderer.removeListener(IPC.sessionsChanged, wrapped);
+    },
+    onAutoArchived: (listener: (event: AutoArchivedEvent) => void) => {
+      const wrapped = (_event: IpcRendererEvent, payload: AutoArchivedEvent): void => listener(payload);
+      ipcRenderer.on(IPC.sessionsAutoArchived, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sessionsAutoArchived, wrapped);
     },
     start: (input: SessionStartDto) => ipcRenderer.invoke(IPC.sessionStart, input),
     end: (sessionId: string) => ipcRenderer.invoke(IPC.sessionEnd, sessionId),
@@ -204,6 +232,8 @@ const api: SehApi = {
     workspaceDeleteCounts: (workspaceId: string) => ipcRenderer.invoke(IPC.workspaceDeleteCounts, workspaceId),
     deleteWorkspace: (workspaceId: string) => ipcRenderer.invoke(IPC.workspaceDeleteHard, workspaceId),
     storedOutput: (sessionId: string) => ipcRenderer.invoke(IPC.sessionStoredOutput, sessionId),
+    restoreSession: (sessionId: string) => ipcRenderer.invoke(IPC.sessionRestore, sessionId),
+    deleteSessionPermanently: (sessionId: string) => ipcRenderer.invoke(IPC.sessionDeleteHard, sessionId),
     createWorkspace: (projectId: string, input: WorkspaceInputDto, place: { x: number; y: number }) =>
       ipcRenderer.invoke(IPC.workspaceCreate, projectId, input, place),
     updateWorkspace: (id: string, input: WorkspaceInputDto) => ipcRenderer.invoke(IPC.workspaceUpdate, id, input),
