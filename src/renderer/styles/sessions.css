@@ -1285,8 +1285,8 @@ button.archive-restore {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  /* The side pane takes the sidebar's tone; its terminal and Files split read --term-bg, so it is set here too. */
-  --term-bg: var(--color-side-pane-bg);
+  /* The side pane takes the sidebar's tone; its terminal and Files split read --term-bg, set to the pane's own terminal tone. */
+  --term-bg: var(--color-side-pane-term-bg);
   background: var(--color-side-pane-bg);
 }
 
@@ -1703,7 +1703,7 @@ button.archive-restore {
   border-bottom: 1px solid var(--color-border);
 }
 .changes-panel__head > .worktree-select { flex: 1 1 auto; min-width: 0; min-height: 0; padding: 0; border: 0; }
-.changes-panel__count { flex: 0 0 auto; color: var(--color-muted); white-space: nowrap; }
+.changes-panel__count { flex: 0 0 auto; font: var(--text-caption); color: var(--color-muted); white-space: nowrap; }
 .changes-panel__head > [aria-haspopup="menu"] { flex: 0 0 auto; }
 .changes-panel__state, .changes-panel__note { padding: var(--space-3); color: var(--color-muted); }
 .changes-panel__error { margin: var(--space-1) 0 0; color: var(--color-error); }
@@ -1776,9 +1776,10 @@ button.archive-restore {
 
 /* Worktrees pane (051): a header with Refresh, then a scrolling list of rows (rows take the Files row height). */
 .worktrees-panel { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
-.worktrees-panel__head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); min-width: 0; }
-.worktrees-panel__title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.worktrees-panel__count { color: var(--color-muted); white-space: nowrap; }
+/* The same header line as the Changes and Files headers (061): one height, padding and bottom rule. */
+.worktrees-panel__head { display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--control-h-sm) + 2 * var(--space-1)); padding: var(--space-1) var(--space-3); min-width: 0; border-bottom: 1px solid var(--color-border); }
+.worktrees-panel__title { font: var(--text-caption); color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.worktrees-panel__count { font: var(--text-caption); color: var(--color-muted); white-space: nowrap; }
 .worktrees-panel__spacer { flex: 1 1 auto; }
 .worktrees-panel__head .icon-button { flex: 0 0 auto; min-width: var(--control-h-sm); min-height: var(--control-h-sm); }
 .worktrees-panel__body { flex: 1 1 auto; min-height: 0; overflow: auto; }
@@ -1906,7 +1907,7 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 .worktree-foreign { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) var(--space-3); padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-fg); font-size: var(--text-caption); }
 
 /* Worktree header line (061): info label (branch, path, ellipsis) and the Change control at the right edge. */
-.worktree-select__label { flex: 0 0 auto; color: var(--color-muted); white-space: nowrap; }
+.worktree-select__label { flex: 0 0 auto; font: var(--text-caption); color: var(--color-muted); white-space: nowrap; }
 .worktree-select .select { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; }
 .worktree-select .select__trigger { width: 100%; min-height: var(--control-h-sm); padding: 0 var(--control-pad-sm); font: var(--text-caption); gap: var(--space-1); }
 .worktree-select .select__chevron { width: var(--icon-sm); height: var(--icon-sm); }
