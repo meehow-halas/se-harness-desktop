@@ -280,6 +280,7 @@ export const STRINGS = {
     noPreview: 'No preview for this file',
     tooLarge: (limit: string): string => `The file is larger than ${limit}, so it is not shown.`,
     invalidJson: (message: string): string => `Invalid JSON: ${message}`,
+    jsonNoteInRaw: 'Notes on JSON are added in Raw, where each line has its number.',
     fieldCountDiffers: 'Field count differs',
     checkColumn: 'Check',
     csvCap: (n: number): string => `Showing the first ${n} rows. Raw shows the whole file.`,

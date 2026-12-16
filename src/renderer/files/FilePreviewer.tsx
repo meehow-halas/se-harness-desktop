@@ -5,7 +5,7 @@ import { fileNoteCount, refLabel, type NoteRef, type ReviewNote } from '../../sh
 import { insertNotesThroughGate } from '../notes/insertNotes';
 import { mayOpenComposer } from '../notes/editorGuard';
 import { markGroups } from './fileMarks';
-import { csvRowsRef, fileRef, jsonRef, markdownBlockRef, sourceLinesRef } from '../../shared/filesReviewNotes';
+import { csvRowsRef, fileRef, markdownBlockRef, sourceLinesRef } from '../../shared/filesReviewNotes';
 import { isMacPlatform } from '../terminal/chords';
 import { Button } from '../ui/Button';
 import { DataTable } from '../ui/DataTable';
@@ -356,6 +356,11 @@ export function FilePreviewer({
   async function openNote(root: HTMLElement, shown: FileEntryDto, view: string, sel: Selection | null): Promise<void> {
     const current = notesRef.current;
     if (current === undefined) return;
+    // Pretty JSON has no source lines: no note there, and no whole-file note either (061 decision).
+    if (view === 'json-pretty') {
+      setNoteNotice(STRINGS.files.jsonNoteInRaw);
+      return;
+    }
     // 060: the field stays at the selection's start after the focus moves into it (it collapses the selection).
     composerAnchorRef.current = sel !== null && sel.rangeCount > 0 && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null;
     const absolute = shown.absolutePath;
@@ -406,9 +411,8 @@ export function FilePreviewer({
         if (rows.length === 0) return null;
         return csvRowsRef({ path, absolutePath: absolute, rows });
       }
-      if (view === 'json-pretty') {
-        return jsonRef({ path, absolutePath: absolute, text: sel.toString() });
-      }
+      // Pretty has no source lines, so a note on JSON is made in Raw only (061 decision).
+      if (view === 'json-pretty') return null;
       if (view === 'source' || view === 'text' || view === 'code' || view === 'json-raw' || view === 'markdown-source' || view === 'csv-raw') {
         const pre = root.querySelector<HTMLElement>('.files-preview__text');
         if (pre === null || !pre.contains(range.startContainer) || !pre.contains(range.endContainer)) return null;

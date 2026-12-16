@@ -199,17 +199,15 @@ describe('Files preview review notes (059)', () => {
     expect(ref.quote).toHaveLength(2);
   });
 
-  it('pretty JSON: the selected text is the quote, with no line numbers', async () => {
+  it('pretty JSON: no note is made (Pretty has no source lines; notes on JSON are made in Raw, 061)', async () => {
     const { api, setComposer } = notesApi();
     await mount('config.json', '{"retries": 7, "name": "sync"}', api);
     const region = contentRegion();
     region.focus();
     selectBetween(region.querySelector('pre')?.firstChild ?? region, 0, region.querySelector('pre')?.lastChild ?? region, 1);
     await pressChordIn(region);
-    const ref = (setComposer.mock.calls[0][0] as ComposerState).refs[0] as NoteRef;
-    expect(ref.kind).toBe('json');
-    expect(ref.startLine).toBeNull();
-    expect(ref.path).toBe('/work/harness-folder/notes/config.json');
+    const refsOpened = setComposer.mock.calls.filter((call) => ((call[0] as ComposerState | null)?.refs.length ?? 0) > 0);
+    expect(refsOpened).toEqual([]);
   });
 
   it('formatted Markdown: a selection across list items uses the innermost blocks, not the wrapping list', async () => {
