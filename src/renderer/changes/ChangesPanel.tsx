@@ -20,6 +20,7 @@ import { useNoteChipMenu } from '../notes/noteChipMenu';
 import { mayOpenComposer } from '../notes/editorGuard';
 import type { ComposerState, ReviewNotesApi } from '../notes/useReviewNotes';
 import { viewScopeKey } from '../worktrees/viewKey';
+import { changesExpanded, setChangesExpanded } from '../worktrees/viewState';
 import { ChosenWorktreeNote, WorktreeSelect } from '../worktrees/WorktreeSelect';
 import { shortHead, type WorktreeEntryDto } from '../../shared/worktrees';
 
@@ -193,7 +194,7 @@ export interface ChangesPanelProps {
   vanishedNotice?: boolean;
   onWorktreeVanished?(): void;
   name: string;
-  onReveal(absolutePath: string): void;
+  onReveal(absolutePath: string, ref?: NoteRef): void;
   // The session's review notes (058), shared with Files; the insertion text goes through onInsertText.
   notes: ReviewNotesApi;
   // The session's live status string, for the insertion gate.
@@ -201,8 +202,12 @@ export interface ChangesPanelProps {
   onInsertText(text: string): void;
 }
 
-// A note field waiting to be added: the references captured at the chord, and where its popover sits.
-export function ChangesPanel({ scope, worktree = null, onWorktreeChange, vanishedNotice = false, onWorktreeVanished, name, onReveal, notes, inputStatus, onInsertText }: ChangesPanelProps) {
+// One instance per view key (062): a new scope or worktree is a new mount, so no expansion of another view shows here.
+export function ChangesPanel(props: ChangesPanelProps) {
+  return <ChangesPanelBody key={viewScopeKey(props.scope, props.worktree ?? null)} {...props} />;
+}
+
+function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNotice = false, onWorktreeVanished, name, onReveal, notes, inputStatus, onInsertText }: ChangesPanelProps) {
   const [snap, setSnap] = useState<ChangesSnapshotDto | null>(null);
   // The open composer is held by the notes owner, so it comes back after a switch of pane kind.
   const composing = notes.composer;
@@ -228,7 +233,8 @@ export function ChangesPanel({ scope, worktree = null, onWorktreeChange, vanishe
   const jumpMenu = useMenu();
   const notesRef = useRef<ReviewNote[]>(notes.state.notes);
   notesRef.current = notes.state.notes;
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  // The files expanded in this view are remembered per view key (062); a path no longer listed is dropped by refresh.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(changesExpanded(viewScopeKey(scope, worktree))));
   const [diffs, setDiffs] = useState<Record<string, DiffState>>({});
   const [message, setMessage] = useState('');
   const [form, setForm] = useState<FormKind | null>(null);
@@ -255,7 +261,8 @@ export function ChangesPanel({ scope, worktree = null, onWorktreeChange, vanishe
 
   useEffect(() => {
     expandedRef.current = expanded;
-  }, [expanded]);
+    setChangesExpanded(scopeKey, [...expanded]);
+  }, [expanded, scopeKey]);
   useEffect(() => {
     diffsRef.current = diffs;
   }, [diffs]);
@@ -675,7 +682,7 @@ export function ChangesPanel({ scope, worktree = null, onWorktreeChange, vanishe
       setAnnounce(STRINGS.review.fileNotFound);
       return;
     }
-    onReveal(ref.absolutePath);
+    onReveal(ref.absolutePath, ref);
   }
 
   function onJumpNote(note: ReviewNote, anchor: HTMLElement | null): void {

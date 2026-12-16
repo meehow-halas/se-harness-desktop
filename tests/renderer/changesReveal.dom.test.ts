@@ -13,7 +13,9 @@ import type { ShellScopeDto } from '../../src/shared/api';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const TOP = '/var/repos/monorepo';
-const scope: ShellScopeDto = { kind: 'session', id: 'c1' };
+// Each test gets its own session id: ChangesPanel keeps expanded files per view for the whole module (062).
+let changesScopeId = 0;
+let scope: ShellScopeDto = { kind: 'session', id: 'c1' };
 
 // The review notes props (058) are not under test here: an empty list and an idle session.
 const NOTES_PROPS = {
@@ -54,6 +56,8 @@ let root: Root | null = null;
 let container: HTMLDivElement;
 
 beforeEach(() => {
+  changesScopeId += 1;
+  scope = { kind: 'session', id: `c-${changesScopeId}` };
   container = document.createElement('div');
   document.body.appendChild(container);
   (window as { seh?: unknown }).seh = {

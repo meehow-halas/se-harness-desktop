@@ -1,7 +1,7 @@
 ---
 id: 062-feature-session-view-state-files-changes
 title: Remember Files and Changes view state per session
-status: todo
+status: done
 type: feature
 depends: []
 relates: [060-feature-session-review-notes-gaps, 061-feature-worktree-view-files-changes]

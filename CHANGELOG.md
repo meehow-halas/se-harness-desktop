@@ -4,6 +4,7 @@
 
 ### Added
 
+- 062-feature-session-view-state-files-changes (2026-12-16): Changes and Files remember their view per session while the app runs: expanded Changes files, expanded Files folders and the previewed file come back when the pane or the session is shown again; a folder or file that is gone is dropped silently, and a transient read error keeps the remembered folder (0.19.0)
 - 061-feature-worktree-view-files-changes (2026-12-16): Worktree view in the session Files and Changes panes and the session Terminal: a Worktree select in each header shows the chosen worktree (branch and path), with a note and "Back to session directory" when it is not the session folder; Changes commit, push and commit + push show the branch and path in their confirmation, with the lock state; the Terminal select opens a new terminal in a chosen worktree; the Worktrees tab rows are boxed, with a menu (Files, Changes, Open in terminal), and a missing worktree is shown and disabled; review notes record their worktree, are marked in another one, and their insert names it (0.19.0)
 - 058-feature-session-review-notes-changes (2026-12-14): Review notes on selected code in the session Changes pane: select diff lines (or a file) and press Cmd+L (Ctrl+Shift+L on Linux) or click Add review note; a popover follows its line; notes list in a bar at the bottom of the pane with edit, delete, Insert, Restore and Clear; notes are inserted into the session input as file:line quotes with the note text, without pressing Enter; notes stay with the session through archive and are removed with a permanent delete (0.17.0)
 - 057-feature-changes-worktrees-shortcuts (2026-12-14): Worktrees side-pane tab has its own shortcut, Cmd+Shift+G (Ctrl+Shift+G on Linux); the macOS Session menu gets "Browse Changes" (⇧⌘D) and "Browse Worktrees" (⇧⌘G) after "Browse Files", disabled without an open session; the shortcut list has a Worktrees row (0.17.0)
@@ -17,6 +18,7 @@
 
 ### Changed
 
+- 062-feature-session-view-state-files-changes (2026-12-16): Files and Changes panels remember and restore their view state per session
 - 061-feature-worktree-view-files-changes (2026-12-16): Worktrees tab: a click on a row chooses that worktree for the session and opens its terminal there (was: Open in terminal with cd); the menu's Open in terminal keeps the cd behaviour; the session side pane tabs are Terminal, Changes, Files, Worktrees (0.19.0)
 - 061-feature-worktree-view-files-changes (2026-12-16): Side pane: the tab workspace (below the toolbar) is white in light and #222 in dark, the terminal's tone; the tab strip and toolbars take the project column gradient; Changes files and Worktrees records are cards with their own fill and edge; the Files refresh button moves into the toolbar row, at the right edge; the Worktrees toolbar title is removed (the count stays); a note on JSON is made in Raw only, Pretty shows a notice (0.19.0)
 - 060-feature-session-review-notes-gaps (2026-12-14): Review notes: note editor popover, footer Edit button, icon-only changed marker, shared omp gate and shortcut/palette gaps closed in Changes and Files
@@ -36,6 +38,7 @@
 
 ### Fixed
 
+- 062-feature-session-view-state-files-changes (2026-12-16): A review note chosen in Changes whose file opens in Files shows a JSON file in Raw, as the note's jump does, not in Pretty (0.19.0)
 - 051-feature-active-worktree-list-terminal-focus: Worktrees tab: the current worktree no longer has a blue inset bar (it stays marked by the "current" badge, text not colour only) (0.16.0)
 - 061-feature-worktree-view-files-changes (2026-12-16): The Changes list scrolls instead of squeezing its cards; a Markdown file's leading YAML block shows line by line; a JSON note's jump opens Raw at its quoted line; focus rings of Changes rows, Files rows, review rows and Settings harness rows follow the element's radius (0.19.0)
 

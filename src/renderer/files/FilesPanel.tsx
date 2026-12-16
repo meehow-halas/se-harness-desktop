@@ -16,8 +16,10 @@ import { terminalDirectoryOf } from './terminalTarget';
 import { viewScopeKey } from '../worktrees/viewKey';
 import { ForeignWorktreeBar, WorktreeSelect } from '../worktrees/WorktreeSelect';
 import type { WorktreeEntryDto } from '../../shared/worktrees';
+import { filesViewState, setFilesFolders, setFilesPreview } from '../worktrees/viewState';
 import {
   FILES_DRAG_TYPE,
+  FOLDER_NOT_FOUND_PREFIX,
   entryAccessibleName,
   flattenRows,
   sortEntries,
@@ -25,18 +27,21 @@ import {
   type TreeRow,
 } from './filesModel';
 
-// Expanded folders per scope, kept while the app runs (031 D9); not across a relaunch.
-const expandedByScope = new Map<string, Set<string>>();
-
 // Message without the IPC wrapper Electron adds to a rejected invoke.
 function reasonOf(err: unknown): string {
-  return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err);
+  // Electron prefixes the main error with its class name (`FolderNotFoundError: ...`), so any `...Error: ` is stripped (062).
+  return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '') : String(err);
 }
 
 // The Files tree (031). Read-only: it lists folders when they are expanded and never writes. Every row's item menu
 // (046) starts with "Open in terminal". `mode` 'session' adds "Insert path into session" (Enter, item menu, drag to the
 // harness); 'scope' (workspace, project) has none of those.
-export function FilesPanel({
+// One instance per view key (062): a new scope is a new mount, so no state of the previous scope is ever shown or saved.
+export function FilesPanel(props: Parameters<typeof FilesPanelBody>[0]) {
+  return <FilesPanelBody key={viewScopeKey(props.scope, props.worktree ?? null)} {...props} />;
+}
+
+function FilesPanelBody({
   scope,
   name,
   mode,
@@ -77,12 +82,14 @@ export function FilesPanel({
 }) {
   const key = viewScopeKey(scope, worktree);
   const [dirs, setDirs] = useState<Record<string, DirState | undefined>>({});
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(expandedByScope.get(key) ?? []));
+  const remembered = filesViewState(key);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(remembered.folders));
   const [selected, setSelected] = useState<string[]>([]);
   const [focusPath, setFocusPath] = useState<string | null>(null);
   const [anchor, setAnchor] = useState<string | null>(null);
-  // The file the previewer shows (032): set by selecting a file; a folder never changes it.
-  const [previewEntry, setPreviewEntry] = useState<FileEntryDto | null>(null);
+  // The file the previewer shows (032): set by selecting a file; a folder never changes it. Restored from the view
+  // state on mount, in the first render (062), so no empty preview shows first.
+  const [previewEntry, setPreviewEntry] = useState<FileEntryDto | null>(() => remembered.preview);
   const [refreshing, setRefreshing] = useState(false);
   // The worktree entry the select shows (061), for the foreign-worktree note.
   const [viewEntry, setViewEntry] = useState<WorktreeEntryDto | null>(null);
@@ -109,8 +116,14 @@ export function FilesPanel({
   const session = mode === 'session';
 
   useEffect(() => {
-    expandedByScope.set(key, new Set(expanded));
+    setFilesFolders(key, [...expanded]);
   }, [key, expanded]);
+
+  // The one place the previewed file changes: it is also remembered for this view (062).
+  function choosePreview(entry: FileEntryDto | null): void {
+    setPreviewEntry(entry);
+    setFilesPreview(key, entry);
+  }
 
   // Reads one folder. Returns its read state, so a caller can act on the result (refresh, restore).
   const readFolder = useCallback(
@@ -132,22 +145,42 @@ export function FilesPanel({
   // collapses silently (031 D9). Every expanded folder, the root included, is watched while it is expanded.
   useEffect(() => {
     let cancelled = false;
+    // A preview that a reveal (054) requests replaces the remembered one, so the remembered one is not restored then.
+    const revealPending = reveal !== null && reveal.scopeKey === key;
+    const savedPreview = remembered.preview;
     void readFolder('').then((state) => {
       if (cancelled || state.kind !== 'loaded') return;
       void window.seh.files.watch(scope, '', worktree).catch(() => undefined);
-      for (const path of expandedByScope.get(key) ?? []) {
+      for (const path of remembered.folders) {
         void readFolder(path).then((restored) => {
           if (cancelled) return;
+          // Only a folder confirmed missing is dropped (062); any other failure keeps it remembered, with its error.
           if (restored.kind === 'error') {
-            setExpanded((set) => {
-              const copy = new Set(set);
-              copy.delete(path);
-              return copy;
-            });
+            if (restored.reason.startsWith(FOLDER_NOT_FOUND_PREFIX)) {
+              setExpanded((set) => {
+                const copy = new Set(set);
+                copy.delete(path);
+                return copy;
+              });
+            }
           } else {
             void window.seh.files.watch(scope, path, worktree).catch(() => undefined);
           }
         });
+      }
+      if (savedPreview !== null && !revealPending) {
+        const slash = savedPreview.path.lastIndexOf('/');
+        const parent = slash < 0 ? '' : savedPreview.path.slice(0, slash);
+        // A file gone while the pane was away closes the preview silently (062). A transient read error keeps it. Only
+        // while the remembered file is still the shown one: a selection made during the read is never cleared.
+        const check = (listed: DirState): void => {
+          if (cancelled) return;
+          if (listed.kind === 'loaded' && listed.entries.some((e) => e.path === savedPreview.path && e.kind !== 'directory')) return;
+          if (listed.kind === 'error' && !listed.reason.startsWith(FOLDER_NOT_FOUND_PREFIX)) return;
+          if (filesViewState(key).preview?.absolutePath === savedPreview.absolutePath) choosePreview(null);
+        };
+        if (parent === '') check(state);
+        else void readFolder(parent).then(check);
       }
     });
     // A change in a watched folder re-reads that folder (031: appears without a manual refresh).
@@ -203,16 +236,9 @@ export function FilesPanel({
     setRefreshing(false);
   }
 
-  // Scope change: the previewed file belongs to the old scope.
-  useEffect(() => {
-    setPreviewEntry(null);
-    setNotice(null);
-    pendingFocus.current = null;
-  }, [key]);
-
   // Loads a file into the previewer. Folders are ignored: the preview stays on the last file (032).
   function previewIfFile(entry: FileEntryDto) {
-    if (entry.kind !== 'directory') setPreviewEntry(entry);
+    if (entry.kind !== 'directory') choosePreview(entry);
   }
 
   // Reveal (054): a file chosen in Changes. Folders on the way are read first; they are expanded only when the file is
@@ -253,6 +279,11 @@ export function FilesPanel({
       pendingFocus.current = rel;
       selectOnly(rel);
       previewIfFile(entry);
+      // A note's reveal opens the note's view (Raw for JSON, as a jump does), so the note can be placed (062 fix).
+      if (reveal.ref !== undefined) {
+        jumpTokenRef.current += 1;
+        setJump({ ref: reveal.ref, token: jumpTokenRef.current });
+      }
       settle();
     })();
     return () => {
@@ -433,7 +464,7 @@ export function FilesPanel({
     if (token !== jumpTokenRef.current) return;
     setBarWarning(null);
     const name = ref.path.slice(ref.path.lastIndexOf('/') + 1);
-    setPreviewEntry({ name, path: ref.path, absolutePath: ref.absolutePath, kind: 'file', ignored: false });
+    choosePreview({ name, path: ref.path, absolutePath: ref.absolutePath, kind: 'file', ignored: false });
     setJump({ ref, token });
   }
 
@@ -620,8 +651,8 @@ export function FilesPanel({
         {rootState?.kind === 'error' ? (
           <div className="files-panel__banner" role="alert">
             <span>
-              {rootState.reason.startsWith('Folder not found: ')
-                ? STRINGS.files.notFound(rootState.reason.slice('Folder not found: '.length))
+              {rootState.reason.startsWith(FOLDER_NOT_FOUND_PREFIX)
+                ? STRINGS.files.notFound(rootState.reason.slice(FOLDER_NOT_FOUND_PREFIX.length))
                 : STRINGS.files.cantRead(rootState.reason)}
             </span>
             <Button type="button" className="compact" onPress={() => void readFolder('')}>
