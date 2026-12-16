@@ -1,0 +1,9 @@
+# Feature log
+
+| date | agent | action | note |
+|------|-------|--------|------|
+| 2026-12-16 | architect | spec | First spec and prompt. Type bug, ui false, status todo. depends none (064 done); relates 064, 066, 068.<br>Q1: validator = app-builder-lib `validateConfiguration` from the installed electron-builder; no new dependency.<br>Q2: check is a unit test in `npm test` (CI runs it before `dist:linux`).<br>Q3: no version bump (Linux batch bump, user rule); CHANGELOG `[Unreleased]` Fixed line.<br>Q4: fix on `linux-support`; push + `package.yml` dispatch only on user's explicit request (git push disabled). User request: "Tak, napraw i zbuduj". |
+| 2026-12-16 | implementer | start | Worktree disabled: launch checkout (`linux-support`). Status in progress. |
+| 2026-12-16 | implementer | reproduction | repro: `npx vitest run tests/packaging/build-config.test.ts` — "accepts the build object of package.json" fails: `configuration.linux should be one of these: null` (as CI run 49892365941). Cause `package.json` `build.linux.deb`: schema allows `deb` only at `build.deb`. |
+| 2026-12-16 | implementer | phase plan | phases: 1 config test (repro); 2 move deb to build.deb |
+| 2026-12-16 | implementer | reproduction | repro: fixed — `npx vitest run tests/packaging` 35/35; `npm test` 2402/2402 on macOS. |
