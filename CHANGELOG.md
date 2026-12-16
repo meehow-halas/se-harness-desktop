@@ -18,6 +18,7 @@
 ### Changed
 
 - 061-feature-worktree-view-files-changes (2026-12-16): Worktrees tab: a click on a row chooses that worktree for the session and opens its terminal there (was: Open in terminal with cd); the menu's Open in terminal keeps the cd behaviour; the session side pane tabs are Terminal, Changes, Files, Worktrees (0.19.0)
+- 061-feature-worktree-view-files-changes (2026-12-16): Side pane: the tab workspace (below the toolbar) is white in light and #222 in dark, the terminal's tone; the tab strip and toolbars take the project column gradient; Changes files and Worktrees records are cards with their own fill and edge; the Files refresh button moves into the toolbar row, at the right edge; the Worktrees toolbar title is removed (the count stays); a note on JSON is made in Raw only, Pretty shows a notice (0.19.0)
 - 060-feature-session-review-notes-gaps (2026-12-14): Review notes: note editor popover, footer Edit button, icon-only changed marker, shared omp gate and shortcut/palette gaps closed in Changes and Files
 - 059-feature-session-review-notes-files (2026-12-14): Review notes in the Files preview and non-source views (Markdown, CSV, rendered), with marks and a header count
 - 057-feature-changes-worktrees-shortcuts (2026-12-14): Changes side-pane shortcut moves to Cmd+Shift+D (macOS) and Ctrl+Shift+D (Linux), matching Claude Code's diff view (was Cmd/Ctrl+Shift+G); on Linux the side-pane mode toggle moves from Ctrl+Shift+D to Ctrl+Shift+S; tooltips of the Changes and Worktrees tabs and of the mode button show their chords (0.17.0)
@@ -36,6 +37,7 @@
 ### Fixed
 
 - 051-feature-active-worktree-list-terminal-focus: Worktrees tab: the current worktree no longer has a blue inset bar (it stays marked by the "current" badge, text not colour only) (0.16.0)
+- 061-feature-worktree-view-files-changes (2026-12-16): The Changes list scrolls instead of squeezing its cards; a Markdown file's leading YAML block shows line by line; a JSON note's jump opens Raw at its quoted line; focus rings of Changes rows, Files rows, review rows and Settings harness rows follow the element's radius (0.19.0)
 
 ## [0.13.0] - 2026-12-09
 
