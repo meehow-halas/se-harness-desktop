@@ -555,6 +555,22 @@ export function FilesPanel({
   ];
   const focusable = (path: string) => focusPath === path || (focusPath === null && path === entryRows[0]?.entry.path);
 
+  // The refresh button sits in the toolbar row, at the right edge, as in the Worktrees tab (061).
+  const refreshButton = (
+    <Button
+      type="button"
+      iconOnly
+      aria-label={STRINGS.files.refresh}
+      title={STRINGS.files.refresh}
+      className="icon-button compact"
+      isDisabled={refreshing}
+      aria-busy={refreshing}
+      onPress={() => void refresh()}
+    >
+      <Icon name="refresh" />
+    </Button>
+  );
+
   return (
     <div className="files-panel" ref={panelRef}>
       {session ? (
@@ -566,12 +582,15 @@ export function FilesPanel({
             onResolved={setViewEntry}
             vanishedNotice={vanishedNotice}
             onVanished={() => onWorktreeVanished?.()}
+            trailing={refreshButton}
           />
           {worktree !== null ? (
             <ForeignWorktreeBar branch={viewEntry?.branch ?? worktree} onBack={() => onWorktreeChange?.(null)} />
           ) : null}
         </>
-      ) : null}
+      ) : (
+        <div className="files-panel__head">{refreshButton}</div>
+      )}
       <FilesSplit
         preview={
           <FilePreviewer
@@ -593,18 +612,6 @@ export function FilesPanel({
         }
         tree={
           <div className="files-panel__tree">
-          <Button
-            type="button"
-            iconOnly
-            aria-label={STRINGS.files.refresh}
-            title={STRINGS.files.refresh}
-            className="icon-button compact files-panel__refresh"
-            isDisabled={refreshing}
-            aria-busy={refreshing}
-            onPress={() => void refresh()}
-          >
-            <Icon name="refresh" />
-          </Button>
         {notice !== null ? (
           <p role="status" className="files-panel__notice">
             {notice}

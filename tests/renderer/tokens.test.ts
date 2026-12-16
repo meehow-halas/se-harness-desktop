@@ -316,7 +316,8 @@ describe('shadows and gradients in style sheets', () => {
   });
 
   it('gradient tokens are used only on the elements requirement 11 lists', () => {
-    const allowed = /^(button\.(primary|destructive)(:(hover|active):not\(:disabled\))?|\.segmented__item\[data-selected\]|(\.frame-selected > )?\.frame-header|\.tree-pane|\.pane-splitter|\.settings-sidebar|\.menu|\.modal, dialog)$/;
+    // 061: the side pane's chrome (its tab strip and the toolbars under it) takes the sidebar gradient, by the user's decision.
+    const allowed = /^(button\.(primary|destructive)(:(hover|active):not\(:disabled\))?|\.segmented__item\[data-selected\]|(\.frame-selected > )?\.frame-header|\.tree-pane|\.pane-splitter|\.settings-sidebar|\.menu|\.modal, dialog|\.side-pane|\.worktree-select, \.changes-panel__head, \.worktrees-panel__head|\.files-panel__head)$/;
     const used = rules.filter(({ body }) => body.includes('var(--gradient-'));
     expect(used.length).toBeGreaterThan(0);
     expect(used.map((r) => r.selector).filter((selector) => !allowed.test(selector))).toEqual([]);

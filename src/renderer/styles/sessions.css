@@ -1285,9 +1285,9 @@ button.archive-restore {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  /* The side pane takes the sidebar's tone; its terminal and Files split read --term-bg, set to the pane's own terminal tone. */
+  /* The side pane takes the sidebar's gradient, so its tab strip matches the project column; its workspace has its own tone. */
   --term-bg: var(--color-side-pane-term-bg);
-  background: var(--color-side-pane-bg);
+  background: var(--gradient-sidebar);
 }
 
 .side-pane--full {
@@ -1376,8 +1376,17 @@ button.archive-restore {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  /* Room at the end for the refresh button, so rows do not run under it. */
-  padding: var(--space-1) var(--space-5) var(--space-1) var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+}
+/* Files without a session: a toolbar row holding only the refresh button, at the right edge (061). */
+.files-panel__head {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: calc(var(--control-h-sm) + 2 * var(--space-1));
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--gradient-sidebar);
 }
 .files-row {
   display: flex;
@@ -1493,13 +1502,6 @@ button.archive-restore {
   min-height: 0;
 }
 /* The refresh button sits in the tree's top corner and takes no row of its own (032). */
-.files-panel__refresh {
-  position: absolute;
-  top: var(--space-1);
-  /* Clear of the tree's scrollbar, which sits at the far edge of the column. */
-  inset-inline-end: 14px;
-  z-index: 1;
-}
 
 /* Previewer (032) */
 .files-preview {
@@ -1697,7 +1699,7 @@ button.archive-restore {
 .worktree-select,
 .changes-panel__head,
 .worktrees-panel__head {
-  background: var(--color-side-pane-bg);
+  background: var(--gradient-sidebar);
   display: flex;
   align-items: center;
   gap: var(--space-2);

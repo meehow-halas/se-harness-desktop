@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ShellScopeDto } from '../../shared/api';
 import { shortHead, type WorktreeEntryDto, type WorktreesSnapshotDto } from '../../shared/worktrees';
 import { STRINGS } from '../projects/strings';
@@ -17,10 +17,13 @@ export function WorktreeSelect({
   onResolved,
   vanishedNotice = false,
   onVanished,
+  trailing,
 }: {
   scope: ShellScopeDto;
   value: string | null;
   onChange(path: string | null): void;
+  // Shown at the right edge of the same row (the Files refresh button, 061).
+  trailing?: ReactNode;
   // The entry the view shows, once the list is read (null while unknown or for the session's root without a list).
   onResolved?(entry: WorktreeEntryDto | null): void;
   // The alert "Worktree not available" (D14). Owned by the caller, so it survives the pane's remount on the reset.
@@ -111,6 +114,7 @@ export function WorktreeSelect({
         onSelectionChange={(path) => choose(path)}
       />
       {errorText !== null ? <span className="worktree-select__error">{errorText}</span> : null}
+      {trailing}
       <span role="status" aria-live="polite" className="visually-hidden">
         {announce}
       </span>
