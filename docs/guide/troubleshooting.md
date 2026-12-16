@@ -42,9 +42,28 @@
 
 - The settings page shows: "macOS is not allowing notifications from ..." Allow them in System Settings > Notifications, then use **Send test notification**.
 
+## Notifications do not appear (Linux)
+
+- The settings page shows: "Desktop notifications are not available. Install libnotify and a notification daemon." See [Notifications](notifications.md#if-linux-cannot-show-notifications).
+
 ## Sessions keep running after closing the window
 
-- This is expected. Use **Quit** from the app menu, then choose **End all sessions** to stop them.
+- This is expected. Use **Quit** from the app menu (macOS) or the tray menu (Linux), then choose **End all sessions** to stop them.
+
+## No tray icon (Linux)
+
+- Cause: GNOME shows tray icons only with the AppIndicator extension.
+- Fix: enable Ubuntu AppIndicators:
+
+  ```bash
+  gnome-extensions enable ubuntu-appindicators@ubuntu.com
+  ```
+
+- To reach a running app with no tray, launch it again: the running app shows its window.
+
+## Window position is not restored (Linux, Wayland)
+
+- On Wayland the compositor places windows, so only the window size is restored.
 
 Back to the [guide index](index.md).
 
@@ -60,3 +79,5 @@ Back to the [guide index](index.md).
 - src/renderer/status/display.ts
 - src/renderer/app/CloseHintDialog.tsx
 - src/renderer/app/QuitDialog.tsx
+- src/main/notify/attentionUi.ts
+- src/main/singleInstance.ts

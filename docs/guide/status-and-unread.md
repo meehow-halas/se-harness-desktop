@@ -36,7 +36,7 @@ A session becomes **unread** when its status or output changes while you are not
 
 ## Attention count
 
-The attention count is the number of sessions that need you: Needs input, plus Error, plus unread Idle sessions. It appears in the dock badge and tray on macOS. See [Notifications](notifications.md).
+The attention count is the number of sessions that need you: Needs input, plus Error, plus unread Idle sessions. It appears in the dock or launcher badge and in the tray (macOS and Linux). See [Notifications](notifications.md).
 
 Back to the [guide index](index.md).
 

@@ -8,7 +8,7 @@ import * as pty from 'node-pty';
 import { getSessionEnv, importLoginShellEnv } from './env';
 import { registerIpc } from './ipc';
 import { KeepAwake } from './lifecycle/keepAwake';
-import { endAllSessions, quitPlan } from './lifecycle/quit';
+import { endAllSessions, quitPlan, staysRunningWithoutWindow } from './lifecycle/quit';
 import { CLOSE_HINT_SHOWN_KEY, holdsClose } from './lifecycle/closeHint';
 import { StartupReport } from './lifecycle/startupReport';
 import { watchSystemQuit } from './lifecycle/systemQuit';
@@ -94,10 +94,12 @@ import { NOTIFY_KEYS, type OpenRequestDto } from '../shared/notifications';
 import { NotificationDelivery } from './notify/delivery';
 import { Notifier } from './notify/notifier';
 import { openRequestFor } from './notify/openRequest';
-import { glyphBitmap, GLYPH_SCALE } from './notify/trayIcons';
+import { openNotificationSettings } from './notify/systemSettings';
+import { GLYPH_SCALE } from './notify/trayIcons';
+import { createAttentionUi, TitleFallback } from './notify/attentionUi';
 import { installAppMenu, setMenuState } from './appMenu';
 import { isMenuStateDto } from '../shared/shortcuts';
-import { onModelChange, trayMenu, trayModel, type TrayModel } from './notify/trayModel';
+import { onModelChange, trayModel } from './notify/trayModel';
 import { showMainWindow } from './singleInstance';
 
 // The app's own tmux server. `SEH_TMUX_SOCKET` (for tests on a separate server) replaces the default name.
@@ -779,12 +781,15 @@ async function bootstrap(): Promise<void> {
   // so the quit leaves the sessions running (tmux keeps them).
   let screensStored = false;
   let quitConfirmed = false;
-  // On macOS the app stays in the Dock without a window; Linux keeps Electron's default for now.
-  const staysRunning = process.platform === 'darwin';
+  // Without a window the app stays in the Dock (macOS) or the tray (Linux).
+  const staysRunning = staysRunningWithoutWindow(process.platform);
   const isSystemQuit = watchSystemQuit(powerMonitor, () => app.quit());
   let pendingQuit: QuitRequest | null = null;
+  // The window title carries the count where the launcher shows no badge (065).
+  const titleFallback = new TitleFallback();
   if (staysRunning) app.on('window-all-closed', () => undefined);
   onWindowCreated = (win) => {
+    titleFallback.attach(win);
     win.on('close', (event) => {
       const contents = win.webContents;
       const hold = holdsClose({
@@ -912,43 +917,34 @@ async function bootstrap(): Promise<void> {
   ipcMain.handle(IPC.notificationsState, () => delivery.state());
   ipcMain.handle(IPC.notificationsTest, () => delivery.test(showWindow));
   ipcMain.handle(IPC.notificationsOpenSystemSettings, () =>
-    shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension'),
+    openNotificationSettings(process.platform, (url) => shell.openExternal(url)),
   );
-  // Dock badge and tray on macOS. Linux (launcher badge, title fallback, tray) is not done yet.
-  if (process.platform === 'darwin') {
-    const icon = (variant: TrayModel['variant']) => {
-      const { buffer, size } = glyphBitmap(variant);
-      const image = nativeImage.createFromBitmap(buffer, { width: size, height: size, scaleFactor: GLYPH_SCALE });
-      image.setTemplateImage(true);
-      return image;
-    };
-    const tray = new Tray(icon('default'));
-    const update = onModelChange(
-      () => {
-        const { overall, entries } = summary!.attention();
-        return trayModel(overall, entries, placeOf);
+  // Badge and tray wherever the app runs without a window: it is the way back to it and to Quit.
+  if (staysRunning) {
+    const ui = createAttentionUi(
+      {
+        platform: process.platform,
+        createImage: ({ buffer, size }) => nativeImage.createFromBitmap(buffer, { width: size, height: size, scaleFactor: GLYPH_SCALE }),
+        createTray: (image) => new Tray(image),
+        buildMenu: (items) => Menu.buildFromTemplate(items),
+        setDockBadge: (text) => app.dock?.setBadge(text),
+        setBadgeCount: (count) => app.setBadgeCount(count),
+        titleFallback,
       },
-      (model) => {
-        const badge = model.count > 0 ? String(model.count) : '';
-        app.dock?.setBadge(badge);
-        tray.setImage(icon(model.variant));
-        tray.setTitle(badge);
-        tray.setToolTip(model.tooltip);
-        tray.setContextMenu(
-          Menu.buildFromTemplate(
-            trayMenu(model, {
-              openSession: openInWindow,
-              showWindow,
-              // The Quit flow of 007 asks in the window, so the app comes forward first.
-              quit: () => {
-                app.focus({ steal: true });
-                app.quit();
-              },
-            }),
-          ),
-        );
+      {
+        openSession: openInWindow,
+        showWindow,
+        // The Quit flow of 007 asks in the window, so the app comes forward first.
+        quit: () => {
+          app.focus({ steal: true });
+          app.quit();
+        },
       },
     );
+    const update = onModelChange(() => {
+      const { overall, entries } = summary!.attention();
+      return trayModel(overall, entries, placeOf);
+    }, ui.apply);
     refreshAttention = () => {
       if (!db?.open) return;
       try {
@@ -962,7 +958,7 @@ async function bootstrap(): Promise<void> {
     every(() => refreshAttention(), EVENT_DRAIN_MS);
     shutdown.add(() => {
       refreshAttention = () => undefined;
-      tray.destroy();
+      ui.destroy();
     });
   }
 

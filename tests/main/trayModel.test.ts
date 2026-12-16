@@ -122,6 +122,6 @@ describe('badge and tray (012)', () => {
     const shapes = Object.values(GLYPHS);
     expect(new Set(shapes.map((g) => g.join(''))).size).toBe(5);
     for (const g of shapes) expect(g.map((row) => row.length)).toEqual(Array(16).fill(16));
-    expect(glyphBitmap('error').buffer).toHaveLength(32 * 32 * 4);
+    expect(glyphBitmap('error', 'darwin').buffer).toHaveLength(32 * 32 * 4);
   });
 });

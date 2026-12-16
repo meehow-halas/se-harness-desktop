@@ -3,7 +3,7 @@
 export const CLOSE_HINT_SHOWN_KEY = 'lifecycle.closeHintShown';
 
 export interface CloseSituation {
-  // The app stays running without a window (macOS); elsewhere the hint would not be true.
+  // The app stays running without a window (staysRunningWithoutWindow); elsewhere the hint would not be true.
   staysRunning: boolean;
   // The window closes because the app quits.
   quitting: boolean;

@@ -1,7 +1,7 @@
 ---
 id: 065-feature-linux-desktop-integration
 title: Linux desktop integration - background run, tray, launcher badge and notification banners
-status: todo
+status: done
 type: feature
 depends: [063-bug-unit-tests-green-on-macos-and-linux]
 relates: [064-feature-linux-deb-packaging-and-runtime-dependencies, 066-feature-manual-linux-vm-test-desktop-integration]
