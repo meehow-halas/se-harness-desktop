@@ -5,9 +5,9 @@ export function isActivatable(entry: WorktreeEntryDto): boolean {
   return !entry.prunable;
 }
 
-// Click or Enter/Space on a row: the directory goes to the Open in terminal path (046, `openInTerminal`). A missing row
+// Click or Enter/Space on a row: the row's worktree is chosen for the session and its terminal opens (061). A missing row
 // does nothing.
-export function activateEntry(entry: WorktreeEntryDto, openInTerminal: (directory: string) => void): void {
+export function activateEntry(entry: WorktreeEntryDto, choose: (entry: WorktreeEntryDto) => void): void {
   if (!isActivatable(entry)) return;
-  openInTerminal(entry.path);
+  choose(entry);
 }

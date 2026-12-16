@@ -10,6 +10,8 @@ export type SourceState = { kind: 'text'; lines: string[] } | { kind: 'skip' } |
 export async function refreshStaleNotes(
   list: ReviewNote[],
   load: (absolutePath: string) => Promise<SourceState>,
+  // Notes left as they are (a note of another worktree, 061): not checked against this worktree's files.
+  skip?: (note: ReviewNote) => boolean,
 ): Promise<ReviewNote[]> {
   const cache = new Map<string, Promise<SourceState>>();
   const sourceOf = (absolutePath: string): Promise<SourceState> => {
@@ -22,6 +24,10 @@ export async function refreshStaleNotes(
   };
   const out: ReviewNote[] = [];
   for (const note of list) {
+    if (skip?.(note)) {
+      out.push(note);
+      continue;
+    }
     let touched = false;
     const refs: NoteRef[] = [];
     for (const ref of note.refs) {

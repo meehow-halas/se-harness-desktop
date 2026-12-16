@@ -2,7 +2,7 @@
 // into a grid of notes. Rows are edited, deleted, inserted and jumped to here; the insertion and the jump themselves are
 // the parent's job.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
-import { buildInsertText, refLabel, type ReviewNote } from '../../shared/reviewNotes';
+import { buildInsertText, isForeignNote, refLabel, type ReviewNote } from '../../shared/reviewNotes';
 import { STRINGS } from '../projects/strings';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
@@ -287,6 +287,7 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
             const isEditing = editingId === note.id;
             const isSelected = selected.has(note.id);
             const codeChanged = note.refs.some((r) => r.codeChanged);
+            const foreign = isForeignNote(note);
             return (
               <div
                 key={note.id}
@@ -297,7 +298,7 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
                 ref={(el) => {
                   rowRefs.current.set(note.id, el);
                 }}
-                className={`review-bar__row${isSelected ? ' review-bar__row--selected' : ''}${isEditing ? ' review-bar__row--editing' : ''}`}
+                className={`review-bar__row${isSelected ? ' review-bar__row--selected' : ''}${isEditing ? ' review-bar__row--editing' : ''}${foreign ? ' review-bar__row--foreign' : ''}`}
                 onFocus={() => setFocusedId(note.id)}
                 onMouseEnter={() => onHoverNote?.(note.id)}
                 onMouseLeave={() => onHoverNote?.(null)}
@@ -307,8 +308,8 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
               >
                 <span role="gridcell" className="review-bar__num">{index + 1}</span>
                 <span role="gridcell" className="review-bar__ref">
-                  {onJump === undefined ? (
-                    // No jump in this pane: the reference is text, not a control that does nothing.
+                  {onJump === undefined || foreign ? (
+                    // No jump in this pane, or the note is from another worktree: the reference is text, not a control that does nothing.
                     <span title={ref.full}>{ref.short}</span>
                   ) : (
                     <Button
@@ -324,6 +325,11 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
                 </span>
                 <span role="gridcell" className="review-bar__text">
                   <span title={note.text}>{note.text.split('\n')[0]}</span>
+                  {foreign ? (
+                    <span className="review-bar__foreign" role="img" aria-label={STRINGS.worktreeView.noteForeign} title={STRINGS.worktreeView.noteForeignJump}>
+                      <Icon name="git-branch" />
+                    </span>
+                  ) : null}
                   {codeChanged ? (
                     <span className="review-bar__changed" role="img" aria-label={STRINGS.review.codeChanged} title={STRINGS.review.codeChanged}>
                       <Icon name="warning" />

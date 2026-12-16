@@ -3,6 +3,7 @@ import { EMPTY_SNAPSHOT, type ChangeActionResultDto, type ChangeDiffDto, type Ch
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope } from '../shells/ipc';
 import type { ShellScope } from '../shells/shellService';
+import { resolveViewRoot } from '../worktrees/viewRoot';
 import { commitAll, commitAndPush, pushCurrent, readChanges, readDiff } from './gitChanges';
 
 export interface ChangesIpcDeps {
@@ -38,17 +39,25 @@ function parseRel(value: unknown, name: string): string | null {
 }
 
 export function registerChangesIpc(ipc: IpcHandleTarget, deps: ChangesIpcDeps): void {
-  const rootOf = (scopeValue: unknown): { key: string; root: string | null } => {
+  // The view root (061): the scope's root, or the validated worktree given as the optional last argument. The git queue
+  // key includes the root, so a read in one worktree is not queued behind a commit in another.
+  const viewOf = async (scopeValue: unknown, worktreeValue: unknown): Promise<{ key: string; root: string | null }> => {
     const scope: ShellScopeDto = parseShellScope(scopeValue);
-    return { key: `${scope.kind}:${scope.id}`, root: deps.rootFor(scope) };
+    const defaultRoot = deps.rootFor(scope);
+    if (defaultRoot === null) {
+      if (worktreeValue !== null && worktreeValue !== undefined) throw new Error('Worktree not available');
+      return { key: `${scope.kind}:${scope.id}`, root: null };
+    }
+    const view = await resolveViewRoot(defaultRoot, worktreeValue);
+    return { key: `${scope.kind}:${scope.id}${view.keySuffix}`, root: view.root };
   };
-  ipc.handle(IPC.changesStatus, (_e, scopeValue: unknown): Promise<ChangesSnapshotDto> => {
-    const { key, root } = rootOf(scopeValue);
-    if (root === null) return Promise.resolve({ ...EMPTY_SNAPSHOT, state: 'no-repo' });
+  ipc.handle(IPC.changesStatus, async (_e, scopeValue: unknown, worktreeValue?: unknown): Promise<ChangesSnapshotDto> => {
+    const { key, root } = await viewOf(scopeValue, worktreeValue);
+    if (root === null) return { ...EMPTY_SNAPSHOT, state: 'no-repo' };
     return serial(key, () => readChanges(root));
   });
-  ipc.handle(IPC.changesDiff, (_e, scopeValue: unknown, relValue: unknown, origValue: unknown, untrackedValue: unknown): Promise<ChangeDiffDto> => {
-    const { key, root } = rootOf(scopeValue);
+  ipc.handle(IPC.changesDiff, async (_e, scopeValue: unknown, relValue: unknown, origValue: unknown, untrackedValue: unknown, worktreeValue?: unknown): Promise<ChangeDiffDto> => {
+    const { key, root } = await viewOf(scopeValue, worktreeValue);
     const relPath = parseRel(relValue, 'path');
     if (relPath === null) throw new Error('A path is required');
     if (root === null) throw new Error('This scope has no directory');
@@ -56,21 +65,21 @@ export function registerChangesIpc(ipc: IpcHandleTarget, deps: ChangesIpcDeps): 
     const untracked = untrackedValue === true;
     return serial(key, () => readDiff(root, relPath, origPath, untracked));
   });
-  ipc.handle(IPC.changesCommit, (_e, scopeValue: unknown, messageValue: unknown): Promise<ChangeActionResultDto> => {
-    const { key, root } = rootOf(scopeValue);
+  ipc.handle(IPC.changesCommit, async (_e, scopeValue: unknown, messageValue: unknown, worktreeValue?: unknown): Promise<ChangeActionResultDto> => {
+    const { key, root } = await viewOf(scopeValue, worktreeValue);
     const message = parseMessage(messageValue);
-    if (root === null) return Promise.resolve({ ok: false, code: 'no-repo', message: 'This scope has no directory' });
+    if (root === null) return { ok: false, code: 'no-repo', message: 'This scope has no directory' };
     return serial(key, () => commitAll(root, message));
   });
-  ipc.handle(IPC.changesPush, (_e, scopeValue: unknown): Promise<ChangeActionResultDto> => {
-    const { key, root } = rootOf(scopeValue);
-    if (root === null) return Promise.resolve({ ok: false, code: 'no-repo', message: 'This scope has no directory' });
+  ipc.handle(IPC.changesPush, async (_e, scopeValue: unknown, worktreeValue?: unknown): Promise<ChangeActionResultDto> => {
+    const { key, root } = await viewOf(scopeValue, worktreeValue);
+    if (root === null) return { ok: false, code: 'no-repo', message: 'This scope has no directory' };
     return serial(key, () => pushCurrent(root));
   });
-  ipc.handle(IPC.changesCommitPush, (_e, scopeValue: unknown, messageValue: unknown): Promise<ChangeActionResultDto> => {
-    const { key, root } = rootOf(scopeValue);
+  ipc.handle(IPC.changesCommitPush, async (_e, scopeValue: unknown, messageValue: unknown, worktreeValue?: unknown): Promise<ChangeActionResultDto> => {
+    const { key, root } = await viewOf(scopeValue, worktreeValue);
     const message = parseMessage(messageValue);
-    if (root === null) return Promise.resolve({ ok: false, code: 'no-repo', message: 'This scope has no directory' });
+    if (root === null) return { ok: false, code: 'no-repo', message: 'This scope has no directory' };
     return serial(key, () => commitAndPush(root, message));
   });
 }

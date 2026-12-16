@@ -1285,9 +1285,9 @@ button.archive-restore {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  /* The side pane takes the sidebar's tone; its terminal and Files split read --term-bg, so it is set here too. */
-  --term-bg: var(--color-side-pane-bg);
-  background: var(--color-side-pane-bg);
+  /* The side pane takes the sidebar's gradient, so its tab strip matches the project column; its workspace has its own tone. */
+  --term-bg: var(--color-side-pane-term-bg);
+  background: var(--gradient-sidebar);
 }
 
 .side-pane--full {
@@ -1324,6 +1324,7 @@ button.archive-restore {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  background: var(--color-side-pane-body-bg);
 }
 
 .shell-panel__terminal {
@@ -1347,8 +1348,8 @@ button.archive-restore {
 }
 .side-pane__bar--tabs {
   align-items: stretch;
-  min-height: var(--control-h-sm);
-  padding: 0 var(--space-2);
+  min-height: calc(var(--control-h-md) + var(--space-1));
+  padding: var(--space-1) var(--space-2) 0;
 }
 .files-panel {
   display: flex;
@@ -1375,8 +1376,17 @@ button.archive-restore {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  /* Room at the end for the refresh button, so rows do not run under it. */
-  padding: var(--space-1) var(--space-5) var(--space-1) 0;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+}
+/* Files without a session: a toolbar row holding only the refresh button, at the right edge (061). */
+.files-panel__head {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: calc(var(--control-h-sm) + 2 * var(--space-1));
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--gradient-sidebar);
 }
 .files-row {
   display: flex;
@@ -1384,6 +1394,7 @@ button.archive-restore {
   gap: var(--space-1);
   min-height: var(--control-h-sm);
   padding-inline-end: var(--space-2);
+  border-radius: var(--radius-control);
   white-space: nowrap;
   cursor: default;
   user-select: none;
@@ -1491,13 +1502,6 @@ button.archive-restore {
   min-height: 0;
 }
 /* The refresh button sits in the tree's top corner and takes no row of its own (032). */
-.files-panel__refresh {
-  position: absolute;
-  top: var(--space-1);
-  /* Clear of the tree's scrollbar, which sits at the far edge of the column. */
-  inset-inline-end: 14px;
-  z-index: 1;
-}
 
 /* Previewer (032) */
 .files-preview {
@@ -1544,7 +1548,7 @@ button.archive-restore {
   min-height: var(--control-h-sm);
   padding: 0 6px;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-fg);
   cursor: pointer;
@@ -1635,6 +1639,17 @@ button.archive-restore {
   padding: 8px 12px;
   line-height: 1.5;
 }
+/* The YAML block at the top of a Markdown file keeps its lines: one key per line, in the mono font. */
+.files-preview__markdown .md-frontmatter {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  white-space: pre-wrap;
+}
 .files-preview__markdown .md-link {
   color: var(--color-accent);
   text-decoration: underline;
@@ -1690,30 +1705,35 @@ button.archive-restore {
   font: var(--text-body);
   color: var(--color-fg);
 }
-/* Header: one row, branch, count and Options. The git actions live in the Options menu. */
-.changes-panel__head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: "branch count options";
+/* The header line of Files and Changes (061): one shared rule set. The worktree select is part of it, without its own
+   padding or border; the count and options sit at the right edge. Sizes from the scale: 24px compact controls. */
+.worktree-select,
+.changes-panel__head,
+.worktrees-panel__head {
+  background: var(--gradient-sidebar);
+  display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  min-height: calc(var(--control-h-sm) + 2 * var(--space-1));
+  min-width: 0;
+  padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--color-border);
 }
-.changes-panel__branch {
-  grid-area: branch;
-  min-width: 0;
-  font-weight: var(--weight-strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.changes-panel__count { grid-area: count; color: var(--color-muted); white-space: nowrap; }
-.changes-panel__head > [aria-haspopup="menu"] { grid-area: options; justify-self: end; }
+.changes-panel__head > .worktree-select { flex: 1 1 auto; min-width: 0; min-height: 0; padding: 0; border: 0; }
+.changes-panel__count { flex: 0 0 auto; font: var(--text-caption); color: var(--color-muted); white-space: nowrap; }
+.changes-panel__head > [aria-haspopup="menu"] { flex: 0 0 auto; }
 .changes-panel__state, .changes-panel__note { padding: var(--space-3); color: var(--color-muted); }
 .changes-panel__error { margin: var(--space-1) 0 0; color: var(--color-error); }
-.changes-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1 1 auto; min-height: 0; }
-.changes-item { border-bottom: 1px solid var(--color-border); }
+.changes-list { list-style: none; margin: 0; padding: var(--space-2); overflow: auto; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+/* Each file is a card: its fill and edge tell it apart from the white workspace; the head's hover is clipped by the rounded card. */
+.changes-item {
+  /* A card keeps its height: the list scrolls instead of squeezing the cards. */
+  flex: none;
+  background: var(--color-side-pane-card-bg);
+  border: 1px solid var(--color-side-pane-card-border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
 .changes-item__head {
   display: flex;
   align-items: center;
@@ -1747,7 +1767,7 @@ button.archive-restore {
 .changes-item__toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: var(--control-h-sm); }
 .changes-item__chevron { display: inline-flex; }
 .changes-item__toggle:focus-visible,
-.changes-item__path:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.changes-item__path:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; border-radius: var(--radius-control); }
 .changes-item__path { display: block; flex: 1; min-width: var(--control-h-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
 .changes-item__path:hover:not(:disabled) { text-decoration: underline; }
 .changes-item__status { font: var(--text-caption); color: var(--color-muted); margin: 0 0 var(--space-1); }
@@ -1781,35 +1801,68 @@ button.archive-restore {
 
 /* Worktrees pane (051): a header with Refresh, then a scrolling list of rows (rows take the Files row height). */
 .worktrees-panel { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
-.worktrees-panel__head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); min-width: 0; }
-.worktrees-panel__title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.worktrees-panel__count { color: var(--color-muted); white-space: nowrap; }
+/* The same header line as the Changes and Files headers (061): one height, padding and bottom rule. */
+.worktrees-panel__head { display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--control-h-sm) + 2 * var(--space-1)); padding: var(--space-1) var(--space-3); min-width: 0; border-bottom: 1px solid var(--color-border); }
+.worktrees-panel__title { font: var(--text-caption); color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.worktrees-panel__count { font: var(--text-caption); color: var(--color-muted); white-space: nowrap; }
 .worktrees-panel__spacer { flex: 1 1 auto; }
 .worktrees-panel__head .icon-button { flex: 0 0 auto; min-width: var(--control-h-sm); min-height: var(--control-h-sm); }
 .worktrees-panel__body { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .worktrees-panel__state, .worktrees-panel .banner { margin: var(--space-2); }
 .worktrees-panel__state { color: var(--color-muted); }
-.worktrees-list { list-style: none; margin: 0; padding: 0; }
-.worktrees-row {
-  width: 100%;
+/* The list record (061, reusable): a bordered box per record, two lines (title with chips, meta), one trigger.
+   The box is the only visual row: hover, focus ring, menu-open and current/missing states are drawn on it. Sizes and
+   colours are tokens. The record button and the trigger are siblings (no nested buttons). */
+.worktrees-list { list-style: none; margin: 0; padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); }
+.record {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--row-h);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--color-side-pane-card-bg);
+  /* A full 1px border (no state changes its width). The focus ring is an outline inside the box. */
+  border: 1px solid var(--color-side-pane-card-border);
+}
+.record:hover { background: var(--color-hover); }
+.record[data-selected='true'],
+.record:has([aria-expanded='true']) { background: var(--color-selected-row); }
+/* A missing worktree is unavailable, like a disabled control: no fill, its text is dimmed as disabled controls are (0.45). */
+.record[data-missing='true'],
+.record[data-missing='true']:hover { background: var(--color-side-pane-card-bg); }
+.record:has(.record__main:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.record__main,
+.record__main:hover:not(:disabled),
+.record__main:active:not(:disabled) { background: transparent; box-shadow: none; }
+.record__main {
+  display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   align-items: stretch;
-  gap: 0;
-  padding: var(--space-1) var(--space-2);
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
   border: 0;
-  background: transparent;
   font: inherit;
   color: inherit;
   text-align: start;
-  white-space: normal;
+  white-space: nowrap;
   cursor: pointer;
 }
-.worktrees-row[aria-disabled="true"] { cursor: default; color: var(--color-muted); }
-.worktrees-row__line { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-.worktrees-row__branch { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-weight: 600; }
-.worktrees-row__badges { display: flex; align-items: center; gap: var(--space-1); flex: 0 0 auto; margin-inline-start: auto; }
-.worktrees-row__badge--missing { background: var(--color-error-bg); color: var(--color-error); }
-.worktrees-row__path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-muted); font-size: 0.9em; }
+.record__main:focus-visible { outline: none; }
+.record__main[aria-disabled='true'] { cursor: default; }
+/* Text in the muted token (contrast checked in both themes), so it reads as unavailable without opacity. */
+.record[data-missing='true'] .record__main { color: var(--color-muted); }
+.record[data-missing='true'] .record__main .chip { color: var(--color-muted); }
+.record__line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.record__title { flex: 0 1 auto; min-width: 8ch; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font: var(--text-emphasis); }
+.record__chips { display: flex; align-items: center; gap: var(--space-1); flex: 0 0 auto; margin-inline-start: auto; }
+.record__meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--text-caption); color: var(--color-muted); }
+.record__trigger { flex: 0 0 auto; min-width: var(--control-h-sm); min-height: var(--control-h-sm); }
+.record__chip--missing { background: var(--color-error-bg); color: var(--color-error); }
 
 /* Review notes (058): gutter columns in the diff, the note field, the list bar. Theme tokens only. */
 .changes-diff__gutter { flex: 0 0 2.5em; min-width: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; padding-right: var(--space-1); color: var(--color-muted); user-select: none; }
@@ -1828,7 +1881,7 @@ button.archive-restore {
 .review-bar__message--blocked { color: var(--color-error); }
 /* Rows are one control height each: the list shows up to five, then scrolls, and its height is a whole number of rows. */
 .review-bar__list { max-height: calc(5 * var(--control-h-sm) + 2 * var(--space-1)); padding: var(--space-1); overflow: auto; }
-.review-bar__row { display: grid; grid-template-columns: var(--control-h-sm) minmax(6em, 12em) 1fr auto; gap: var(--space-1); align-items: center; padding: 0 var(--space-2); height: var(--control-h-sm); }
+.review-bar__row { display: grid; grid-template-columns: var(--control-h-sm) minmax(6em, 12em) 1fr auto; gap: var(--space-1); align-items: center; padding: 0 var(--space-2); height: var(--control-h-sm); border-radius: var(--radius-control); }
 /* A row being edited holds a text field and grows; the others stay at one control height. */
 /* The row's actions: edit and delete, side by side. */
 .review-bar__cell-trash { display: inline-flex; gap: var(--space-1); }
@@ -1858,6 +1911,10 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 .changes-item__notes--changed { color: var(--color-error); }
 /* The path keeps its end (the file name and lines) when it is cut: right-to-left clipping puts the ellipsis at the start. */
 .review-bar__ref-button { font: var(--text-caption); display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+/* A note from another worktree (061): an icon in the error colour, named and explained by its label and tooltip. */
+.review-bar__row--foreign .review-bar__ref,
+.review-bar__row--foreign .review-bar__text { color: var(--color-error); }
+.review-bar__foreign { display: inline-flex; align-items: center; color: var(--color-error); flex: 0 0 auto; }
 .review-bar__changed { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-error); font: var(--text-caption); flex: 0 0 auto; }
 
 /* Review notes in Files (059): marks sit in the scrolling content, outside the selectable text. */
@@ -1866,5 +1923,16 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 .files-preview__content { position: relative; isolation: isolate; padding-left: 30px; }
 .files-preview__marker { position: absolute; left: 12px; z-index: 2; }
 .files-preview__strip-bar { position: absolute; left: 0; width: 2px; background: var(--color-need); pointer-events: none; }
-.files-preview__jump { position: absolute; left: 30px; right: 0; z-index: -1; pointer-events: none; outline: 2px solid var(--color-need); background: var(--color-need-bg); }
+.files-preview__jump { position: absolute; left: 30px; right: 0; z-index: -1; pointer-events: none; outline: 2px solid var(--color-need); outline-offset: -2px; background: var(--color-need-bg); }
 .files-preview__hover { position: absolute; left: 30px; right: 0; z-index: -1; pointer-events: none; background: var(--color-need-bg); }
+
+/* Worktree view (061): the select in the Files and Changes headers, the foreign-worktree bar, the row actions. Tokens only. */
+.worktree-select__control { flex: 1 1 auto; min-width: 0; }
+.worktree-select__error { color: var(--color-error); font-size: var(--text-caption); }
+.worktree-foreign { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) var(--space-3); padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-fg); font-size: var(--text-caption); }
+
+/* Worktree header line (061): info label (branch, path, ellipsis) and the Change control at the right edge. */
+.worktree-select__label { flex: 0 0 auto; font: var(--text-caption); color: var(--color-muted); white-space: nowrap; }
+.worktree-select .select { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; }
+.worktree-select .select__trigger { width: 100%; min-height: var(--control-h-sm); padding: 0 var(--control-pad-sm); font: var(--text-caption); gap: var(--space-1); }
+.worktree-select .select__chevron { width: var(--icon-sm); height: var(--icon-sm); }

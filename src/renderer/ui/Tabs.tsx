@@ -21,7 +21,6 @@ export function Tabs({
   barClassName,
   rootClassName,
   bar,
-  compact,
 }: {
   label: string;
   items: readonly TabItem[];
@@ -36,8 +35,6 @@ export function Tabs({
   rootClassName?: string;
   // Controls drawn on the strip's row, after the tabs. They are not tabs and get no tab look.
   bar?: ReactNode;
-  // The smaller strip used in the session pane bar.
-  compact?: boolean;
 }) {
   const barRef = useRef<HTMLDivElement>(null);
   // Keeps the selected tab reachable when the strip scrolls sideways (narrow side pane).
@@ -47,10 +44,12 @@ export function Tabs({
   return (
     <AriaTabs selectedKey={selectedId} onSelectionChange={(key: Key) => onSelectionChange(String(key))} className={['tabs', rootClassName].filter(Boolean).join(' ')}>
       <div ref={barRef} className={['tabs__bar', barClassName].filter(Boolean).join(' ')}>
-        <TabList aria-label={label} className={['tabs__list', compact ? 'tabs__list--compact' : '', className].filter(Boolean).join(' ')}>
+        <TabList aria-label={label} className={['tabs__list', className].filter(Boolean).join(' ')}>
           {items.map((item) => (
             <Tab key={item.id} id={item.id} className="tabs__tab">
-              <span title={item.title}>{item.label}</span>
+              <span className="tabs__label" data-label={item.label} title={item.title}>
+                {item.label}
+              </span>
             </Tab>
           ))}
         </TabList>

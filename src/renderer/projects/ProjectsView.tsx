@@ -24,6 +24,7 @@ import { shellButtonLabel, shellButtonTooltip } from '../shells/sidePaneHints';
 import { FilesPanel } from '../files/FilesPanel';
 import { SessionChangesPane } from '../notes/SessionChangesPane';
 import { useReviewNotes } from '../notes/useReviewNotes';
+import { requestViewSelectFocus, viewScopeKey } from '../worktrees/viewKey';
 import { WorktreesPanel } from '../worktrees/WorktreesPanel';
 import { acceptsHarnessDrop, FILES_DRAG_TYPE, insertText, osFilePaths, parseDraggedPaths } from '../files/filesModel';
 import {
@@ -94,6 +95,7 @@ import { SkeletonRows } from '../ui/Skeleton';
 import { Icon, type IconName } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { openInTerminal } from '../files/openInTerminal';
+import { shellScopeKey } from '../../shared/shellScope';
 import { liveCollapsedIds, useClearFocusRequestOnOpen, type FocusRequest } from './viewState';
 import { Button } from '../ui/Button';
 import { setFooterExpanded } from '../notes/footerExpanded';
@@ -124,8 +126,12 @@ const ACTION_CHORD_IDS: Record<string, ShortcutAction> = {
   settings: 'settings',
   shortcutList: 'shortcutList',
 };
-// The side pane's kinds in a session (050): Terminal | Files | Changes. A workspace or project pane has Terminal | Files.
-const SESSION_PANE_KINDS: readonly PaneKind[] = ['shell', 'files', 'worktrees', 'changes'];
+// The worktree a row or select choice stands for: null is the session's own folder (the current worktree).
+function worktreeChoice(entry: { current: boolean; path: string }): string | null {
+  return entry.current ? null : entry.path;
+}
+// The side pane's kinds in a session: Terminal | Changes | Files | Worktrees (061 order). A workspace or project pane has Terminal | Files.
+const SESSION_PANE_KINDS: readonly PaneKind[] = ['shell', 'changes', 'files', 'worktrees'];
 // The pane's name in announcements and focus texts.
 function paneName(kind: PaneKind): string {
   if (kind === 'changes') return STRINGS.changes.title;
@@ -511,6 +517,21 @@ export function ProjectsView() {
   const openNow = openSession ? (Object.values(sessionsByWorkspace).flat().find((s) => s.id === openSession.id) ?? openSession) : null;
   // The review notes (058) live here, above the side pane's kind, so a switch to another pane and back keeps them.
   const reviewNotes = useReviewNotes(openNow?.id ?? null, () => toasts.show({ text: STRINGS.review.saveFailed, retry: null }));
+  // The worktree the session's Files and Changes show (061): a view, not the session. Per session, in memory only; above
+  // the side pane's kind, so Files, Changes and Worktrees share it. null is the session's own root.
+  const [viewWorktrees, setViewWorktrees] = useState<Record<string, string | null>>({});
+  const viewWorktreeOf = (sessionId: string): string | null => viewWorktrees[sessionId] ?? null;
+  // The alert "Worktree not available" of a view whose chosen worktree disappeared (D14). Kept here, not in the pane, so
+  // it survives the pane's remount on the reset. Cleared by the next choice.
+  const [viewVanished, setViewVanished] = useState<Record<string, boolean>>({});
+  const setViewWorktree = (sessionId: string, path: string | null): void => {
+    setViewWorktrees((prev) => ({ ...prev, [sessionId]: path }));
+    setViewVanished((prev) => ({ ...prev, [sessionId]: false }));
+  };
+  const markViewVanished = (sessionId: string): void => {
+    setViewWorktrees((prev) => ({ ...prev, [sessionId]: null }));
+    setViewVanished((prev) => ({ ...prev, [sessionId]: true }));
+  };
   // The row's session as the list holds it now (043): null once it is gone (deleted, archived), so its search panel hides.
   const searchNow = searchTarget ? (Object.values(sessionsByWorkspace).flat().find((s) => s.id === searchTarget.id) ?? null) : null;
   // One history panel at a time (043): a row's search replaces the open session's panel, and the open session's search
@@ -643,6 +664,36 @@ export function ProjectsView() {
     requestAnimationFrame(() => document.querySelector<HTMLElement>('.side-pane .xterm-helper-textarea')?.focus());
   }
 
+  // The Terminal's worktree per scope (061): the worktree whose shell the pane shows; null is the scope's own shell.
+  const [shellWorktrees, setShellWorktrees] = useState<Record<string, string | null>>({});
+  const [shellVanished, setShellVanished] = useState<Record<string, boolean>>({});
+  // A session that left the list (archived or deleted) takes its worktree choices and vanished flags with it (061 R13).
+  // The list is used only once it holds sessions; before that every entry is kept.
+  useEffect(() => {
+    const live = new Set(Object.values(sessionsByWorkspace).flat().map((session) => session.id));
+    if (live.size === 0) return;
+    // Keys of a session carry its id after the prefix ('' for the session-id keys of the view maps).
+    const keep = <T,>(record: Record<string, T>, prefix: string): Record<string, T> =>
+      Object.fromEntries(Object.entries(record).filter(([key]) => !key.startsWith(prefix) || live.has(key.slice(prefix.length))));
+    setViewWorktrees((prev) => keep(prev, ''));
+    setViewVanished((prev) => keep(prev, ''));
+    setShellWorktrees((prev) => keep(prev, 'session:'));
+    setShellVanished((prev) => keep(prev, 'session:'));
+  }, [sessionsByWorkspace]);
+  function shellWorktreeOf(scope: ShellScopeDto): string | null {
+    return shellWorktrees[shellScopeKey(scope)] ?? null;
+  }
+  function setShellWorktree(scope: ShellScopeDto, path: string | null): void {
+    const key = shellScopeKey(scope);
+    setShellWorktrees((prev) => ({ ...prev, [key]: path }));
+    setShellVanished((prev) => ({ ...prev, [key]: false }));
+  }
+  function markShellVanished(scope: ShellScopeDto): void {
+    const key = shellScopeKey(scope);
+    setShellWorktrees((prev) => ({ ...prev, [key]: null }));
+    setShellVanished((prev) => ({ ...prev, [key]: true }));
+  }
+
   function openShell(scope: ShellScopeDto, name: string, kind: PaneKind = 'shell') {
     if (!shellOk(scope)) return;
     if (scope.kind === 'session') {
@@ -668,7 +719,11 @@ export function ProjectsView() {
     await openInTerminal(
       {
         shells: window.seh.openShells,
-        showPane: () => openShell(scope, name),
+        // "Open in terminal" shows the scope's own shell (it was cd'd), so the Terminal's worktree choice goes back to none.
+        showPane: () => {
+          setShellWorktree(scope, null);
+          openShell(scope, name);
+        },
         fail: (reason) => toasts.show({ text: reasonOf(reason), retry: null }),
       },
       scope,
@@ -706,7 +761,7 @@ export function ProjectsView() {
       if (kind === 'files') {
         document.querySelector<HTMLElement>('.files-tree [role="treeitem"][tabindex="0"]')?.focus();
       } else if (kind === 'worktrees') {
-        document.querySelector<HTMLElement>('.worktrees-list .worktrees-row:not([data-missing])')?.focus();
+        document.querySelector<HTMLElement>('.worktrees-list .record:not([data-missing]) .record__main')?.focus();
       } else if (kind === 'changes') {
         document.querySelector<HTMLElement>('.changes-item__head[tabindex="0"], .changes-panel__state, .changes-panel button')?.focus();
       } else {
@@ -2603,12 +2658,28 @@ export function ProjectsView() {
                           {sessionLayoutNow?.kind === 'worktrees' ? (
                             <WorktreesPanel
                               scope={{ kind: 'session', id: openNow.id }}
+                              onChoose={(entry) => {
+                                const path = worktreeChoice(entry);
+                                setViewWorktree(openNow.id, path);
+                                setShellWorktree({ kind: 'session', id: openNow.id }, path);
+                                openShell({ kind: 'session', id: openNow.id }, openNow.name);
+                              }}
+                              onOpenView={(kind, entry) => {
+                                setViewWorktree(openNow.id, worktreeChoice(entry));
+                                requestViewSelectFocus(openNow.id);
+                                switchPaneKind(kind);
+                              }}
                               onOpenInTerminal={(directory) => void openTerminalAt({ kind: 'session', id: openNow.id }, openNow.name, directory)}
                             />
                           ) : sessionLayoutNow?.kind === 'changes' ? (
                             <SessionChangesPane
+                              key={viewScopeKey({ kind: 'session', id: openNow.id }, viewWorktreeOf(openNow.id))}
                               notes={reviewNotes}
                               scope={{ kind: 'session', id: openNow.id }}
+                              worktree={viewWorktreeOf(openNow.id)}
+                              onWorktreeChange={(path) => setViewWorktree(openNow.id, path)}
+                              vanishedNotice={viewVanished[openNow.id] === true}
+                              onWorktreeVanished={() => markViewVanished(openNow.id)}
                               name={openNow.name}
                               onReveal={revealInFiles}
                               inputStatus={liveStatus[openNow.id]}
@@ -2616,7 +2687,12 @@ export function ProjectsView() {
                             />
                           ) : sessionLayoutNow?.kind === 'files' ? (
                             <FilesPanel
+                              key={viewScopeKey({ kind: 'session', id: openNow.id }, viewWorktreeOf(openNow.id))}
                               scope={{ kind: 'session', id: openNow.id }}
+                              worktree={viewWorktreeOf(openNow.id)}
+                              onWorktreeChange={(path) => setViewWorktree(openNow.id, path)}
+                              vanishedNotice={viewVanished[openNow.id] === true}
+                              onWorktreeVanished={() => markViewVanished(openNow.id)}
                               name={openNow.name}
                               mode="session"
                               onInsert={insertIntoHarness}
@@ -2633,6 +2709,10 @@ export function ProjectsView() {
                               name={openNow.name}
                               screenReaderMode={screenReaderMode}
                               onHide={hideSessionShell}
+                              worktree={shellWorktreeOf({ kind: 'session', id: openNow.id })}
+                              onWorktreeChange={(path) => setShellWorktree({ kind: 'session', id: openNow.id }, path)}
+                              vanished={shellVanished[shellScopeKey({ kind: 'session', id: openNow.id })] === true}
+                              onWorktreeVanished={() => markShellVanished({ kind: 'session', id: openNow.id })}
                             />
                           )}
                         </SidePane>
@@ -2673,7 +2753,16 @@ export function ProjectsView() {
                   onOpenInTerminal={(directory) => void openTerminalAt(shellView.scope, shellView.name, directory)}
                 />
               ) : (
-                <ShellPanel scope={shellView.scope} name={shellView.name} screenReaderMode={screenReaderMode} onHide={hideShell} />
+                <ShellPanel
+                  scope={shellView.scope}
+                  name={shellView.name}
+                  screenReaderMode={screenReaderMode}
+                  onHide={hideShell}
+                  worktree={shellWorktreeOf(shellView.scope)}
+                  onWorktreeChange={(path) => setShellWorktree(shellView.scope, path)}
+                  vanished={shellVanished[shellScopeKey(shellView.scope)] === true}
+                  onWorktreeVanished={() => markShellVanished(shellView.scope)}
+                />
               )}
             </SidePane>
           ) : selectedProject && workspaces.length > 0 ? (

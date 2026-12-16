@@ -158,6 +158,27 @@ describe('Files preview markers and jump (059)', () => {
     }
   });
 
+  it('a line note on a JSON file shows its marker with the number in Raw', async () => {
+    const JSON_ENTRY = { name: 'config.json', path: 'notes/config.json', absolutePath: '/work/harness-folder/notes/config.json' } as FileEntryDto;
+    useText('{\n  "retries": 7\n}');
+    const note: ReviewNote = {
+      id: 'n1',
+      text: 'check retries',
+      refs: [sourceLinesRef({ path: 'notes/config.json', absolutePath: JSON_ENTRY.absolutePath, startLine: 2, endLine: 2, text: '  "retries": 7' })],
+    };
+    await mount(JSON_ENTRY, notesWith([note]));
+    const raw = [...host.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === STRINGS.files.viewRaw || b.getAttribute('title') === STRINGS.files.viewRaw);
+    // React Aria presses from keyboard events, not from a bare click().
+    await act(async () => {
+      raw?.focus();
+      raw?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      raw?.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+    });
+    await flush();
+    expect(host.querySelector<HTMLElement>('.files-preview')?.dataset.view).toBe('json-raw');
+    expect(host.querySelector('.files-preview__marker')?.textContent).toBe('1');
+  });
+
   it('a jump to a Markdown source line switches the view to source and focuses the preview region', async () => {
     useText('# Title\n\nBody');
     const ref: NoteRef = sourceLinesRef({ path: 'notes/plan.md', absolutePath: MD_ENTRY.absolutePath, startLine: 3, endLine: 3, text: 'Body' });

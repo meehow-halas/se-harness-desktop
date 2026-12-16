@@ -273,7 +273,7 @@ describe('icon names (026 D11)', () => {
   it('IconName is today’s set plus restore, check, folder, trash, edit, the Files pane icons and the preview view icons (028 D11, 031, 032)', () => {
     const PREVIEW_VIEWS: IconName[] = ['view-source', 'view-formatted', 'view-pretty', 'view-raw', 'view-table'];
     expect(Object.keys(ICONS).sort()).toEqual(
-      [...TODAY, 'restore', 'check', 'folder', 'trash', 'file', 'link', 'refresh', 'edit', ...PREVIEW_VIEWS].sort(),
+      [...TODAY, 'restore', 'check', 'folder', 'trash', 'file', 'link', 'refresh', 'edit', 'git-branch', ...PREVIEW_VIEWS].sort(),
     );
   });
 });

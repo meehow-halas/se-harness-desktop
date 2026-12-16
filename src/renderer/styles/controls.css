@@ -80,8 +80,8 @@
   border-bottom-right-radius: 0;
 }
 
-/* One tab strip look (055): flat tabs on one baseline, a divider under the strip, the selected tab marked by an accent bar
-   that sits on the divider. The strip scrolls sideways instead of wrapping. */
+/* One tab strip look (055): tabs on one baseline with rounded top corners, a divider under the strip, the selected tab marked
+   by an accent line that sits on the divider. The strip scrolls sideways instead of wrapping. */
 .tabs__bar {
   display: flex;
   align-items: stretch;
@@ -93,6 +93,8 @@
   align-self: center;
 }
 
+/* The list clips its overflow, so it keeps 4px inside each side for the focus ring. The negative margin gives the space
+   back, and the layout does not move. */
 .tabs__list {
   display: flex;
   flex: 1 1 auto;
@@ -100,6 +102,8 @@
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  padding: 4px;
+  margin: -4px;
 }
 
 .tabs__list::-webkit-scrollbar {
@@ -114,8 +118,7 @@
   padding: 0 var(--control-pad-md);
   border: 0;
   border-bottom: 2px solid transparent;
-  /* 056 tab screens: square corners, so the 2px accent bar and the focus ring follow a straight edge. */
-  border-radius: 0;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
   background: transparent;
   color: var(--color-muted);
   font: var(--text-body);
@@ -135,20 +138,37 @@
   font-weight: var(--weight-strong);
 }
 
+/* The side pane's strip: the list reaches the divider so the selected line sits on it. */
+.side-pane__bar--tabs .tabs__list {
+  margin-bottom: -5px;
+}
+
 .tabs__tab[data-disabled] {
   color: var(--color-muted);
   cursor: default;
 }
 
-.tabs__tab[data-focus-visible] {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+/* The label's width is the bold width, so selecting a tab (weight 600) does not move its neighbours. The bold copy is
+   hidden and takes no height. */
+.tabs__label {
+  display: inline-grid;
 }
 
-.tabs__list--compact .tabs__tab {
-  min-height: var(--control-h-sm);
-  padding: 0 var(--space-2);
-  font: var(--text-caption);
+.tabs__label::after {
+  content: attr(data-label);
+  grid-area: 1 / 1;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: var(--weight-strong);
+}
+
+/* Focus ring: the outline sits inside the tab's border box, so its bottom edge lies on the same 2px line as the underline
+   (selected or not), and all four corners are rounded. */
+.tabs__tab:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+  border-radius: var(--radius-control);
 }
 
 .combobox__trigger {

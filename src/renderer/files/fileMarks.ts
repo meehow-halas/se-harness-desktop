@@ -1,6 +1,6 @@
 // Review-note markers in the Files preview (059). Pure: which notes mark which place in the shown file, grouped by the
 // place. The preview measures the positions; this module only decides what is marked.
-import type { RefKind, ReviewNote } from '../../shared/reviewNotes';
+import { isForeignNote, type RefKind, type ReviewNote } from '../../shared/reviewNotes';
 
 export interface MarkRange {
   start: number;
@@ -24,6 +24,8 @@ export interface MarkGroup {
 export function markGroups(notes: ReviewNote[], absolutePath: string, kinds: readonly RefKind[]): MarkGroup[] {
   const byKey = new Map<number, MarkGroup>();
   notes.forEach((note, index) => {
+    // A note made in a worktree is not marked on this file: its lines are another worktree's (061).
+    if (isForeignNote(note)) return;
     for (const ref of note.refs) {
       if (ref.absolutePath !== absolutePath || ref.codeChanged) continue;
       if (!kinds.includes(ref.kind ?? 'lines')) continue;

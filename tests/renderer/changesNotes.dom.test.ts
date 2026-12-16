@@ -102,6 +102,7 @@ beforeEach(() => {
   sourceText = 'import x;\nconst x = load();\nreturn x;';
   onReveal = vi.fn();
   (window as { seh?: unknown }).seh = {
+    worktrees: { list: async () => ({ state: 'ok', message: null, entries: [] }) },  // 061: the view's select reads the list
     changes: {
       status: async () => snapshot,
       diff: async () => ({ kind: 'text', lines: diffLines, added: 1, removed: 0 }),
@@ -208,7 +209,8 @@ describe('jump from a reference (058)', () => {
     await press(button(STRINGS.review.expand));
     await press(Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'old/gone.ts:5'));
     expect(onReveal).not.toHaveBeenCalled();
-    expect(container.querySelector('[role="status"]')?.textContent).toBe(STRINGS.review.fileNotFound);
+    // 061: the view's own Worktree announcement is also a status region; this test reads the notice by its text.
+    expect(Array.from(container.querySelectorAll('[role="status"]')).map((el) => el.textContent)).toContain(STRINGS.review.fileNotFound);
   });
 
   it('reveals a file that is outside Changes but still exists', async () => {

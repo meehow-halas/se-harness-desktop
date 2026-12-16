@@ -47,9 +47,9 @@ describe('fields, tabs and menu items', () => {
     expect(declarations('base.css', 'textarea')['min-height']).toBe('calc(4lh + 2 * var(--space-2) + 2px)');
   });
 
-  it('tabs have square corners, md padding and body type', () => {
+  it('tabs have rounded top corners, md padding and body type', () => {
     const tab = declarations('controls.css', '.tabs__tab');
-    expect([tab['border-radius'], tab.padding, tab.font]).toEqual(['0', '0 var(--control-pad-md)', 'var(--text-body)']);
+    expect([tab['border-radius'], tab.padding, tab.font]).toEqual(['var(--radius-control) var(--radius-control) 0 0', '0 var(--control-pad-md)', 'var(--text-body)']);
     expect(tab['font-weight']).toBeUndefined();
   });
 

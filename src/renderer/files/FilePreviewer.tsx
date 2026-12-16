@@ -5,7 +5,7 @@ import { fileNoteCount, refLabel, type NoteRef, type ReviewNote } from '../../sh
 import { insertNotesThroughGate } from '../notes/insertNotes';
 import { mayOpenComposer } from '../notes/editorGuard';
 import { markGroups } from './fileMarks';
-import { csvRowsRef, fileRef, jsonRef, markdownBlockRef, sourceLinesRef } from '../../shared/filesReviewNotes';
+import { csvRowsRef, fileRef, markdownBlockRef, sourceLinesRef } from '../../shared/filesReviewNotes';
 import { isMacPlatform } from '../terminal/chords';
 import { Button } from '../ui/Button';
 import { DataTable } from '../ui/DataTable';
@@ -19,6 +19,7 @@ import { highlightCode } from './codeHighlight';
 import { renderMarkdown } from './markdownPreview';
 import { prettyJson } from './jsonView';
 import { textPreviewKindFor } from './previewKind';
+import { viewScopeKey } from '../worktrees/viewKey';
 
 // A stable empty list: a new array each render would re-run the layout effects that depend on it.
 const NO_REFS: NoteRef[] = [];
@@ -57,6 +58,7 @@ function parentOf(path: string): string {
 
 export function FilePreviewer({
   scope,
+  worktree = null,
   entry,
   notes,
   inputStatus,
@@ -71,6 +73,8 @@ export function FilePreviewer({
   onMarkerDelete,
 }: {
   scope: ShellScopeDto;
+  // The chosen worktree's path (061); null is the scope's root.
+  worktree?: string | null;
   entry: FileEntryDto | null;
   // The session's review notes (059). Absent in workspace and project Files: no note action there.
   notes?: ReviewNotesApi;
@@ -111,7 +115,7 @@ export function FilePreviewer({
   const requestRef = useRef(0);
   const loadingTimerRef = useRef<number | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const scopeKey = `${scope.kind}:${scope.id}`;
+  const scopeKey = viewScopeKey(scope, worktree);
   const entryPath = entry?.path ?? null;
 
   // Loads the shown file. `silent` keeps the current content on screen (a refresh after a change on disk).
@@ -133,7 +137,7 @@ export function FilePreviewer({
       }, LOADING_DELAY_MS);
     }
     try {
-      const data = await window.seh.files.readPreview(scope, path);
+      const data = await window.seh.files.readPreview(scope, path, worktree);
       if (requestRef.current !== id) return;
       clearLoadingTimer();
       setContent({ state: 'ready', data });
@@ -243,6 +247,7 @@ export function FilePreviewer({
     const kind = jump.ref.kind ?? 'lines';
     const kindOfShown = textPreviewKindFor(entry.name);
     if (kind === 'markdown') setMarkdownView('formatted');
+    else if (kind === 'json') setJsonView('raw');
     else if (kind === 'csv') setCsvView('table');
     else if (kind === 'lines' && kindOfShown === 'markdown') setMarkdownView('source');
     else if (kind === 'lines' && kindOfShown === 'json') setJsonView('raw');
@@ -351,6 +356,11 @@ export function FilePreviewer({
   async function openNote(root: HTMLElement, shown: FileEntryDto, view: string, sel: Selection | null): Promise<void> {
     const current = notesRef.current;
     if (current === undefined) return;
+    // Pretty JSON has no source lines: no note there, and no whole-file note either (061 decision).
+    if (view === 'json-pretty') {
+      setNoteNotice(STRINGS.files.jsonNoteInRaw);
+      return;
+    }
     // 060: the field stays at the selection's start after the focus moves into it (it collapses the selection).
     composerAnchorRef.current = sel !== null && sel.rangeCount > 0 && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null;
     const absolute = shown.absolutePath;
@@ -365,7 +375,7 @@ export function FilePreviewer({
   }
 
   async function displayPath(absolute: string): Promise<string> {
-    const rel = await window.seh.files.relativeTo(scopeRef.current, absolute).catch(() => null);
+    const rel = await window.seh.files.relativeTo(scopeRef.current, absolute, worktree).catch(() => null);
     return rel ?? absolute;
   }
 
@@ -401,9 +411,8 @@ export function FilePreviewer({
         if (rows.length === 0) return null;
         return csvRowsRef({ path, absolutePath: absolute, rows });
       }
-      if (view === 'json-pretty') {
-        return jsonRef({ path, absolutePath: absolute, text: sel.toString() });
-      }
+      // Pretty has no source lines, so a note on JSON is made in Raw only (061 decision).
+      if (view === 'json-pretty') return null;
       if (view === 'source' || view === 'text' || view === 'code' || view === 'json-raw' || view === 'markdown-source' || view === 'csv-raw') {
         const pre = root.querySelector<HTMLElement>('.files-preview__text');
         if (pre === null || !pre.contains(range.startContainer) || !pre.contains(range.endContainer)) return null;
@@ -474,7 +483,7 @@ export function FilePreviewer({
     const current = notesRef.current;
     const composer = current?.composer;
     if (current === undefined || composer === null || composer === undefined) return;
-    const note = { id: crypto.randomUUID(), text: current.draft, refs: composer.refs };
+    const note: ReviewNote = { id: crypto.randomUUID(), text: current.draft, refs: composer.refs, worktree };
     const list = [...current.state.notes, note];
     current.add(note);
     current.setDraft('');
@@ -875,10 +884,26 @@ function measureMarks(root: HTMLElement, notes: ReviewNote[], absolutePath: stri
   return out;
 }
 
-// Where a jump lands in the rendered view, or null (a whole-file, JSON or unknown place).
+// The lines of the raw JSON text that hold a note's quote (made in Pretty, which has no source lines): the first quoted
+// line is found by its trimmed text, and the quote's line count is taken from there. Null when it is not found.
+function jsonQuoteLines(root: HTMLElement, ref: NoteRef): { start: number; end: number } | null {
+  const lines = (root.querySelector('.files-preview__text')?.textContent ?? '').split('\n');
+  const first = ref.quote[0]?.text.trim() ?? '';
+  if (first === '') return null;
+  const index = lines.findIndex((line) => line.trim() === first);
+  if (index < 0) return null;
+  return { start: index + 1, end: Math.min(lines.length, index + ref.quote.length) };
+}
+
+// Where a jump lands in the rendered view, or null (a whole-file or unknown place).
 function jumpBox(root: HTMLElement, ref: NoteRef): Box | null {
   const geo = geometryOf(root);
-  if (geo === null || ref.startLine === null || ref.endLine === null) return null;
+  if (geo === null) return null;
+  if (ref.kind === 'json') {
+    const range = root.dataset.view === 'json-raw' ? jsonQuoteLines(root, ref) : null;
+    return range === null ? null : geo.lineBox(range.start, range.end);
+  }
+  if (ref.startLine === null || ref.endLine === null) return null;
   const view = root.dataset.view ?? '';
   if (LINE_VIEWS.has(view) && (ref.kind ?? 'lines') === 'lines') return geo.lineBox(ref.startLine, ref.endLine);
   if (view === 'markdown-formatted' && ref.kind === 'markdown') {
@@ -893,6 +918,7 @@ function jumpBox(root: HTMLElement, ref: NoteRef): Box | null {
 function viewForRef(ref: NoteRef, kindOfShown: string): string {
   const kind = ref.kind ?? 'lines';
   if (kind === 'markdown') return 'markdown-formatted';
+  if (kind === 'json') return 'json-raw';
   if (kind === 'csv') return 'csv-table';
   if (kind === 'lines' && kindOfShown === 'markdown') return 'markdown-source';
   if (kind === 'lines' && kindOfShown === 'json') return 'json-raw';

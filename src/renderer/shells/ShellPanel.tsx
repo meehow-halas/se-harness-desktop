@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react';
+import type { WorktreeEntryDto } from '../../shared/worktrees';
 import type { ShellScopeDto } from '../../shared/api';
 import { shellChannel, TerminalView, type TerminalChannel } from '../terminal/TerminalView';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { STRINGS } from '../projects/strings';
+import { shellScopeKey } from '../../shared/shellScope';
+import { ChosenWorktreeNote, WorktreeSelect } from '../worktrees/WorktreeSelect';
 
 // Message without the IPC wrapper Electron adds to a rejected invoke.
 function reasonOf(err: unknown): string {
@@ -12,27 +15,50 @@ function reasonOf(err: unknown): string {
 
 // The shell's content (029 D6–D8): the terminal, the start status, the start failure with its action, and the exit
 // banner. The bar and the pane frame belong to SidePane. A start that fails draws no terminal.
+// The Terminal's worktree (061): a session's terminal can show a worktree's own shell, chosen with the select; each choice is
+// a new shell in that worktree (its own tmux session), and the session's shell stays as it was.
 export function ShellPanel({
   scope,
   name,
   screenReaderMode,
   onHide,
+  worktree = null,
+  onWorktreeChange,
+  vanished = false,
+  onWorktreeVanished,
 }: {
   scope: ShellScopeDto;
   name: string;
   screenReaderMode: boolean;
   onHide(): void;
+  worktree?: string | null;
+  onWorktreeChange?(path: string | null): void;
+  vanished?: boolean;
+  onWorktreeVanished?(): void;
 }) {
+  const target: ShellScopeDto = { kind: scope.kind, id: scope.id, worktree };
   const [attempt, setAttempt] = useState(0);
   const [exitCode, setExitCode] = useState<number | null>(null);
   const [started, setStarted] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const key = `${scope.kind}:${scope.id}`;
+  // The chosen worktree's entry, for the branch in the note below the select (061).
+  const [viewEntry, setViewEntry] = useState<WorktreeEntryDto | null>(null);
+  const key = shellScopeKey(target);
   const viewKey = `${key}#${attempt}`;
+  // A new worktree is a new shell: the previous shell's exit, start and failure state do not carry over. Reset during render,
+  // so the terminal's own start (its child effect) is not undone.
+  const [seenKey, setSeenKey] = useState(key);
+  if (seenKey !== key) {
+    setSeenKey(key);
+    setExitCode(null);
+    setStarted(false);
+    setFailure(null);
+    setViewEntry(null);
+  }
 
   // The shell channel reports its start: the status line goes when it attaches, the banner when it fails.
   const channel: TerminalChannel = useMemo(() => {
-    const base = shellChannel(scope);
+    const base = shellChannel(target);
     return {
       ...base,
       open: (cols, rows) =>
@@ -48,7 +74,7 @@ export function ShellPanel({
         ),
     };
     // The attempt is part of the key: a retry gets a fresh channel and a fresh start.
-  }, [scope.kind, scope.id, attempt]);
+  }, [key, attempt]);
 
   function retry() {
     setExitCode(null);
@@ -59,6 +85,19 @@ export function ShellPanel({
 
   return (
     <>
+      {scope.kind === 'session' && onWorktreeChange !== undefined && onWorktreeVanished !== undefined ? (
+        <WorktreeSelect
+          scope={{ kind: scope.kind, id: scope.id }}
+          value={worktree}
+          onChange={onWorktreeChange}
+          onResolved={setViewEntry}
+          vanishedNotice={vanished}
+          onVanished={onWorktreeVanished}
+        />
+      ) : null}
+      {scope.kind === 'session' && onWorktreeChange !== undefined ? (
+        <ChosenWorktreeNote worktree={worktree} entry={viewEntry} onBack={() => onWorktreeChange(null)} />
+      ) : null}
       {failure !== null ? (
         <Banner tone="error" role="alert">
           <span>{STRINGS.shell.failed(failure)}</span>

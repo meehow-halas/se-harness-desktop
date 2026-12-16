@@ -13,21 +13,25 @@ import { createRefreshGate, type RefreshGate } from './refreshGate';
 
 import { matchShortcut, platformOf } from '../../shared/shortcuts';
 import { isMacPlatform } from '../terminal/chords';
-import { applyStale, asInputStatus, checkStale, fileNoteCount, insertGate, lineMarkers, refFromLines, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
+import { applyStale, asInputStatus, checkStale, fileNoteCount, insertGate, isForeignNote, lineMarkers, refFromLines, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
 import { insertTextFor, ReviewNotesBar } from '../notes/ReviewNotesBar';
 import { NoteComposer } from '../notes/NoteComposer';
 import { useNoteChipMenu } from '../notes/noteChipMenu';
 import { mayOpenComposer } from '../notes/editorGuard';
 import type { ComposerState, ReviewNotesApi } from '../notes/useReviewNotes';
+import { viewScopeKey } from '../worktrees/viewKey';
+import { ChosenWorktreeNote, WorktreeSelect } from '../worktrees/WorktreeSelect';
+import { shortHead, type WorktreeEntryDto } from '../../shared/worktrees';
 
 // The Changes pane (050): git changed files of the session's repository as an accordion, with a diff per item.
-// Footer: Commit and Commit + Push open the commit form (message field, submit, cancel); Push runs at once.
+// Footer: Commit, Commit + Push and Push open a confirmation form (target branch and path, locked line, submit, cancel); the
+// form takes its focus on Cancel (061 D11).
 // Options menu: Collapse all / Expand all, also Shift+Left / Shift+Right anywhere in the pane. The list refreshes while
 // the pane is shown; nothing runs when it is hidden.
 
 type DiffState = { status: 'loading' } | { status: 'ready'; diff: ChangeDiffDto } | { status: 'error'; message: string };
 type ActionKind = 'commit' | 'push' | 'commitPush';
-type FormKind = 'commit' | 'commitPush';
+type FormKind = 'commit' | 'commitPush' | 'push';
 
 const COMPOSER_WIDTH = 320;
 const COMPOSER_HEIGHT = 200;
@@ -158,8 +162,8 @@ function DiffBody({
 
 const NO_PLAN = { markers: [] as MarkerView[], strip: new Set<number>(), hot: new Set<number>() };
 
-function asNote(id: string, text: string, refs: NoteRef[]): ReviewNote {
-  return { id, text, refs };
+function asNote(id: string, text: string, refs: NoteRef[], worktree: string | null): ReviewNote {
+  return { id, text, refs, worktree };
 }
 
 // React Aria's Button does not forward aria-controls, aria-disabled or aria-describedby: they are set on the element here.
@@ -181,6 +185,13 @@ type SourceText = { kind: 'text'; lines: string[] } | { kind: 'missing' } | { ki
 
 export interface ChangesPanelProps {
   scope: ShellScopeDto;
+  // The chosen worktree's path (061); null is the scope's root. The pane is remounted when it changes.
+  worktree?: string | null;
+  // Choosing a worktree in the select (061); the owner keeps it per session.
+  onWorktreeChange?(path: string | null): void;
+  // The alert of a chosen worktree that disappeared, and the reset it causes (061, D14); owned by the caller.
+  vanishedNotice?: boolean;
+  onWorktreeVanished?(): void;
   name: string;
   onReveal(absolutePath: string): void;
   // The session's review notes (058), shared with Files; the insertion text goes through onInsertText.
@@ -191,7 +202,7 @@ export interface ChangesPanelProps {
 }
 
 // A note field waiting to be added: the references captured at the chord, and where its popover sits.
-export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInsertText }: ChangesPanelProps) {
+export function ChangesPanel({ scope, worktree = null, onWorktreeChange, vanishedNotice = false, onWorktreeVanished, name, onReveal, notes, inputStatus, onInsertText }: ChangesPanelProps) {
   const [snap, setSnap] = useState<ChangesSnapshotDto | null>(null);
   // The open composer is held by the notes owner, so it comes back after a switch of pane kind.
   const composing = notes.composer;
@@ -237,7 +248,9 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
   const gateRef = useRef<RefreshGate | null>(null);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
-  const scopeKey = `${scope.kind}:${scope.id}`;
+  const scopeKey = viewScopeKey(scope, worktree);
+  // The worktree entry the select shows (061): the target line of the commit and push form.
+  const [viewEntry, setViewEntry] = useState<WorktreeEntryDto | null>(null);
   const menuState = useMenu();
 
   useEffect(() => {
@@ -275,7 +288,7 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
       const target = scopeRef.current;
       let next: ChangesSnapshotDto;
       try {
-        next = await window.seh.changes.status(target);
+        next = await window.seh.changes.status(target, worktree);
       } catch (err) {
         next = { ...emptySnap(), state: 'error', message: err instanceof Error ? err.message : String(err) };
       }
@@ -333,7 +346,7 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
   async function loadDiff(entry: ChangeEntryDto, target: ShellScopeDto, quiet: boolean): Promise<void> {
     if (!quiet) setDiffs((d) => ({ ...d, [entry.path]: { status: 'loading' } }));
     try {
-      const diff = await window.seh.changes.diff(target, entry.path, entry.origPath, entry.untracked);
+      const diff = await window.seh.changes.diff(target, entry.path, entry.origPath, entry.untracked, worktree);
       if (quiet && sameDiff(diffsRef.current[entry.path], diff)) return;
       // While a selection or a note field holds the diffs, a changed file only shows "Changed, refresh" (058).
       if (quiet && frozenRef.current && diffsRef.current[entry.path]?.status === 'ready') {
@@ -419,7 +432,7 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
   // The display path: relative to the session's folder when the file is inside it, else absolute (Requirements > Paths).
   async function displayPath(absolute: string): Promise<string> {
     try {
-      return (await window.seh.files.relativeTo(scopeRef.current, absolute)) ?? absolute;
+      return (await window.seh.files.relativeTo(scopeRef.current, absolute, worktree)) ?? absolute;
     } catch {
       return absolute;
     }
@@ -545,7 +558,7 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
   function finishComposer(mode: 'add' | 'addInsert'): void {
     const c = composing;
     if (c === null) return;
-    const note = asNote(crypto.randomUUID(), draft, c.refs);
+    const note = asNote(crypto.randomUUID(), draft, c.refs, worktree);
     notes.add(note);
     setBarWarning(null);
     setComposing(null);
@@ -638,9 +651,9 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
   // Whether a file still exists under the session folder. Outside the folder it cannot be checked: true (reveal decides).
   async function fileExists(absolute: string): Promise<boolean> {
     try {
-      const rel = await window.seh.files.relativeTo(scopeRef.current, absolute);
+      const rel = await window.seh.files.relativeTo(scopeRef.current, absolute, worktree);
       if (rel === null) return true;
-      await window.seh.files.readPreview(scopeRef.current, rel);
+      await window.seh.files.readPreview(scopeRef.current, rel, worktree);
       return true;
     } catch {
       return false;
@@ -680,6 +693,11 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
     const cache = new Map<string, SourceText>();
     const out: ReviewNote[] = [];
     for (const note of list) {
+      // A note made in another worktree is not checked against this one's files (061).
+      if (isForeignNote(note)) {
+        out.push(note);
+        continue;
+      }
       let touched = false;
       const refs: NoteRef[] = [];
       for (const ref of note.refs) {
@@ -715,12 +733,12 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
     const hit = cache.get(absolute);
     if (hit !== undefined) return hit;
     let value: SourceText;
-    const rel = await window.seh.files.relativeTo(scopeRef.current, absolute).catch(() => null);
+    const rel = await window.seh.files.relativeTo(scopeRef.current, absolute, worktree).catch(() => null);
     if (rel === null) {
       value = { kind: 'skip' };
     } else {
       try {
-        const preview = await window.seh.files.readPreview(scopeRef.current, rel);
+        const preview = await window.seh.files.readPreview(scopeRef.current, rel, worktree);
         value = preview.kind === 'text' ? { kind: 'text', lines: preview.text.split('\n') } : { kind: 'skip' };
       } catch {
         value = { kind: 'missing' };
@@ -801,9 +819,9 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
     const target = scopeRef.current;
     let result: ChangeActionResultDto;
     try {
-      if (kind === 'commit') result = await window.seh.changes.commit(target, message);
-      else if (kind === 'push') result = await window.seh.changes.push(target);
-      else result = await window.seh.changes.commitAndPush(target, message);
+      if (kind === 'commit') result = await window.seh.changes.commit(target, message, worktree);
+      else if (kind === 'push') result = await window.seh.changes.push(target, worktree);
+      else result = await window.seh.changes.commitAndPush(target, message, worktree);
     } catch (err) {
       result = { ok: false, code: 'git', message: err instanceof Error ? err.message : String(err) };
     }
@@ -825,7 +843,7 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
   function openForm(kind: FormKind): void {
     setActionError(null);
     setForm(kind);
-    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.changes-panel__form textarea')?.focus());
+    requestAnimationFrame(() => panelRef.current?.querySelector<HTMLButtonElement>('.changes-panel__form .changes-panel__cancel')?.focus());
   }
 
   function closeForm(): void {
@@ -842,7 +860,10 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
       ? null
       : form === 'commit'
         ? commitState(snap, message, running)
-        : commitPushState(snap, message, running);
+        : form === 'push'
+          ? pushState(snap, running)
+          : commitPushState(snap, message, running);
+  const formLabel = form === 'push' ? STRINGS.changes.push : form === 'commit' ? STRINGS.changes.commit : STRINGS.changes.commitPush;
   const reasonsId = `${baseId}-reasons`;
   const reasonsLine = [commitReady, pushReady, formState]
     .map((s) => (s !== null && !s.enabled && s.reason !== null ? STRINGS.changes.reason[s.reason] : null))
@@ -852,6 +873,14 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
   function submitForm(): void {
     if (form === null || formState === null || !formState.enabled) return;
     void runAction(form);
+  }
+
+  // Escape closes the form from any of its controls, the push form has no message field (061 review).
+  function onFormKey(e: KeyboardEvent<HTMLElement>): void {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeForm();
+    }
   }
 
   function onMessageKey(e: KeyboardEvent<HTMLTextAreaElement>): void {
@@ -906,9 +935,7 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
       label: STRINGS.changes.push,
       disabled: pushReady?.enabled !== true,
       hint: actionHint(pushReady),
-      onSelect: () => {
-        void runAction('push');
-      },
+      onSelect: () => openForm('push'),
     },
     {
       key: 'commitPush',
@@ -931,7 +958,14 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
   return (
     <div ref={panelRef} className="changes-panel" aria-label={STRINGS.changes.region(name)} onKeyDown={onPanelKey}>
       <header className="changes-panel__head">
-        <span className="changes-panel__branch" title={snap && snap.state === 'ok' ? STRINGS.changes.branch(snap.branch) : undefined}>{snap && snap.state === 'ok' ? STRINGS.changes.branch(snap.branch) : ''}</span>
+        <WorktreeSelect
+          scope={scope}
+          value={worktree}
+          onChange={(path) => onWorktreeChange?.(path)}
+          onResolved={setViewEntry}
+          vanishedNotice={vanishedNotice}
+          onVanished={() => onWorktreeVanished?.()}
+        />
         <span className="changes-panel__count">{ok ? STRINGS.changes.count(total) : ''}</span>
         <Button
           iconOnly
@@ -950,6 +984,7 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
         <Menu menu={menuState} label={STRINGS.changes.optionsLabel} items={menuItems} />
         <span id={reasonsId} className="visually-hidden">{reasonsLine}</span>
       </header>
+      <ChosenWorktreeNote worktree={worktree} entry={viewEntry} onBack={() => onWorktreeChange?.(null)} />
       <div role="status" aria-live="polite" className="visually-hidden">
         {announce}
       </div>
@@ -968,8 +1003,14 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
       {capNote !== null ? <p className="changes-panel__note">{capNote}</p> : null}
       {ok && form !== null ? (
         <div className="changes-panel__formwrap">
-        {form !== null ? (
-          <div className="changes-panel__form" role="group" aria-label={form === 'commit' ? STRINGS.changes.commit : STRINGS.changes.commitPush}>
+        <div className="changes-panel__form" role="group" aria-label={formLabel} onKeyDown={onFormKey}>
+          {viewEntry !== null ? (
+            <p className="changes-panel__target">
+              {STRINGS.worktreeView.target(viewEntry.branch ?? shortHead(viewEntry.head), viewEntry.path)}
+              {viewEntry.locked ? <span className="changes-panel__locked"> {STRINGS.worktreeView.locked}</span> : null}
+            </p>
+          ) : null}
+          {form === 'push' ? null : (
             <TextAreaField
               id={`${baseId}-message`}
               label={STRINGS.changes.messageLabel}
@@ -979,18 +1020,18 @@ export function ChangesPanel({ scope, name, onReveal, notes, inputStatus, onInse
               onKeyDown={onMessageKey}
               hint={reasonsLine === '' ? undefined : reasonsLine}
             />
-            <div className="changes-panel__actions">
-              {actionButton(form === 'commit' ? STRINGS.changes.commit : STRINGS.changes.commitPush, formState, submitForm, {
-                id: `${baseId}-submit`,
-                variant: 'primary',
-                describe: reasonsId,
-              })}
-              <Button className="ghost compact" onPress={closeForm} isDisabled={running}>
-                {STRINGS.changes.cancel}
-              </Button>
-            </div>
+          )}
+          <div className="changes-panel__actions">
+            {actionButton(formLabel, formState, submitForm, {
+              id: `${baseId}-submit`,
+              variant: 'primary',
+              describe: reasonsId,
+            })}
+            <Button className="ghost compact changes-panel__cancel" aria-disabled={running || undefined} onPress={() => { if (!running) closeForm(); }}>
+              {STRINGS.changes.cancel}
+            </Button>
           </div>
-        ) : null}
+        </div>
         </div>
       ) : null}
       {hasChanges ? (

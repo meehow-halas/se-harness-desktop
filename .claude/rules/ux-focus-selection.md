@@ -16,3 +16,5 @@ paths:
 - A selected or highlighted item inside a rounded container has the same corner radius as the items of the menus and lists in the app, and is inset by the container's padding. A square highlight inside a rounded container is a violation.
 - A row or item highlight does not touch the edge of its container when the container has padding; the highlight sits inside that padding.
 - A change of selection or focus never shifts layout (no border width or padding change between states).
+- A state (current, selected, missing, focus, error) is never shown by a border or accent on one side only (a left, right, top or bottom bar, an inset bar, a border-left/right/top/bottom). Show it with a chip or text, a fill, or a ring around the whole box.
+  Exceptions: the selected tab's underline (controls.css, `ux-tabs`) and the pane splitter's edge while hovered or focused (app.css).
