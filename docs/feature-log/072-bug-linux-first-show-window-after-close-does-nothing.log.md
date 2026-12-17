@@ -1,0 +1,6 @@
+# Feature log
+
+| date | agent | action | note |
+|------|-------|--------|------|
+| 2026-12-17 | architect | reproduction | repro: 066 T7/T8 wayland 24.04 (docs/feature-log/066-feature-manual-linux-vm-test-desktop-integration.log.md:26-30), deb 0.19.1 arm64 run 49895652801 — close (X), first tray "Show window" / Activities start opens nothing, second opens it<br>path: src/main/notify/trayModel.ts:75 -> src/main/main.ts:869 showWindow / src/main/main.ts:990 second-instance -> src/main/singleInstance.ts:27 showMainWindow; close destroys the window (src/main/main.ts:150-152), so the first request runs createWindow (src/main/main.ts:128, show: false, show only at ready-to-show :147)<br>cause: not established |
+| 2026-12-17 | architect | spec | First spec and prompt (read back); status todo; type bug; ui: false (restores 066 T7/T8, nothing designed).<br>Request said "hidden on close": code destroys the window (src/main/main.ts:150-152); first request = createWindow show:false (:138, :147), second = show()+focus() (src/main/singleInstance.ts:30-31). Cause not established; H1 focus-stealing/activation token, H2 ready-to-show, H3 startup-notification cursor; cause must be proven on Linux before fix.<br>depends: []; relates 065, 066, 070. No new dependency; no version bump (Linux batch), CHANGELOG line. |

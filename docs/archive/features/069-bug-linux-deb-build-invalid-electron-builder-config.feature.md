@@ -1,7 +1,7 @@
 ---
 id: 069-bug-linux-deb-build-invalid-electron-builder-config
 title: Linux deb build fails on invalid electron-builder config (deb under linux)
-status: in progress
+status: done
 type: bug
 depends: []
 relates: [064-feature-linux-deb-packaging-and-runtime-dependencies, 066-feature-manual-linux-vm-test-desktop-integration, 068-feature-linux-release-workflow]

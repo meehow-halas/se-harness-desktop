@@ -4,6 +4,7 @@
 
 ### Changed
 
+- 069-bug-linux-deb-build-invalid-electron-builder-config (2026-12-16): Linux: the deb build works again in CI (deb options moved to build.deb, statusline helper is executable); npm test now validates the electron-builder config.
 - 065-feature-linux-desktop-integration (2026-12-16): Linux: closing the window keeps the app running with a tray icon and launcher badge (window-title fallback), the first-close hint uses tray wording, and Settings > Notifications shows the libnotify and AppIndicator guidance.
 - 064-feature-linux-deb-packaging-and-runtime-dependencies (2026-12-16): Linux: deb only for Ubuntu 24.04 (x64 and arm64), AppImage removed; deb depends on tmux (>= 3.4) and netcat-openbsd; sehd and status hooks prefer nc.openbsd; packaged smoke also checks better-sqlite3; check:deb validates the deb in CI.
 
