@@ -1,0 +1,11 @@
+# Feature log
+
+| date | agent | action | note |
+|------|-------|--------|------|
+| 2026-12-16 | architect | user decision | Q1: release re-enabled only after 066 and 067 pass (commit 511c408: "build macOS only until Linux is ready"). |
+| 2026-12-16 | architect | user decision | Q2: workflows are not shipped paths, no version bump here. |
+| 2026-12-16 | architect | user decision | Q3: PRD open question on Linux is updated with `/_scopeit` after this task, not by agents. |
+| 2026-12-16 | architect | spec | First spec and prompt, with the Linux readiness matrix (status per feature by code reading, change task, automated and manual verification). depends 063–067. Status todo, ui false. |
+| 2026-12-18 | user | decision | `depends` of 068 emptied by the user (066, 067 manual plans still open); fork run on a tag not done: push is excluded for this run. |
+| 2026-12-18 | implementer | implemented | Mode autonomous, launch checkout (git worktree off). Added `.github/actions/linux-package/action.yml` (build deb `--publish never`, check:packaged, check:deb, unpacked smoke `--no-sandbox`, install deb, sandboxed installed smoke); `package.yml` and `release.yml` call it. release.yml: linux-x64 (ubuntu-24.04) and linux-arm64 (ubuntu-24.04-arm) entries, apt step now xvfb tmux netcat-openbsd (libfuse2 dropped), upload `release/*.dmg` + `release/*.deb`, release job requires one arm64 dmg, one amd64 deb, one arm64 deb, SHA256SUMS over dmg + debs, `gh release create` attaches those. Docs: `docs/guide/release.md` (install.md already named both debs). `actionlint .github/workflows/package.yml .github/workflows/release.yml` (actionlint in /opt/homebrew/bin): no output, exit 0. Open: AC fork run on a version tag (needs push) — environment. Files: .github/actions/linux-package/action.yml, .github/workflows/package.yml, .github/workflows/release.yml, docs/guide/release.md. |
+| 2026-12-18 | reviewer | accepted | Review: R1–R5 met (action.yml shared by package.yml and release.yml; matrix linux-x64/linux-arm64; 3 installers checked; sums and release over dmg+debs; release needs build; docs). actionlint both workflows: no output, exit 0. Open: fork run on tag not done — environment (user excluded push). Push and PR left to the user. |

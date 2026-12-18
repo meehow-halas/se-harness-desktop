@@ -56,6 +56,14 @@ jobs:
         include:
           - name: macos-arm64
             os: macos-latest
+          - name: linux-x64
+            os: ubuntu-24.04
+            deb_arch: amd64
+            unpacked: release/linux-unpacked
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            deb_arch: arm64
+            unpacked: release/linux-arm64-unpacked
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,7 +77,7 @@ jobs:
 
       - name: Install Linux runtime dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb libfuse2 tmux
+        run: sudo apt-get update && sudo apt-get install -y xvfb tmux netcat-openbsd
 
       - name: Install macOS runtime dependencies
         if: runner.os == 'macOS'
@@ -88,31 +96,20 @@ jobs:
         if: runner.os == 'macOS'
         run: npm run dist:mac:dmg -- --publish never
 
-      - name: Build packages (Linux AppImage and deb, no publish)
-        if: runner.os == 'Linux'
-        run: npm run dist:linux -- --publish never
-
       - name: spawn-helper is executable (macOS)
         if: runner.os == 'macOS'
         run: npm run check:packaged -- "release/mac-arm64/SE Harness.app/Contents/Resources/app.asar.unpacked"
-
-      - name: spawn-helper is executable (Linux)
-        if: runner.os == 'Linux'
-        run: npm run check:packaged -- "release/linux-unpacked/resources/app.asar.unpacked"
 
       - name: Packed app runs a PTY (macOS)
         if: runner.os == 'macOS'
         run: npm run smoke:packaged -- "release/mac-arm64/SE Harness.app/Contents/MacOS/SE Harness"
 
-      - name: Packed app runs a PTY (Linux, from the packed directory)
+      - name: Build the deb and run every Linux check
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm run smoke:packaged -- release/linux-unpacked/se-harness --no-sandbox
-
-      - name: Install the deb and run a PTY from it (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y ./release/*.deb
-          xvfb-run -a npm run smoke:packaged -- "/opt/SE Harness/se-harness" --no-sandbox
+        uses: ./.github/actions/linux-package
+        with:
+          deb-arch: ${{ matrix.deb_arch }}
+          unpacked: ${{ matrix.unpacked }}
 
       - name: Upload release files
         uses: actions/upload-artifact@v4
@@ -121,7 +118,6 @@ jobs:
           if-no-files-found: error
           path: |
             release/*.dmg
-            release/*.AppImage
             release/*.deb
 
   release:
@@ -149,14 +145,14 @@ jobs:
             n="${f// /.}"
             if [ "$f" != "$n" ]; then mv -- "$f" "$n"; fi
           done
-          for pattern in '*-arm64.dmg' '*.AppImage' '*_amd64.deb'; do
+          for pattern in '*-arm64.dmg' '*_amd64.deb' '*_arm64.deb'; do
             count=$(find . -maxdepth 1 -name "$pattern" | wc -l)
             if [ "$count" -ne 1 ]; then
               echo "::error::expected exactly one $pattern, found $count"
               exit 1
             fi
           done
-          sha256sum -- *.dmg *.AppImage *.deb > SHA256SUMS.txt
+          sha256sum -- *.dmg *.deb > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Create release (fails if it already exists)
@@ -169,4 +165,4 @@ jobs:
             --title "$TAG" \
             --notes "Built by the release workflow. Unsigned, see docs/guide/install.md." \
             "${PRE_ARGS[@]}" \
-            -- SHA256SUMS.txt *.dmg *.AppImage *.deb
+            -- SHA256SUMS.txt *.dmg *.deb

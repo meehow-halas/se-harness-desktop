@@ -57,35 +57,20 @@ jobs:
         if: runner.os == 'macOS'
         run: npm run dist:mac:dmg
 
-      - name: Build deb (Linux)
-        if: runner.os == 'Linux'
-        run: npm run dist:linux
-
       - name: spawn-helper is executable (macOS)
         if: runner.os == 'macOS'
         run: npm run check:packaged -- "release/mac-arm64/SE Harness.app/Contents/Resources/app.asar.unpacked"
-
-      - name: Helpers are executable (Linux)
-        if: runner.os == 'Linux'
-        run: npm run check:packaged -- "${{ matrix.unpacked }}/resources/app.asar.unpacked"
-
-      - name: Deb metadata (Linux)
-        if: runner.os == 'Linux'
-        run: npm run check:deb -- release/*.deb ${{ matrix.deb_arch }}
 
       - name: Packed app runs a PTY and better-sqlite3 (macOS)
         if: runner.os == 'macOS'
         run: npm run smoke:packaged -- "release/mac-arm64/SE Harness.app/Contents/MacOS/SE Harness"
 
-      - name: Packed app runs a PTY and better-sqlite3 (Linux, from the unpacked directory)
+      - name: Build the deb and run every Linux check
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm run smoke:packaged -- "${{ matrix.unpacked }}/se-harness" --no-sandbox
-
-      - name: Install the deb and run the smoke from it, with the sandbox on (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y ./release/*.deb
-          xvfb-run -a npm run smoke:packaged -- "/opt/SE Harness/se-harness"
+        uses: ./.github/actions/linux-package
+        with:
+          deb-arch: ${{ matrix.deb_arch }}
+          unpacked: ${{ matrix.unpacked }}
 
       - name: Upload the deb (Linux)
         if: always() && runner.os == 'Linux'

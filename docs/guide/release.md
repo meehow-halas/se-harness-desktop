@@ -1,6 +1,6 @@
 # Release
 
-Installers are published as GitHub Releases by `.github/workflows/release.yml`. Build jobs (read-only) produce the macOS arm64 dmg. Linux deb builds (x64, arm64) are added by task 068. The `release` job is the only job with `contents: write`; it writes `SHA256SUMS.txt` and creates the release.
+Installers are published as GitHub Releases by `.github/workflows/release.yml`. Build jobs (read-only) produce the macOS arm64 dmg and the Linux x64 and arm64 debs. Each Linux job runs the same steps as the package workflow, from one shared composite action (`.github/actions/linux-package`): build the deb with `--publish never`, executables check, `check:deb` with the expected architecture, smoke from the unpacked directory (`--no-sandbox`), install the deb, smoke from the installed app with the sandbox on. A failing build job means no release: the `release` job needs all of them. The `release` job is the only job with `contents: write`; it writes `SHA256SUMS.txt` and creates the release.
 
 ## Release steps
 
@@ -43,11 +43,11 @@ A tag that already has a release fails the run. It never overwrites assets. Dele
 GitHub replaces spaces with dots in asset names. The workflow renames the files to these names before writing `SHA256SUMS.txt`:
 
 - `SE.Harness-<version>-arm64.dmg`
-- `SE.Harness-<version>-arm64.dmg`
-- `se-harness-desktop_<version>_amd64.deb` and `se-harness-desktop_<version>_arm64.deb` (Linux, added by task 068)
+- `se-harness-desktop_<version>_amd64.deb`
+- `se-harness-desktop_<version>_arm64.deb`
 - `SHA256SUMS.txt`
 
-Linux assets are added by task 068. Until then the release has the macOS dmg only. The AppImage was dropped (064); the `v0.5.0` and `v0.11.1` prereleases still have one.
+The `release` job requires exactly one of each installer and writes `SHA256SUMS.txt` over the three. The AppImage was dropped (064); the `v0.5.0` and `v0.11.1` prereleases still have one.
 
 Check a download with `sha256sum -c SHA256SUMS.txt` (Linux) or `shasum -a 256 -c SHA256SUMS.txt` (macOS).
 
