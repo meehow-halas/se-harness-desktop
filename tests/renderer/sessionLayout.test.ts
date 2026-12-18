@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LAYOUT,
+  backAction,
+  effectiveRegion,
+  paneChord,
+  regionAfterEvent,
   displayedMode,
   focusSwitch,
   displayedWidthPct,
@@ -172,5 +176,47 @@ describe('default side-pane mode (038 R5)', () => {
   it('toggles from the displayed mode: a split shown as full view switches to split', () => {
     const narrowSplit: SessionLayout = { mode: 'split', modeOwn: true, kind: 'shell', shellWidthPct: 50, shellShown: true };
     expect(toggledMode(narrowSplit, 'replace').mode).toBe('split');
+  });
+});
+
+describe('focus region (079)', () => {
+  const shown = (kind: SessionLayout['kind'], shellShown = true): SessionLayout => ({ ...DEFAULT_LAYOUT, kind, shellShown });
+
+  it('tracks the region from events inside the areas and ignores events outside both', () => {
+    expect(regionAfterEvent('harness', 'pane')).toBe('pane');
+    expect(regionAfterEvent('pane', 'harness')).toBe('harness');
+    expect(regionAfterEvent('pane', 'other')).toBe('pane');
+    expect(regionAfterEvent('harness', 'other')).toBe('harness');
+  });
+
+  it('is the harness when the pane is hidden and the pane in Replace, whatever was tracked', () => {
+    expect(effectiveRegion(shown('shell', false), true, 'pane')).toBe('harness');
+    expect(effectiveRegion(shown('shell'), false, 'harness')).toBe('pane');
+    expect(effectiveRegion(shown('shell'), true, 'harness')).toBe('harness');
+    expect(effectiveRegion(shown('shell'), true, 'pane')).toBe('pane');
+  });
+
+  it.each(['shell', 'files', 'changes', 'worktrees'] as const)('decides the %s chord from layout, mode and region (R6–R9)', (kind) => {
+    const other = kind === 'shell' ? 'files' : 'shell';
+    expect(paneChord(shown(kind, false), kind, true, 'pane')).toBe('show');
+    expect(paneChord(shown(kind), kind, true, 'harness')).toBe('focus-pane');
+    expect(paneChord(shown(kind), kind, true, 'pane')).toBe('hide');
+    expect(paneChord(shown(kind), kind, false, 'harness')).toBe('hide');
+    expect(paneChord(shown(other), kind, true, 'harness')).toBe('switch');
+    expect(paneChord(shown(other), kind, true, 'pane')).toBe('switch');
+    expect(paneChord(shown(other), kind, false, 'harness')).toBe('switch');
+  });
+
+  it('Cmd+W hides the pane only when it is shown and the region is the pane (R11, R12)', () => {
+    expect(backAction(shown('files'), true, 'pane')).toBe('hide-pane');
+    expect(backAction(shown('files'), true, 'harness')).toBe('leave');
+    expect(backAction(shown('files', false), true, 'pane')).toBe('leave');
+    expect(backAction(shown('files'), false, 'harness')).toBe('hide-pane');
+  });
+
+  it('focus switch uses the region: pane region goes to the harness, harness region to the pane (R14)', () => {
+    const l = shown('files');
+    expect(focusSwitch(l, true, effectiveRegion(l, true, 'pane') === 'pane')).toBe('to-harness');
+    expect(focusSwitch(l, true, effectiveRegion(l, true, 'harness') === 'pane')).toBe('to-pane');
   });
 });

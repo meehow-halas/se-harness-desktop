@@ -1,7 +1,7 @@
 ---
 id: 079-feature-focus-aware-side-pane-shortcuts
 title: Focus-aware side pane shortcuts and a subtle focus region indicator
-status: todo
+status: done
 type: feature
 depends: []
 relates: [075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle]

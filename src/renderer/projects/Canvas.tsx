@@ -654,6 +654,7 @@ export function Canvas(props: CanvasProps) {
               if (menuFrame !== null) onFrameAction(menuFrame, action);
             },
             menuFrame !== null && (shellDisabled?.(menuFrame) ?? false),
+            platformOf(isMacPlatform()),
           ),
         ]}
       />

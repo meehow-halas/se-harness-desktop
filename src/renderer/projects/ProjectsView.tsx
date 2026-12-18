@@ -28,10 +28,16 @@ import { requestViewSelectFocus, viewScopeKey } from '../worktrees/viewKey';
 import { WorktreesPanel } from '../worktrees/WorktreesPanel';
 import { acceptsHarnessDrop, FILES_DRAG_TYPE, insertText, osFilePaths, parseDraggedPaths } from '../files/filesModel';
 import {
+  backAction,
   displayedMode,
   displayedWidthPct,
+  effectiveRegion,
   enteredLayout,
   focusSwitch,
+  paneChord,
+  regionAfterEvent,
+  type FocusArea,
+  type FocusRegion,
   keyWidthPct,
   layoutJson,
   layoutKey,
@@ -56,7 +62,7 @@ import { hasShellDirectory, type ShellDirectoryRows } from '../shells/shellDirec
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
 import { FIT_ALL_EVENT, matchShortcut, parseMenuCommand, platformOf, primaryChord, type ShortcutAction } from '../../shared/shortcuts';
-import { archiveNeighbourTarget, cycleSessionTarget, currentWorkspaceId, frameOrder, nextNeedsInput, type PaletteItem, type SessionRef } from './shortcutTargets';
+import { archiveNeighbourTarget, canvasShellTarget, cycleSessionTarget, currentWorkspaceId, frameOrder, nextNeedsInput, type PaletteItem, type SessionRef } from './shortcutTargets';
 import { CommandPalette } from './CommandPalette';
 import { SidebarSearchButton } from './SidebarSearchButton';
 import { loadArchived, loadTree, paletteSessionItems, paletteTarget, type ArchivedTreeSession, type TreeData } from './appTree';
@@ -472,6 +478,17 @@ export function ProjectsView() {
   // until the pane is mounted (Replace or hidden pane).
   const lastPaneFocus = useRef<{ sessionId: string; el: HTMLElement } | null>(null);
   const pendingPaneFocus = useRef<PaneKind | null>(null);
+  // The focus region (079): the side pane or the harness, by the last focus or press. A ref for the handlers, state for the indicator.
+  const focusRegionRef = useRef<FocusRegion>('harness');
+  const [focusRegion, setFocusRegionState] = useState<FocusRegion>('harness');
+  function setFocusRegion(next: FocusRegion): void {
+    focusRegionRef.current = next;
+    setFocusRegionState(next);
+  }
+  // A session view starts in the harness (079).
+  useEffect(() => {
+    setFocusRegion('harness');
+  }, [openSession?.id]);
   useEffect(() => {
     // A pending focus belongs to the session it was asked in: a session change drops it.
     pendingPaneFocus.current = null;
@@ -481,8 +498,26 @@ export function ProjectsView() {
       if (!(e.target instanceof HTMLElement) || e.target.closest('.side-pane') === null) return;
       lastPaneFocus.current = { sessionId, el: e.target };
     }
+    // Focus and presses inside the pane or the harness area set the region; presses on non-focusable pane content count (079 R2, R5).
+    function onRegionEvent(e: Event): void {
+      const area: FocusArea = !(e.target instanceof Element)
+        ? 'other'
+        : e.target.closest('.side-pane') !== null
+          ? 'pane'
+          : e.target.closest('.open-view__session') !== null
+            ? 'harness'
+            : 'other';
+      const next = regionAfterEvent(focusRegionRef.current, area);
+      if (next !== focusRegionRef.current) setFocusRegion(next);
+    }
     document.addEventListener('focusin', onFocusIn);
-    return () => document.removeEventListener('focusin', onFocusIn);
+    document.addEventListener('focusin', onRegionEvent, true);
+    document.addEventListener('pointerdown', onRegionEvent, true);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusin', onRegionEvent, true);
+      document.removeEventListener('pointerdown', onRegionEvent, true);
+    };
   }, [openSession]);
   useEffect(() => {
     const kind = pendingPaneFocus.current;
@@ -582,6 +617,11 @@ export function ProjectsView() {
   // The session's layout as it is shown now, or null while it loads (or no session is open).
   const sessionLayoutNow: SessionLayout | null =
     openSession !== null && layoutState?.sessionId === openSession.id ? layoutState.value : null;
+  // A hidden pane leaves only the harness (079 R3).
+  const paneShownNow = sessionLayoutNow?.shellShown === true;
+  useEffect(() => {
+    if (!paneShownNow) setFocusRegion('harness');
+  }, [paneShownNow]);
 
   // Loads the layout of the session view that opens (D4, D13). Replace always starts on the session terminal.
   useEffect(() => {
@@ -658,6 +698,12 @@ export function ProjectsView() {
   function hideSessionShell(): void {
     updateSessionLayout({ shellShown: false });
     setAnnouncement(STRINGS.files.hidden(STRINGS.shell.title));
+    focusHarness();
+  }
+
+  // Focus goes to the harness input (the chat line); the region follows (079 R4).
+  function focusHarness(): void {
+    setFocusRegion('harness');
     requestAnimationFrame(() => terminalRef.current?.focus());
   }
 
@@ -737,7 +783,9 @@ export function ProjectsView() {
   function togglePaneKind(kind: PaneKind): void {
     // Changes (050) and Worktrees (057) are a session's panes only: a workspace or project pane has no git scope of its own.
     if (openSession === null) {
-      if (kind !== 'changes' && kind !== 'worktrees') toggleFullPaneKind(kind);
+      if (kind === 'changes' || kind === 'worktrees') return;
+      if (fullPaneShown) toggleFullPaneKind(kind);
+      else canvasShellChord(kind);
       return;
     }
     if (sessionLayoutNow === null) {
@@ -745,19 +793,26 @@ export function ProjectsView() {
       pendingKindRef.current = kind;
       return;
     }
-    const next = togglePane(sessionLayoutNow, kind);
-    updateSessionLayout({ kind: next.kind, shellShown: next.shellShown });
-    if (next.shellShown) {
+    // 079 R6–R9: the region decides whether a chord for the shown kind hides the pane or only moves focus into it.
+    const split = displayedMode(sessionLayoutNow, bodyPx) === 'split';
+    const chord = paneChord(sessionLayoutNow, kind, split, focusRegionRef.current);
+    if (chord === 'focus-pane') {
+      setAnnouncement(paneFocusText(kind));
+      focusPaneTarget(kind);
+    } else if (chord === 'hide') {
+      updateSessionLayout({ shellShown: false });
+      setAnnouncement(STRINGS.files.hidden(STRINGS.shell.title));
+      focusHarness();
+    } else {
+      updateSessionLayout({ kind, shellShown: true });
       setAnnouncement(STRINGS.files.shown(paneName(kind)));
       focusPaneContent(kind);
-    } else {
-      setAnnouncement(STRINGS.files.hidden(STRINGS.shell.title));
-      requestAnimationFrame(() => terminalRef.current?.focus());
     }
   }
 
   // Moves focus into the shown pane's content: the shell terminal, or the first row of the Files tree.
   function focusPaneContent(kind: PaneKind): void {
+    setFocusRegion('pane');
     requestAnimationFrame(() => {
       if (kind === 'files') {
         document.querySelector<HTMLElement>('.files-tree [role="treeitem"][tabindex="0"]')?.focus();
@@ -773,6 +828,7 @@ export function ProjectsView() {
 
   // Focus into the pane (033 D2): the element that last had focus in it, if still mounted; else the kind's default target.
   function focusPaneTarget(kind: PaneKind): void {
+    setFocusRegion('pane');
     requestAnimationFrame(() => {
       const remembered = lastPaneFocus.current;
       if (remembered !== null && remembered.sessionId === openSession?.id && remembered.el.isConnected && remembered.el.closest('.side-pane') !== null) {
@@ -789,12 +845,13 @@ export function ProjectsView() {
   function switchFocusPane(): void {
     if (openSession === null || sessionLayoutNow === null) return;
     const layout = sessionLayoutNow;
-    const inPane = (document.activeElement?.closest('.side-pane') ?? null) !== null;
-    const plan = focusSwitch(layout, displayedMode(layout, bodyPx) === 'split', inPane);
+    const split = displayedMode(layout, bodyPx) === 'split';
+    const inPane = effectiveRegion(layout, split, focusRegionRef.current) === 'pane';
+    const plan = focusSwitch(layout, split, inPane);
     if (plan === 'to-harness' || plan === 'hide-pane') {
       if (plan === 'hide-pane') updateSessionLayout({ shellShown: false });
       setAnnouncement(STRINGS.switchFocus.harness);
-      requestAnimationFrame(() => terminalRef.current?.focus());
+      focusHarness();
       return;
     }
     if (plan === 'to-pane') {
@@ -868,7 +925,7 @@ export function ProjectsView() {
   function pasteTextIntoHarness(text: string): void {
     if (openSession === null || sessionLayoutNow === null) return;
     terminalRef.current?.paste(text);
-    requestAnimationFrame(() => terminalRef.current?.focus());
+    focusHarness();
     if (displayedMode(sessionLayoutNow, bodyPx) === 'replace') updateSessionLayout({ shellShown: false });
   }
 
@@ -876,7 +933,29 @@ export function ProjectsView() {
   // wins over the browser's post-drop focus handling. Shared by "Insert path into session" and a Files drop (040).
   function pasteIntoHarness(absolutePaths: string[]): void {
     terminalRef.current?.paste(insertText(absolutePaths));
-    requestAnimationFrame(() => terminalRef.current?.focus());
+    focusHarness();
+  }
+
+  // The canvas Terminal / Files chord (079 R10a–c): the context menu's "Open shell" / "Browse files" for the selected
+  // workspace, else the selected project. A target without a directory shows the menu item's disabled reason.
+  function canvasShellTargetNow() {
+    return canvasShellTarget(selection, selectedProject?.id ?? null);
+  }
+  function canvasShellChord(kind: PaneKind): void {
+    const target = canvasShellTargetNow();
+    if (target === null || (kind !== 'shell' && kind !== 'files')) return;
+    const project = projects.find((p) => p.id === (target.kind === 'workspace' ? target.projectId : target.id));
+    if (!project) return;
+    if (!shellOk(target.kind === 'workspace' ? { kind: 'workspace', id: target.id } : { kind: 'project', id: target.id })) {
+      toasts.show({ text: kind === 'files' ? STRINGS.files.noDirectory : STRINGS.shell.noDirectory, retry: null });
+      return;
+    }
+    if (target.kind === 'project') {
+      onProjectMenu(project, kind === 'files' ? 'files' : 'shell');
+      return;
+    }
+    const ws = workspaces.find((w) => w.id === target.id) ?? readWorkspaces[target.projectId]?.find((w) => w.id === target.id);
+    if (ws) onWorkspaceMenu(project, ws, kind === 'files' ? 'files' : 'shell', 'tree');
   }
 
   // Terminal and Files chords on a workspace or project pane that fills the body: the same rule as in a session (031),
@@ -1151,9 +1230,9 @@ export function ProjectsView() {
         if (fullPaneShown) hideShell();
         return;
       }
-      // With focus in a shown shell, the chord hides that shell only (029 D4); otherwise it leaves the session view.
-      const shellFocused = !!document.activeElement?.closest('.side-pane');
-      if (shellFocused && sessionLayoutNow?.shellShown === true) hideSessionShell();
+      // In the pane region of a shown pane, the chord hides the pane only (029 D4, 079 R11); otherwise it leaves the session view.
+      const layout = sessionLayoutNow;
+      if (layout !== null && backAction(layout, displayedMode(layout, bodyPx) === 'split', focusRegionRef.current) === 'hide-pane') hideSessionShell();
       else closeOpenView(true);
     } else if (action === 'nextSession' || action === 'previousSession') {
       const target = cycleSessionTarget({
@@ -1206,7 +1285,8 @@ export function ProjectsView() {
   // the shell terminal; hiding it moves focus to the session terminal.
   function toggleSessionShell(): void {
     if (openSession === null) {
-      toggleFullPaneKind('shell');
+      if (fullPaneShown) toggleFullPaneKind('shell');
+      else canvasShellChord('shell');
       return;
     }
     if (sessionLayoutNow === null) {
@@ -1604,11 +1684,13 @@ export function ProjectsView() {
   const openSessionId = openSession?.id ?? null;
   const canvasShown = openSession === null && detailsProjectId === null && !archivedOpen && !fullPaneShown;
   const hasWorkspaceNow = appContext().currentId !== null;
+  // Terminal and Files act on the canvas when a workspace or project is the target (079 R10f).
+  const canvasShellNow = openSessionId === null && canvasShellTargetNow() !== null;
   useEffect(() => {
     void window.seh.app
-      .setMenuState({ sessionOpen: openSessionId !== null, canvas: canvasShown, hasWorkspace: hasWorkspaceNow, paneOpen: fullPaneShown })
+      .setMenuState({ sessionOpen: openSessionId !== null, canvas: canvasShown, hasWorkspace: hasWorkspaceNow, paneOpen: fullPaneShown, canvasShell: canvasShellNow })
       .catch(() => undefined);
-  }, [openSessionId, canvasShown, hasWorkspaceNow, fullPaneShown]);
+  }, [openSessionId, canvasShown, hasWorkspaceNow, fullPaneShown, canvasShellNow]);
 
   const profileName = useCallback(
     (id: string): string => profiles.find((p) => p.id === id)?.name ?? 'Unknown harness',
@@ -2323,7 +2405,7 @@ export function ProjectsView() {
                       describedBy={treeStatusDescId('project', project.id)}
                       count={liveSummary(summary?.projects[project.id]).total}
                       countText={liveSummary(summary?.projects[project.id]).text}
-                      menuItems={projectMenuItems((action) => onProjectMenu(project, action), !shellOk({ kind: 'project', id: project.id }))}
+                      menuItems={projectMenuItems((action) => onProjectMenu(project, action), !shellOk({ kind: 'project', id: project.id }), platform)}
                       onFocus={() => setTreeFocus(key)}
                       onActivate={() => showProject(project.id, true)}
                     >
@@ -2372,7 +2454,7 @@ export function ProjectsView() {
                                 describedBy={treeStatusDescId('workspace', ws.id)}
                                 count={liveSummary(summary?.workspaces[ws.id]).total}
                                 countText={liveSummary(summary?.workspaces[ws.id]).text}
-                                menuItems={workspaceMenuItems((action) => onWorkspaceMenu(project, ws, action, 'tree'), !shellOk({ kind: 'workspace', id: ws.id }))}
+                                menuItems={workspaceMenuItems((action) => onWorkspaceMenu(project, ws, action, 'tree'), !shellOk({ kind: 'workspace', id: ws.id }), platform)}
                                 onFocus={() => setTreeFocus(wkey)}
                                 onActivate={() => showWorkspace(ws)}
                               >
@@ -2592,6 +2674,8 @@ export function ProjectsView() {
                   <div
                     ref={setBodyRef}
                     className={['open-view__body', split ? 'open-view__body--split' : null].filter(Boolean).join(' ')}
+                    // The focus region indicator (079): only in Split with the pane shown; purely visual (CSS).
+                    data-focus-region={split ? focusRegion : undefined}
                   >
                     <div
                       className={['open-view__session', sessionHidden ? 'is-hidden' : null, !sessionHidden && harnessDropActive ? 'is-drop-target' : null].filter(Boolean).join(' ')}

@@ -25,6 +25,19 @@ export function currentWorkspaceId(input: {
   return projectWorkspaceIds.length === 1 ? (projectWorkspaceIds[0] ?? null) : null;
 }
 
+// The canvas Terminal / Files chord target (079 R10b): the selected workspace, else the selected project. Unlike
+// currentWorkspaceId it never falls back to the project's only workspace: with no workspace selected the user asked
+// for the project. `selectedProjectId` is the project the app shows as selected (it may be its first when none is).
+export type CanvasShellTarget = { kind: 'workspace'; id: string; projectId: string } | { kind: 'project'; id: string } | null;
+
+export function canvasShellTarget(
+  selection: { kind: 'project'; id: string } | { kind: 'workspace'; id: string; projectId: string } | null,
+  selectedProjectId: string | null,
+): CanvasShellTarget {
+  if (selection?.kind === 'workspace') return { kind: 'workspace', id: selection.id, projectId: selection.projectId };
+  return selectedProjectId === null ? null : { kind: 'project', id: selectedProjectId };
+}
+
 export interface SessionRef {
   id: string;
   workspaceId: string;

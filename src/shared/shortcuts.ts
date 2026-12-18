@@ -290,6 +290,8 @@ export interface MenuStateDto {
   hasWorkspace: boolean;
   // A workspace or project shell / Files pane fills the body (back, Terminal and Files act on it). Absent: false.
   paneOpen?: boolean;
+  // The canvas has a Terminal / Files chord target: a selected workspace or project (079 R10f). Absent: false.
+  canvasShell?: boolean;
 }
 
 export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): boolean {
@@ -302,9 +304,10 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
     case 'archiveSession':
       return state.sessionOpen;
     case 'backToCanvas':
+      return state.sessionOpen || state.paneOpen === true;
     case 'toggleShell':
     case 'files':
-      return state.sessionOpen || state.paneOpen === true;
+      return state.sessionOpen || state.paneOpen === true || state.canvasShell === true;
     case 'changes':
     case 'worktrees':
       return state.sessionOpen;
@@ -329,7 +332,8 @@ export function isMenuStateDto(value: unknown): value is MenuStateDto {
     typeof v.sessionOpen === 'boolean' &&
     typeof v.canvas === 'boolean' &&
     typeof v.hasWorkspace === 'boolean' &&
-    (v.paneOpen === undefined || typeof v.paneOpen === 'boolean')
+    (v.paneOpen === undefined || typeof v.paneOpen === 'boolean') &&
+    (v.canvasShell === undefined || typeof v.canvasShell === 'boolean')
   );
 }
 
