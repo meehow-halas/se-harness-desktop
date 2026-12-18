@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle (2026-12-18): Artifacts tab: read-only tree, preview, drag/Copy reference of artifact: references, context toggle, Cmd/Ctrl+Shift+A
+
 ## [0.21.0] - 2026-12-18
 
 ### Added
