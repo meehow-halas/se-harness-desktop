@@ -12,6 +12,7 @@ export function modeButtonLabel(split: boolean, platform: ShortcutPlatform): str
 
 // The Terminal | Files switch (038 D9): the tooltip carries the chord; the accessible name stays the plain label.
 export function kindLabel(kind: PaneKind): string {
+  if (kind === 'artifacts') return STRINGS.artifacts.title;
   if (kind === 'worktrees') return STRINGS.worktrees.title;
   if (kind === 'changes') return STRINGS.changes.title;
   return kind === 'files' ? STRINGS.files.title : STRINGS.files.terminal;
@@ -23,7 +24,8 @@ export function kindTooltip(kind: PaneKind, platform: ShortcutPlatform): string 
 }
 
 // The chord action that shows a kind (031, 050, 057): Files, Changes and Worktrees have their own chords, Terminal the shell chord.
-export function kindAction(kind: PaneKind): 'toggleShell' | 'files' | 'changes' | 'worktrees' {
+export function kindAction(kind: PaneKind): 'toggleShell' | 'files' | 'changes' | 'worktrees' | 'artifacts' {
+  if (kind === 'artifacts') return 'artifacts';
   if (kind === 'worktrees') return 'worktrees';
   return kind === 'files' ? 'files' : kind === 'changes' ? 'changes' : 'toggleShell';
 }

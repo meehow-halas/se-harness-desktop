@@ -1,0 +1,415 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import {
+  ARTIFACT_DRAG_TYPE,
+  ARTIFACT_STALE_REASON,
+  flattenArtifacts,
+  referenceText,
+  type ArtifactNodeDto,
+  type ArtifactReadDto,
+  type ArtifactRow,
+  type ArtifactTreeDto,
+} from '../../shared/artifacts';
+import { Button } from '../ui/Button';
+import { Switch } from '../ui/Forms';
+import { Icon } from '../ui/Icon';
+import { Banner } from '../ui/Banner';
+import { Menu, useMenu, type MenuItem } from '../ui/Menu';
+import { useToasts } from '../ui/Toasts';
+import { renderMarkdown } from '../files/markdownPreview';
+import { FilesSplit } from '../files/FilesSplit';
+import { STRINGS } from '../projects/strings';
+
+type ArtifactScope = { kind: 'session' | 'workspace' | 'project'; id: string };
+
+function reasonOf(err: unknown): string {
+  return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '') : String(err);
+}
+
+type Preview =
+  | { state: 'none' }
+  | { state: 'loading' }
+  | { state: 'removed' }
+  | { state: 'error'; reason: string }
+  | { state: 'ready'; ref: string; data: ArtifactReadDto };
+
+const BANNER_ID_PREFIX = 'artifacts-unsupported-';
+
+// The Artifacts pane (075): the project's artifact tree (074) as seen from this scope, a read-only markdown preview, drag
+// and "Copy reference" for `artifact:` references, and the `context` switch. Nothing here creates, edits, renames, moves,
+// rescopes or deletes an artifact. `mode` 'session' makes the rows draggable onto the harness (the owner handles the drop).
+export function ArtifactsPanel({
+  scope,
+  mode,
+}: {
+  scope: ArtifactScope;
+  mode: 'session' | 'scope';
+}) {
+  const [tree, setTree] = useState<ArtifactTreeDto | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [selected, setSelected] = useState<string[]>([]);
+  const [focusRef, setFocusRef] = useState<string | null>(null);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [previewRef, setPreviewRef] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Preview>({ state: 'none' });
+  const [busyRef, setBusyRef] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const treeRef = useRef<HTMLDivElement | null>(null);
+  const loadingRef = useRef(false);
+  const reloadAgain = useRef(false);
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const menu = useMenu();
+  const toasts = useToasts();
+  const session = mode === 'session';
+  const supported = tree?.supported ?? true;
+  const bannerId = `${BANNER_ID_PREFIX}${scope.kind}-${scope.id}`;
+
+  // Reads the tree. Only one read runs at a time; a change that arrives meanwhile triggers one more read afterwards.
+  const load = useCallback(async (): Promise<void> => {
+    if (loadingRef.current) {
+      reloadAgain.current = true;
+      return;
+    }
+    loadingRef.current = true;
+    try {
+      const next = await window.seh.artifacts.tree(scopeRef.current);
+      setTree(next);
+      setError(null);
+    } catch (err) {
+      setError(reasonOf(err));
+    } finally {
+      loadingRef.current = false;
+      if (reloadAgain.current) {
+        reloadAgain.current = false;
+        void load();
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    return window.seh.artifacts.onChanged(() => void load());
+  }, [load]);
+
+  const nodes = tree?.nodes ?? [];
+  const rows = useMemo(() => flattenArtifacts(nodes, expanded), [tree, expanded]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nodeByRef = useMemo(() => new Map(nodes.map((n) => [n.ref, n])), [tree]); // eslint-disable-line react-hooks/exhaustive-deps
+  const previewNode = previewRef === null ? undefined : nodeByRef.get(previewRef);
+  const previewVersion = previewNode?.version;
+
+  // The shown file: read when chosen and again when its version changes; a file that is gone shows "removed".
+  useEffect(() => {
+    if (previewRef === null) {
+      setPreview({ state: 'none' });
+      return;
+    }
+    if (tree === null) return;
+    if (previewVersion === undefined) {
+      setPreview({ state: 'removed' });
+      return;
+    }
+    let cancelled = false;
+    setPreview((p) => (p.state === 'ready' && p.ref === previewRef ? p : { state: 'loading' }));
+    window.seh.artifacts
+      .read(scopeRef.current, previewRef)
+      .then((data) => {
+        if (!cancelled) setPreview({ state: 'ready', ref: previewRef, data });
+      })
+      .catch((err) => {
+        if (!cancelled) setPreview({ state: 'error', reason: reasonOf(err) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [previewRef, previewVersion, tree === null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const rowRefs = rows.map((r) => r.node.ref);
+  const focusable = (ref: string): boolean => focusRef === ref || (focusRef === null && ref === rowRefs[0]);
+
+  function previewIfFile(node: ArtifactNodeDto): void {
+    if (node.kind === 'file') setPreviewRef(node.ref);
+  }
+
+  function selectOnly(ref: string): void {
+    setSelected([ref]);
+    setAnchor(ref);
+    setFocusRef(ref);
+  }
+
+  function onRowClick(e: MouseEvent, row: ArtifactRow): void {
+    const ref = row.node.ref;
+    setFocusRef(ref);
+    previewIfFile(row.node);
+    if (e.shiftKey && anchor !== null) {
+      const from = rowRefs.indexOf(anchor);
+      const to = rowRefs.indexOf(ref);
+      if (from !== -1 && to !== -1) {
+        const [a, b] = from < to ? [from, to] : [to, from];
+        setSelected(rowRefs.slice(a, b + 1));
+      }
+      return;
+    }
+    if (e.metaKey || e.ctrlKey) {
+      setSelected((list) => (list.includes(ref) ? list.filter((r) => r !== ref) : [...list, ref]));
+      setAnchor(ref);
+      return;
+    }
+    selectOnly(ref);
+  }
+
+  function toggleRow(row: ArtifactRow): void {
+    if (row.node.kind !== 'folder') return;
+    setExpanded((set) => {
+      const next = new Set(set);
+      if (next.has(row.node.ref)) next.delete(row.node.ref);
+      else next.add(row.node.ref);
+      return next;
+    });
+  }
+
+  // The references a drag or "Copy reference" acts on: the selection when the focused node is in it, else the node alone.
+  function targetRefs(): string[] {
+    const refs = focusRef !== null && selected.includes(focusRef) ? selected : focusRef !== null ? [focusRef] : [];
+    return rowRefs.filter((r) => refs.includes(r));
+  }
+
+  function moveFocus(delta: number | 'first' | 'last'): void {
+    if (rows.length === 0) return;
+    const index = rowRefs.indexOf(focusRef ?? '');
+    const next = delta === 'first' ? 0 : delta === 'last' ? rows.length - 1 : Math.min(rows.length - 1, Math.max(0, (index === -1 ? 0 : index) + delta));
+    const landed = rows[next].node;
+    setFocusRef(landed.ref);
+    previewIfFile(landed);
+    treeRef.current?.querySelector<HTMLElement>(`[data-ref="${CSS.escape(landed.ref)}"]`)?.focus();
+  }
+
+  function onTreeKey(e: KeyboardEvent<HTMLDivElement>): void {
+    // Keys inside the switch belong to it.
+    if ((e.target as HTMLElement).closest('[role="switch"], label') !== null) return;
+    const current = rows.find((r) => r.node.ref === focusRef) ?? null;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      moveFocus(1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      moveFocus(-1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      moveFocus('first');
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      moveFocus('last');
+    } else if (e.key === 'ArrowRight' && current !== null) {
+      e.preventDefault();
+      if (current.node.kind !== 'folder') return;
+      if (!current.expanded) toggleRow(current);
+      else {
+        const child = rows.find((r) => r.parent === current.node.ref);
+        if (child) {
+          setFocusRef(child.node.ref);
+          treeRef.current?.querySelector<HTMLElement>(`[data-ref="${CSS.escape(child.node.ref)}"]`)?.focus();
+        }
+      }
+    } else if (e.key === 'ArrowLeft' && current !== null) {
+      e.preventDefault();
+      if (current.expanded) toggleRow(current);
+      else if (current.parent !== null) {
+        setFocusRef(current.parent);
+        treeRef.current?.querySelector<HTMLElement>(`[data-ref="${CSS.escape(current.parent)}"]`)?.focus();
+      }
+    } else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
+      if (current === null) return;
+      e.preventDefault();
+      const el = treeRef.current?.querySelector<HTMLElement>(`[data-ref="${CSS.escape(current.node.ref)}"]`);
+      if (el) menu.openAtElement(el);
+    }
+  }
+
+  function onDragStart(e: DragEvent<HTMLDivElement>, row: ArtifactRow): void {
+    const refs = selected.includes(row.node.ref) ? rowRefs.filter((r) => selected.includes(r)) : [row.node.ref];
+    e.dataTransfer.setData(ARTIFACT_DRAG_TYPE, JSON.stringify(refs));
+    e.dataTransfer.effectAllowed = 'copy';
+    const ghost = document.createElement('div');
+    ghost.className = 'files-drag-image';
+    ghost.textContent = refs.length === 1 ? row.name : STRINGS.artifacts.selectedCount(refs.length);
+    document.body.appendChild(ghost);
+    e.dataTransfer.setDragImage(ghost, 8, 8);
+    requestAnimationFrame(() => ghost.remove());
+  }
+
+  async function copyReference(): Promise<void> {
+    const refs = targetRefs();
+    if (refs.length === 0) return;
+    try {
+      await window.seh.clipboard.writeText(referenceText(refs));
+      toasts.show({ text: STRINGS.artifacts.copied, retry: null });
+    } catch {
+      toasts.show({ text: STRINGS.artifacts.copyFailed, retry: null });
+    }
+  }
+
+  // The `context` switch (074 operation with the node's version). A stale version reloads the tree and says so; the switch
+  // then shows the reloaded value, is enabled again and keeps focus.
+  async function setContext(node: ArtifactNodeDto, on: boolean): Promise<void> {
+    setNotice(null);
+    setBusyRef(node.ref);
+    try {
+      await window.seh.artifacts.setContext(scopeRef.current, node.ref, on, node.version);
+      await load();
+    } catch (err) {
+      const reason = reasonOf(err);
+      setNotice(reason.includes(ARTIFACT_STALE_REASON) ? STRINGS.artifacts.contextChanged : reason);
+      await load();
+    } finally {
+      setBusyRef(null);
+      requestAnimationFrame(() => treeRef.current?.querySelector<HTMLElement>(`[data-ref="${CSS.escape(node.ref)}"] input[role="switch"]`)?.focus());
+    }
+  }
+
+  const menuItems: MenuItem[] = [
+    {
+      key: 'copy',
+      label: STRINGS.artifacts.copyReference,
+      onSelect: () => void copyReference(),
+      // Without artifact support the item stays focusable and points at the banner that gives the reason.
+      ...(supported ? {} : { disabled: true, softDisabled: true, describedBy: bannerId }),
+    },
+  ];
+
+  const loadingFirst = tree === null && error === null;
+
+  const treeBody = (
+    <div className="files-panel__tree">
+      {error !== null ? (
+        <Banner tone="error" role="alert">
+          <span>{STRINGS.artifacts.cantRead(error)}</span>{' '}
+          <Button type="button" className="compact" onPress={() => void load()}>
+            {STRINGS.artifacts.retry}
+          </Button>
+        </Banner>
+      ) : null}
+      {notice !== null ? (
+        <p role="alert" className="files-panel__notice">
+          {notice}
+        </p>
+      ) : null}
+      {tree === null && error === null ? (
+        <div className="files-panel__skeleton" role="status" aria-label={STRINGS.artifacts.loading} aria-busy="true">
+          <span /> <span /> <span />
+        </div>
+      ) : tree !== null && rows.length === 0 ? (
+        <p className="files-row--status files-panel__empty">{STRINGS.artifacts.empty}</p>
+      ) : tree !== null ? (
+        <div
+          ref={treeRef}
+          role="tree"
+          aria-label={STRINGS.artifacts.treeLabel}
+          aria-multiselectable="true"
+          aria-busy={loadingFirst}
+          className="files-tree"
+          onKeyDown={onTreeKey}
+        >
+          {rows.map((row) => {
+            const { node } = row;
+            const isFolder = node.kind === 'folder';
+            const isSelected = selected.includes(node.ref);
+            const scopeText = STRINGS.artifacts.scopeBadge[node.scope];
+            const isFocusable = focusable(node.ref);
+            return (
+              <div
+                key={node.ref}
+                role="treeitem"
+                data-ref={node.ref}
+                aria-level={row.level}
+                aria-expanded={isFolder ? row.expanded : undefined}
+                aria-selected={isSelected}
+                aria-label={`${row.name}, ${scopeText}`}
+                tabIndex={isFocusable ? 0 : -1}
+                title={STRINGS.artifacts.ownerTitle(scopeText, node.owner)}
+                draggable={session && supported}
+                onDragStart={(e) => onDragStart(e, row)}
+                onClick={(e) => onRowClick(e, row)}
+                onDoubleClick={() => toggleRow(row)}
+                onFocus={(e) => {
+                  if (e.target === e.currentTarget) setFocusRef(node.ref);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setFocusRef(node.ref);
+                  if (!selected.includes(node.ref)) selectOnly(node.ref);
+                  menu.openAtPoint(e.clientX, e.clientY, e.currentTarget);
+                }}
+                className={['files-row', isSelected ? 'is-selected' : null].filter(Boolean).join(' ')}
+                style={{ paddingInlineStart: `${row.level * 16}px` }}
+              >
+                {isFolder ? (
+                  <span
+                    className="files-row__chevron"
+                    aria-hidden="true"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleRow(row);
+                    }}
+                  >
+                    <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} />
+                  </span>
+                ) : null}
+                <Icon name={isFolder ? 'folder' : 'file'} />
+                <span className="files-row__name">{row.name}</span>
+                <span className="chip">{scopeText}</span>
+                <Switch
+                  isSelected={node.context}
+                  isDisabled={busyRef === node.ref}
+                  busy={busyRef === node.ref}
+                  excludeFromTabOrder={!isFocusable}
+                  aria-label={STRINGS.artifacts.contextSwitch(row.name)}
+                  onChange={(on) => void setContext(node, on)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const previewBody =
+    previewRef === null || preview.state === 'none' ? (
+      <p className="files-preview__placeholder">{STRINGS.artifacts.noSelection}</p>
+    ) : preview.state === 'removed' ? (
+      <p role="status" className="files-preview__placeholder">
+        {STRINGS.artifacts.removed}
+      </p>
+    ) : preview.state === 'loading' ? (
+      <p role="status" className="files-preview__placeholder">
+        {STRINGS.artifacts.loading}
+      </p>
+    ) : preview.state === 'error' ? (
+      <p role="alert" className="files-preview__placeholder">
+        {STRINGS.artifacts.previewError(preview.reason)}
+      </p>
+    ) : (
+      <div className="files-preview__content files-preview__markdown" tabIndex={0} role="region" aria-label={STRINGS.artifacts.previewLabel}>
+        <div className="files-preview__markdown-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(preview.data.content) }} />
+      </div>
+    );
+
+  return (
+    <div className="files-panel artifacts-panel">
+      <div className="files-panel__head">
+        <Button type="button" iconOnly aria-label={STRINGS.artifacts.refresh} title={STRINGS.artifacts.refresh} className="icon-button compact" onPress={() => void load()}>
+          <Icon name="refresh" />
+        </Button>
+      </div>
+      {!supported ? (
+        <Banner role="status">
+          <span id={bannerId}>{STRINGS.artifacts.unsupported}</span>
+        </Banner>
+      ) : null}
+      <FilesSplit preview={previewBody} tree={treeBody} />
+      <Menu menu={menu} label={STRINGS.artifacts.menuLabel} items={menuItems} />
+    </div>
+  );
+}
+

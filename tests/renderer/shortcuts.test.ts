@@ -395,3 +395,16 @@ describe('macOS menu state (018: disabled items when they do nothing)', () => {
   });
 });
 
+
+describe('Artifacts chord (075)', () => {
+  it('is Cmd+Shift+A on macOS and Ctrl+Shift+A on Linux, with a menu command', () => {
+    expect(matchShortcut(press('KeyA', { metaKey: true, shiftKey: true }), 'mac')).toEqual({ action: 'artifacts' });
+    expect(matchShortcut(press('KeyA', { ctrlKey: true, shiftKey: true }), 'linux')).toEqual({ action: 'artifacts' });
+    expect(chordsFor('artifacts', 'mac')).toEqual(['⇧⌘A']);
+    expect(chordsFor('artifacts', 'linux')).toEqual(['Ctrl+Shift+A']);
+    expect(parseMenuCommand('artifacts')).toEqual({ action: 'artifacts' });
+    expect(menuItemEnabled('artifacts', { sessionOpen: false, canvas: true, hasWorkspace: true })).toBe(false);
+    expect(menuItemEnabled('artifacts', { sessionOpen: true, canvas: false, hasWorkspace: true })).toBe(true);
+    expect(menuItemEnabled('artifacts', { sessionOpen: false, canvas: false, hasWorkspace: true, paneOpen: true })).toBe(true);
+  });
+});

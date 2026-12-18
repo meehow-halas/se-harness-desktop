@@ -7,6 +7,7 @@
 ### Added
 
 - 074-feature-artifacts-scoped-markdown-store-and-sehd-artifact-commands (2026-12-18): Artifacts: a per-project tree of markdown notes in seh.db, each node with a project, workspace or session scope, versions and limits; `sehd artifact list|find|read|create|write|move|scope|context|delete` (content on stdin) for Claude Code and omp sessions; archive hides and restore brings back (name clash gives ` (restored)`), hard delete removes; a tree-changed event for the window (0.21.0)
+- 075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle (2026-12-18): Artifacts side-pane tab (session, workspace, project; Cmd+Shift+A / Ctrl+Shift+A, menu "Browse Artifacts"): live read-only tree with scope badges, markdown preview, drag and "Copy reference" of `artifact:` references (disabled with a reason for harnesses without artifact support), and a keyboard-operable `context` switch with stale-version reload (0.21.0)
 
 ## [0.20.0] - 2026-12-18
 

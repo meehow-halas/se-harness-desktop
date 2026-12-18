@@ -1971,3 +1971,60 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
     transition: none;
   }
 }
+
+/* Artifacts pane (075): the scope chip sits at the end of the row, then the context switch. */
+.artifacts-panel .files-row .chip {
+  margin-inline-start: auto;
+}
+.files-preview__placeholder,
+.files-panel__empty {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--color-muted);
+}
+.files-panel__notice {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-width: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  justify-content: center;
+  cursor: pointer;
+}
+.switch[data-disabled] {
+  cursor: default;
+  opacity: 0.6;
+}
+.switch__track {
+  display: inline-flex;
+  align-items: center;
+  width: calc(var(--icon-sm) * 2);
+  height: var(--icon-sm);
+  padding: var(--space-1);
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+}
+.switch__thumb {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-muted);
+}
+.switch[data-selected] .switch__track {
+  background: var(--color-selected);
+  border-color: var(--color-accent);
+  justify-content: flex-end;
+}
+.switch[data-selected] .switch__thumb {
+  background: var(--color-accent);
+}
+.switch[data-focus-visible] .switch__track {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}

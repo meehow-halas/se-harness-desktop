@@ -1,0 +1,199 @@
+// @vitest-environment jsdom
+import { act, createElement, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ArtifactsPanel } from '../../src/renderer/artifacts/ArtifactsPanel';
+import { ToastProvider } from '../../src/renderer/ui/Toasts';
+import { ARTIFACT_DRAG_TYPE, type ArtifactNodeDto, type ArtifactTreeDto } from '../../src/shared/artifacts';
+
+// DOM test (075): the Artifacts pane with the artifacts bridge replaced by a fake.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+function node(ref: string, over: Partial<ArtifactNodeDto> = {}): ArtifactNodeDto {
+  return { ref, kind: ref.endsWith('/') ? 'folder' : 'file', scope: 'project', owner: 'Proj', context: false, version: 1, ...over };
+}
+
+let root: Root | null = null;
+let container: HTMLDivElement;
+let tree: ArtifactTreeDto;
+let changed: (() => void) | null;
+let written: string[];
+let setContextImpl: (ref: string, on: boolean, version: number) => Promise<ArtifactNodeDto>;
+let reads: string[];
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe(): void {} unobserve(): void {} disconnect(): void {} });
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  tree = { supported: true, nodes: [node('artifact:/notes/'), node('artifact:/notes/a b.md', { scope: 'session', owner: 'Sess' }), node('artifact:/plan.md')] };
+  changed = null;
+  written = [];
+  reads = [];
+  setContextImpl = async (ref, on, version) => ({ ...(tree.nodes.find((n) => n.ref === ref) as ArtifactNodeDto), context: on, version: version + 1 });
+  (window as { seh?: unknown }).seh = {
+    settings: { get: async (_k: string, f: unknown) => f, set: async () => undefined },
+    clipboard: { writeText: async (t: string) => void written.push(t) },
+    artifacts: {
+      tree: async () => tree,
+      read: async (_s: unknown, ref: string) => {
+        reads.push(ref);
+        return { content: `# Hello ${ref}`, version: 1 };
+      },
+      setContext: (_s: unknown, ref: string, on: boolean, version: number) => setContextImpl(ref, on, version),
+      onChanged: (l: () => void) => {
+        changed = l;
+        return () => undefined;
+      },
+    },
+  };
+});
+
+afterEach(() => {
+  if (root) act(() => root?.unmount());
+  root = null;
+  container.remove();
+  document.body.innerHTML = '';
+  delete (window as { seh?: unknown }).seh;
+  vi.unstubAllGlobals();
+});
+
+async function settle(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+async function render(element: ReactElement): Promise<void> {
+  root = createRoot(container);
+  await act(async () => {
+    root?.render(createElement(ToastProvider, null, element));
+  });
+  await settle();
+}
+const panel = (mode: 'session' | 'scope' = 'session') => createElement(ArtifactsPanel, { scope: { kind: mode === 'session' ? 'session' : 'project', id: 'x' }, mode });
+const row = (ref: string): HTMLElement => container.querySelector<HTMLElement>(`[data-ref="${CSS.escape(ref)}"]`) as HTMLElement;
+const click = async (el: HTMLElement, init: MouseEventInit = {}): Promise<void> => {
+  await act(async () => {
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+  });
+  await settle();
+};
+
+describe('Artifacts pane (075)', () => {
+  it('shows each node with its scope badge and owner tooltip, and no editing control', async () => {
+    await render(panel());
+    await click(row('artifact:/notes/'), {});
+    await act(async () => row('artifact:/notes/').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    expect(row('artifact:/notes/a b.md').textContent).toContain('Session');
+    expect(row('artifact:/notes/a b.md').title).toBe('Session: Sess');
+    expect(row('artifact:/plan.md').textContent).toContain('Project');
+    const names = Array.from(container.querySelectorAll('button')).map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '');
+    expect(names.join('|')).not.toMatch(/create|rename|delete|move|new|edit/i);
+  });
+
+  it('shows the empty state without a create button', async () => {
+    tree = { supported: true, nodes: [] };
+    await render(panel());
+    expect(container.textContent).toContain('No artifacts yet. Ask the agent to keep a note, plan or report here.');
+    expect(container.querySelector('[role="tree"]')).toBeNull();
+    expect(container.textContent).toContain('Select an artifact to preview it.');
+  });
+
+  it('previews a clicked file as markdown and shows "removed" when a live update drops it, keeping the tree', async () => {
+    await render(panel());
+    await click(row('artifact:/plan.md'));
+    expect(container.querySelector('.files-preview__markdown-body h1')?.textContent).toContain('Hello artifact:/plan.md');
+    tree = { supported: true, nodes: tree.nodes.filter((n) => n.ref !== 'artifact:/plan.md') };
+    await act(async () => changed?.());
+    await settle();
+    expect(container.querySelector('[role="status"]')?.textContent).toContain('This artifact was removed.');
+    expect(row('artifact:/notes/')).not.toBeNull();
+  });
+
+  it('drags the selection as space-separated references with the artifact drag type', async () => {
+    await render(panel());
+    await click(row('artifact:/plan.md'));
+    await click(row('artifact:/notes/'), { metaKey: true });
+    const data: Record<string, string> = {};
+    const dataTransfer = { setData: (t: string, v: string) => void (data[t] = v), setDragImage: () => undefined, effectAllowed: '' };
+    const event = new Event('dragstart', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+    await act(async () => row('artifact:/plan.md').dispatchEvent(event));
+    expect(JSON.parse(data[ARTIFACT_DRAG_TYPE] as string)).toEqual(['artifact:/notes/', 'artifact:/plan.md']);
+    expect(row('artifact:/plan.md').getAttribute('draggable')).toBe('true');
+  });
+
+  it('copies the reference through the context menu, quoting a name with a space', async () => {
+    await render(panel('scope'));
+    await act(async () => row('artifact:/notes/').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    await act(async () => {
+      row('artifact:/notes/a b.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    });
+    const items = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(items.map((i) => i.textContent)).toEqual(['Copy reference']);
+    await act(async () => items[0].click());
+    await settle();
+    expect(written).toEqual(["'artifact:/notes/a b.md' "]);
+    expect(row('artifact:/plan.md').getAttribute('draggable')).toBe('false');
+  });
+
+  it('offers nothing to drag and an aria-disabled "Copy reference" in an unsupported session, but keeps the switch enabled', async () => {
+    tree = { ...tree, supported: false };
+    await render(panel());
+    const banner = container.textContent ?? '';
+    expect(banner).toContain('References need Claude Code or omp. Browsing and preview still work.');
+    expect(row('artifact:/plan.md').getAttribute('draggable')).toBe('false');
+    await act(async () => {
+      row('artifact:/plan.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    });
+    const item = document.body.querySelector<HTMLElement>('[role="menuitem"]') as HTMLElement;
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    const describedBy = item.getAttribute('aria-describedby') as string;
+    expect(document.getElementById(describedBy)?.textContent).toContain('References need Claude Code or omp');
+    await act(async () => item.click());
+    expect(written).toEqual([]);
+    const sw = row('artifact:/plan.md').querySelector<HTMLInputElement>('input[role="switch"]') as HTMLInputElement;
+    expect(sw.disabled).toBe(false);
+    expect(sw.getAttribute('aria-label')).toBe('Include in agent context: plan.md');
+  });
+
+  it('turns the context flag with the node version', async () => {
+    const calls: [string, boolean, number][] = [];
+    setContextImpl = async (ref, on, version) => {
+      calls.push([ref, on, version]);
+      tree = { ...tree, nodes: tree.nodes.map((n) => (n.ref === ref ? { ...n, context: on, version: version + 1 } : n)) };
+      return tree.nodes.find((n) => n.ref === ref) as ArtifactNodeDto;
+    };
+    tree = { ...tree, nodes: tree.nodes.map((n) => (n.ref === 'artifact:/plan.md' ? { ...n, version: 7 } : n)) };
+    await render(panel());
+    const sw = row('artifact:/plan.md').querySelector<HTMLInputElement>('input[role="switch"]') as HTMLInputElement;
+    await act(async () => sw.click());
+    await settle();
+    expect(calls).toEqual([['artifact:/plan.md', true, 7]]);
+    expect((row('artifact:/plan.md').querySelector('input[role="switch"]') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('on a stale version shows "Artifact changed. Reloaded.", reloads and shows the reloaded flag', async () => {
+    setContextImpl = async () => {
+      tree = { ...tree, nodes: tree.nodes.map((n) => (n.ref === 'artifact:/plan.md' ? { ...n, context: true, version: 9 } : n)) };
+      throw new Error('artifact changed since you read it — read again');
+    };
+    await render(panel());
+    const sw = row('artifact:/plan.md').querySelector<HTMLInputElement>('input[role="switch"]') as HTMLInputElement;
+    await act(async () => sw.click());
+    await settle();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Artifact changed. Reloaded.');
+    const after = row('artifact:/plan.md').querySelector<HTMLInputElement>('input[role="switch"]') as HTMLInputElement;
+    expect(after.checked).toBe(true);
+    expect(after.disabled).toBe(false);
+  });
+
+  it('shows a retry banner instead of the tree on a first-load error', async () => {
+    (window as unknown as { seh: { artifacts: { tree(): Promise<ArtifactTreeDto> } } }).seh.artifacts.tree = async () => {
+      throw new Error('boom');
+    };
+    await render(panel());
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Can't read the artifacts. boom");
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Retry')).toBe(true);
+    expect(container.querySelector('[role="tree"]')).toBeNull();
+  });
+});

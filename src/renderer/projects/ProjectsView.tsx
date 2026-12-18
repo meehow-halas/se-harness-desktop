@@ -22,6 +22,8 @@ import { ShellPanel } from '../shells/ShellPanel';
 import { SidePane } from '../shells/SidePane';
 import { shellButtonLabel, shellButtonTooltip } from '../shells/sidePaneHints';
 import { FilesPanel } from '../files/FilesPanel';
+import { ArtifactsPanel } from '../artifacts/ArtifactsPanel';
+import { ARTIFACT_DRAG_TYPE, parseDraggedRefs, referenceText } from '../../shared/artifacts';
 import { SessionChangesPane } from '../notes/SessionChangesPane';
 import { useReviewNotes } from '../notes/useReviewNotes';
 import { requestViewSelectFocus, viewScopeKey } from '../worktrees/viewKey';
@@ -138,14 +140,18 @@ function worktreeChoice(entry: { current: boolean; path: string }): string | nul
   return entry.current ? null : entry.path;
 }
 // The side pane's kinds in a session: Terminal | Changes | Files | Worktrees (061 order). A workspace or project pane has Terminal | Files.
-const SESSION_PANE_KINDS: readonly PaneKind[] = ['shell', 'changes', 'files', 'worktrees'];
+const SESSION_PANE_KINDS: readonly PaneKind[] = ['shell', 'changes', 'files', 'worktrees', 'artifacts'];
+// A workspace or project pane: Terminal | Files | Artifacts (075).
+const SCOPE_PANE_KINDS: readonly PaneKind[] = ['shell', 'files', 'artifacts'];
 // The pane's name in announcements and focus texts.
 function paneName(kind: PaneKind): string {
+  if (kind === 'artifacts') return STRINGS.artifacts.title;
   if (kind === 'changes') return STRINGS.changes.title;
   if (kind === 'worktrees') return STRINGS.worktrees.title;
   return kind === 'files' ? STRINGS.files.title : STRINGS.shell.title;
 }
 function paneHideLabel(kind: PaneKind): string {
+  if (kind === 'artifacts') return STRINGS.artifacts.hide;
   if (kind === 'changes') return STRINGS.changes.hide;
   if (kind === 'worktrees') return STRINGS.worktrees.hide;
   return kind === 'files' ? STRINGS.files.hide : STRINGS.shell.hide;
@@ -742,7 +748,8 @@ export function ProjectsView() {
   }
 
   function openShell(scope: ShellScopeDto, name: string, kind: PaneKind = 'shell') {
-    if (!shellOk(scope)) return;
+    // Artifacts live in the database, so the scope needs no directory (075).
+    if (kind !== 'artifacts' && !shellOk(scope)) return;
     if (scope.kind === 'session') {
       if (openSession?.id === scope.id && sessionLayoutNow !== null) {
         updateSessionLayout({ kind, shellShown: true });
@@ -814,8 +821,8 @@ export function ProjectsView() {
   function focusPaneContent(kind: PaneKind): void {
     setFocusRegion('pane');
     requestAnimationFrame(() => {
-      if (kind === 'files') {
-        document.querySelector<HTMLElement>('.files-tree [role="treeitem"][tabindex="0"]')?.focus();
+      if (kind === 'files' || kind === 'artifacts') {
+        document.querySelector<HTMLElement>('.files-tree [role="treeitem"][tabindex="0"], .artifacts-panel .files-panel__head button')?.focus();
       } else if (kind === 'worktrees') {
         document.querySelector<HTMLElement>('.worktrees-list .record:not([data-missing]) .record__main')?.focus();
       } else if (kind === 'changes') {
@@ -866,6 +873,7 @@ export function ProjectsView() {
   }
   function paneFocusText(kind: PaneKind): string {
     if (kind === 'worktrees') return STRINGS.switchFocus.worktrees;
+    if (kind === 'artifacts') return STRINGS.switchFocus.artifacts;
     return kind === 'changes' ? STRINGS.switchFocus.changes : kind === 'files' ? STRINGS.switchFocus.files : STRINGS.switchFocus.terminal;
   }
 
@@ -913,6 +921,15 @@ export function ProjectsView() {
     if (!acceptsHarnessDrop(e.dataTransfer.types)) return;
     e.preventDefault();
     // A drop with no resolvable path does nothing: no insertion, no focus change (041 D7).
+    if (e.dataTransfer.types.includes(ARTIFACT_DRAG_TYPE)) {
+      // Artifact references (075): inserted as text, separated by spaces, never with Enter.
+      const refs = parseDraggedRefs(e.dataTransfer.getData(ARTIFACT_DRAG_TYPE));
+      if (refs.length > 0) {
+        terminalRef.current?.paste(referenceText(refs));
+        focusHarness();
+      }
+      return;
+    }
     const paths = e.dataTransfer.types.includes(FILES_DRAG_TYPE)
       ? parseDraggedPaths(e.dataTransfer.getData(FILES_DRAG_TYPE))
       : osFilePaths(e.dataTransfer.files, (file) => window.seh.files.pathForFile(file));
@@ -943,9 +960,18 @@ export function ProjectsView() {
   }
   function canvasShellChord(kind: PaneKind): void {
     const target = canvasShellTargetNow();
-    if (target === null || (kind !== 'shell' && kind !== 'files')) return;
+    if (target === null || (kind !== 'shell' && kind !== 'files' && kind !== 'artifacts')) return;
     const project = projects.find((p) => p.id === (target.kind === 'workspace' ? target.projectId : target.id));
     if (!project) return;
+    if (kind === 'artifacts') {
+      if (target.kind === 'project') {
+        openShell({ kind: 'project', id: project.id }, project.name, 'artifacts');
+        return;
+      }
+      const wsTarget = workspaces.find((w) => w.id === target.id) ?? readWorkspaces[target.projectId]?.find((w) => w.id === target.id);
+      if (wsTarget) openShell({ kind: 'workspace', id: wsTarget.id }, wsTarget.name, 'artifacts');
+      return;
+    }
     if (!shellOk(target.kind === 'workspace' ? { kind: 'workspace', id: target.id } : { kind: 'project', id: target.id })) {
       toasts.show({ text: kind === 'files' ? STRINGS.files.noDirectory : STRINGS.shell.noDirectory, retry: null });
       return;
@@ -1274,6 +1300,8 @@ export function ProjectsView() {
       togglePaneKind('changes');
     } else if (action === 'worktrees') {
       togglePaneKind('worktrees');
+    } else if (action === 'artifacts') {
+      togglePaneKind('artifacts');
     } else if (action === 'switchFocus') {
       switchFocusPane();
     } else if (action === 'toggleSidePaneMode') {
@@ -2756,6 +2784,8 @@ export function ProjectsView() {
                               }}
                               onOpenInTerminal={(directory) => void openTerminalAt({ kind: 'session', id: openNow.id }, openNow.name, directory)}
                             />
+                          ) : sessionLayoutNow?.kind === 'artifacts' ? (
+                            <ArtifactsPanel key={`artifacts:${openNow.id}`} scope={{ kind: 'session', id: openNow.id }} mode="session" />
                           ) : sessionLayoutNow?.kind === 'changes' ? (
                             <SessionChangesPane
                               key={viewScopeKey({ kind: 'session', id: openNow.id }, viewWorktreeOf(openNow.id))}
@@ -2824,13 +2854,16 @@ export function ProjectsView() {
               name={shellView.name}
               hideLabel={STRINGS.shell.back}
               className="side-pane--full"
+              kinds={SCOPE_PANE_KINDS}
               onHide={hideShell}
               onKindChange={(kind) => {
                 setShellView((v) => (v === null || v.kind === kind ? v : { ...v, kind }));
                 focusPaneContent(kind);
               }}
             >
-              {shellView.kind === 'files' ? (
+              {shellView.kind === 'artifacts' ? (
+                <ArtifactsPanel key={`artifacts:${shellView.scope.kind}:${shellView.scope.id}`} scope={{ kind: shellView.scope.kind, id: shellView.scope.id }} mode="scope" />
+              ) : shellView.kind === 'files' ? (
                 <FilesPanel
                   scope={shellView.scope}
                   name={shellView.name}

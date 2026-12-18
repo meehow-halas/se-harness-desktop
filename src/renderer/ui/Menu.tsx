@@ -25,6 +25,9 @@ export interface MenuItem {
   // The menu stays open after the choice (zoom in and out).
   keepOpen?: boolean;
   disabled?: boolean;
+  // With `disabled`: the item stays focusable (aria-disabled) and is not run; `describedBy` names the element that says why.
+  softDisabled?: boolean;
+  describedBy?: string;
 }
 
 export interface Box {
@@ -137,11 +140,13 @@ export function Menu({ menu, label, items, header }: { menu: MenuState; label: s
                 id={item.key}
                 textValue={item.label}
                 aria-label={item.ariaLabel}
-                isDisabled={item.disabled}
+                isDisabled={item.disabled && !item.softDisabled}
+                aria-describedby={item.describedBy}
+                ref={item.softDisabled ? (el: HTMLDivElement | null) => el?.setAttribute('aria-disabled', 'true') : undefined}
                 aria-description={item.hint}
                 {...(item.hint ? { title: item.hint } : {})}
                 className={({ isFocused, isDisabled }) =>
-                  ['menu__item', item.danger ? 'menu__item--danger' : null, item.shortcut ? 'menu__item--shortcut' : null, isFocused ? 'is-focused' : null, isDisabled ? 'is-disabled' : null]
+                  ['menu__item', item.danger ? 'menu__item--danger' : null, item.shortcut ? 'menu__item--shortcut' : null, isFocused ? 'is-focused' : null, isDisabled || item.softDisabled ? 'is-disabled' : null]
                     .filter(Boolean)
                     .join(' ')
                 }

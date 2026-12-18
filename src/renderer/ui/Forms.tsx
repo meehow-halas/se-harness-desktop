@@ -1,6 +1,7 @@
 import type { KeyboardEvent, ReactNode, Ref, RefObject } from 'react';
 import {
   Checkbox as AriaCheckbox,
+  Switch as AriaSwitch,
   ComboBox as AriaComboBox,
   FieldError,
   Input,
@@ -260,5 +261,24 @@ export function PaletteInput(props: { label: string; value: string; onChange(val
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={onKeyDown}
     />
+  );
+}
+
+// An on/off switch (075): a native checkbox with the switch role inside a label. The caller gives the accessible name.
+export function Switch(props: { isSelected: boolean; onChange(value: boolean): void; 'aria-label': string; isDisabled?: boolean; busy?: boolean; excludeFromTabOrder?: boolean; className?: string }) {
+  return (
+    <AriaSwitch
+      isSelected={props.isSelected}
+      onChange={props.onChange}
+      isDisabled={props.isDisabled}
+      excludeFromTabOrder={props.excludeFromTabOrder}
+      aria-label={props['aria-label']}
+      aria-busy={props.busy ? true : undefined}
+      className={['switch', props.className].filter(Boolean).join(' ')}
+    >
+      <span className="switch__track" aria-hidden="true">
+        <span className="switch__thumb" />
+      </span>
+    </AriaSwitch>
   );
 }

@@ -79,6 +79,7 @@ import { hookHarnessName } from './status/adapters';
 import { AgentLinks } from './orchestration/agentLinks';
 import { ARTIFACT_COMMANDS, ArtifactCommands } from './artifacts/commands';
 import { ArtifactStore } from './artifacts/store';
+import { registerArtifactsIpc } from './artifacts/ipc';
 import { MAX_CHILDREN_KEY, OrchestrationCommands, clampMaxChildren } from './orchestration/commands';
 import { TurnStore, claudeLastReply, ompLastReply } from './orchestration/turns';
 import { type InputClassifier, WakeEngine, inputLineEmpty, parseInputClassifier, pasteInto, visiblePaneText } from './orchestration/wake';
@@ -468,6 +469,13 @@ async function bootstrap(): Promise<void> {
   // Artifacts (074): the tree-changed event goes to the window with the project.
   const artifacts = new ArtifactStore(db, {
     changed: (projectId) => mainWindow?.webContents.send(IPC.artifactsChanged, { projectId }),
+  });
+  registerArtifactsIpc(ipcMain, {
+    store: artifacts,
+    sessions: { get: (id) => sessions.get(id) },
+    profiles,
+    workspaces: { get: (id) => projects.getWorkspace(id) },
+    projects: { get: (id) => projects.getProject(id) },
   });
   const sessionOutput = new SessionOutputStore(db);
   // Workspace and project delete (014): the same steps per session; the project removal is one transaction.
