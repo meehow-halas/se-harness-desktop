@@ -1,7 +1,7 @@
 ---
 id: 075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle
 title: "Artifacts tab: tree, preview, drag to harness, context toggle"
-status: todo
+status: done
 type: feature
 depends: [074-feature-artifacts-scoped-markdown-store-and-sehd-artifact-commands]
 relates: [076-feature-artifacts-as-agent-context-start-instruction-and-injection, 077-feature-review-notes-on-artifact-previews, 078-feature-export-artifacts-as-md-or-zip, 031-browse-project-workspace-and-session-files-in-the-side-pane, 058-feature-session-review-notes-changes, 059-feature-session-review-notes-files]

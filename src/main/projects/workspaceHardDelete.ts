@@ -63,6 +63,8 @@ export function hardDeleteWorkspace(db: Db, workspaceId: string): { counts: Work
     db.prepare(`DELETE FROM session_turns WHERE session_id IN (${inWorkspace})`).run({ w: workspaceId });
     db.prepare(`DELETE FROM status_tokens WHERE session_id IN (${inWorkspace})`).run({ w: workspaceId });
     db.prepare('DELETE FROM usage_records WHERE workspace_id = ?').run(workspaceId);
+    // Artifacts (074) of the workspace and of its sessions.
+    db.prepare(`DELETE FROM artifacts WHERE (scope_kind = 'workspace' AND scope_id = @w) OR (scope_kind = 'session' AND scope_id IN (${inWorkspace}))`).run({ w: workspaceId });
     // Orchestrator links (016) reference sessions on both sides; they go before the sessions.
     db.prepare(`DELETE FROM agent_links WHERE child_id IN (${inWorkspace}) OR orchestrator_id IN (${inWorkspace})`).run({
       w: workspaceId,

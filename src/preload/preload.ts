@@ -132,6 +132,20 @@ const api: SehApi = {
   worktrees: {
     list: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.worktreesList, scope),
   },
+  artifacts: {
+    tree: (scope) => ipcRenderer.invoke(IPC.artifactsTree, scope),
+    read: (scope, ref) => ipcRenderer.invoke(IPC.artifactsRead, scope, ref),
+    setContext: (scope, ref, on, version) => ipcRenderer.invoke(IPC.artifactsSetContext, scope, ref, on, version),
+    contextState: (sessionId) => ipcRenderer.invoke(IPC.artifactsContextState, sessionId),
+    exportNodes: (scope, refs) => ipcRenderer.invoke(IPC.artifactsExport, scope, refs),
+    exportOwner: (owner) => ipcRenderer.invoke(IPC.artifactsExportOwner, owner),
+    exportCounts: (owners) => ipcRenderer.invoke(IPC.artifactsExportCounts, owners),
+    onChanged: (listener) => {
+      const wrapped = (_event: IpcRendererEvent, payload: { projectId: string }): void => listener(payload);
+      ipcRenderer.on(IPC.artifactsChanged, wrapped);
+      return () => ipcRenderer.removeListener(IPC.artifactsChanged, wrapped);
+    },
+  },
   files: {
     list: (scope: ShellScopeDto, relPath: string, worktree?: string | null) =>
       ipcRenderer.invoke(IPC.filesList, scope, relPath, worktree ?? null),

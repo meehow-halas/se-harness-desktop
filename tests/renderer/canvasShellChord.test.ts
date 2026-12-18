@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { projectMenuItems, workspaceMenuItems } from '../../src/renderer/projects/objectMenus';
 import { canvasShellTarget } from '../../src/renderer/projects/shortcutTargets';
 import { chordsFor, isMenuStateDto, menuItemEnabled, type MenuStateDto } from '../../src/shared/shortcuts';
@@ -30,6 +30,11 @@ describe('macOS menu on the canvas (079 R10f)', () => {
     expect(menuItemEnabled('files', { ...canvas, canvasShell: true })).toBe(true);
   });
 
+  it('enables Artifacts on the canvas only with a target (083)', () => {
+    expect(menuItemEnabled('artifacts', canvas)).toBe(false);
+    expect(menuItemEnabled('artifacts', { ...canvas, canvasShell: true })).toBe(true);
+  });
+
   it('keeps Back to canvas, Changes and Worktrees disabled on the canvas', () => {
     const withTarget = { ...canvas, canvasShell: true };
     expect(menuItemEnabled('backToCanvas', withTarget)).toBe(false);
@@ -54,5 +59,20 @@ describe('chords in the project and workspace menus (079 R10e)', () => {
 
   it('shows no chord when the platform is not given', () => {
     expect(workspaceMenuItems(() => undefined).find((i) => i.key === 'shell')?.shortcut).toBeUndefined();
+  });
+});
+
+describe('Browse artifacts in the project and workspace menus (083)', () => {
+  it.each(['mac', 'linux'] as const)('shows the %s Artifacts chord and stays enabled without a directory', (platform) => {
+    for (const make of [projectMenuItems, workspaceMenuItems]) {
+      const run = vi.fn();
+      const item = make(run, true, platform).find((i) => i.key === 'artifacts');
+      expect(item?.label).toBe('Browse artifacts');
+      expect(item?.shortcut).toBe(chordsFor('artifacts', platform)[0]);
+      expect(item?.disabled).toBeFalsy();
+      expect(item?.hint).toBeUndefined();
+      item?.onSelect();
+      expect(run).toHaveBeenCalledWith('artifacts');
+    }
   });
 });

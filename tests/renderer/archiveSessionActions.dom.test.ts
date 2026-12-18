@@ -37,6 +37,7 @@ async function render(element: ReactElement): Promise<void> {
 function fakeBridge(projects: Record<string, unknown>): void {
   const pending = () => new Promise<never>(() => undefined);
   (window as { seh?: unknown }).seh = {
+    artifacts: { exportCounts: async (owners: unknown[]) => owners.map(() => 1) },
     projects: { listWorkspaces: async () => [], ...projects },
     sessions: { onChanged: () => () => undefined, onAutoArchived: () => () => undefined },
     settings: { get: async (_key: string, fallback: unknown) => fallback, set: async () => undefined },
@@ -106,6 +107,16 @@ describe('archived session actions in the Archive tab (048)', () => {
     await renderArchive(groups(false));
     expect(button('Restore session Run 1')).toBeTruthy();
     expect(button('Delete session Run 1 permanently')).toBeTruthy();
+  });
+
+  it('078: the row has "Export artifacts of session" before Delete, also when Restore is hidden by an archived workspace', async () => {
+    for (const archivedWorkspace of [false, true]) {
+      await renderArchive(groups(archivedWorkspace));
+      const labels = Array.from(button('Export artifacts of session Run 1').parentElement?.querySelectorAll('button') ?? []).map((b) => b.getAttribute('aria-label'));
+      expect(labels.indexOf('Export artifacts of session Run 1')).toBeGreaterThanOrEqual(0);
+      expect(labels.indexOf('Export artifacts of session Run 1')).toBeLessThan(labels.indexOf('Delete session Run 1 permanently'));
+      expect(Boolean(document.querySelector('[aria-label="Export artifacts of workspace Main"]'))).toBe(archivedWorkspace);
+    }
   });
 
   it('a row in an archived workspace has Delete permanently but no Restore', async () => {

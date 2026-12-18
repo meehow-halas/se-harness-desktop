@@ -812,6 +812,27 @@ describe('harness status injection (009)', () => {
     expect(launch.command).toBe(profile({ builtIn: 'omp' }).resolvedPath);
   });
 
+  it('tells harnessArgs the id of the session being started and its workspace, the same id the row gets (076)', async () => {
+    const launches: HarnessLaunch[] = [];
+    const { svc } = makeService(
+      {
+        status: {
+          environment: () => ({}),
+          invalidate: () => undefined,
+          harnessArgs: (_builtIn, launch) => {
+            launches.push(launch);
+            return [];
+          },
+        },
+      },
+      { builtIn: 'claude-code' },
+    );
+    const input = baseInput({ STUB_SLEEP: '1' });
+    const session = await svc.start(input);
+    expect(launches[0].sessionId).toBe(session.id);
+    expect(launches[0].workspaceId).toBe(session.workspaceId);
+  });
+
   it('does not mark a session starting when tmux refused to create it', async () => {
     const started: string[] = [];
     const failingTmux = Object.assign(Object.create(tmuxServer) as TmuxServer, {

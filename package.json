@@ -1,6 +1,6 @@
 {
   "name": "se-harness-desktop",
-  "version": "0.20.0",
+  "version": "0.22.0",
   "private": true,
   "description": "Electron desktop app for running several AI agent sessions in parallel",
   "main": "dist/main/main.js",
@@ -28,6 +28,7 @@
     "@xterm/xterm": "6.0.0",
     "better-sqlite3": "13.2.0",
     "dompurify": "^3.5.1",
+    "fflate": "0.8.4",
     "highlight.js": "^11.12.0",
     "lucide-react": "1.88.0",
     "markdown-it": "^15.0.3",

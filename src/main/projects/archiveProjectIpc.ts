@@ -9,6 +9,7 @@ import { archiveProjectTree, listArchivedProjects, restoreProject, restoreWorksp
 import { hardDeleteProject, projectCounts } from './hardDelete';
 import { hardDeleteWorkspace, workspaceCounts } from './workspaceHardDelete';
 import type { ProjectStore } from './projectStore';
+import type { ArtifactStore } from '../artifacts/store';
 
 // Workspace soft delete, project archive/restore (019) and project hard delete over IPC (014). Sessions are stopped
 // and their output stored first.
@@ -29,6 +30,8 @@ export interface ProjectArchiveDeps {
   endShell?(scope: ShellScope): Promise<void>;
   // Tells the renderer that sessions and costs changed (028: the workspace's rows and usage are gone).
   changed?(): void;
+  // The artifact store (074): restore settles names, archive and delete emit the tree-changed event.
+  artifacts?: Pick<ArtifactStore, 'withRestore' | 'projectOfWorkspace' | 'notify'>;
 }
 
 // The folders whose .cursor/hooks.json may hold the app's entries: the directory of every Cursor workspace or Cursor
@@ -91,7 +94,9 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
     const at = deps.now();
     await deps.endShell?.({ kind: 'workspace', id: workspaceId });
     for (const session of deps.sessionsOf(workspaceId)) await archiveSession(deps.flow, session, at);
+    const projectId = deps.artifacts?.projectOfWorkspace(workspaceId) ?? null;
     if (!deps.projects.archiveWorkspace(workspaceId, at)) throw new Error(`Workspace ${workspaceId} does not exist`);
+    deps.artifacts?.notify(projectId);
     return null;
   });
 
@@ -107,12 +112,23 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
     await endShellsOf(deps, projectId, deps.projects.listWorkspaces(projectId).map((w) => w.id), sessions.map((s) => s.id));
     await stopRunning(deps, sessions, at, 'archived');
     for (const s of sessions) deps.forgetSession?.(s.id);
-    return archiveProjectTree(deps.db, projectId, at);
+    const archived = archiveProjectTree(deps.db, projectId, at);
+    deps.artifacts?.notify(projectId);
+    return archived;
   });
 
   // Restore (019): clears the timestamp of the project / workspace and of the sessions archived with it. No process starts.
-  ipc.handle(IPC.projectRestore, (_e, id: unknown) => restoreProject(deps.db, requireId(id, 'project')));
-  ipc.handle(IPC.workspaceRestore, (_e, id: unknown) => restoreWorkspace(deps.db, requireId(id, 'workspace')));
+  ipc.handle(IPC.projectRestore, (_e, id: unknown) => {
+    const projectId = requireId(id, 'project');
+    return deps.artifacts ? deps.artifacts.withRestore(projectId, () => restoreProject(deps.db, projectId)) : restoreProject(deps.db, projectId);
+  });
+  ipc.handle(IPC.workspaceRestore, (_e, id: unknown) => {
+    const workspaceId = requireId(id, 'workspace');
+    const projectId = deps.artifacts?.projectOfWorkspace(workspaceId) ?? null;
+    return deps.artifacts && projectId !== null
+      ? deps.artifacts.withRestore(projectId, () => restoreWorkspace(deps.db, workspaceId))
+      : restoreWorkspace(deps.db, workspaceId);
+  });
   ipc.handle(IPC.projectArchivedList, () => listArchivedProjects(deps.db));
 
   // Project (hard): the name must match exactly (surrounding spaces ignored). Running sessions stop and store their
@@ -132,7 +148,9 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
     // The rows go with the project, so their unread marks go too (011). Running ones were soft-deleted above.
     for (const w of deps.projects.listAllWorkspaces(projectId)) for (const s of deps.sessionsOf(w.id)) deps.forgetSession?.(s.id);
     for (const w of deps.projects.listAllWorkspaces(projectId)) for (const s of deps.sessionsOf(w.id)) deps.forgetNotes?.(s.id);
-    return { ...hardDeleteProject(deps.db, projectId), cursorDirectories };
+    const counts = hardDeleteProject(deps.db, projectId);
+    deps.artifacts?.notify(projectId);
+    return { ...counts, cursorDirectories };
   });
 
   // Workspace (hard, 028): only an archived workspace with no running session; refusals remove nothing. The ids are
@@ -142,7 +160,9 @@ export function registerProjectArchiveIpc(ipc: IpcHandleTarget, deps: ProjectArc
     const workspaceId = requireId(id, 'workspace');
     // Shells are ended in the archive step; a stray one is ended here too, before the rows go (029). A failure stops it.
     await deps.endShell?.({ kind: 'workspace', id: workspaceId });
+    const artifactProject = deps.artifacts?.projectOfWorkspace(workspaceId) ?? null;
     const { counts, sessionIds } = hardDeleteWorkspace(deps.db, workspaceId);
+    deps.artifacts?.notify(artifactProject);
     for (const sessionId of sessionIds) {
       deps.forgetSession?.(sessionId);
       deps.forgetNotes?.(sessionId);
