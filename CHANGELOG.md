@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- 076 follow-up (2026-12-18): The Artifacts tab compares the agent context again after the agent reads it with `sehd artifact context` and when the refresh button is pressed, so the "Agent context changed" notice clears
 - 076 (2026-12-18): The Artifacts tab no longer shows "Agent context changed since the session started" for changes the session's own agent made through `sehd artifact`, and `sehd artifact context` clears it; changes from outside (the `context` switch in the tab, another session) still show it, also in other running sessions
 
 ## [0.21.0] - 2026-12-18

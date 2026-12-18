@@ -635,7 +635,7 @@ export function ArtifactsPanel({
   return (
     <div className="files-panel artifacts-panel" ref={rootRef}>
       <div className="files-panel__head">
-        <Button type="button" iconOnly aria-label={STRINGS.artifacts.refresh} title={STRINGS.artifacts.refresh} className="icon-button compact" onPress={() => void load()}>
+        <Button type="button" iconOnly aria-label={STRINGS.artifacts.refresh} title={STRINGS.artifacts.refresh} className="icon-button compact" onPress={() => { void load(); refreshContext(); }}>
           <Icon name="refresh" />
         </Button>
         <Button

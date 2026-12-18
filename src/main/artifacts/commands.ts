@@ -48,6 +48,8 @@ export class ArtifactCommands {
     if (adopt && snapshots !== undefined && this.hasSnapshot(callerId, snapshots)) {
       try {
         adoptOwnChange(callerId, view, { store: this.ports.store, snapshots });
+        // A read changes no node, so no tree event follows: tell the pane to compare again.
+        if (isRead) this.ports.store.notify(view.projectId);
       } catch {
         // The snapshot stays as it was: the notice may show, which is the safe side.
       }

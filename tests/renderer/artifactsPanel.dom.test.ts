@@ -497,3 +497,16 @@ describe('Artifacts tree column explanations (081)', () => {
     expect(container.querySelector('.artifacts-columns')).toBeNull();
   });
 });
+
+describe('Artifacts pane refresh (078 follow-up)', () => {
+  it('the refresh button compares the agent context again, not only the tree', async () => {
+    let state: 'changed' | 'same' = 'changed';
+    contextState = () => state;
+    await render(panel());
+    expect(container.textContent).toContain('Agent context changed since the session started');
+    state = 'same';
+    await click(container.querySelector('button[aria-label="Refresh artifacts"]') as HTMLElement);
+    expect(container.textContent).not.toContain('Agent context changed since the session started');
+  });
+});
+

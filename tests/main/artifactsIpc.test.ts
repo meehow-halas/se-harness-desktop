@@ -195,6 +195,15 @@ describe('Artifacts pane IPC (075)', () => {
       expect(await state('s1')).toBe('changed');
     });
 
+    it('tells the pane to compare again after a read of the set, which changes no node and so sends no tree event', () => {
+      startSnapshot('s1', []);
+      const notified: (string | null)[] = [];
+      const real = store.notify.bind(store);
+      store.notify = (projectId: string | null): void => void (notified.push(projectId), real(projectId));
+      run('s1', 'artifact.context', {});
+      expect(notified).toEqual(['p1']);
+    });
+
     it('keeps the notice in another running session whose told context the agent change altered', async () => {
       const folder = store.list(VIEW_S1).find((n) => n.ref === 'artifact:/shared/') as { version: number };
       store.setContext(VIEW_S1, 'artifact:/shared/', true, folder.version);
