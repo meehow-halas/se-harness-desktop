@@ -5,6 +5,7 @@ import { isRecord } from '../orchestration/json';
 import { type Scope, type View, scopeOfWord } from './scope';
 import type { ArtifactStore } from './store';
 import { buildAgentContext } from './agentContext';
+import { adoptOwnChange, matchesSnapshot, snapshotKey, type SnapshotStore } from './contextTracker';
 
 // The `sehd artifact` commands (074) behind the status socket. The caller is the session of the token; its view
 // (project, workspace, session) decides what it sees. Content arrives base64-encoded (sehd reads it from stdin), so
@@ -14,6 +15,8 @@ export interface ArtifactPorts {
   profiles: { get(id: string): HarnessProfile | null };
   workspaces: { get(id: string): { id: string; projectId: string; deletedAt: string | null } | null };
   store: ArtifactStore;
+  // The start snapshots of the agent context (076); without it own changes are not tracked.
+  snapshots?: SnapshotStore;
 }
 
 export const ARTIFACT_COMMANDS: ReadonlySet<string> = new Set([
@@ -28,11 +31,44 @@ export const ARTIFACT_COMMANDS: ReadonlySet<string> = new Set([
   'artifact.delete',
 ]);
 
+// The commands that change the tree or a flag (the reads and `artifact.context` without arguments do not).
+const CHANGING: ReadonlySet<string> = new Set(['artifact.create', 'artifact.write', 'artifact.move', 'artifact.scope', 'artifact.context', 'artifact.delete']);
+
 export class ArtifactCommands {
   constructor(private readonly ports: ArtifactPorts) {}
 
   handle(callerId: string, name: string, payload: unknown): unknown {
     const view = this.viewOf(callerId);
+    const snapshots = this.ports.snapshots;
+    // `artifact.context` without arguments reads the current set: the agent then knows all of it. A change is adopted only
+    // when the session was up to date before it, so an outside change still waiting stays reported.
+    const isRead = name === 'artifact.context' && (!isRecord(payload) || (payload.ref === undefined && payload.on === undefined));
+    const adopt = snapshots !== undefined && (isRead || (CHANGING.has(name) && this.upToDate(callerId, view)));
+    const result = this.run(view, name, payload);
+    if (adopt && snapshots !== undefined && this.hasSnapshot(callerId, snapshots)) {
+      try {
+        adoptOwnChange(callerId, view, { store: this.ports.store, snapshots });
+      } catch {
+        // The snapshot stays as it was: the notice may show, which is the safe side.
+      }
+    }
+    return result;
+  }
+
+  // Sessions without a start snapshot (the context could not be read at start) get none now either.
+  private hasSnapshot(callerId: string, snapshots: SnapshotStore): boolean {
+    return typeof snapshots.get(snapshotKey(callerId)) === 'string';
+  }
+
+  private upToDate(callerId: string, view: View): boolean {
+    try {
+      return matchesSnapshot(callerId, view, { store: this.ports.store, snapshots: this.ports.snapshots as SnapshotStore });
+    } catch {
+      return false;
+    }
+  }
+
+  private run(view: View, name: string, payload: unknown): unknown {
     const p = isRecord(payload) ? payload : {};
     const store = this.ports.store;
     switch (name) {

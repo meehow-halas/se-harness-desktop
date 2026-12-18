@@ -15,6 +15,10 @@
 - 076-feature-artifacts-as-agent-context-start-instruction-and-injection (2026-12-18): Artifacts as agent context: start instruction and injection via --append-system-prompt, sehd artifact context, tab notice
 - 075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle (2026-12-18): Artifacts tab: read-only tree, preview, drag/Copy reference of artifact: references, context toggle, Cmd/Ctrl+Shift+A
 
+### Fixed
+
+- 076 (2026-12-18): The Artifacts tab no longer shows "Agent context changed since the session started" for changes the session's own agent made through `sehd artifact`, and `sehd artifact context` clears it; changes from outside (the `context` switch in the tab, another session) still show it, also in other running sessions
+
 ## [0.21.0] - 2026-12-18
 
 ### Added

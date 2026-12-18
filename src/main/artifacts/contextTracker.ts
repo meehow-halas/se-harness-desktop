@@ -15,7 +15,7 @@ export interface ContextLaunch {
   workspaceId?: string;
 }
 
-const snapshotKey = (sessionId: string): string => `artifacts.context.${sessionId}`;
+export const snapshotKey = (sessionId: string): string => `artifacts.context.${sessionId}`;
 
 export function startContextArgs(
   builtIn: string | null,
@@ -49,6 +49,19 @@ export function contextState(sessionId: string, view: View, deps: { store: Artif
   const snapshot = deps.snapshots.get(snapshotKey(sessionId));
   if (typeof snapshot !== 'string') return 'none';
   return buildAgentContext(deps.store.activeContext(view)).digest === snapshot ? 'same' : 'changed';
+}
+
+// The session's snapshot still equals what its view has now (false without a snapshot).
+export function matchesSnapshot(sessionId: string, view: View, deps: { store: ArtifactStore; snapshots: SnapshotStore }): boolean {
+  const snapshot = deps.snapshots.get(snapshotKey(sessionId));
+  return typeof snapshot === 'string' && buildAgentContext(deps.store.activeContext(view)).digest === snapshot;
+}
+
+// A change the session's own agent made through `sehd artifact` is known to it: the snapshot moves to the new state,
+// but only when the session was up to date before the change, so an outside change still waiting stays reported.
+// Other sessions keep their snapshots, so a change that alters what they were told still shows there.
+export function adoptOwnChange(sessionId: string, view: View, deps: { store: ArtifactStore; snapshots: SnapshotStore }): void {
+  deps.snapshots.set(snapshotKey(sessionId), buildAgentContext(deps.store.activeContext(view)).digest);
 }
 
 export function forgetContextSnapshot(snapshots: SnapshotStore, sessionId: string): void {

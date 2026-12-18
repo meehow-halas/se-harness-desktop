@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildAgentContext } from '../../src/main/artifacts/agentContext';
+import { ArtifactCommands } from '../../src/main/artifacts/commands';
 import { registerArtifactsIpc } from '../../src/main/artifacts/ipc';
 import { ArtifactStore } from '../../src/main/artifacts/store';
 import type { View } from '../../src/main/artifacts/scope';
@@ -135,5 +136,87 @@ describe('Artifacts pane IPC (075)', () => {
     expect(await state('s6')).toBe('none');
     db.prepare(`UPDATE sessions SET status = 'exited' WHERE id = 's1'`).run();
     expect(await state('s1')).toBe('none');
+  });
+
+  // The agent's own changes through `sehd artifact` are known to it: no notice for them (076 fix); outside changes still show.
+  describe('own changes of the session agent', () => {
+    const state = (id: string): Promise<unknown> => Promise.resolve(handlers.get(IPC.artifactsContextState)?.({}, id));
+    let agent: ArtifactCommands;
+    const run = (session: string, name: string, payload: Record<string, unknown>): unknown => agent.handle(session, name, payload);
+    const V_S3: View = { projectId: 'p1', workspaceId: 'w2', sessionId: 's3' };
+    const activeOf = (view: View) => store.activeContext(view);
+    const b64 = (text: string): string => Buffer.from(text).toString('base64');
+
+    beforeEach(() => {
+      agent = new ArtifactCommands({
+        sessions: new SessionStore(db),
+        profiles: { get: (id) => PROFILES.get(id) ?? null },
+        workspaces: { get: (id) => (id === 'w1' || id === 'w2' ? { id, projectId: 'p1', deletedAt: null } : null) },
+        store,
+        snapshots: { get: (k) => snapshots.get(k), set: (k, v) => void snapshots.set(k, v), delete: (k) => void snapshots.delete(k) },
+      });
+    });
+
+    it('shows no notice after the agent turned the flag on, edited an active file, moved and deleted it', async () => {
+      startSnapshot('s1', []);
+      const folder = store.list(VIEW_S1).find((n) => n.ref === 'artifact:/shared/') as { version: number };
+      run('s1', 'artifact.context', { ref: 'artifact:/shared/', on: true, version: folder.version });
+      expect(await state('s1')).toBe('same');
+      const plan = store.read(VIEW_S1, 'artifact:/shared/plan.md');
+      run('s1', 'artifact.write', { ref: 'artifact:/shared/plan.md', content_b64: b64('# Plan rewritten by the agent'), version: plan.version });
+      expect(await state('s1')).toBe('same');
+      run('s1', 'artifact.create', { ref: 'artifact:/shared/new.md', content_b64: b64('fresh') });
+      expect(await state('s1')).toBe('same');
+      run('s1', 'artifact.move', { ref: 'artifact:/shared/new.md', dest: 'artifact:/top.md', version: 1 });
+      run('s1', 'artifact.delete', { ref: 'artifact:/top.md', version: 2 });
+      expect(await state('s1')).toBe('same');
+      expect(activeOf(VIEW_S1).map((a) => a.ref)).toEqual(['artifact:/shared/mine.md', 'artifact:/shared/plan.md']);
+    });
+
+    it('still shows the notice for a change from outside, and keeps it when the agent changes something after it', async () => {
+      startSnapshot('s1', []);
+      const folder = store.list(VIEW_S1).find((n) => n.ref === 'artifact:/shared/') as { version: number };
+      // The user turns the flag on in the tab (store call, not through the agent).
+      store.setContext(VIEW_S1, 'artifact:/shared/', true, folder.version);
+      expect(await state('s1')).toBe('changed');
+      const plan = store.read(VIEW_S1, 'artifact:/shared/plan.md');
+      run('s1', 'artifact.write', { ref: 'artifact:/shared/plan.md', content_b64: b64('# agent edit'), version: plan.version });
+      expect(await state('s1')).toBe('changed');
+    });
+
+    it('clears the notice when the agent reads the current set with `artifact context`', async () => {
+      startSnapshot('s1', []);
+      const folder = store.list(VIEW_S1).find((n) => n.ref === 'artifact:/shared/') as { version: number };
+      store.setContext(VIEW_S1, 'artifact:/shared/', true, folder.version);
+      expect(await state('s1')).toBe('changed');
+      run('s1', 'artifact.context', {});
+      expect(await state('s1')).toBe('same');
+      store.setContext(VIEW_S1, 'artifact:/shared/', false, folder.version + 1);
+      expect(await state('s1')).toBe('changed');
+    });
+
+    it('keeps the notice in another running session whose told context the agent change altered', async () => {
+      const folder = store.list(VIEW_S1).find((n) => n.ref === 'artifact:/shared/') as { version: number };
+      store.setContext(VIEW_S1, 'artifact:/shared/', true, folder.version);
+      startSnapshot('s1', activeOf(VIEW_S1));
+      startSnapshot('s3', activeOf(V_S3));
+      expect(await state('s3')).toBe('same');
+      const plan = store.read(VIEW_S1, 'artifact:/shared/plan.md');
+      run('s1', 'artifact.write', { ref: 'artifact:/shared/plan.md', content_b64: b64('# changed for both'), version: plan.version });
+      expect(await state('s1')).toBe('same');
+      expect(await state('s3')).toBe('changed');
+    });
+
+    it('does not start tracking for a session without a snapshot, and a refused command changes nothing', async () => {
+      expect(await state('s1')).toBe('none');
+      run('s1', 'artifact.create', { ref: 'artifact:/solo.md', content_b64: b64('x') });
+      expect(snapshots.has('artifacts.context.s1')).toBe(false);
+      expect(await state('s1')).toBe('none');
+      expect(() => run('s6', 'artifact.create', { ref: 'artifact:/cur.md', content_b64: b64('x') })).toThrow(/not enabled/);
+      expect(snapshots.has('artifacts.context.s6')).toBe(false);
+      startSnapshot('s1', []);
+      expect(() => run('s1', 'artifact.write', { ref: 'artifact:/shared/plan.md', content_b64: b64('y'), version: 999 })).toThrow();
+      expect(await state('s1')).toBe('same');
+    });
   });
 });

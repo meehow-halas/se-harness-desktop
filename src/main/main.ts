@@ -593,7 +593,7 @@ async function bootstrap(): Promise<void> {
     },
   });
   // The `sehd artifact` commands (074) run on the same socket and token: the caller's view decides what they see.
-  const artifactCommands = new ArtifactCommands({ sessions, profiles, workspaces: { get: (id) => projects.getWorkspace(id) }, store: artifacts });
+  const artifactCommands = new ArtifactCommands({ sessions, profiles, workspaces: { get: (id) => projects.getWorkspace(id) }, store: artifacts, snapshots: uiState });
   statusRouter.onRequest((request) =>
     ARTIFACT_COMMANDS.has(request.name)
       ? artifactCommands.handle(request.sessionId, request.name, request.payload)
