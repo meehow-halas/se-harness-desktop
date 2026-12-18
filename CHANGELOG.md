@@ -8,6 +8,10 @@
 
 - 079-feature-focus-aware-side-pane-shortcuts (2026-12-18): Focus-aware side pane chords and Cmd+W, canvas Terminal/Files chords, chord labels in object menus, subtle focus region indicator (0.20.0)
 
+### Fixed
+
+- 073-bug-session-auto-name-never-tag-markup (2026-12-18): A session's automatic name is never taken from tag markup: a closing tag with attributes (`</pasted_content id="22ee">`) closes its block, lines made only of tags are skipped, and the user's own words outside tag blocks win over text inside them (0.20.0)
+
 ## [0.19.0] - 2026-12-16
 
 ### Added

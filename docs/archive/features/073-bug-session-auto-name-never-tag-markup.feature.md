@@ -1,7 +1,7 @@
 ---
 id: 073-bug-session-auto-name-never-tag-markup
 title: Session auto name never taken from tag markup
-status: todo
+status: done
 type: bug
 depends: []
 relates: [038-sidebar-session-naming-and-side-pane-ux-fixes]
