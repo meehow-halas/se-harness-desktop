@@ -13,6 +13,9 @@ export interface PaneInfo {
   pid: number | null;
   dead: boolean;
   deadStatus: number | null;
+  // The harness was killed by a signal: it has no exit status. A dead pane with neither is not settled yet: tmux
+  // sets pane_dead when the pty closes, and the exit status only once it has reaped the process.
+  deadSignalled: boolean;
   // tmux pane id (`%12`): unique on the server, so an event of a replaced pane can be told apart (036). Null: unknown.
   paneId: string | null;
 }
@@ -96,7 +99,7 @@ export class TmuxServer {
   // tmux turns tabs in -F output into "_", so fields are separated by "|" (generated session names never contain it).
   // null when tmux did not answer (same meaning as sessionNames).
   async panes(): Promise<PaneInfo[] | null> {
-    const r = await this.run(['list-panes', '-a', '-F', '#{session_name}|#{pane_pid}|#{pane_dead}|#{pane_dead_status}|#{pane_id}']);
+    const r = await this.run(['list-panes', '-a', '-F', '#{session_name}|#{pane_pid}|#{pane_dead}|#{pane_dead_status}|#{pane_id}|#{pane_dead_signal}']);
     // No server on this socket yet is "no panes", not "tmux did not answer" (same rule as serverState).
     if (r.code !== 0 && /no server running|error connecting to .*No such file or directory/.test(r.stderr)) return [];
     if (r.code !== 0) return null;
@@ -104,12 +107,13 @@ export class TmuxServer {
       .split('\n')
       .filter((line) => line !== '')
       .map((line) => {
-        const [sessionName = '', pid = '', dead = '', status = '', paneId = ''] = line.split('|');
+        const [sessionName = '', pid = '', dead = '', status = '', paneId = '', signal = ''] = line.split('|');
         return {
           sessionName,
           pid: /^\d+$/.test(pid) ? Number(pid) : null,
           dead: dead === '1',
           deadStatus: /^\d+$/.test(status) ? Number(status) : null,
+          deadSignalled: signal !== '',
           paneId: /^%\d+$/.test(paneId) ? paneId : null,
         };
       });

@@ -38,6 +38,8 @@ export interface SessionServiceDeps {
   signal?: (pid: number, signal: NodeJS.Signals) => void;
   // How long End session waits for the pane to die after each signal.
   endGraceMs?: Readonly<Record<'term' | 'hup' | 'kill', number>>;
+  // How long a dead pane without an exit status is waited for before its row ends without a code (default 2 s).
+  unsettledPaneMs?: number;
   // The status endpoint (008): a session's variables and its tokens. Optional: without it sessions start as before.
   status?: SessionStatusPort;
   // The tmux `window-style` of the app theme at the time of a start (017). Optional.
@@ -109,6 +111,9 @@ const PASSED_ENV_KEYS = (key: string): boolean => key === 'PATH' || key === 'LAN
 // A harness gets time to stop cleanly on SIGTERM. An interactive shell ignores it but exits on SIGHUP.
 const END_GRACE_MS = { term: 5000, hup: 2000, kill: 2000 } as const;
 const END_POLL_MS = 50;
+// How long end() waits for tmux to report the exit status of the pane it stopped.
+const END_SETTLE_MS = 5000;
+const UNSETTLED_PANE_MS = 2000;
 
 // The pane a resumed session runs in (036). Its pid, not its id, identifies it: a restarted tmux server reuses ids (%0).
 interface ResumedPane {
@@ -132,6 +137,8 @@ export class SessionService {
   // Once a name is here, only pane-died events of that exact pane end its row; a session-closed (from the replaced
   // session, which carries no pane id) never does. Reconciliation still finds a lost or dead resumed session.
   private readonly resumedPanes = new Map<string, ResumedPane | null>();
+  // When reconciliation first saw each running session's pane dead without an exit status (by session id).
+  private readonly unsettledSince = new Map<string, number>();
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.now = deps.now ?? (() => new Date().toISOString());
@@ -318,10 +325,16 @@ export class SessionService {
     throw new Error('The process is still running, or tmux did not confirm that it stopped.');
   }
 
-  // The pane is gone or dead, but its exit event may not be drained yet. A row left running would be invisible to
-  // reconciliation once the caller archives it (listLive skips archived rows), so it is recorded here.
+  // The pane is gone or dead, but its exit event may not be drained yet, or tmux may not have read the exit status of
+  // a pane that just died. A row left running would be invisible to reconciliation once the caller archives it
+  // (listLive skips archived rows), so it is recorded here: reconciled until it ends, for a short while.
   private async settledAfterStop(id: string): Promise<Session> {
-    if (this.require(id).status === 'running') await this.reconcile();
+    const deadline = Date.now() + END_SETTLE_MS;
+    while (this.require(id).status === 'running') {
+      await this.reconcile();
+      if (this.require(id).status !== 'running' || Date.now() >= deadline) break;
+      await new Promise((resolve) => setTimeout(resolve, END_POLL_MS));
+    }
     return this.require(id);
   }
 
@@ -531,6 +544,16 @@ export class SessionService {
       }
       const pane = panes.find((p) => p.sessionName === session.tmuxName);
       if (session.status === 'running' && pane?.dead) {
+        // tmux sets pane_dead when the pty closes and the exit status when it has reaped the process. Between the two
+        // the status is unknown: the row waits for the pane-died event or the next reconciliation. tmux 3.4 on Linux
+        // sometimes never records a status (a fast-exiting process under load: dead, no status, no signal): after the
+        // wait the row ends without a code, as it must not stay running for good.
+        if (pane.deadStatus === null && !pane.deadSignalled) {
+          const since = this.unsettledSince.get(session.id) ?? Date.now();
+          this.unsettledSince.set(session.id, since);
+          if (Date.now() - since < (this.deps.unsettledPaneMs ?? UNSETTLED_PANE_MS)) continue;
+        }
+        this.unsettledSince.delete(session.id);
         this.endRow(session.id, { exitCode: pane.deadStatus, exitReason: session.killRequested ? 'killed' : null });
       }
     }
