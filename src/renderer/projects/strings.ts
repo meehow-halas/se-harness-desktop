@@ -54,6 +54,7 @@ export const STRINGS = {
     files: 'Focus: Files',
     changes: 'Focus: Changes',
     worktrees: 'Focus: Worktrees',
+    artifacts: 'Focus: Artifacts',
   },
   shell: {
     open: 'Open shell',
@@ -107,6 +108,64 @@ export const STRINGS = {
     change: 'Change',
     target: (branch: string, path: string): string => `Target: ${branch} in ${path}`,
     locked: 'This worktree is locked',
+  },
+  // The Artifacts pane (075): the agents' kept notes, plans and reports, read-only.
+  artifacts: {
+    title: 'Artifacts',
+    region: (name: string): string => `Artifacts: ${name}`,
+    hide: 'Hide artifacts',
+    browse: 'Browse artifacts',
+    treeLabel: 'Artifact tree',
+    refresh: 'Refresh artifacts',
+    loading: 'Loading artifacts…',
+    empty: 'No artifacts yet. Ask the agent to keep a note, plan or report here.',
+    noSelection: 'Select an artifact to preview it.',
+    removed: 'This artifact was removed.',
+    cantRead: (reason: string): string => `Can't read the artifacts. ${reason}`,
+    retry: 'Retry',
+    unsupported: 'References need Claude Code or omp. Browsing and preview still work.',
+    copyReference: 'Copy reference',
+    copied: 'Reference copied',
+    copyFailed: 'Could not copy reference',
+    contextSwitch: (name: string): string => `Include in agent context: ${name}`,
+    contextChanged: 'Artifact changed. Reloaded.',
+    viaParent: (parent: string): string => `Included through the parent folder ${parent}`,
+    agentContextChangedTitle: 'Agent context changed since the session started',
+    // `{command}` is shown in monospace.
+    agentContextChangedBody: 'This session received the context at start. Changes are not applied automatically. Ask the agent to run {command} to refresh.',
+    agentContextError: 'Could not read the artifact context.',
+    menuLabel: 'Artifact actions',
+    scopeBadge: { project: 'Project', workspace: 'Workspace', session: 'Session' } as const,
+    // Context switch tooltip (081) and scope icon texts (084): tooltip and accessible name of the icon.
+    contextHelp: 'An agent receives this artifact when its session starts. Changes do not apply to sessions already running.',
+    scopeVisibleTo: {
+      project: 'Project: visible to the whole project',
+      workspace: 'Workspace: visible in this workspace and its sessions',
+      session: 'Session: visible only in this session',
+    } as const,
+    ownerTitle: (scope: string, owner: string): string => (owner === '' ? scope : `${scope}: ${owner}`),
+    scopeIconTitle: (text: string, owner: string): string => (owner === '' ? text : `${text} (${owner})`),
+    selectedCount: (n: number): string => `${n} items`,
+    previewLabel: 'Artifact preview',
+    previewError: (reason: string): string => `Can't read this artifact. ${reason}`,
+    // Export (078).
+    exportFile: 'Export as .md…',
+    exportFolder: 'Export folder as .zip…',
+    exportItems: (n: number): string => `Export ${n} items as .zip…`,
+    exportAll: 'Export all visible…',
+    exporting: 'Exporting…',
+    nothingToExport: 'Nothing to export',
+    exported: (name: string): string => `Exported to ${name}`,
+    exportFailed: (reason: string): string => `Export failed: ${reason}`,
+    tryAgain: 'Try again',
+    exportArtifacts: 'Export artifacts…',
+    exportTitle: 'Export artifacts',
+    exportArtifactsOf: (name: string): string => `Export artifacts of ${name}`,
+    exportArtifactsOfWorkspace: (name: string): string => `Export artifacts of workspace ${name}`,
+    exportArtifactsOfSession: (name: string): string => `Export artifacts of session ${name}`,
+    noArtifactsToExport: 'No artifacts to export',
+    exportBusy: 'Another export is already running',
+    exportFailedRow: (name: string, reason: string): string => `Could not export the artifacts of "${name}". ${reason}`,
   },
   // The Worktrees pane (051): the git worktrees of the session's repository, read-only.
   worktrees: {
@@ -168,6 +227,17 @@ export const STRINGS = {
     saveFailed: 'Notes could not be saved',
     changedRefresh: 'Changed, refresh',
     codeChanged: 'Code changed',
+    // 077: the state of an artifact note whose text is no longer found; Insert without references (D3, D5, D6, D7).
+    artifactChanged: 'Artifact text changed',
+    artifactNotFound: 'Artifact not found',
+    insertNeedsReferences: 'References need Claude Code or omp.',
+    artifactMarkerLabel: (nums: number[], text: string): string => {
+      if (nums.length > 1) return `Notes ${nums.join(', ')} on this line`;
+      const first = text.split('\n')[0];
+      const chars = Array.from(first);
+      const cut = chars.length > 40 ? `${chars.slice(0, 40).join('')}…` : first;
+      return cut === '' ? `Note ${nums[0]}` : `Note ${nums[0]}: ${cut}`;
+    },
     fileNotFound: 'File not found',
     jumpOutside: 'Outside the session folder: not opened here',
     fileNotes: (n: number): string => (n === 1 ? '1 review note' : `${n} review notes`),

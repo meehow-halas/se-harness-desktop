@@ -1,6 +1,7 @@
-import type { KeyboardEvent, ReactNode, Ref, RefObject } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import {
   Checkbox as AriaCheckbox,
+  Switch as AriaSwitch,
   ComboBox as AriaComboBox,
   FieldError,
   Input,
@@ -260,5 +261,45 @@ export function PaletteInput(props: { label: string; value: string; onChange(val
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={onKeyDown}
     />
+  );
+}
+
+// An on/off switch (075): a native checkbox with the switch role inside a label. The caller gives the accessible name.
+export function Switch(props: {
+  isSelected: boolean;
+  onChange(value: boolean): void;
+  'aria-label': string;
+  isDisabled?: boolean;
+  busy?: boolean;
+  excludeFromTabOrder?: boolean;
+  className?: string;
+  // Looks and answers as disabled (aria-disabled) but stays focusable, and changes nothing; `describedBy` gives the reason.
+  softDisabled?: boolean;
+  describedBy?: string;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  // React Aria's Switch does not pass aria-disabled to its input, so it is set on the element (the switch stays focusable).
+  useEffect(() => {
+    const input = inputRef.current;
+    if (input === null) return;
+    if (props.softDisabled) input.setAttribute('aria-disabled', 'true');
+    else input.removeAttribute('aria-disabled');
+  }, [props.softDisabled]);
+  return (
+    <AriaSwitch
+      inputRef={inputRef}
+      isSelected={props.isSelected}
+      onChange={props.softDisabled ? () => undefined : props.onChange}
+      isDisabled={props.isDisabled}
+      excludeFromTabOrder={props.excludeFromTabOrder}
+      aria-label={props['aria-label']}
+      aria-describedby={props.describedBy}
+      aria-busy={props.busy ? true : undefined}
+      className={['switch', props.softDisabled ? 'is-soft-disabled' : null, props.className].filter(Boolean).join(' ')}
+    >
+      <span className="switch__track" aria-hidden="true">
+        <span className="switch__thumb" />
+      </span>
+    </AriaSwitch>
   );
 }

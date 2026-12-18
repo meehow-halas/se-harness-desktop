@@ -1876,6 +1876,7 @@ button.archive-restore {
 /* The footer stays at the bottom of its pane while the list is still loading or empty. */
 .review-bar { border-top: 1px solid var(--color-border); background: var(--color-surface); margin-top: auto; }
 .review-bar__line { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h-sm); padding: var(--space-1) var(--space-2); }
+.review-bar__line [aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .review-bar__count { color: var(--color-muted); }
 .review-bar__message { margin-left: auto; color: var(--color-muted); }
 .review-bar__message--blocked { color: var(--color-error); }
@@ -1936,3 +1937,109 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 .worktree-select .select { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; }
 .worktree-select .select__trigger { width: 100%; min-height: var(--control-h-sm); padding: 0 var(--control-pad-sm); font: var(--text-caption); gap: var(--space-1); }
 .worktree-select .select__chevron { width: var(--icon-sm); height: var(--icon-sm); }
+
+/* Focus region indicator (079 D1–D5): a 2px accent line on the top edge of the active region in Split, the pane bar or
+   the harness area. Absolutely positioned, so it takes no space; present on one region, absent on the other. Purely
+   visual: not focusable, not announced. */
+.open-view__body[data-focus-region] > .open-view__session,
+.open-view__body[data-focus-region] .side-pane__bar--tabs {
+  position: relative;
+}
+
+.open-view__body[data-focus-region] > .open-view__session::before,
+.open-view__body[data-focus-region] .side-pane__bar--tabs::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: 2px;
+  background: var(--color-accent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 100ms linear;
+}
+
+.open-view__body[data-focus-region='harness'] > .open-view__session::before,
+.open-view__body[data-focus-region='pane'] .side-pane__bar--tabs::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .open-view__body[data-focus-region] > .open-view__session::before,
+  .open-view__body[data-focus-region] .side-pane__bar--tabs::before {
+    transition: none;
+  }
+}
+
+/* Artifacts pane (075, 084): a scope icon (shape per scope, colour only reinforces it) sits at the end of the row, then
+   the context switch. */
+.artifact-scope {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-inline-start: auto;
+}
+.artifact-scope--project { color: var(--color-accent); }
+.artifact-scope--workspace { color: var(--color-working); }
+.artifact-scope--session { color: var(--color-idle); }
+.files-preview__placeholder,
+.files-panel__empty {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--color-muted);
+}
+.files-panel__notice {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-width: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  justify-content: center;
+  cursor: pointer;
+}
+.switch.is-soft-disabled,
+.switch[data-disabled] {
+  cursor: default;
+  opacity: 0.6;
+}
+.switch__track {
+  display: inline-flex;
+  align-items: center;
+  width: calc(var(--icon-sm) * 2);
+  height: var(--icon-sm);
+  padding: var(--space-1);
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+}
+.switch__thumb {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-muted);
+}
+.switch[data-selected] .switch__track {
+  background: var(--color-selected);
+  border-color: var(--color-accent);
+  justify-content: flex-end;
+}
+.switch[data-selected] .switch__thumb {
+  background: var(--color-accent);
+}
+.switch[data-focus-visible] .switch__track {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+/* Export (078): the helper text next to a toolbar button that has nothing to export. */
+.files-panel__head-hint {
+  margin-inline-start: var(--space-2);
+  color: var(--color-muted);
+  font: var(--text-caption);
+}

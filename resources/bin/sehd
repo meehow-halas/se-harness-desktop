@@ -18,7 +18,13 @@ usage() {
     'usage: sehd session start --prompt TEXT [--name NAME] [--harness PROFILE_ID] [--model MODEL]' \
     '       sehd session list' \
     '       sehd session get ID' \
-    '       sehd session wait [--timeout SECONDS]' >&2
+    '       sehd session wait [--timeout SECONDS]' \
+    '       sehd artifact list [REF] | find TEXT | read REF' \
+    '       sehd artifact create REF [--folder] [--scope project|workspace|session]   (file content on stdin)' \
+    '       sehd artifact write REF --version N   (content on stdin)' \
+    '       sehd artifact move REF DEST --version N | scope REF SCOPE --version N [--cascade]' \
+    '       sehd artifact context on|off REF --version N | delete REF --version N [--recursive]' \
+    '       sehd artifact context   (the active artifacts: instruction content and overflow list)' >&2
   exit 2
 }
 
@@ -84,6 +90,89 @@ group="$1"
 verb="$2"
 shift 2
 
+# artifact (074): the artifact tree commands. File content comes from stdin (sent base64-encoded, so the app can check
+# the UTF-8), never from an argument. A change to an existing node carries the version that was read (--version N).
+artifact_main() {
+  local ref='' dest='' scopeword='' onoff='' version='' folder=no cascade=no recursive=no scope_given=no
+  local -a pos=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --folder) folder=yes ;;
+      --cascade) cascade=yes ;;
+      --recursive) recursive=yes ;;
+      --scope) [ "$#" -ge 2 ] || usage; scopeword="$2"; scope_given=yes; shift ;;
+      --version)
+        [ "$#" -ge 2 ] || usage
+        case "$2" in ''|*[!0-9]*) fail 'version must be a whole number' 2 ;; esac
+        [ "${#2}" -le 9 ] || fail 'version is too large' 2
+        version=$((10#$2)); shift ;;
+      --*) usage ;;
+      *) pos+=("$1") ;;
+    esac
+    shift
+  done
+  need_version() { [ -n "$version" ] || fail 'this change needs the version you read: pass --version N' 2; }
+  read_stdin() {
+    [ -t 0 ] && fail 'content comes from stdin' 2
+    # One byte more than the limit, so the app can refuse an oversized content with its reason.
+    CONTENT_B64=$(head -c 262145 | base64 | tr -d '\n')
+  }
+  local payload
+  case "$verb" in
+    list)
+      [ "${#pos[@]}" -le 1 ] || usage
+      payload='{}'
+      [ "${#pos[@]}" -eq 1 ] && payload="{\"ref\":$(json_str "${pos[0]}")}"
+      request 'artifact.list' "$payload" ;;
+    find)
+      [ "${#pos[@]}" -eq 1 ] || usage
+      request 'artifact.find' "{\"text\":$(json_str "${pos[0]}")}" ;;
+    read)
+      [ "${#pos[@]}" -eq 1 ] || usage
+      request 'artifact.read' "{\"ref\":$(json_str "${pos[0]}")}" ;;
+    create)
+      [ "${#pos[@]}" -eq 1 ] || usage
+      payload="{\"ref\":$(json_str "${pos[0]}")"
+      [ "$folder" = yes ] && payload="$payload,\"folder\":true"
+      [ "$scope_given" = yes ] && payload="$payload,\"scope\":$(json_str "$scopeword")"
+      if [ "$folder" = no ] && [ ! -t 0 ]; then
+        read_stdin
+        payload="$payload,\"content_b64\":\"$CONTENT_B64\""
+      fi
+      request 'artifact.create' "$payload}" ;;
+    write)
+      [ "${#pos[@]}" -eq 1 ] || usage
+      need_version
+      read_stdin
+      request 'artifact.write' "{\"ref\":$(json_str "${pos[0]}"),\"version\":$version,\"content_b64\":\"$CONTENT_B64\"}" ;;
+    move)
+      [ "${#pos[@]}" -eq 2 ] || usage
+      need_version
+      request 'artifact.move' "{\"ref\":$(json_str "${pos[0]}"),\"dest\":$(json_str "${pos[1]}"),\"version\":$version}" ;;
+    scope)
+      [ "${#pos[@]}" -eq 2 ] || usage
+      need_version
+      payload="{\"ref\":$(json_str "${pos[0]}"),\"scope\":$(json_str "${pos[1]}"),\"version\":$version"
+      [ "$cascade" = yes ] && payload="$payload,\"cascade\":true"
+      request 'artifact.scope' "$payload}" ;;
+    context)
+      if [ "${#pos[@]}" -eq 0 ]; then request 'artifact.context' '{}'; show_reply; fi
+      [ "${#pos[@]}" -eq 2 ] || usage
+      case "${pos[0]}" in on) onoff=true ;; off) onoff=false ;; *) usage ;; esac
+      need_version
+      request 'artifact.context' "{\"ref\":$(json_str "${pos[1]}"),\"on\":$onoff,\"version\":$version}" ;;
+    delete)
+      [ "${#pos[@]}" -eq 1 ] || usage
+      need_version
+      payload="{\"ref\":$(json_str "${pos[0]}"),\"version\":$version"
+      [ "$recursive" = yes ] && payload="$payload,\"recursive\":true"
+      request 'artifact.delete' "$payload}" ;;
+    *) usage ;;
+  esac
+  show_reply
+}
+
+if [ "$group" = artifact ]; then artifact_main "$@"; fi
 if [ "$group" != session ]; then usage; fi
 
 case "$verb" in

@@ -8,11 +8,50 @@
 - 065-feature-linux-desktop-integration (2026-12-16): Linux: closing the window keeps the app running with a tray icon and launcher badge (window-title fallback), the first-close hint uses tray wording, and Settings > Notifications shows the libnotify and AppIndicator guidance.
 - 064-feature-linux-deb-packaging-and-runtime-dependencies (2026-12-16): Linux: deb only for Ubuntu 24.04 (x64 and arm64), AppImage removed; deb depends on tmux (>= 3.4) and netcat-openbsd; sehd and status hooks prefer nc.openbsd; packaged smoke also checks better-sqlite3; check:deb validates the deb in CI.
 
-## [0.19.1] - 2026-12-16
-
 ### Fixed
 
 - 063-bug-unit-tests-green-on-macos-and-linux (2026-12-16): Updating a project whose saved folder no longer exists keeps that folder and does not block the edit (004); the Worktrees tab refresh button, its rows and the Files review-note markers use the shared Button (026), so the UI scan has no raw controls (0.19.1)
+
+## [0.22.0] - 2026-12-18
+
+### Added
+
+- 083-feature-browse-artifacts-from-project-and-workspace-menus-and-palette (2026-12-18): "Browse artifacts" in the project and workspace context menus and the command palette; the canvas chord Cmd/Ctrl+Shift+A is covered by tests
+- 078-feature-export-artifacts-as-md-or-zip (2026-12-18): User-only export of artifacts: one file as `.md`, several files or a folder as `.zip` with the tree paths (new dependency `fflate` 0.8.4); from the Artifacts tab menu and toolbar ("Export all visible…") and from the Archive view for archived projects, workspaces and sessions, without restoring them
+
+### Changed
+
+- 076 follow-up (2026-12-18): The start instruction lets an agent create a new artifact on its own when something is worth keeping; changing, moving, rescoping or deleting an existing one still needs the user's request
+- 084-feature-artifacts-tree-scope-icons-replace-header-and-badges (2026-12-18): Artifacts tree: compact scope icons (box, layers, terminal) with tooltip and accessible name before the context switch replace the Scope / Agent context header and the text badges of 081
+- 081-feature-explain-artifacts-tree-scope-and-agent-context-columns (2026-12-18): Artifacts tree: Scope and Agent context column header with tooltips, tooltips on the scope badge and context switch
+- 078-feature-export-artifacts-as-md-or-zip (2026-12-18): Export artifacts as .md or .zip from Artifacts tab and Archive view (fflate)
+- 077-feature-review-notes-on-artifact-previews (2026-12-18): Review notes on artifact previews: artifact:/<path> notes with line ranges, stale check against the store, jump and markers
+- 076-feature-artifacts-as-agent-context-start-instruction-and-injection (2026-12-18): Artifacts as agent context: start instruction and injection via --append-system-prompt, sehd artifact context, tab notice
+- 075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle (2026-12-18): Artifacts tab: read-only tree, preview, drag/Copy reference of artifact: references, context toggle, Cmd/Ctrl+Shift+A
+
+### Fixed
+
+- 076 follow-up (2026-12-18): The Artifacts tab compares the agent context again after the agent reads it with `sehd artifact context` and when the refresh button is pressed, so the "Agent context changed" notice clears
+- 076 (2026-12-18): The Artifacts tab no longer shows "Agent context changed since the session started" for changes the session's own agent made through `sehd artifact`, and `sehd artifact context` clears it; changes from outside (the `context` switch in the tab, another session) still show it, also in other running sessions
+
+## [0.21.0] - 2026-12-18
+
+### Added
+
+- 074-feature-artifacts-scoped-markdown-store-and-sehd-artifact-commands (2026-12-18): Artifacts: a per-project tree of markdown notes in seh.db, each node with a project, workspace or session scope, versions and limits; `sehd artifact list|find|read|create|write|move|scope|context|delete` (content on stdin) for Claude Code and omp sessions; archive hides and restore brings back (name clash gives ` (restored)`), hard delete removes; a tree-changed event for the window (0.21.0)
+- 075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle (2026-12-18): Artifacts side-pane tab (session, workspace, project; Cmd+Shift+A / Ctrl+Shift+A, menu "Browse Artifacts"): live read-only tree with scope badges, markdown preview, drag and "Copy reference" of `artifact:` references (disabled with a reason for harnesses without artifact support), and a keyboard-operable `context` switch with stale-version reload (0.21.0)
+- 076-feature-artifacts-as-agent-context-start-instruction-and-injection (2026-12-18): Claude Code and omp sessions get a start instruction about `sehd artifact` and the active (`context` on) artifacts through `--append-system-prompt`, within 32 KB with overflow listed by reference; `sehd artifact context` refreshes it; the Artifacts tab shows "Agent context changed since the session started" when the set or content differs from the start; live check: the start context does not reach subagents in either harness (0.21.0)
+- 077-feature-review-notes-on-artifact-previews (2026-12-18): Review notes on artifact previews: select a fragment (formatted Markdown block or Source/Raw lines) or the whole artifact and add a note with Cmd+L / Ctrl+Shift+L; notes reference `artifact:/<path>` with their line range, share the Changes/Files list, numbering and insert gate (no Enter; Insert disabled with a reason for harnesses without references), and are checked against the store as same, moved or "Artifact text changed" (0.21.0)
+
+## [0.20.0] - 2026-12-18
+
+### Changed
+
+- 079-feature-focus-aware-side-pane-shortcuts (2026-12-18): Focus-aware side pane chords and Cmd+W, canvas Terminal/Files chords, chord labels in object menus, subtle focus region indicator (0.20.0)
+
+### Fixed
+
+- 073-bug-session-auto-name-never-tag-markup (2026-12-18): A session's automatic name is never taken from tag markup: a closing tag with attributes (`</pasted_content id="22ee">`) closes its block, lines made only of tags are skipped, and the user's own words outside tag blocks win over text inside them (0.20.0)
 
 ## [0.19.0] - 2026-12-16
 

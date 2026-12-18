@@ -2,7 +2,7 @@
 // into a grid of notes. Rows are edited, deleted, inserted and jumped to here; the insertion and the jump themselves are
 // the parent's job.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
-import { buildInsertText, isForeignNote, refLabel, type ReviewNote } from '../../shared/reviewNotes';
+import { buildInsertText, isArtifactRef, isForeignNote, refLabel, type ReviewNote } from '../../shared/reviewNotes';
 import { STRINGS } from '../projects/strings';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
@@ -37,6 +37,8 @@ export interface ReviewNotesBarProps {
   onEditorOpen?(): void;
   // The pointer entered (id) or left (null) a row: the parent highlights the note's lines.
   onHoverNote?(id: string | null): void;
+  // Insert stays focusable but does nothing, and the reason is its tooltip and description (077 D7).
+  insertDisabledReason?: string;
 }
 
 // The reference text shown in a row: the first place, "+n" for more (the full list is in the tooltip and the name).
@@ -54,7 +56,7 @@ export function removedMessage(removed: { kind: RemovedKind; count: number }): s
 }
 
 export function ReviewNotesBar(props: ReviewNotesBarProps) {
-  const { notes, removed, warning, focusRequest, onInsert, onEdit, onDelete, onClear, onRestore, onJump, onExpand, onHoverNote, onEscape, onEditorOpen } = props;
+  const { notes, removed, warning, focusRequest, onInsert, onEdit, onDelete, onClear, onRestore, onJump, onExpand, onHoverNote, onEscape, onEditorOpen, insertDisabledReason } = props;
   const [expanded, setExpanded] = useFooterExpanded();
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -287,6 +289,7 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
             const isEditing = editingId === note.id;
             const isSelected = selected.has(note.id);
             const codeChanged = note.refs.some((r) => r.codeChanged);
+            const changedLabel = note.refs.some((r) => r.codeChanged && isArtifactRef(r)) ? STRINGS.review.artifactChanged : STRINGS.review.codeChanged;
             const foreign = isForeignNote(note);
             return (
               <div
@@ -331,7 +334,7 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
                     </span>
                   ) : null}
                   {codeChanged ? (
-                    <span className="review-bar__changed" role="img" aria-label={STRINGS.review.codeChanged} title={STRINGS.review.codeChanged}>
+                    <span className="review-bar__changed" role="img" aria-label={changedLabel} title={changedLabel}>
                       <Icon name="warning" />
                     </span>
                   ) : null}
@@ -385,9 +388,23 @@ export function ReviewNotesBar(props: ReviewNotesBarProps) {
         </Button>
         <span className="review-bar__count">{notes.length > 0 ? STRINGS.review.count(notes.length) : ''}</span>
         {notes.length > 0 ? (
-          <Button id={`${regionId}-insert`} compact onPress={() => onInsert(hasSelection ? selectedIds : null)}>
+          <Button
+            id={`${regionId}-insert`}
+            compact
+            title={insertDisabledReason}
+            aria-describedby={insertDisabledReason === undefined ? undefined : `${regionId}-insert-reason`}
+            aria-disabled={insertDisabledReason === undefined ? undefined : true}
+            onPress={() => {
+              if (insertDisabledReason === undefined) onInsert(hasSelection ? selectedIds : null);
+            }}
+          >
             {hasSelection ? STRINGS.review.insertSelected(selectedIds.length) : STRINGS.review.insert}
           </Button>
+        ) : null}
+        {notes.length > 0 && insertDisabledReason !== undefined ? (
+          <span id={`${regionId}-insert-reason`} className="visually-hidden">
+            {insertDisabledReason}
+          </span>
         ) : null}
         {notes.length > 0 ? (
           <Button compact className="ghost" onPress={onClear}>

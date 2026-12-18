@@ -4,6 +4,7 @@ import type { SessionOutputStore } from './outputStore';
 import type { Session } from './sessionStore';
 import type { Db } from '../db/database';
 import type { ShellScope } from '../shells/shellService';
+import type { ArtifactStore } from '../artifacts/store';
 import { assertDeletableArchivedSession, hardDeleteArchivedSession, restoreSession } from './sessionArchiveRestore';
 
 // Restore and permanent delete of one archived session (048). No process starts on restore. The shell of the session
@@ -14,6 +15,8 @@ export interface SessionRestoreDeps {
   changed?(): void;
   // Drops what the renderer keeps per session (the review notes, 058) once the session is gone for good.
   forgetSession?(id: string): void;
+  // The artifact store (074): restore settles names, and every change emits the tree-changed event.
+  artifacts?: Pick<ArtifactStore, 'withRestore' | 'projectOfSession' | 'notify'>;
 }
 
 function sessionIdArg(id: unknown): string {
@@ -23,15 +26,22 @@ function sessionIdArg(id: unknown): string {
 
 export function registerSessionRestoreIpc(ipc: IpcHandleTarget, deps: SessionRestoreDeps): void {
   ipc.handle(IPC.sessionRestore, (_e, id: unknown) => {
-    const outcome = restoreSession(deps.db, sessionIdArg(id));
+    const sessionId = sessionIdArg(id);
+    const projectId = deps.artifacts?.projectOfSession(sessionId) ?? null;
+    const outcome =
+      deps.artifacts !== undefined && projectId !== null
+        ? deps.artifacts.withRestore(projectId, () => restoreSession(deps.db, sessionId))
+        : restoreSession(deps.db, sessionId);
     deps.changed?.();
     return outcome;
   });
   ipc.handle(IPC.sessionDeleteHard, async (_e, id: unknown) => {
     const sessionId = sessionIdArg(id);
     assertDeletableArchivedSession(deps.db, sessionId);
+    const projectId = deps.artifacts?.projectOfSession(sessionId) ?? null;
     await deps.endShell?.({ kind: 'session', id: sessionId });
     const removed = hardDeleteArchivedSession(deps.db, sessionId);
+    deps.artifacts?.notify(projectId);
     deps.forgetSession?.(sessionId);
     deps.changed?.();
     return removed;
@@ -49,6 +59,8 @@ export interface ArchiveDeps {
   capture(tmuxName: string): Promise<string | null>;
   removeTmux(tmuxName: string): Promise<void>;
   now(): string;
+  // Tells the artifact store that a session was archived: its nodes are hidden (074).
+  artifactsChanged?(sessionId: string): void;
 }
 
 export function registerArchiveIpc(ipc: IpcHandleTarget, deps: ArchiveDeps): void {
@@ -63,6 +75,7 @@ export function registerArchiveIpc(ipc: IpcHandleTarget, deps: ArchiveDeps): voi
     if (session.status === 'running') await deps.end(id);
     await deps.removeTmux(session.tmuxName);
     deps.softDelete(id, at);
+    deps.artifactsChanged?.(id);
     return null;
   });
 }

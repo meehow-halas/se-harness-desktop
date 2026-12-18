@@ -53,6 +53,7 @@ export function hardDeleteArchivedSession(db: Db, sessionId: string): SessionCou
     const turns = db.prepare('DELETE FROM session_turns WHERE session_id = ?').run(sessionId).changes;
     db.prepare('DELETE FROM status_tokens WHERE session_id = ?').run(sessionId);
     const usage = db.prepare('DELETE FROM usage_records WHERE session_id = ?').run(sessionId).changes;
+    db.prepare("DELETE FROM artifacts WHERE scope_kind = 'session' AND scope_id = ?").run(sessionId);
     db.prepare('DELETE FROM agent_links WHERE child_id = ? OR orchestrator_id = ?').run(sessionId, sessionId);
     db.prepare('DELETE FROM sessions WHERE id = ?').run(sessionId);
     return { output, turns, usage };

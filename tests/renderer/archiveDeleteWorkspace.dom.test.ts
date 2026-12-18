@@ -37,6 +37,7 @@ async function render(element: ReactElement): Promise<void> {
 function fakeBridge(projects: Record<string, unknown>): void {
   const pending = () => new Promise<never>(() => undefined);
   (window as { seh?: unknown }).seh = {
+    artifacts: { exportCounts: async (owners: unknown[]) => owners.map(() => 1) },
     worktrees: { list: async () => ({ state: 'ok', message: null, entries: [] }) },  // 061: the view's select reads the list
     projects: { listWorkspaces: async () => [], ...projects },  // SessionLimitSection lists the project's workspaces (025)
     sessions: { onChanged: () => () => undefined },  // ProjectDetailsView refreshes on session changes (045)

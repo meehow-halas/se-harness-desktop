@@ -9,7 +9,7 @@ import { FilePreviewer } from './FilePreviewer';
 import type { ReviewNotesApi } from '../notes/useReviewNotes';
 import { ReviewNotesBar } from '../notes/ReviewNotesBar';
 import { insertNotesThroughGate } from '../notes/insertNotes';
-import { isForeignNote, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
+import { isArtifactRef, isForeignNote, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
 import { FilesSplit } from './FilesSplit';
 import { refreshStaleNotes, type SourceState } from './filesStale';
 import { terminalDirectoryOf } from './terminalTarget';
@@ -49,6 +49,7 @@ function FilesPanelBody({
   onOpenInTerminal,
   reveal = null,
   onRevealSettled,
+  onOpenArtifact,
   notes,
   inputStatus,
   onInsertText,
@@ -75,6 +76,8 @@ function FilesPanelBody({
   reveal?: RevealRequest | null;
   // Called once per request, with its token, after it is handled (shown, refused, or the panel went away).
   onRevealSettled?(token: number): void;
+  // A note of the shared list is about an artifact (077): the owner opens it in the Artifacts pane.
+  onOpenArtifact?(ref: NoteRef): void;
   // The session's review notes (059), with the session's live status and the paste into its harness. Session mode only.
   notes?: ReviewNotesApi;
   inputStatus?: string;
@@ -447,6 +450,10 @@ function FilesPanelBody({
   // Opens the note's file at its place. A file that cannot be read is "File not found" and nothing opens (059).
   async function jumpToRef(ref: NoteRef): Promise<void> {
     if (notes === undefined) return;
+    if (isArtifactRef(ref)) {
+      onOpenArtifact?.(ref);
+      return;
+    }
     // A path outside the session folder is absolute: POSIX, Windows drive or UNC form.
     if (/^([a-zA-Z]:[\\/]|[\\/])/.test(ref.path)) {
       setBarWarning({ text: STRINGS.review.jumpOutside, tone: 'warning' });

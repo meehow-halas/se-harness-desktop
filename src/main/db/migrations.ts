@@ -228,4 +228,33 @@ export const migrations: readonly Migration[] = [
     // NULL for cursor-agent, custom profiles and sessions started before this version.
     up: `ALTER TABLE sessions ADD COLUMN agent_session_id TEXT;`,
   },
+  {
+    version: 15,
+    name: 'artifacts',
+    // The artifact tree (074): one tree per project; a node is a markdown file or a folder with its own scope
+    // (project, workspace or session; `scope_id` is the owner's id, the project id for the project scope). `version`
+    // is the revision a change must carry. `displaced` marks a hidden node moved to the root when its folder was
+    // deleted: on restore it gets the " (restored)" name. No cascade: the app removes rows in order.
+    up: `
+      CREATE TABLE artifacts (
+        id         TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT NOT NULL REFERENCES projects(id),
+        parent_id  TEXT REFERENCES artifacts(id),
+        name       TEXT NOT NULL,
+        is_folder  INTEGER NOT NULL CHECK (is_folder IN (0, 1)),
+        scope_kind TEXT NOT NULL CHECK (scope_kind IN ('project', 'workspace', 'session')),
+        scope_id   TEXT NOT NULL,
+        context    INTEGER NOT NULL DEFAULT 0 CHECK (context IN (0, 1)),
+        version    INTEGER NOT NULL DEFAULT 1,
+        content    TEXT,
+        displaced  INTEGER NOT NULL DEFAULT 0 CHECK (displaced IN (0, 1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        CHECK (is_folder = 0 OR content IS NULL)
+      );
+      CREATE INDEX artifacts_by_project ON artifacts(project_id);
+      CREATE INDEX artifacts_by_parent ON artifacts(parent_id);
+      CREATE INDEX artifacts_by_scope ON artifacts(scope_kind, scope_id);
+    `,
+  },
 ];

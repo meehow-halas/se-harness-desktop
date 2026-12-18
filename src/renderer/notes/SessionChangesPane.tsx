@@ -2,6 +2,7 @@
 // switch of pane kind; a save refusal is reported there.
 import { ChangesPanel } from '../changes/ChangesPanel';
 import type { ShellScopeDto } from '../../shared/api';
+import type { NoteRef } from '../../shared/reviewNotes';
 import type { ReviewNotesApi } from './useReviewNotes';
 
 export interface SessionChangesPaneProps {
@@ -15,10 +16,11 @@ export interface SessionChangesPaneProps {
   onReveal(absolutePath: string): void;
   inputStatus: string | undefined;
   onInsertText(text: string): void;
+  onOpenArtifact?(ref: NoteRef): void;
 }
 
 export function SessionChangesPane(props: SessionChangesPaneProps) {
-  const { notes, scope, worktree, onWorktreeChange, vanishedNotice, onWorktreeVanished, name, onReveal, inputStatus, onInsertText } = props;
+  const { notes, scope, worktree, onWorktreeChange, vanishedNotice, onWorktreeVanished, name, onReveal, inputStatus, onInsertText, onOpenArtifact } = props;
   return (
     <ChangesPanel
       scope={scope}
@@ -31,6 +33,7 @@ export function SessionChangesPane(props: SessionChangesPaneProps) {
       notes={notes}
       inputStatus={inputStatus}
       onInsertText={onInsertText}
+      onOpenArtifact={onOpenArtifact}
     />
   );
 }
