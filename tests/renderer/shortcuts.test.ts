@@ -109,7 +109,7 @@ describe('shortcut list and menu (one map)', () => {
     const linux = JSON.stringify(shortcutGroups('linux'));
     expect(shortcutGroups('linux').map((g) => g.title)).toEqual(['General', 'Sessions', 'Review notes', 'Terminal', 'Canvas']);
     const notes = shortcutGroups('linux').find((g) => g.title === 'Review notes');
-    expect(notes?.rows.find((r) => r.label === 'Add review note (Changes or Files)')?.chords).toEqual(['Ctrl+Shift+L']);
+    expect(notes?.rows.find((r) => r.label === 'Add review note (Changes, Files or Artifacts)')?.chords).toEqual(['Ctrl+Shift+L']);
     expect(notes?.rows.find((r) => r.label === 'Save the note being edited')?.chords).toEqual(['Enter', 'Ctrl+Enter']);
     expect(linux).not.toContain('⌘');
     expect(JSON.stringify(shortcutGroups('mac'))).not.toContain('Ctrl+');

@@ -200,6 +200,17 @@ export const STRINGS = {
     saveFailed: 'Notes could not be saved',
     changedRefresh: 'Changed, refresh',
     codeChanged: 'Code changed',
+    // 077: the state of an artifact note whose text is no longer found; Insert without references (D3, D5, D6, D7).
+    artifactChanged: 'Artifact text changed',
+    artifactNotFound: 'Artifact not found',
+    insertNeedsReferences: 'References need Claude Code or omp.',
+    artifactMarkerLabel: (nums: number[], text: string): string => {
+      if (nums.length > 1) return `Notes ${nums.join(', ')} on this line`;
+      const first = text.split('\n')[0];
+      const chars = Array.from(first);
+      const cut = chars.length > 40 ? `${chars.slice(0, 40).join('')}…` : first;
+      return cut === '' ? `Note ${nums[0]}` : `Note ${nums[0]}: ${cut}`;
+    },
     fileNotFound: 'File not found',
     jumpOutside: 'Outside the session folder: not opened here',
     fileNotes: (n: number): string => (n === 1 ? '1 review note' : `${n} review notes`),

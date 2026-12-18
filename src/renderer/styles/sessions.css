@@ -1876,6 +1876,7 @@ button.archive-restore {
 /* The footer stays at the bottom of its pane while the list is still loading or empty. */
 .review-bar { border-top: 1px solid var(--color-border); background: var(--color-surface); margin-top: auto; }
 .review-bar__line { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h-sm); padding: var(--space-1) var(--space-2); }
+.review-bar__line [aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .review-bar__count { color: var(--color-muted); }
 .review-bar__message { margin-left: auto; color: var(--color-muted); }
 .review-bar__message--blocked { color: var(--color-error); }

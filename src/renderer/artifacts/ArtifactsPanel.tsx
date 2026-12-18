@@ -18,8 +18,12 @@ import { Icon } from '../ui/Icon';
 import { Banner } from '../ui/Banner';
 import { Menu, useMenu, type MenuItem } from '../ui/Menu';
 import { useToasts } from '../ui/Toasts';
-import { renderMarkdown } from '../files/markdownPreview';
 import { FilesSplit } from '../files/FilesSplit';
+import { type NoteRef } from '../../shared/reviewNotes';
+import { ReviewNotesBar } from '../notes/ReviewNotesBar';
+import type { ReviewNotesApi } from '../notes/useReviewNotes';
+import { ArtifactPreview } from './ArtifactPreview';
+import { useArtifactNotes } from './useArtifactNotes';
 import { STRINGS } from '../projects/strings';
 
 type ArtifactScope = { kind: 'session' | 'workspace' | 'project'; id: string };
@@ -43,9 +47,26 @@ const BANNER_ID_PREFIX = 'artifacts-unsupported-';
 export function ArtifactsPanel({
   scope,
   mode,
+  notes,
+  inputStatus,
+  onInsertText,
+  jumpRequest = null,
+  onJumpRequestHandled,
+  onJumpElsewhere,
 }: {
   scope: ArtifactScope;
   mode: 'session' | 'scope';
+  // Review notes (077), session only: the list owned above the side pane, the session's live status and the paste into
+  // its harness.
+  notes?: ReviewNotesApi;
+  inputStatus?: string;
+  onInsertText?(text: string): void;
+  // A jump from the notes list of another pane: the artifact opens at the note's place.
+  jumpRequest?: { ref: NoteRef; token: number } | null;
+  // The request was taken: the owner forgets it, so a later visit to the pane does not jump again.
+  onJumpRequestHandled?(): void;
+  // A note of this list that is not about an artifact: the owner opens it in its own pane.
+  onJumpElsewhere?(ref: NoteRef): void;
 }) {
   const [tree, setTree] = useState<ArtifactTreeDto | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -129,6 +150,51 @@ export function ArtifactsPanel({
   const nodeByRef = useMemo(() => new Map(nodes.map((n) => [n.ref, n])), [tree]); // eslint-disable-line react-hooks/exhaustive-deps
   const previewNode = previewRef === null ? undefined : nodeByRef.get(previewRef);
   const previewVersion = previewNode?.version;
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  // Opens an artifact from a note: its folders unfold, the row is selected and the preview shows it.
+  function openArtifact(target: string): void {
+    setExpanded((set) => {
+      const next = new Set(set);
+      for (let parent = parentOfRef(target); parent !== null; parent = parentOfRef(parent)) next.add(parent);
+      return next;
+    });
+    setPreviewRef(target);
+    selectOnly(target);
+  }
+
+  const {
+    notesOn,
+    canInsert,
+    barWarning,
+    setBarWarning,
+    focusReq,
+    jump,
+    setJump,
+    hoverRefs,
+    setHoverIds,
+    focusNotes,
+    focusFirstNoteOfShown,
+    returnToMarker,
+    onJumpNote,
+    insertNotes,
+    checkShown,
+  } = useArtifactNotes({
+    scope,
+    notes,
+    session,
+    supported,
+    inputStatus,
+    onInsertText,
+    nodes: nodeByRef,
+    treeLoaded: tree !== null,
+    previewRef,
+    openArtifact,
+    rootRef,
+    jumpRequest,
+    onJumpRequestHandled,
+    onJumpElsewhere,
+  });
 
   // The shown file: read when chosen and again when its version changes; a file that is gone shows "removed".
   useEffect(() => {
@@ -458,13 +524,34 @@ export function ArtifactsPanel({
         {STRINGS.artifacts.previewError(preview.reason)}
       </p>
     ) : (
-      <div className="files-preview__content files-preview__markdown" tabIndex={0} role="region" aria-label={STRINGS.artifacts.previewLabel}>
-        <div className="files-preview__markdown-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(preview.data.content) }} />
-      </div>
+      <ArtifactPreview
+        key={preview.ref}
+        artifactRef={preview.ref}
+        content={preview.data.content}
+        notes={notesOn ? notes : undefined}
+        canInsert={canInsert}
+        onInsertWith={(note) => void insertNotes(null, note)}
+        onNotesCount={notesOn ? focusFirstNoteOfShown : undefined}
+        jump={notesOn ? jump : null}
+        onShown={checkShown}
+        onJumpSettled={() => setJump(null)}
+        hover={hoverRefs}
+        onMarkerHover={(ids) => setHoverIds(ids ?? [])}
+        onMarkerPress={notesOn ? focusNotes : undefined}
+        onMarkerEdit={notesOn ? (ids) => focusNotes(ids, true) : undefined}
+        onMarkerDelete={
+          notesOn
+            ? (ids) => {
+                setBarWarning(null);
+                notes?.remove(ids);
+              }
+            : undefined
+        }
+      />
     );
 
   return (
-    <div className="files-panel artifacts-panel">
+    <div className="files-panel artifacts-panel" ref={rootRef}>
       <div className="files-panel__head">
         <Button type="button" iconOnly aria-label={STRINGS.artifacts.refresh} title={STRINGS.artifacts.refresh} className="icon-button compact" onPress={() => void load()}>
           <Icon name="refresh" />
@@ -477,6 +564,30 @@ export function ArtifactsPanel({
       ) : null}
       <FilesSplit preview={previewBody} tree={treeBody} />
       <Menu menu={menu} label={STRINGS.artifacts.menuLabel} items={menuItems} />
+      {notesOn && notes !== undefined ? (
+        <ReviewNotesBar
+          notes={notes.state.notes}
+          removed={notes.state.removed === null ? null : { kind: notes.state.removed.kind, count: notes.state.removed.entries.length }}
+          warning={barWarning}
+          focusRequest={focusReq}
+          onInsert={(ids) => void insertNotes(ids)}
+          onEdit={notes.edit}
+          onDelete={(ids) => {
+            setBarWarning(null);
+            notes.remove(ids);
+          }}
+          onClear={() => {
+            setBarWarning(null);
+            notes.clear();
+          }}
+          onRestore={notes.restore}
+          onEditorOpen={() => notes.setComposer(null)}
+          onJump={onJumpNote}
+          onEscape={returnToMarker}
+          onHoverNote={(id) => setHoverIds(id === null ? [] : [id])}
+          insertDisabledReason={canInsert ? undefined : STRINGS.review.insertNeedsReferences}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 ---
 id: 077-feature-review-notes-on-artifact-previews
 title: Review notes on artifact previews
-status: todo
+status: done
 type: feature
 depends: [075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle]
 relates: [074-feature-artifacts-scoped-markdown-store-and-sehd-artifact-commands, 076-feature-artifacts-as-agent-context-start-instruction-and-injection, 058-feature-session-review-notes-changes, 059-feature-session-review-notes-files]

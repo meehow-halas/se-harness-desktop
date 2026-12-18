@@ -71,6 +71,13 @@ export function sanitizeText(text: string): string {
   return text.replace(/\r\n?/g, '\n').replace(CONTROL_CHARS, ' ');
 }
 
+// A reference to an artifact (077): its path is the `artifact:/<path>` reference, which is also its key.
+export const ARTIFACT_REF_PREFIX = 'artifact:/';
+
+export function isArtifactRef(ref: Pick<NoteRef, 'absolutePath'>): boolean {
+  return ref.absolutePath.startsWith(ARTIFACT_REF_PREFIX);
+}
+
 // "path:12-18", "path:12" for one line, "path" for a whole file, with the code-changed suffix when set.
 export function refLabel(ref: NoteRef): string {
   const suffix = ref.codeChanged ? ' (code changed since this comment)' : '';
@@ -133,8 +140,10 @@ export function currentSideLines(quote: QuoteLine[]): string[] {
 // Finds the remembered code in the current file lines (exact text, 0-based start indices). Same place: nothing to do.
 // Exactly one other place: the new start line is returned. Not found or several places: changed.
 export function checkStale(ref: NoteRef, fileLines: string[] | null): StaleResult {
-  // Only line references are matched by their text in v1; Markdown, CSV, JSON and file references are not (059 gap).
-  if ((ref.kind ?? 'lines') !== 'lines') return { kind: 'same' };
+  // Line references are matched by their text; Markdown, CSV, JSON and file references of files are not (059 gap). An
+  // artifact reference of either view is matched by its quote, which holds the source lines of its range (077).
+  const kind = ref.kind ?? 'lines';
+  if (kind !== 'lines' && !(kind === 'markdown' && isArtifactRef(ref))) return { kind: 'same' };
   if (ref.side !== 'new' || ref.startLine === null) return { kind: 'same' };
   const expected = currentSideLines(ref.quote);
   if (expected.length === 0) return { kind: 'same' };

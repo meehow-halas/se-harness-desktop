@@ -216,7 +216,7 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
       // 060: the review notes keys, as the footer, the note editor and the note composer take them.
       title: 'Review notes',
       rows: [
-        row('Add review note (Changes or Files)', chordsFor('addReviewNote', platform)),
+        row('Add review note (Changes, Files or Artifacts)', chordsFor('addReviewNote', platform)),
         row('Show or hide the notes list', ['Click the chevron on the footer']),
         row('Move between notes in the list', ['↑ or ↓']),
         row('Select several notes in the list', [platform === 'mac' ? 'Cmd+click' : 'Ctrl+click', 'Shift+click']),

@@ -13,7 +13,7 @@ import { createRefreshGate, type RefreshGate } from './refreshGate';
 
 import { matchShortcut, platformOf } from '../../shared/shortcuts';
 import { isMacPlatform } from '../terminal/chords';
-import { applyStale, asInputStatus, checkStale, fileNoteCount, insertGate, isForeignNote, lineMarkers, refFromLines, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
+import { applyStale, asInputStatus, checkStale, fileNoteCount, insertGate, isArtifactRef, isForeignNote, lineMarkers, refFromLines, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
 import { insertTextFor, ReviewNotesBar } from '../notes/ReviewNotesBar';
 import { NoteComposer } from '../notes/NoteComposer';
 import { useNoteChipMenu } from '../notes/noteChipMenu';
@@ -195,6 +195,8 @@ export interface ChangesPanelProps {
   onWorktreeVanished?(): void;
   name: string;
   onReveal(absolutePath: string, ref?: NoteRef): void;
+  // A note of the shared list is about an artifact (077): the owner opens it in the Artifacts pane.
+  onOpenArtifact?(ref: NoteRef): void;
   // The session's review notes (058), shared with Files; the insertion text goes through onInsertText.
   notes: ReviewNotesApi;
   // The session's live status string, for the insertion gate.
@@ -207,7 +209,7 @@ export function ChangesPanel(props: ChangesPanelProps) {
   return <ChangesPanelBody key={viewScopeKey(props.scope, props.worktree ?? null)} {...props} />;
 }
 
-function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNotice = false, onWorktreeVanished, name, onReveal, notes, inputStatus, onInsertText }: ChangesPanelProps) {
+function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNotice = false, onWorktreeVanished, name, onReveal, onOpenArtifact, notes, inputStatus, onInsertText }: ChangesPanelProps) {
   const [snap, setSnap] = useState<ChangesSnapshotDto | null>(null);
   // The open composer is held by the notes owner, so it comes back after a switch of pane kind.
   const composing = notes.composer;
@@ -670,6 +672,10 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   // A note's reference: in Changes (not deleted) it opens the file and scrolls to the line; otherwise the file opens in
   // the session's Files pane, or "File not found" shows when the file is gone.
   async function jumpTo(ref: NoteRef): Promise<void> {
+    if (isArtifactRef(ref)) {
+      onOpenArtifact?.(ref);
+      return;
+    }
     const top = snap?.top ?? null;
     const entry = snap?.entries.find((e) => absoluteOf(e.path, top) === ref.absolutePath);
     if (entry !== undefined && entry.letter !== 'D') {

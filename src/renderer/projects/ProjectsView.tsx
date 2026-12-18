@@ -267,6 +267,8 @@ export function ProjectsView() {
   const [selection, setSelection] = useState<Selection>(null);
   // A file the Changes pane asked to show in Files (054). Cleared once the Files panel has handled it.
   const [revealRequest, setRevealRequest] = useState<RevealRequest | null>(null);
+  // A jump from the shared notes list to an artifact (077): the Artifacts pane opens the artifact at the note's place.
+  const [artifactJump, setArtifactJump] = useState<{ sessionId: string; ref: NoteRef; token: number } | null>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [expandedWorkspaces, setExpandedWorkspaces] = useState<string[]>([]);
   const [treeWidth, setTreeWidth] = useState(DEFAULT_TREE_WIDTH);
@@ -890,6 +892,13 @@ export function ProjectsView() {
     const scopeKey = `session:${openSession.id}`;
     setRevealRequest((prev) => ({ scopeKey, absolutePath, token: (prev?.token ?? 0) + 1, ...(ref === undefined ? {} : { ref }) }));
     switchPaneKind('files');
+  }
+
+  function openArtifactNote(ref: NoteRef): void {
+    if (openSession === null) return;
+    const sessionId = openSession.id;
+    setArtifactJump((prev) => ({ sessionId, ref, token: (prev?.token ?? 0) + 1 }));
+    switchPaneKind('artifacts');
   }
 
   function switchPaneKind(kind: PaneKind): void {
@@ -2785,7 +2794,17 @@ export function ProjectsView() {
                               onOpenInTerminal={(directory) => void openTerminalAt({ kind: 'session', id: openNow.id }, openNow.name, directory)}
                             />
                           ) : sessionLayoutNow?.kind === 'artifacts' ? (
-                            <ArtifactsPanel key={`artifacts:${openNow.id}`} scope={{ kind: 'session', id: openNow.id }} mode="session" />
+                            <ArtifactsPanel
+                              key={`artifacts:${openNow.id}`}
+                              scope={{ kind: 'session', id: openNow.id }}
+                              mode="session"
+                              notes={reviewNotes}
+                              inputStatus={liveStatus[openNow.id]}
+                              onInsertText={pasteTextIntoHarness}
+                              jumpRequest={artifactJump !== null && artifactJump.sessionId === openNow.id ? artifactJump : null}
+                              onJumpRequestHandled={() => setArtifactJump(null)}
+                              onJumpElsewhere={(ref) => revealInFiles(ref.absolutePath, ref)}
+                            />
                           ) : sessionLayoutNow?.kind === 'changes' ? (
                             <SessionChangesPane
                               key={viewScopeKey({ kind: 'session', id: openNow.id }, viewWorktreeOf(openNow.id))}
@@ -2799,6 +2818,7 @@ export function ProjectsView() {
                               onReveal={revealInFiles}
                               inputStatus={liveStatus[openNow.id]}
                               onInsertText={pasteTextIntoHarness}
+                              onOpenArtifact={openArtifactNote}
                             />
                           ) : sessionLayoutNow?.kind === 'files' ? (
                             <FilesPanel
@@ -2814,6 +2834,7 @@ export function ProjectsView() {
                               notes={reviewNotes}
                               inputStatus={liveStatus[openNow.id]}
                               onInsertText={pasteTextIntoHarness}
+                              onOpenArtifact={openArtifactNote}
                               onOpenInTerminal={(directory) => void openTerminalAt({ kind: 'session', id: openNow.id }, openNow.name, directory)}
                               reveal={revealRequest}
                               onRevealSettled={(token) => setRevealRequest((prev) => (prev?.token === token ? null : prev))}
