@@ -1,3 +1,4 @@
+import { Focusable } from 'react-aria-components';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import {
   ARTIFACT_DRAG_TYPE,
@@ -486,12 +487,20 @@ export function ArtifactsPanel({
       ) : tree !== null ? (
         <>
         <div className="artifacts-columns">
-          <Button type="button" variant="link" compact className="artifacts-columns__scope" title={STRINGS.artifacts.scopeColumnHelp}>
-            {STRINGS.artifacts.scopeColumn}
-          </Button>
-          <Button type="button" variant="link" compact className="artifacts-columns__context" title={STRINGS.artifacts.contextHelp}>
-            {STRINGS.artifacts.contextColumn}
-          </Button>
+          <Tooltip text={STRINGS.artifacts.scopeColumnHelp}>
+            <Focusable>
+              <span tabIndex={0} className="artifacts-columns__scope">
+                {STRINGS.artifacts.scopeColumn}
+              </span>
+            </Focusable>
+          </Tooltip>
+          <Tooltip text={STRINGS.artifacts.contextHelp}>
+            <Focusable>
+              <span tabIndex={0} className="artifacts-columns__context">
+                {STRINGS.artifacts.contextColumn}
+              </span>
+            </Focusable>
+          </Tooltip>
         </div>
         <div
           ref={treeRef}

@@ -2004,6 +2004,11 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   font: var(--text-caption);
   color: var(--color-muted);
 }
+.artifacts-columns__scope,
+.artifacts-columns__context {
+  cursor: default;
+  border-radius: var(--radius-control);
+}
 .artifacts-columns__scope {
   width: var(--artifact-col-scope);
 }

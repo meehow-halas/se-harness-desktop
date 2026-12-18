@@ -430,8 +430,8 @@ describe('Artifacts pane export (078)', () => {
 describe('Artifacts tree column explanations (081)', () => {
   const HELP_CONTEXT = 'An agent receives this artifact when its session starts. Changes do not apply to sessions already running.';
   const tab = (): HTMLElement => container.querySelector('.artifacts-columns') as HTMLElement;
-  const headerButton = (text: string): HTMLButtonElement =>
-    Array.from(container.querySelectorAll<HTMLButtonElement>('.artifacts-columns button')).find((b) => b.textContent === text) as HTMLButtonElement;
+  const headerButton = (text: string): HTMLElement =>
+    Array.from(container.querySelectorAll<HTMLElement>('.artifacts-columns [tabindex]')).find((b) => b.textContent === text) as HTMLElement;
   // Keyboard focus (a key press first, so focus counts as visible) opens React Aria's tooltip.
   const focusByKeyboard = async (el: HTMLElement): Promise<void> => {
     await act(async () => {
@@ -448,6 +448,7 @@ describe('Artifacts tree column explanations (081)', () => {
     expect(header).not.toBeNull();
     expect(header.textContent).toContain('Scope');
     expect(header.textContent).toContain('Agent context');
+    expect(header.querySelector('button')).toBeNull();
     const treeEl = container.querySelector('[role="tree"]') as HTMLElement;
     expect(treeEl.contains(header)).toBe(false);
     expect(header.compareDocumentPosition(treeEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -487,7 +488,7 @@ describe('Artifacts tree column explanations (081)', () => {
 
   it('adds exactly two tab stops before the tree', async () => {
     await render(panel());
-    expect(Array.from(tab().querySelectorAll<HTMLElement>('button')).filter((e) => e.tabIndex >= 0)).toHaveLength(2);
+    expect(Array.from(tab().querySelectorAll<HTMLElement>('[tabindex]')).filter((e) => e.tabIndex >= 0)).toHaveLength(2);
   });
 
   it('shows no header while the tree is empty', async () => {
