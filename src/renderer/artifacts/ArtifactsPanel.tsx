@@ -1,4 +1,3 @@
-import { Focusable } from 'react-aria-components';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import {
   ARTIFACT_DRAG_TYPE,
@@ -29,6 +28,7 @@ import { useArtifactNotes } from './useArtifactNotes';
 import { STRINGS } from '../projects/strings';
 import { runExport, useExportRunning } from './exportState';
 
+const SCOPE_ICON = { project: 'package', workspace: 'layers', session: 'terminal' } as const;
 type ArtifactScope = { kind: 'session' | 'workspace' | 'project'; id: string };
 
 function reasonOf(err: unknown): string {
@@ -486,22 +486,6 @@ export function ArtifactsPanel({
         <p className="files-row--status files-panel__empty">{STRINGS.artifacts.empty}</p>
       ) : tree !== null ? (
         <>
-        <div className="artifacts-columns">
-          <Tooltip text={STRINGS.artifacts.scopeColumnHelp}>
-            <Focusable>
-              <span tabIndex={0} className="artifacts-columns__scope">
-                {STRINGS.artifacts.scopeColumn}
-              </span>
-            </Focusable>
-          </Tooltip>
-          <Tooltip text={STRINGS.artifacts.contextHelp}>
-            <Focusable>
-              <span tabIndex={0} className="artifacts-columns__context">
-                {STRINGS.artifacts.contextColumn}
-              </span>
-            </Focusable>
-          </Tooltip>
-        </div>
         <div
           ref={treeRef}
           role="tree"
@@ -516,6 +500,7 @@ export function ArtifactsPanel({
             const isFolder = node.kind === 'folder';
             const isSelected = selected.includes(node.ref);
             const scopeText = STRINGS.artifacts.scopeBadge[node.scope];
+            const scopeIconText = STRINGS.artifacts.scopeIconTitle(STRINGS.artifacts.scopeVisibleTo[node.scope], node.owner);
             const isFocusable = focusable(node.ref);
             const viaParent = parentWithContext(node.ref);
             const reasonId = `artifact-ctx-reason-${scope.id}-${rows.indexOf(row)}`;
@@ -561,8 +546,13 @@ export function ArtifactsPanel({
                 ) : null}
                 <Icon name={isFolder ? 'folder' : 'file'} />
                 <span className="files-row__name">{row.name}</span>
-                <span className="chip" title={STRINGS.artifacts.scopeVisibleTo[node.scope]}>
-                  {scopeText}
+                <span
+                  role="img"
+                  className={`artifact-scope artifact-scope--${node.scope}`}
+                  aria-label={scopeIconText}
+                  title={scopeIconText}
+                >
+                  <Icon name={SCOPE_ICON[node.scope]} />
                 </span>
                 <Tooltip text={STRINGS.artifacts.contextHelp}>
                 <Switch

@@ -25,8 +25,10 @@ import {
   Ellipsis,
   Hourglass,
   Info,
+  Layers,
   LoaderCircle,
   Maximize,
+  Package,
   FolderOpen,
   Plus,
   Search,
@@ -87,6 +89,9 @@ export const ICONS = {
   file: FileIcon,
   link: Link2,
   refresh: RefreshCw,
+  // Scope icons of the Artifacts tree (084): project, workspace.
+  package: Package,
+  layers: Layers,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

@@ -136,13 +136,15 @@ export const STRINGS = {
     agentContextError: 'Could not read the artifact context.',
     menuLabel: 'Artifact actions',
     scopeBadge: { project: 'Project', workspace: 'Workspace', session: 'Session' } as const,
-    // Column headers and tooltips of the tree (081).
-    scopeColumn: 'Scope',
-    scopeColumnHelp: 'Where the artifact is visible: this project, this workspace or this session.',
-    contextColumn: 'Agent context',
+    // Context switch tooltip (081) and scope icon texts (084): tooltip and accessible name of the icon.
     contextHelp: 'An agent receives this artifact when its session starts. Changes do not apply to sessions already running.',
-    scopeVisibleTo: { project: 'Visible to this project', workspace: 'Visible to this workspace', session: 'Visible to this session' } as const,
+    scopeVisibleTo: {
+      project: 'Project: visible to the whole project',
+      workspace: 'Workspace: visible in this workspace and its sessions',
+      session: 'Session: visible only in this session',
+    } as const,
     ownerTitle: (scope: string, owner: string): string => (owner === '' ? scope : `${scope}: ${owner}`),
+    scopeIconTitle: (text: string, owner: string): string => (owner === '' ? text : `${text} (${owner})`),
     selectedCount: (n: number): string => `${n} items`,
     previewLabel: 'Artifact preview',
     previewError: (reason: string): string => `Can't read this artifact. ${reason}`,

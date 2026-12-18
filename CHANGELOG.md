@@ -11,6 +11,7 @@
 
 ### Changed
 
+- 084-feature-artifacts-tree-scope-icons-replace-header-and-badges (2026-12-18): Artifacts tree: compact scope icons (box, layers, terminal) with tooltip and accessible name before the context switch replace the Scope / Agent context header and the text badges of 081
 - 081-feature-explain-artifacts-tree-scope-and-agent-context-columns (2026-12-18): Artifacts tree: Scope and Agent context column header with tooltips, tooltips on the scope badge and context switch
 - 078-feature-export-artifacts-as-md-or-zip (2026-12-18): Export artifacts as .md or .zip from Artifacts tab and Archive view (fflate)
 - 077-feature-review-notes-on-artifact-previews (2026-12-18): Review notes on artifact previews: artifact:/<path> notes with line ranges, stale check against the store, jump and markers

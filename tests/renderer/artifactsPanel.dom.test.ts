@@ -91,13 +91,13 @@ const click = async (el: HTMLElement, init: MouseEventInit = {}): Promise<void> 
 };
 
 describe('Artifacts pane (075)', () => {
-  it('shows each node with its scope badge and owner tooltip, and no editing control', async () => {
+  it('shows each node with its scope icon and owner tooltip, and no editing control', async () => {
     await render(panel());
     await click(row('artifact:/notes/'), {});
     await act(async () => row('artifact:/notes/').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
-    expect(row('artifact:/notes/a b.md').textContent).toContain('Session');
     expect(row('artifact:/notes/a b.md').title).toBe('Session: Sess');
-    expect(row('artifact:/plan.md').textContent).toContain('Project');
+    expect(row('artifact:/notes/a b.md').getAttribute('aria-label')).toBe('a b.md, Session');
+    expect(row('artifact:/plan.md').getAttribute('aria-label')).toBe('plan.md, Project');
     const names = Array.from(container.querySelectorAll('button')).map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '');
     expect(names.join('|')).not.toMatch(/create|rename|delete|move|new|edit/i);
   });
@@ -427,11 +427,8 @@ describe('Artifacts pane export (078)', () => {
 });
 
 
-describe('Artifacts tree column explanations (081)', () => {
+describe('Artifacts tree scope icons and context switch (081, 084)', () => {
   const HELP_CONTEXT = 'An agent receives this artifact when its session starts. Changes do not apply to sessions already running.';
-  const tab = (): HTMLElement => container.querySelector('.artifacts-columns') as HTMLElement;
-  const headerButton = (text: string): HTMLElement =>
-    Array.from(container.querySelectorAll<HTMLElement>('.artifacts-columns [tabindex]')).find((b) => b.textContent === text) as HTMLElement;
   // Keyboard focus (a key press first, so focus counts as visible) opens React Aria's tooltip.
   const focusByKeyboard = async (el: HTMLElement): Promise<void> => {
     await act(async () => {
@@ -441,36 +438,47 @@ describe('Artifacts tree column explanations (081)', () => {
     await settle();
   };
   const tooltips = (): string[] => Array.from(document.querySelectorAll('[role="tooltip"]')).map((t) => t.textContent ?? '');
+  const scopeIcon = (ref: string): HTMLElement => row(ref).querySelector('[role="img"]') as HTMLElement;
 
-  it('renders a "Scope" and "Agent context" header above the tree, outside role=tree', async () => {
+  it('has no column header and no text scope badge', async () => {
     await render(panel());
-    const header = tab();
-    expect(header).not.toBeNull();
-    expect(header.textContent).toContain('Scope');
-    expect(header.textContent).toContain('Agent context');
-    expect(header.querySelector('button')).toBeNull();
+    expect(container.querySelector('.artifacts-columns')).toBeNull();
+    expect(container.textContent).not.toContain('Scope');
+    expect(container.querySelector('.chip')).toBeNull();
     const treeEl = container.querySelector('[role="tree"]') as HTMLElement;
-    expect(treeEl.contains(header)).toBe(false);
-    expect(header.compareDocumentPosition(treeEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(Array.from(treeEl.children).every((c) => c.getAttribute('role') === 'treeitem')).toBe(true);
+    // The row text is only the name: no Project / Workspace / Session word.
+    expect(row('artifact:/plan.md').textContent).toBe('plan.md');
   });
 
-  it('shows the header tooltips on keyboard focus of each label', async () => {
+  it('gives each scope its own icon shape, tooltip and accessible name with the owner', async () => {
+    tree = {
+      supported: true,
+      nodes: [node('artifact:/p.md', { owner: '' }), node('artifact:/w.md', { scope: 'workspace', owner: 'Work' }), node('artifact:/s.md', { scope: 'session', owner: 'Sess' })],
+    };
     await render(panel());
-    await focusByKeyboard(headerButton('Scope'));
-    expect(tooltips()).toEqual(['Where the artifact is visible: this project, this workspace or this session.']);
-    await focusByKeyboard(headerButton('Agent context'));
-    expect(tooltips()).toEqual([HELP_CONTEXT]);
+    const expected: Array<[string, string, string]> = [
+      ['artifact:/p.md', 'package', 'Project: visible to the whole project'],
+      ['artifact:/w.md', 'layers', 'Workspace: visible in this workspace and its sessions (Work)'],
+      ['artifact:/s.md', 'terminal', 'Session: visible only in this session (Sess)'],
+    ];
+    for (const [ref, glyph, text] of expected) {
+      const icon = scopeIcon(ref);
+      expect(icon.getAttribute('aria-label')).toBe(text);
+      expect(icon.getAttribute('title')).toBe(text);
+      expect(icon.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe(glyph);
+      expect(icon.hasAttribute('tabindex')).toBe(false);
+    }
+    // The icon comes right before the switch.
+    const children = Array.from(row('artifact:/p.md').children);
+    const iconAt = children.indexOf(scopeIcon('artifact:/p.md'));
+    expect(children[iconAt + 1]?.querySelector('input[role="switch"]')).not.toBeNull();
   });
 
-  it('gives each scope badge its "Visible to ..." tooltip and keeps it out of the tab order', async () => {
-    tree = { supported: true, nodes: [node('artifact:/p.md'), node('artifact:/w.md', { scope: 'workspace' }), node('artifact:/s.md', { scope: 'session' })] };
+  it('keeps the scope word in the row accessible name', async () => {
+    tree = { supported: true, nodes: [node('artifact:/s.md', { scope: 'session' })] };
     await render(panel());
-    const chipTitle = (ref: string): string | null => row(ref).querySelector('.chip')?.getAttribute('title') ?? null;
-    expect(chipTitle('artifact:/p.md')).toBe('Visible to this project');
-    expect(chipTitle('artifact:/w.md')).toBe('Visible to this workspace');
-    expect(chipTitle('artifact:/s.md')).toBe('Visible to this session');
-    expect(row('artifact:/p.md').querySelector('.chip')?.hasAttribute('tabindex')).toBe(false);
+    expect(row('artifact:/s.md').getAttribute('aria-label')).toBe('s.md, Session');
   });
 
   it('explains the switch on keyboard focus without changing its accessible name, and adds no tab stop in the tree', async () => {
@@ -482,19 +490,7 @@ describe('Artifacts tree column explanations (081)', () => {
     expect(sw.getAttribute('aria-label')).toBe('Include in agent context: plan.md');
     const treeEl = container.querySelector('[role="tree"]') as HTMLElement;
     const stops = Array.from(treeEl.querySelectorAll<HTMLElement>('[tabindex], input, button')).filter((e) => e.tabIndex >= 0);
-    // Unchanged from 075: the one focusable row and its own switch; no badge, tooltip or header control inside the tree.
     expect(stops.map((e) => e.getAttribute('role') ?? e.tagName)).toEqual(['treeitem', 'switch']);
-  });
-
-  it('adds exactly two tab stops before the tree', async () => {
-    await render(panel());
-    expect(Array.from(tab().querySelectorAll<HTMLElement>('[tabindex]')).filter((e) => e.tabIndex >= 0)).toHaveLength(2);
-  });
-
-  it('shows no header while the tree is empty', async () => {
-    tree = { supported: true, nodes: [] };
-    await render(panel());
-    expect(container.querySelector('.artifacts-columns')).toBeNull();
   });
 });
 
