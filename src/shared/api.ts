@@ -108,6 +108,7 @@ export const IPC = {
   artifactsTree: 'artifacts:tree',
   artifactsRead: 'artifacts:read',
   artifactsSetContext: 'artifacts:setContext',
+  artifactsContextState: 'artifacts:contextState',
   // The session open in the viewport and window focus, reported by the window (011 Visible rule).
   sessionsVisibility: 'sessions:visibility',
   clipboardWrite: 'clipboard:write',

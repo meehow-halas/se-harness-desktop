@@ -17,7 +17,8 @@ usage() {
     '       sehd artifact create REF [--folder] [--scope project|workspace|session]   (file content on stdin)' \
     '       sehd artifact write REF --version N   (content on stdin)' \
     '       sehd artifact move REF DEST --version N | scope REF SCOPE --version N [--cascade]' \
-    '       sehd artifact context on|off REF --version N | delete REF --version N [--recursive]' >&2
+    '       sehd artifact context on|off REF --version N | delete REF --version N [--recursive]' \
+    '       sehd artifact context   (the active artifacts: instruction content and overflow list)' >&2
   exit 2
 }
 
@@ -149,6 +150,7 @@ artifact_main() {
       [ "$cascade" = yes ] && payload="$payload,\"cascade\":true"
       request 'artifact.scope' "$payload}" ;;
     context)
+      if [ "${#pos[@]}" -eq 0 ]; then request 'artifact.context' '{}'; show_reply; fi
       [ "${#pos[@]}" -eq 2 ] || usage
       case "${pos[0]}" in on) onoff=true ;; off) onoff=false ;; *) usage ;; esac
       need_version

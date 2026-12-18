@@ -3,7 +3,10 @@ import {
   ARTIFACT_DRAG_TYPE,
   ARTIFACT_STALE_REASON,
   flattenArtifacts,
+  nameOfRef,
+  parentOfRef,
   referenceText,
+  type ArtifactContextState,
   type ArtifactNodeDto,
   type ArtifactReadDto,
   type ArtifactRow,
@@ -54,6 +57,8 @@ export function ArtifactsPanel({
   const [preview, setPreview] = useState<Preview>({ state: 'none' });
   const [busyRef, setBusyRef] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // 076: how the session's agent context compares with its start; null until the first comparison.
+  const [agentContext, setAgentContext] = useState<ArtifactContextState | null>(null);
   const treeRef = useRef<HTMLDivElement | null>(null);
   const loadingRef = useRef(false);
   const reloadAgain = useRef(false);
@@ -87,10 +92,37 @@ export function ArtifactsPanel({
     }
   }, []);
 
+  // Compares the agent context with the start snapshot (076): on open, on a change event and on focus. The tree is
+  // usable meanwhile; nothing is shown until the first answer.
+  const refreshContext = useCallback((): void => {
+    if (scopeRef.current.kind !== 'session') return;
+    const sessionId = scopeRef.current.id;
+    window.seh.artifacts.contextState(sessionId).then(
+      (state) => {
+        if (scopeRef.current.id === sessionId) setAgentContext(state);
+      },
+      () => {
+        if (scopeRef.current.id === sessionId) setAgentContext('error');
+      },
+    );
+  }, []);
+
   useEffect(() => {
     void load();
-    return window.seh.artifacts.onChanged(() => void load());
-  }, [load]);
+    refreshContext();
+    const off = window.seh.artifacts.onChanged(() => {
+      void load();
+      refreshContext();
+    });
+    window.addEventListener('focus', refreshContext);
+    // A session that ended shows no notice (076): the list change that records the end recomputes.
+    const offSessions = window.seh.sessions.onChanged(refreshContext);
+    return () => {
+      off();
+      offSessions();
+      window.removeEventListener('focus', refreshContext);
+    };
+  }, [load, refreshContext]);
 
   const nodes = tree?.nodes ?? [];
   const rows = useMemo(() => flattenArtifacts(nodes, expanded), [tree, expanded]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -123,6 +155,15 @@ export function ArtifactsPanel({
       cancelled = true;
     };
   }, [previewRef, previewVersion, tree === null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The name of the nearest folder above the node whose `context` is on: the node is included through it (076).
+  function parentWithContext(ref: string): string | undefined {
+    for (let parent = parentOfRef(ref); parent !== null; parent = parentOfRef(parent)) {
+      const folder = nodeByRef.get(parent);
+      if (folder?.context) return nameOfRef(parent);
+    }
+    return undefined;
+  }
 
   const rowRefs = rows.map((r) => r.node.ref);
   // The focused row may be gone (collapsed folder, removed file): fall back to the first row so Tab can still enter the tree.
@@ -293,6 +334,20 @@ export function ArtifactsPanel({
           </Button>
         </Banner>
       ) : null}
+      {session && agentContext === 'error' ? (
+        <Banner tone="error" role="alert">
+          {STRINGS.artifacts.agentContextError}
+        </Banner>
+      ) : null}
+      {session && agentContext === 'changed' ? (
+        <Banner role="status">
+          <strong>{STRINGS.artifacts.agentContextChangedTitle}</strong>
+          <br />
+          {STRINGS.artifacts.agentContextChangedBody.split('{command}')[0]}
+          <code>sehd artifact context</code>
+          {STRINGS.artifacts.agentContextChangedBody.split('{command}')[1]}
+        </Banner>
+      ) : null}
       {notice !== null ? (
         <p role="alert" className="files-panel__notice">
           {notice}
@@ -320,6 +375,8 @@ export function ArtifactsPanel({
             const isSelected = selected.includes(node.ref);
             const scopeText = STRINGS.artifacts.scopeBadge[node.scope];
             const isFocusable = focusable(node.ref);
+            const viaParent = parentWithContext(node.ref);
+            const reasonId = `artifact-ctx-reason-${scope.id}-${rows.indexOf(row)}`;
             return (
               <div
                 key={node.ref}
@@ -363,6 +420,8 @@ export function ArtifactsPanel({
                 <span className="files-row__name">{row.name}</span>
                 <span className="chip">{scopeText}</span>
                 <Switch
+                  softDisabled={viaParent !== undefined}
+                  describedBy={viaParent !== undefined ? reasonId : undefined}
                   isSelected={node.context}
                   isDisabled={busyRef === node.ref}
                   busy={busyRef === node.ref}
@@ -370,6 +429,11 @@ export function ArtifactsPanel({
                   aria-label={STRINGS.artifacts.contextSwitch(row.name)}
                   onChange={(on) => void setContext(node, on)}
                 />
+                {viaParent !== undefined ? (
+                  <span id={reasonId} className="visually-hidden">
+                    {STRINGS.artifacts.viaParent(viaParent)}
+                  </span>
+                ) : null}
               </div>
             );
           })}

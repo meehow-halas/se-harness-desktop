@@ -1995,6 +1995,7 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   justify-content: center;
   cursor: pointer;
 }
+.switch.is-soft-disabled,
 .switch[data-disabled] {
   cursor: default;
   opacity: 0.6;

@@ -24,11 +24,15 @@ export interface ArtifactReadDto {
   version: number;
 }
 
+export type ArtifactContextState = 'none' | 'same' | 'changed' | 'error';
+
 export interface ArtifactsApi {
   tree(scope: { kind: 'session' | 'workspace' | 'project'; id: string }): Promise<ArtifactTreeDto>;
   read(scope: { kind: 'session' | 'workspace' | 'project'; id: string }, ref: string): Promise<ArtifactReadDto>;
   // Turns the context flag of a node on or off; `version` is the node's version the user saw (074). A stale version rejects.
   setContext(scope: { kind: 'session' | 'workspace' | 'project'; id: string }, ref: string, on: boolean, version: number): Promise<ArtifactNodeDto>;
+  // Whether a session's agent context differs from what it got at start (076). `none`: no comparison applies.
+  contextState(sessionId: string): Promise<ArtifactContextState>;
   // The tree of a project changed (074 event).
   onChanged(listener: (event: { projectId: string }) => void): () => void;
 }

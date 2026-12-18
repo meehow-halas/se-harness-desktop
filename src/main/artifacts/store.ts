@@ -179,6 +179,23 @@ export class ArtifactStore {
     return out;
   }
 
+  // The active artifacts the view can see (076): files with `context` on, or under a folder with `context` on, in path
+  // order. A node under such a folder cannot be left out on its own.
+  activeContext(view: View): { ref: string; content: string }[] {
+    const tree = this.load(view.projectId);
+    const contentOf = this.db.prepare('SELECT content FROM artifacts WHERE id = ?');
+    const out: { ref: string; content: string }[] = [];
+    for (const node of this.visibleInOrder(tree, view)) {
+      if (node.folder) continue;
+      let active = false;
+      for (let n: Node | null = node; n !== null && !active; n = tree.parent(n)) active = n.context;
+      if (!active) continue;
+      const row = contentOf.get(node.id) as { content: string | null } | undefined;
+      out.push({ ref: tree.ref(node), content: row?.content ?? '' });
+    }
+    return out;
+  }
+
   // Nodes whose name or content contains the text (case-insensitive).
   find(view: View, text: string): (NodeInfo & { matches: ('name' | 'content')[] })[] {
     if (text === '') throw new RefusedError('find needs some text');

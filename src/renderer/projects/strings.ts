@@ -128,6 +128,11 @@ export const STRINGS = {
     copyFailed: 'Could not copy reference',
     contextSwitch: (name: string): string => `Include in agent context: ${name}`,
     contextChanged: 'Artifact changed. Reloaded.',
+    viaParent: (parent: string): string => `Included through the parent folder ${parent}`,
+    agentContextChangedTitle: 'Agent context changed since the session started',
+    // `{command}` is shown in monospace.
+    agentContextChangedBody: 'This session received the context at start. Changes are not applied automatically. Ask the agent to run {command} to refresh.',
+    agentContextError: 'Could not read the artifact context.',
     menuLabel: 'Artifact actions',
     scopeBadge: { project: 'Project', workspace: 'Workspace', session: 'Session' } as const,
     ownerTitle: (scope: string, owner: string): string => (owner === '' ? scope : `${scope}: ${owner}`),

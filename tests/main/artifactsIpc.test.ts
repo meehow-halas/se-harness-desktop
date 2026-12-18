@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { buildAgentContext } from '../../src/main/artifacts/agentContext';
 import { registerArtifactsIpc } from '../../src/main/artifacts/ipc';
 import { ArtifactStore } from '../../src/main/artifacts/store';
 import type { View } from '../../src/main/artifacts/scope';
@@ -20,6 +21,7 @@ let dir: string;
 let db: Db;
 let store: ArtifactStore;
 let handlers: Map<string, Handler>;
+let snapshots: Map<string, unknown>;
 
 function profile(id: string, builtIn: BuiltInKind | null): HarnessProfile {
   return {
@@ -42,6 +44,7 @@ beforeEach(() => {
   sess('s1', 'w1', 'claude'); sess('s6', 'w1', 'cursor'); sess('s3', 'w2', 'claude');
   store = new ArtifactStore(db);
   handlers = new Map();
+  snapshots = new Map();
   const sessions = new SessionStore(db);
   registerArtifactsIpc(
     { handle: (channel, listener) => void handlers.set(channel, listener) },
@@ -51,6 +54,7 @@ beforeEach(() => {
       profiles: { get: (id) => PROFILES.get(id) ?? null },
       workspaces: { get: (id) => (id === 'w1' || id === 'w2' ? { id, projectId: 'p1', name: `ws-${id}`, deletedAt: null } : null) },
       projects: { get: (id) => (id === 'p1' ? { id, name: 'Alpha project' } : null) },
+      snapshots: { get: (k) => snapshots.get(k), set: (k, v) => void snapshots.set(k, v), delete: (k) => void snapshots.delete(k) },
     },
   );
   store.create(VIEW_S1, 'artifact:/shared/', { folder: true, scope: { kind: 'project', id: 'p1' } });
@@ -66,6 +70,10 @@ afterEach(() => {
 
 const call = (channel: string, ...args: unknown[]): unknown => (handlers.get(channel) as Handler)({}, ...args);
 const refs = (tree: ArtifactTreeDto): string[] => tree.nodes.map((n) => n.ref);
+
+function startSnapshot(sessionId: string, active: { ref: string; content: string }[]): void {
+  snapshots.set(`artifacts.context.${sessionId}`, buildAgentContext(active).digest);
+}
 
 describe('Artifacts pane IPC (075)', () => {
   it('shows each view exactly what 074 lets it see, with scope and owner names', () => {
@@ -102,7 +110,27 @@ describe('Artifacts pane IPC (075)', () => {
     expect(after.context).toBe(true);
   });
 
-  it('exposes no write channel besides the context flag', () => {
-    expect([...handlers.keys()].sort()).toEqual([IPC.artifactsRead, IPC.artifactsSetContext, IPC.artifactsTree].sort());
+  it('exposes no write channel besides the context flag (the context state is a read)', () => {
+    expect([...handlers.keys()].sort()).toEqual([IPC.artifactsContextState, IPC.artifactsRead, IPC.artifactsSetContext, IPC.artifactsTree].sort());
+  });
+
+  it('reports the context state of a running session against its start snapshot, none without one or for Cursor', async () => {
+    const state = (id: string): Promise<unknown> => Promise.resolve(handlers.get(IPC.artifactsContextState)?.({}, id));
+    expect(await state('s1')).toBe('none');
+    const plan = store.read(VIEW_S1, 'artifact:/shared/plan.md');
+    const folder = store.list(VIEW_S1).find((n) => n.ref === 'artifact:/shared/');
+    // The start snapshot is what the session was told: here, nothing active.
+    startSnapshot('s1', []);
+    expect(await state('s1')).toBe('same');
+    store.setContext(VIEW_S1, 'artifact:/shared/', true, folder?.version);
+    expect(await state('s1')).toBe('changed');
+    store.setContext(VIEW_S1, 'artifact:/shared/', false, (folder?.version ?? 0) + 1);
+    expect(await state('s1')).toBe('same');
+    store.write(VIEW_S1, 'artifact:/shared/plan.md', Buffer.from('# Plan 2'), plan.version);
+    expect(await state('s1')).toBe('same');
+    startSnapshot('s6', []);
+    expect(await state('s6')).toBe('none');
+    db.prepare(`UPDATE sessions SET status = 'exited' WHERE id = 's1'`).run();
+    expect(await state('s1')).toBe('none');
   });
 });

@@ -4,6 +4,7 @@ import { ORCHESTRATOR_HARNESSES, RefusedError } from '../orchestration/commands'
 import { isRecord } from '../orchestration/json';
 import { type Scope, type View, scopeOfWord } from './scope';
 import type { ArtifactStore } from './store';
+import { buildAgentContext } from './agentContext';
 
 // The `sehd artifact` commands (074) behind the status socket. The caller is the session of the token; its view
 // (project, workspace, session) decides what it sees. Content arrives base64-encoded (sehd reads it from stdin), so
@@ -57,6 +58,11 @@ export class ArtifactCommands {
       case 'artifact.scope':
         return store.setScope(view, requiredString(p, 'ref'), parseScope(view, requiredString(p, 'scope')), p.version, p.cascade === true);
       case 'artifact.context':
+        // No reference: the current active set (076).
+        if (p.ref === undefined && p.on === undefined) {
+          const { included, overflow } = buildAgentContext(store.activeContext(view));
+          return { included, overflow };
+        }
         if (typeof p.on !== 'boolean') throw new RefusedError('context needs on or off');
         return store.setContext(view, requiredString(p, 'ref'), p.on, p.version);
       case 'artifact.delete':

@@ -1,5 +1,5 @@
 import { IPC, type ShellScopeDto } from '../../shared/api';
-import type { ArtifactNodeDto, ArtifactReadDto, ArtifactScopeName, ArtifactTreeDto } from '../../shared/artifacts';
+import type { ArtifactContextState, ArtifactNodeDto, ArtifactReadDto, ArtifactScopeName, ArtifactTreeDto } from '../../shared/artifacts';
 import type { IpcHandleTarget } from '../ipc';
 import type { HarnessProfile } from '../harness/profiles';
 import { ORCHESTRATOR_HARNESSES } from '../orchestration/commands';
@@ -7,6 +7,7 @@ import { parseShellScope } from '../shells/ipc';
 import type { Session } from '../sessions/sessionStore';
 import type { View } from './scope';
 import type { ArtifactStore, NodeInfo } from './store';
+import { contextState, type SnapshotStore } from './contextTracker';
 
 // The Artifacts pane's read side and the context toggle (075). The pane is read-only: the only write is the flag.
 export interface ArtifactsIpcDeps {
@@ -15,6 +16,8 @@ export interface ArtifactsIpcDeps {
   profiles: { get(id: string): HarnessProfile | null };
   workspaces: { get(id: string): { id: string; projectId: string; name: string; deletedAt: string | null } | null };
   projects: { get(id: string): { id: string; name: string } | null };
+  // The start snapshots of the agent context (076).
+  snapshots: SnapshotStore;
 }
 
 export function registerArtifactsIpc(ipc: IpcHandleTarget, deps: ArtifactsIpcDeps): void {
@@ -70,5 +73,18 @@ export function registerArtifactsIpc(ipc: IpcHandleTarget, deps: ArtifactsIpcDep
     const { view } = viewOf(parseShellScope(scopeValue));
     if (typeof on !== 'boolean') throw new Error('on or off is required');
     return toDto(deps.store.setContext(view, refOf(refValue), on, version), view);
+  });
+  // 076: only a running Claude Code or omp session that got a start snapshot is compared; anything else has no notice.
+  ipc.handle(IPC.artifactsContextState, (_e, sessionId: unknown): ArtifactContextState => {
+    if (typeof sessionId !== 'string') return 'none';
+    const session = deps.sessions.get(sessionId);
+    if (!session || session.deletedAt !== null || session.status !== 'running') return 'none';
+    try {
+      const { view, supported } = viewOf({ kind: 'session', id: sessionId });
+      if (!supported) return 'none';
+      return contextState(sessionId, view, { store: deps.store, snapshots: deps.snapshots });
+    } catch {
+      return 'error';
+    }
   });
 }

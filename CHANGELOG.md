@@ -4,6 +4,7 @@
 
 ### Changed
 
+- 076-feature-artifacts-as-agent-context-start-instruction-and-injection (2026-12-18): Artifacts as agent context: start instruction and injection via --append-system-prompt, sehd artifact context, tab notice
 - 075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle (2026-12-18): Artifacts tab: read-only tree, preview, drag/Copy reference of artifact: references, context toggle, Cmd/Ctrl+Shift+A
 
 ## [0.21.0] - 2026-12-18
@@ -12,6 +13,7 @@
 
 - 074-feature-artifacts-scoped-markdown-store-and-sehd-artifact-commands (2026-12-18): Artifacts: a per-project tree of markdown notes in seh.db, each node with a project, workspace or session scope, versions and limits; `sehd artifact list|find|read|create|write|move|scope|context|delete` (content on stdin) for Claude Code and omp sessions; archive hides and restore brings back (name clash gives ` (restored)`), hard delete removes; a tree-changed event for the window (0.21.0)
 - 075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle (2026-12-18): Artifacts side-pane tab (session, workspace, project; Cmd+Shift+A / Ctrl+Shift+A, menu "Browse Artifacts"): live read-only tree with scope badges, markdown preview, drag and "Copy reference" of `artifact:` references (disabled with a reason for harnesses without artifact support), and a keyboard-operable `context` switch with stale-version reload (0.21.0)
+- 076-feature-artifacts-as-agent-context-start-instruction-and-injection (2026-12-18): Claude Code and omp sessions get a start instruction about `sehd artifact` and the active (`context` on) artifacts through `--append-system-prompt`, within 32 KB with overflow listed by reference; `sehd artifact context` refreshes it; the Artifacts tab shows "Agent context changed since the session started" when the set or content differs from the start; live check: the start context does not reach subagents in either harness (0.21.0)
 
 ## [0.20.0] - 2026-12-18
 

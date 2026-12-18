@@ -80,6 +80,7 @@ import { AgentLinks } from './orchestration/agentLinks';
 import { ARTIFACT_COMMANDS, ArtifactCommands } from './artifacts/commands';
 import { ArtifactStore } from './artifacts/store';
 import { registerArtifactsIpc } from './artifacts/ipc';
+import { forgetContextSnapshot, startContextArgs } from './artifacts/contextTracker';
 import { MAX_CHILDREN_KEY, OrchestrationCommands, clampMaxChildren } from './orchestration/commands';
 import { TurnStore, claudeLastReply, ompLastReply } from './orchestration/turns';
 import { type InputClassifier, WakeEngine, inputLineEmpty, parseInputClassifier, pasteInto, visiblePaneText } from './orchestration/wake';
@@ -365,6 +366,12 @@ async function bootstrap(): Promise<void> {
         ...(builtIn === 'omp'
           ? await ompConfigOverlayArgs({ ...launch, env: { ...getSessionEnv(), ...launch.env } }, app.getPath('userData'))
           : []),
+        // 076: the artifact instruction and the active artifacts, at start only (Claude Code and omp).
+        ...startContextArgs(builtIn, launch, {
+          store: artifacts,
+          snapshots: uiState,
+          projectOfWorkspace: (workspaceId) => projects.getWorkspace(workspaceId)?.projectId ?? null,
+        }),
       ],
       // 036: a resumed conversation's counters start again; the turn tracker drops its pre-resume baseline.
       conversationResumed: (sessionId) => claudeTurns.forget(sessionId),
@@ -476,6 +483,7 @@ async function bootstrap(): Promise<void> {
     profiles,
     workspaces: { get: (id) => projects.getWorkspace(id) },
     projects: { get: (id) => projects.getProject(id) },
+    snapshots: uiState,
   });
   const sessionOutput = new SessionOutputStore(db);
   // Workspace and project delete (014): the same steps per session; the project removal is one transaction.
@@ -502,7 +510,10 @@ async function bootstrap(): Promise<void> {
     profileBuiltIn: (profileId) => profiles.get(profileId)?.builtIn ?? null,
     now: () => new Date().toISOString(),
     forgetSession: (id) => summary?.forget(id),
-    forgetNotes: (id) => uiState.delete(reviewNotesKey(id)),
+    forgetNotes: (id) => {
+      uiState.delete(reviewNotesKey(id));
+      forgetContextSnapshot(uiState, id);
+    },
     changed: () => {
       mainWindow?.webContents.send(IPC.sessionsChanged);
       mainWindow?.webContents.send(IPC.usageChanged);
@@ -515,7 +526,10 @@ async function bootstrap(): Promise<void> {
     artifacts,
     endShell: (scope) => shells.end(scope),
     changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
-    forgetSession: (id) => uiState.delete(reviewNotesKey(id)),
+    forgetSession: (id) => {
+      uiState.delete(reviewNotesKey(id));
+      forgetContextSnapshot(uiState, id);
+    },
   });
   // The `sehd` commands (016) over the status socket: the caller is the token's session.
   const turns = new TurnStore(db);

@@ -77,6 +77,9 @@ export interface HarnessLaunch {
   args: readonly string[];
   env: Readonly<Record<string, string>>;
   cwd: string;
+  // The session this start belongs to and its workspace (076: the artifact context is read for this view).
+  sessionId?: string;
+  workspaceId?: string;
 }
 
 export interface StartSessionInput {
@@ -182,8 +185,9 @@ export class SessionService {
     // 036: Claude Code and omp get an app-chosen session id, so the conversation can be resumed later.
     const agentSessionId = agentIdFlagKind(profile.builtIn) ? this.newAgentId() : null;
     const env = { ...passed, ...profile.env, ...(input.env ?? {}) };
+    const id = this.newId();
     const hookArgs =
-      (await this.deps.status?.harnessArgs?.(profile.builtIn, { command: profile.resolvedPath, args: profile.args, env, cwd })) ?? [];
+      (await this.deps.status?.harnessArgs?.(profile.builtIn, { command: profile.resolvedPath, args: profile.args, env, cwd, sessionId: id, workspaceId: workspace.id })) ?? [];
     const command = buildSessionCommand({
       command: profile.resolvedPath,
       args: [...profile.args, ...hookArgs, ...(agentSessionId !== null ? ['--session-id', agentSessionId] : [])],
@@ -193,7 +197,6 @@ export class SessionService {
       prompt: values.prompt,
     });
 
-    const id = this.newId();
     const tmuxName = `seh-${id}`;
     const statusEnv = this.deps.status?.environment(id) ?? {};
     try {
@@ -358,7 +361,7 @@ export class SessionService {
     // Only the profile env: the env of the original start (input.env) is not stored, and resume does not replay it.
     const env = { ...passed, ...profile.env };
     const hookArgs =
-      (await this.deps.status?.harnessArgs?.(profile.builtIn, { command: profile.resolvedPath, args: profile.args, env, cwd })) ?? [];
+      (await this.deps.status?.harnessArgs?.(profile.builtIn, { command: profile.resolvedPath, args: profile.args, env, cwd, sessionId: id, workspaceId: workspace.id })) ?? [];
     const command = buildSessionCommand({
       command: profile.resolvedPath,
       args: [...profile.args, ...hookArgs, '--resume', agentSessionId],

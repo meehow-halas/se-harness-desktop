@@ -473,3 +473,40 @@ describe('change events (074)', () => {
     expect(events).toEqual(['p1', 'p2', 'p1']);
   });
 });
+
+describe('sehd artifact context (076)', () => {
+  it('returns the active set: flagged files, the subtree of a flagged folder, no inactive and no not-visible one, in path order', async () => {
+    await ok('s1', ['create', 'artifact:/docs/', '--folder', '--scope', 'project']);
+    await ok('s1', ['create', 'artifact:/docs/b.md'], 'in folder B');
+    await ok('s1', ['create', 'artifact:/docs/a.md'], 'in folder A');
+    await ok('s1', ['create', 'artifact:/z.md', '--scope', 'project'], 'flagged Z');
+    await ok('s1', ['create', 'artifact:/off.md', '--scope', 'project'], 'inactive');
+    await ok('s1', ['create', 'artifact:/mine.md'], 'session one only');
+    await ok('s1', ['context', 'on', 'artifact:/docs/', '--version', '1']);
+    await ok('s1', ['context', 'on', 'artifact:/z.md', '--version', '1']);
+    await ok('s1', ['context', 'on', 'artifact:/mine.md', '--version', '1']);
+    const r = await ok('s1', ['context']);
+    expect(r.included.map((i: { ref: string }) => i.ref)).toEqual(['artifact:/docs/a.md', 'artifact:/docs/b.md', 'artifact:/mine.md', 'artifact:/z.md']);
+    expect(r.included[0].content).toBe('in folder A');
+    expect(r.overflow).toEqual([]);
+    // Another session of the project does not get s1's own artifact, but the project-wide folder content and file.
+    const other = await ok('s2', ['context']);
+    expect(other.included.map((i: { ref: string }) => i.ref)).toEqual(['artifact:/docs/a.md', 'artifact:/docs/b.md', 'artifact:/z.md']);
+  });
+
+  it('lists what does not fit in 32 KB by reference and keeps the content within the limit', async () => {
+    const big = 'y'.repeat(20 * 1024);
+    for (const name of ['a', 'b']) {
+      await ok('s1', ['create', `artifact:/${name}.md`, '--scope', 'project'], big);
+      await ok('s1', ['context', 'on', `artifact:/${name}.md`, '--version', '1']);
+    }
+    const r = await ok('s1', ['context']);
+    expect(r.included.map((i: { ref: string }) => i.ref)).toEqual(['artifact:/a.md']);
+    expect(r.overflow).toEqual(['artifact:/b.md']);
+  });
+
+  it('is refused for a Cursor Agent session and still takes the on/off form with its arguments', async () => {
+    await refused('s6', ['context'], 'artifacts are not enabled');
+    expect((await sehd('s1', ['context', 'on'])).code).toBe(2);
+  });
+});

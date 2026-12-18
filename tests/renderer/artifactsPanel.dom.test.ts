@@ -20,6 +20,7 @@ let changed: (() => void) | null;
 let written: string[];
 let setContextImpl: (ref: string, on: boolean, version: number) => Promise<ArtifactNodeDto>;
 let reads: string[];
+let contextState: () => 'none' | 'same' | 'changed' | 'error';
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe(): void {} unobserve(): void {} disconnect(): void {} });
@@ -29,9 +30,11 @@ beforeEach(() => {
   changed = null;
   written = [];
   reads = [];
+  contextState = () => 'none';
   setContextImpl = async (ref, on, version) => ({ ...(tree.nodes.find((n) => n.ref === ref) as ArtifactNodeDto), context: on, version: version + 1 });
   (window as { seh?: unknown }).seh = {
     settings: { get: async (_k: string, f: unknown) => f, set: async () => undefined },
+    sessions: { onChanged: () => () => undefined },
     clipboard: { writeText: async (t: string) => void written.push(t) },
     artifacts: {
       tree: async () => tree,
@@ -40,6 +43,7 @@ beforeEach(() => {
         return { content: `# Hello ${ref}`, version: 1 };
       },
       setContext: (_s: unknown, ref: string, on: boolean, version: number) => setContextImpl(ref, on, version),
+      contextState: async () => contextState(),
       onChanged: (l: () => void) => {
         changed = l;
         return () => undefined;
@@ -257,5 +261,74 @@ describe('Artifacts pane (075)', () => {
     expect(row('artifact:/notes/').getAttribute('aria-selected')).toBe('false');
     expect(row('artifact:/plan.md').getAttribute('aria-selected')).toBe('true');
     expect(reads.length).toBe(before);
+  });
+});
+
+describe('Agent context notice (076)', () => {
+  const banner = (): HTMLElement | null => container.querySelector('.banner[role="status"]:not(#none)') as HTMLElement | null;
+  const changedBanner = (): HTMLElement | null => Array.from(container.querySelectorAll<HTMLElement>('.banner[role="status"]')).find((b) => b.textContent?.includes('Agent context changed since the session started')) ?? null;
+
+  it('shows the status banner naming the command only when the state is changed, and hides it again when it returns', async () => {
+    await render(panel());
+    expect(changedBanner()).toBeNull();
+    contextState = () => 'changed';
+    await act(async () => changed?.());
+    await settle();
+    const b = changedBanner() as HTMLElement;
+    expect(b.getAttribute('role')).toBe('status');
+    expect(b.querySelector('code')?.textContent).toBe('sehd artifact context');
+    expect(b.querySelector('button')).toBeNull();
+    contextState = () => 'same';
+    await act(async () => changed?.());
+    await settle();
+    expect(changedBanner()).toBeNull();
+    expect(banner()).toBeNull();
+  });
+
+  it('shows no banner in a project or workspace tab even when the bridge says changed', async () => {
+    contextState = () => 'changed';
+    await render(panel('scope'));
+    expect(changedBanner()).toBeNull();
+  });
+
+  it('shows the read error as a separate alert without Retry, hides the changed banner meanwhile, and clears it on success', async () => {
+    contextState = () => 'error';
+    await render(panel());
+    const alert = Array.from(container.querySelectorAll<HTMLElement>('.banner[role="alert"]')).find((b) => b.textContent === 'Could not read the artifact context.');
+    expect(alert).toBeDefined();
+    expect(alert?.querySelector('button')).toBeNull();
+    expect(changedBanner()).toBeNull();
+    contextState = () => 'changed';
+    await act(async () => changed?.());
+    await settle();
+    expect(container.textContent).not.toContain('Could not read the artifact context.');
+    expect(changedBanner()).not.toBeNull();
+  });
+
+  it('keeps the switch of a node under a context-on folder focusable, aria-disabled, described by its reason, and inert', async () => {
+    tree = { supported: true, nodes: [node('artifact:/notes/', { context: true }), node('artifact:/notes/a.md', { context: false }), node('artifact:/plan.md')] };
+    await render(panel());
+    await act(async () => row('artifact:/notes/').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    const sw = row('artifact:/notes/a.md').querySelector<HTMLInputElement>('input[role="switch"]') as HTMLInputElement;
+    expect(sw.getAttribute('aria-disabled')).toBe('true');
+    expect(sw.disabled).toBe(false);
+    const reason = document.getElementById(sw.getAttribute('aria-describedby') as string);
+    expect(reason?.textContent).toBe('Included through the parent folder notes');
+    const calls: string[] = [];
+    setContextImpl = async (ref, on, version) => {
+      calls.push(ref);
+      return { ...(tree.nodes.find((n) => n.ref === ref) as ArtifactNodeDto), context: on, version };
+    };
+    await click(sw);
+    await act(async () => {
+      sw.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      sw.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
+    });
+    await settle();
+    expect(calls).toEqual([]);
+    // The folder's own switch and a node outside it stay active.
+    const folderSw = row('artifact:/notes/').querySelector<HTMLInputElement>('input[role="switch"]') as HTMLInputElement;
+    expect(folderSw.getAttribute('aria-disabled')).toBeNull();
+    expect((row('artifact:/plan.md').querySelector('input[role="switch"]') as HTMLInputElement).getAttribute('aria-disabled')).toBeNull();
   });
 });
