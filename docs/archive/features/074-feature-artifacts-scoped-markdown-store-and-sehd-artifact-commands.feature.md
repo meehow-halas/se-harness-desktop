@@ -1,7 +1,7 @@
 ---
 id: 074-feature-artifacts-scoped-markdown-store-and-sehd-artifact-commands
 title: "Artifacts: scoped markdown store and sehd artifact commands"
-status: todo
+status: done
 type: feature
 depends: []
 relates: [075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle, 076-feature-artifacts-as-agent-context-start-instruction-and-injection, 077-feature-review-notes-on-artifact-previews, 078-feature-export-artifacts-as-md-or-zip, 016-agent-session-orchestration]

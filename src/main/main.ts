@@ -77,6 +77,8 @@ import { parseCursorAdapterConfig } from './status/cursorWindow';
 import { cursorDeclined, registerCursorHooksIpc } from './status/cursorHooksIpc';
 import { hookHarnessName } from './status/adapters';
 import { AgentLinks } from './orchestration/agentLinks';
+import { ARTIFACT_COMMANDS, ArtifactCommands } from './artifacts/commands';
+import { ArtifactStore } from './artifacts/store';
 import { MAX_CHILDREN_KEY, OrchestrationCommands, clampMaxChildren } from './orchestration/commands';
 import { TurnStore, claudeLastReply, ompLastReply } from './orchestration/turns';
 import { type InputClassifier, WakeEngine, inputLineEmpty, parseInputClassifier, pasteInto, visiblePaneText } from './orchestration/wake';
@@ -463,6 +465,10 @@ async function bootstrap(): Promise<void> {
   });
   // Soft delete (014): scrollback stored first, then the tmux session removed, then the session is marked deleted.
   const sessionStore = new SessionStore(db);
+  // Artifacts (074): the tree-changed event goes to the window with the project.
+  const artifacts = new ArtifactStore(db, {
+    changed: (projectId) => mainWindow?.webContents.send(IPC.artifactsChanged, { projectId }),
+  });
   const sessionOutput = new SessionOutputStore(db);
   // Workspace and project delete (014): the same steps per session; the project removal is one transaction.
   const softDeleteSession = (id: string, at: string): boolean => {
@@ -480,6 +486,7 @@ async function bootstrap(): Promise<void> {
   };
   registerProjectArchiveIpc(ipcMain, {
     db,
+    artifacts,
     projects,
     sessionsOf: (workspaceId) => sessions.list(workspaceId),
     flow: archiveFlow,
@@ -497,6 +504,7 @@ async function bootstrap(): Promise<void> {
   // Restore and permanent delete of archived sessions (048).
   registerSessionRestoreIpc(ipcMain, {
     db,
+    artifacts,
     endShell: (scope) => shells.end(scope),
     changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
     forgetSession: (id) => uiState.delete(reviewNotesKey(id)),
@@ -561,13 +569,20 @@ async function bootstrap(): Promise<void> {
       await pasteInto(tmux, session.tmuxName, text);
     },
   });
-  statusRouter.onRequest((request) => commands.handle(request.sessionId, request.name, request.payload));
+  // The `sehd artifact` commands (074) run on the same socket and token: the caller's view decides what they see.
+  const artifactCommands = new ArtifactCommands({ sessions, profiles, workspaces: { get: (id) => projects.getWorkspace(id) }, store: artifacts });
+  statusRouter.onRequest((request) =>
+    ARTIFACT_COMMANDS.has(request.name)
+      ? artifactCommands.handle(request.sessionId, request.name, request.payload)
+      : commands.handle(request.sessionId, request.name, request.payload),
+  );
   // Turn ends (016 last_turn_end, last_reply): Claude Code Stop, omp agent_end, Cursor stop.
   const nowIso = (): string => new Date().toISOString();
   statusRouter.subscribe('claude', 'Stop', (d) => turns.record(d.sessionId, nowIso(), claudeLastReply(d.payload)));
   statusRouter.subscribe('omp', 'agent_end', (d) => turns.record(d.sessionId, nowIso(), ompLastReply(d.payload)));
   statusRouter.subscribe(CURSOR_HOOK_HARNESS, 'stop', (d) => turns.record(d.sessionId, nowIso(), null));
   registerArchiveIpc(ipcMain, {
+    artifactsChanged: (sessionId) => artifacts.notify(artifacts.projectOfSession(sessionId)),
     get: (id) => sessions.get(id),
     end: (id) => sessions.end(id),
     softDelete: softDeleteSession,

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-18
+
+### Added
+
+- 074-feature-artifacts-scoped-markdown-store-and-sehd-artifact-commands (2026-12-18): Artifacts: a per-project tree of markdown notes in seh.db, each node with a project, workspace or session scope, versions and limits; `sehd artifact list|find|read|create|write|move|scope|context|delete` (content on stdin) for Claude Code and omp sessions; archive hides and restore brings back (name clash gives ` (restored)`), hard delete removes; a tree-changed event for the window (0.21.0)
+
 ## [0.20.0] - 2026-12-18
 
 ### Changed

@@ -101,6 +101,8 @@ export const IPC = {
   usageSummary: 'usage:summary',
   usageBreakdown: 'usage:breakdown',
   usageChanged: 'usage:changed',
+  // The artifact tree of a project changed (074); the payload is { projectId }.
+  artifactsChanged: 'artifacts:changed',
   // The session open in the viewport and window focus, reported by the window (011 Visible rule).
   sessionsVisibility: 'sessions:visibility',
   clipboardWrite: 'clipboard:write',
