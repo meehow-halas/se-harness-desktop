@@ -114,6 +114,7 @@ export const STRINGS = {
     title: 'Artifacts',
     region: (name: string): string => `Artifacts: ${name}`,
     hide: 'Hide artifacts',
+    browse: 'Browse artifacts',
     treeLabel: 'Artifact tree',
     refresh: 'Refresh artifacts',
     loading: 'Loading artifacts…',

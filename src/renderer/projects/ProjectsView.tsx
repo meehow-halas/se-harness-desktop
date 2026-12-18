@@ -1395,17 +1395,16 @@ export function ProjectsView() {
   // Command palette items (018): needs input, sessions, workspaces and projects of every project, and actions.
   // The object "Open shell" acts on (029 D3): the open session, else the current workspace, else the selected project.
   // The first of: the open session, the current workspace, the selected project; only when it has a directory.
-  function currentShellTarget(): { scope: ShellScopeDto; name: string } | null {
+  function paletteScopeTarget(): { scope: ShellScopeDto; name: string } | null {
     const ctx = appContext();
-    const candidate: { scope: ShellScopeDto; name: string } | null =
-      openSession !== null
-        ? { scope: { kind: 'session', id: openSession.id }, name: openSession.name }
-        : (() => {
-            const current = ctx.projectWorkspaces.find((w) => w.id === ctx.currentId);
-            if (current) return { scope: { kind: 'workspace', id: current.id }, name: current.name };
-            if (selectedProject) return { scope: { kind: 'project', id: selectedProject.id }, name: selectedProject.name };
-            return null;
-          })();
+    if (openSession !== null) return { scope: { kind: 'session', id: openSession.id }, name: openSession.name };
+    const current = ctx.projectWorkspaces.find((w) => w.id === ctx.currentId);
+    if (current) return { scope: { kind: 'workspace', id: current.id }, name: current.name };
+    if (selectedProject) return { scope: { kind: 'project', id: selectedProject.id }, name: selectedProject.name };
+    return null;
+  }
+  function currentShellTarget(): { scope: ShellScopeDto; name: string } | null {
+    const candidate = paletteScopeTarget();
     return candidate !== null && shellOk(candidate.scope) ? candidate : null;
   }
 
@@ -1450,6 +1449,8 @@ export function ProjectsView() {
       action('backToCanvas', 'Back to canvas', openSession === null),
       action('archiveSession', 'Archive session', openSession === null),
       ...(currentShellTarget() !== null ? [action('openShell', STRINGS.shell.open), action('openFiles', STRINGS.files.browse)] : []),
+      // Artifacts need no directory (083): listed whenever a target exists.
+      ...(paletteScopeTarget() !== null ? [action('openArtifacts', STRINGS.artifacts.browse)] : []),
       action('zoomIn', 'Zoom in', openSession !== null),
       action('zoomOut', 'Zoom out', openSession !== null),
       action('zoomReset', 'Reset zoom to 100%', openSession !== null),
@@ -1472,6 +1473,11 @@ export function ProjectsView() {
     if (item.id === 'action:openFiles') {
       const shell = currentShellTarget();
       if (shell !== null) openShell(shell.scope, shell.name, 'files');
+      return;
+    }
+    if (item.id === 'action:openArtifacts') {
+      const target = paletteScopeTarget();
+      if (target !== null) openShell(target.scope, target.name, 'artifacts');
       return;
     }
     const sep = item.id.indexOf(':');
@@ -2098,6 +2104,7 @@ export function ProjectsView() {
     else if (action === 'details') openDetails(project.id);
     else if (action === 'shell') openShell({ kind: 'project', id: project.id }, project.name);
     else if (action === 'files') openShell({ kind: 'project', id: project.id }, project.name, 'files');
+    else if (action === 'artifacts') openShell({ kind: 'project', id: project.id }, project.name, 'artifacts');
     else if (action === 'archive') void openArchiveProject(project);
     else setDialog({ kind: 'deleteProject', project });
   }
@@ -2124,8 +2131,8 @@ export function ProjectsView() {
       setPendingMenu({ project, workspace: ws, action });
       return;
     }
-    if (action === 'shell' || action === 'files') {
-      openShell({ kind: 'workspace', id: ws.id }, ws.name, action === 'files' ? 'files' : 'shell');
+    if (action === 'shell' || action === 'files' || action === 'artifacts') {
+      openShell({ kind: 'workspace', id: ws.id }, ws.name, action);
       return;
     }
     if (action === 'newSession') setSessionDialog({ kind: 'new', workspace: ws });

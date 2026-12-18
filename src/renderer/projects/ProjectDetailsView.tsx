@@ -263,7 +263,7 @@ export function ProjectDetailsView({
           >
             <Icon name="more" />
           </Button>
-          <Menu menu={menu} label="Project actions" items={projectMenuItems(onAction).filter((item) => item.key !== 'details' && item.key !== 'shell' && item.key !== 'files')} />
+          <Menu menu={menu} label="Project actions" items={projectMenuItems(onAction).filter((item) => item.key !== 'details' && item.key !== 'shell' && item.key !== 'files' && item.key !== 'artifacts')} />
         </div>
       </header>
 
