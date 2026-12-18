@@ -137,6 +137,9 @@ const api: SehApi = {
     read: (scope, ref) => ipcRenderer.invoke(IPC.artifactsRead, scope, ref),
     setContext: (scope, ref, on, version) => ipcRenderer.invoke(IPC.artifactsSetContext, scope, ref, on, version),
     contextState: (sessionId) => ipcRenderer.invoke(IPC.artifactsContextState, sessionId),
+    exportNodes: (scope, refs) => ipcRenderer.invoke(IPC.artifactsExport, scope, refs),
+    exportOwner: (owner) => ipcRenderer.invoke(IPC.artifactsExportOwner, owner),
+    exportCounts: (owners) => ipcRenderer.invoke(IPC.artifactsExportCounts, owners),
     onChanged: (listener) => {
       const wrapped = (_event: IpcRendererEvent, payload: { projectId: string }): void => listener(payload);
       ipcRenderer.on(IPC.artifactsChanged, wrapped);

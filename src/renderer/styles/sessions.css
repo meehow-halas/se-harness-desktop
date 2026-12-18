@@ -2030,3 +2030,9 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;
 }
+/* Export (078): the helper text next to a toolbar button that has nothing to export. */
+.files-panel__head-hint {
+  margin-inline-start: var(--space-2);
+  color: var(--color-muted);
+  font: var(--text-caption);
+}

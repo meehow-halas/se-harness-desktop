@@ -25,6 +25,7 @@ import { TabPanelBox, Tabs } from '../ui/Tabs';
 import { sessionStatusView } from '../status/sessionStatus';
 import { ARCHIVE_STATUS_LABELS } from './archiveFilter';
 import { Button } from '../ui/Button';
+import { ExportOwnerButton, ownerKey, useOwnerCounts, useOwnerExport } from '../artifacts/ArchiveExport';
 import { EmptyState } from '../ui/EmptyState';
 import { DeleteArchivedSessionDialog, DeleteArchivedWorkspaceDialog } from '../sessions/SessionDialogs';
 import { STRINGS } from './strings';
@@ -88,7 +89,7 @@ export function ProjectDetailsView({
   onAction(action: ProjectAction): void;
   // A workspace came back from the archive (019): the parent reloads the tree and shows the toast.
   onWorkspaceRestored(restored: { id: string; name: string; sessions: number; moved: boolean }): void;
-  onToast(text: string): void;
+  onToast(text: string, options?: { timeoutMs?: number }): void;
 }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [restoring, setRestoring] = useState<Record<string, { busy: boolean; error: string | null }>>({});
@@ -103,6 +104,7 @@ export function ProjectDetailsView({
   const [tab, setTab] = useState<DetailsTab>('overview');
   const heading = useRef<HTMLHeadingElement>(null);
   const menu = useMenu();
+  const exporter = useOwnerExport((name) => onToast(STRINGS.artifacts.exported(name), { timeoutMs: 5000 }));
   // Filter and paging of the archive list (019 revision). Expanded workspaces are kept per project in uiState.
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<ArchiveStatusFilter>('all');
@@ -168,6 +170,12 @@ export function ProjectDetailsView({
 
   const groups = useMemo(() => (load.state === 'ready' ? load.groups : []), [load]);
   const views = useMemo(() => archiveGroupsFor(groups, query, status), [groups, query, status]);
+  // Owners an Archive export button exists for: archived workspaces and archived sessions (078).
+  const exportOwners = useMemo(
+    () => groups.flatMap((g) => [...(g.workspaceArchived ? [{ kind: 'workspace' as const, id: g.workspaceId }] : []), ...g.sessions.filter((s) => s.archived).map((s) => ({ kind: 'session' as const, id: s.id }))]),
+    [groups],
+  );
+  const exportCounts = useOwnerCounts(exportOwners);
 
   // Arrow keys, Home and End move between the tabs (roving focus, WAI tabs pattern).
   const archivedWorkspaces = groups.filter((g) => g.workspaceArchived).length;
@@ -424,6 +432,13 @@ export function ProjectDetailsView({
                           >
                             <Icon name="restore" />
                           </Button>
+                          <ExportOwnerButton
+                            owner={{ kind: 'workspace', id: g.workspaceId }}
+                            label={STRINGS.artifacts.exportArtifactsOfWorkspace(g.workspaceName)}
+                            count={exportCounts[ownerKey({ kind: 'workspace', id: g.workspaceId })]}
+                            running={exporter.running}
+                            onStart={(origin) => void exporter.start({ kind: 'workspace', id: g.workspaceId }, origin)}
+                          />
                           <Button
                             iconOnly
                             compact
@@ -439,6 +454,14 @@ export function ProjectDetailsView({
                         </>
                       ) : null}
                     </div>
+                    {exporter.errors[ownerKey({ kind: 'workspace', id: g.workspaceId })] !== undefined ? (
+                      <Banner tone="error" role="alert">
+                        <p>{STRINGS.artifacts.exportFailedRow(g.workspaceName, exporter.errors[ownerKey({ kind: 'workspace', id: g.workspaceId })] ?? '')}</p>
+                        <Button type="button" onPress={() => void exporter.start({ kind: 'workspace', id: g.workspaceId })}>
+                          {STRINGS.artifacts.tryAgain}
+                        </Button>
+                      </Banner>
+                    ) : null}
                     {restoreState?.error ? (
                       <Banner tone="error" role="alert">
                         <p>{restoreState.error}</p>
@@ -518,6 +541,13 @@ export function ProjectDetailsView({
                                         <Icon name="restore" />
                                       </Button>
                                     ) : null}
+                                    <ExportOwnerButton
+                                      owner={{ kind: 'session', id: s.id }}
+                                      label={STRINGS.artifacts.exportArtifactsOfSession(s.name)}
+                                      count={exportCounts[ownerKey({ kind: 'session', id: s.id })]}
+                                      running={exporter.running}
+                                      onStart={(origin) => void exporter.start({ kind: 'session', id: s.id }, origin)}
+                                    />
                                     <Button
                                       iconOnly
                                       compact
@@ -530,6 +560,14 @@ export function ProjectDetailsView({
                                     >
                                       <Icon name="trash" />
                                     </Button>
+                                    {exporter.errors[ownerKey({ kind: 'session', id: s.id })] !== undefined ? (
+                                      <span role="alert" className="archive-actions__error">
+                                        {STRINGS.artifacts.exportFailedRow(s.name, exporter.errors[ownerKey({ kind: 'session', id: s.id })] ?? '')}{' '}
+                                        <Button type="button" compact onPress={() => void exporter.start({ kind: 'session', id: s.id })}>
+                                          {STRINGS.artifacts.tryAgain}
+                                        </Button>
+                                      </span>
+                                    ) : null}
                                     {s.restore?.error ? (
                                       <span role="alert" className="archive-actions__error">
                                         {s.restore.error}

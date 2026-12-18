@@ -25,6 +25,7 @@ import type { ReviewNotesApi } from '../notes/useReviewNotes';
 import { ArtifactPreview } from './ArtifactPreview';
 import { useArtifactNotes } from './useArtifactNotes';
 import { STRINGS } from '../projects/strings';
+import { runExport, useExportRunning } from './exportState';
 
 type ArtifactScope = { kind: 'session' | 'workspace' | 'project'; id: string };
 
@@ -78,6 +79,8 @@ export function ArtifactsPanel({
   const [preview, setPreview] = useState<Preview>({ state: 'none' });
   const [busyRef, setBusyRef] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // 078: the menu opened on empty space offers only "Export all visible…".
+  const [spaceMenu, setSpaceMenu] = useState(false);
   // 076: how the session's agent context compares with its start; null until the first comparison.
   const [agentContext, setAgentContext] = useState<ArtifactContextState | null>(null);
   const treeRef = useRef<HTMLDivElement | null>(null);
@@ -87,6 +90,9 @@ export function ArtifactsPanel({
   scopeRef.current = scope;
   const menu = useMenu();
   const toasts = useToasts();
+  const exportKey = `panel:${scope.kind}:${scope.id}`;
+  const exportRunning = useExportRunning();
+  const exportBusy = exportRunning !== null && exportRunning.startsWith('panel:') ? exportRunning === exportKey : false;
   const session = mode === 'session';
   const supported = tree?.supported ?? true;
   const bannerId = `${BANNER_ID_PREFIX}${scope.kind}-${scope.id}`;
@@ -333,6 +339,7 @@ export function ArtifactsPanel({
       if (current === null) return;
       e.preventDefault();
       const el = treeRef.current?.querySelector<HTMLElement>(`[data-ref="${CSS.escape(current.node.ref)}"]`);
+      setSpaceMenu(false);
       if (el) menu.openAtElement(el);
     }
   }
@@ -378,20 +385,70 @@ export function ArtifactsPanel({
     }
   }
 
-  const menuItems: MenuItem[] = [
-    {
-      key: 'copy',
-      label: STRINGS.artifacts.copyReference,
-      onSelect: () => void copyReference(),
-      // Without artifact support the item stays focusable and points at the banner that gives the reason.
-      ...(supported ? {} : { disabled: true, softDisabled: true, describedBy: bannerId }),
-    },
-  ];
+  // 078, user only: saves the artifacts of `refs` (null: everything the view shows) through the native save dialog. Focus
+  // returns to the element that started the export when the dialog closes; a failure keeps its toast with "Try again".
+  async function exportRefs(refs: string[] | null, origin: HTMLElement | null): Promise<void> {
+    const outcome = await runExport(exportKey, () => window.seh.artifacts.exportNodes(scopeRef.current, refs));
+    if (outcome.status === 'saved') toasts.show({ text: STRINGS.artifacts.exported(outcome.name), retry: null }, { timeoutMs: 5000 });
+    else if (outcome.status === 'failed' || outcome.status === 'busy') {
+      const reason = outcome.status === 'failed' ? outcome.reason : STRINGS.artifacts.exportBusy;
+      toasts.show({ text: STRINGS.artifacts.exportFailed(reason), retry: () => void exportRefs(refs, origin), retryLabel: STRINGS.artifacts.tryAgain });
+    }
+    requestAnimationFrame(() => {
+      if (origin?.isConnected) origin.focus();
+    });
+  }
+
+  // The element focus came from when an export starts: the focused row or button, else the row of the node.
+  function exportOrigin(): HTMLElement | null {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) return active;
+    return focusRef === null ? null : (treeRef.current?.querySelector<HTMLElement>(`[data-ref="${CSS.escape(focusRef)}"]`) ?? null);
+  }
+
+  const hasFile = (refs: readonly string[] | null): boolean =>
+    nodes.some((n) => n.kind === 'file' && (refs === null || refs.some((r) => r === n.ref || (r.endsWith('/') && n.ref.startsWith(r)))));
+  const exportReasonId = `artifact-export-reason-${scope.kind}-${scope.id}`;
+  const menuRefs = targetRefs();
+  const emptyReason = { disabled: true, softDisabled: true, describedBy: `${exportReasonId}-menu` } as const;
+  const menuItems: MenuItem[] = spaceMenu
+    ? [{ key: 'export-all', label: STRINGS.artifacts.exportAll, onSelect: () => void exportRefs(null, exportOrigin()), ...(hasFile(null) ? {} : emptyReason) }]
+    : [
+        {
+          key: 'copy',
+          label: STRINGS.artifacts.copyReference,
+          onSelect: () => void copyReference(),
+          // Without artifact support the item stays focusable and points at the banner that gives the reason.
+          ...(supported ? {} : { disabled: true, softDisabled: true, describedBy: bannerId }),
+        },
+        ...(menuRefs.length === 0
+          ? []
+          : [
+              {
+                key: 'export',
+                label: menuRefs.length > 1 ? STRINGS.artifacts.exportItems(menuRefs.length) : menuRefs[0]?.endsWith('/') ? STRINGS.artifacts.exportFolder : STRINGS.artifacts.exportFile,
+                onSelect: () => void exportRefs(menuRefs, exportOrigin()),
+                ...(hasFile(menuRefs) ? {} : emptyReason),
+              },
+            ]),
+      ];
+  // Nothing to export: the button stays focusable (aria-disabled) and the visible helper text is its description.
+  const exportEmpty = tree !== null && !hasFile(null);
+  const menuNeedsReason = menuItems.some((i) => i.describedBy === `${exportReasonId}-menu`);
 
   const loadingFirst = tree === null && error === null;
 
   const treeBody = (
-    <div className="files-panel__tree">
+    <div
+      className="files-panel__tree"
+      onContextMenu={(e) => {
+        // A right-click on empty space (not on a row) opens the menu with "Export all visible…" only.
+        if ((e.target as HTMLElement).closest('[role="treeitem"]') !== null) return;
+        e.preventDefault();
+        setSpaceMenu(true);
+        menu.openAtPoint(e.clientX, e.clientY, e.currentTarget);
+      }}
+    >
       {error !== null ? (
         <Banner tone="error" role="alert">
           <span>{STRINGS.artifacts.cantRead(error)}</span>{' '}
@@ -463,6 +520,7 @@ export function ArtifactsPanel({
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault();
+                  setSpaceMenu(false);
                   setFocusRef(node.ref);
                   if (!selected.includes(node.ref)) selectOnly(node.ref);
                   menu.openAtPoint(e.clientX, e.clientY, e.currentTarget);
@@ -556,6 +614,24 @@ export function ArtifactsPanel({
         <Button type="button" iconOnly aria-label={STRINGS.artifacts.refresh} title={STRINGS.artifacts.refresh} className="icon-button compact" onPress={() => void load()}>
           <Icon name="refresh" />
         </Button>
+        <Button
+          type="button"
+          className="compact"
+          aria-busy={exportBusy}
+          // Nothing to export or another export running: the button stays focusable and says why.
+          {...(exportEmpty ? { 'aria-disabled': true, 'aria-describedby': exportReasonId } : {})}
+          isDisabled={exportRunning !== null && !exportBusy}
+          onPress={() => {
+            if (hasFile(null) && exportRunning === null) void exportRefs(null, exportOrigin());
+          }}
+        >
+          {exportBusy ? STRINGS.artifacts.exporting : STRINGS.artifacts.exportAll}
+        </Button>
+        {exportEmpty ? (
+          <span id={exportReasonId} className="files-panel__head-hint">
+            {STRINGS.artifacts.nothingToExport}
+          </span>
+        ) : null}
       </div>
       {!supported ? (
         <Banner role="status">
@@ -563,7 +639,18 @@ export function ArtifactsPanel({
         </Banner>
       ) : null}
       <FilesSplit preview={previewBody} tree={treeBody} />
-      <Menu menu={menu} label={STRINGS.artifacts.menuLabel} items={menuItems} />
+      <Menu
+        menu={menu}
+        label={STRINGS.artifacts.menuLabel}
+        items={menuItems}
+        header={
+          menuNeedsReason ? (
+            <p id={`${exportReasonId}-menu`} className="menu__hint">
+              {STRINGS.artifacts.nothingToExport}
+            </p>
+          ) : undefined
+        }
+      />
       {notesOn && notes !== undefined ? (
         <ReviewNotesBar
           notes={notes.state.notes}

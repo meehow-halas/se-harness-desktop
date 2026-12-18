@@ -39,6 +39,7 @@ const session = {
 function fakeBridge(): void {
   const pending = () => new Promise<never>(() => undefined);
   (window as { seh?: unknown }).seh = {
+    artifacts: { exportCounts: async (owners: unknown[]) => owners.map(() => 1) },
     projects: {
       archiveList: vi.fn(async () => [
         { workspaceId: 'w1', workspaceName: 'Main', workspaceArchived: false, workspaceDeletedAt: null, sessions: [session] },

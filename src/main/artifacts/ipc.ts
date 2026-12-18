@@ -1,5 +1,5 @@
 import { IPC, type ShellScopeDto } from '../../shared/api';
-import type { ArtifactContextState, ArtifactNodeDto, ArtifactReadDto, ArtifactScopeName, ArtifactTreeDto } from '../../shared/artifacts';
+import type { ArtifactContextState, ArtifactExportResult, ArtifactNodeDto, ArtifactReadDto, ArtifactScopeName, ArtifactTreeDto } from '../../shared/artifacts';
 import type { IpcHandleTarget } from '../ipc';
 import type { HarnessProfile } from '../harness/profiles';
 import { ORCHESTRATOR_HARNESSES } from '../orchestration/commands';
@@ -8,6 +8,7 @@ import type { Session } from '../sessions/sessionStore';
 import type { View } from './scope';
 import type { ArtifactStore, NodeInfo } from './store';
 import { contextState, type SnapshotStore } from './contextTracker';
+import { oneAtATime, parseOwner, parseRefs, planOfSelection, saveExport, zipNameOf, type ExportDeps } from './export';
 
 // The Artifacts pane's read side and the context toggle (075). The pane is read-only: the only write is the flag.
 export interface ArtifactsIpcDeps {
@@ -18,6 +19,8 @@ export interface ArtifactsIpcDeps {
   projects: { get(id: string): { id: string; name: string } | null };
   // The start snapshots of the agent context (076).
   snapshots: SnapshotStore;
+  // 078: the native save dialog and the file write.
+  exporter: ExportDeps;
 }
 
 export function registerArtifactsIpc(ipc: IpcHandleTarget, deps: ArtifactsIpcDeps): void {
@@ -73,6 +76,30 @@ export function registerArtifactsIpc(ipc: IpcHandleTarget, deps: ArtifactsIpcDep
     const { view } = viewOf(parseShellScope(scopeValue));
     if (typeof on !== 'boolean') throw new Error('on or off is required');
     return toDto(deps.store.setContext(view, refOf(refValue), on, version), view);
+  });
+  // 078: user-only export. One export at a time app-wide.
+  const exclusive = oneAtATime((run: () => Promise<ArtifactExportResult>) => run());
+  ipc.handle(IPC.artifactsExport, (_e, scopeValue: unknown, refsValue: unknown): Promise<ArtifactExportResult> =>
+    exclusive(async () => {
+      const scope = parseShellScope(scopeValue);
+      const { view } = viewOf(scope);
+      const refs = parseRefs(refsValue);
+      const files = deps.store.exportView(view, refs);
+      if (files.length === 0) return { status: 'empty' };
+      const name = scope.kind === 'project' ? deps.projects.get(scope.id)?.name : scope.kind === 'workspace' ? deps.workspaces.get(scope.id)?.name : deps.sessions.get(scope.id)?.name;
+      return saveExport(deps.exporter, planOfSelection(files, refs, name ?? ''));
+    }),
+  );
+  ipc.handle(IPC.artifactsExportOwner, (_e, ownerValue: unknown): Promise<ArtifactExportResult> =>
+    exclusive(async () => {
+      const { name, files } = deps.store.exportOwner(parseOwner(ownerValue));
+      if (files.length === 0) return { status: 'empty' };
+      return saveExport(deps.exporter, { kind: 'zip', name: zipNameOf(name), files });
+    }),
+  );
+  ipc.handle(IPC.artifactsExportCounts, (_e, ownersValue: unknown): number[] => {
+    if (!Array.isArray(ownersValue)) throw new Error('Owners are required');
+    return ownersValue.map((o) => deps.store.exportOwner(parseOwner(o)).files.length);
   });
   // 076: only a running Claude Code or omp session that got a start snapshot is compared; anything else has no notice.
   ipc.handle(IPC.artifactsContextState, (_e, sessionId: unknown): ArtifactContextState => {

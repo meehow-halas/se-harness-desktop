@@ -484,6 +484,7 @@ async function bootstrap(): Promise<void> {
     workspaces: { get: (id) => projects.getWorkspace(id) },
     projects: { get: (id) => projects.getProject(id) },
     snapshots: uiState,
+    exporter: { dialog, writeFile: (file, data) => fs.promises.writeFile(file, data) },
   });
   const sessionOutput = new SessionOutputStore(db);
   // Workspace and project delete (014): the same steps per session; the project removal is one transaction.

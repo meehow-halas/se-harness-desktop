@@ -109,6 +109,10 @@ export const IPC = {
   artifactsRead: 'artifacts:read',
   artifactsSetContext: 'artifacts:setContext',
   artifactsContextState: 'artifacts:contextState',
+  // 078: user-only export through the native save dialog.
+  artifactsExport: 'artifacts:export',
+  artifactsExportOwner: 'artifacts:exportOwner',
+  artifactsExportCounts: 'artifacts:exportCounts',
   // The session open in the viewport and window focus, reported by the window (011 Visible rule).
   sessionsVisibility: 'sessions:visibility',
   clipboardWrite: 'clipboard:write',

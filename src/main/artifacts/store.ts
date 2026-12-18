@@ -18,6 +18,12 @@ export interface NodeInfo {
   size?: number;
 }
 
+// A file of an export: its tree path without `artifact:/`, and its stored text (078).
+export interface ExportFile {
+  path: string;
+  content: string;
+}
+
 export interface ScopeChange {
   ref: string;
   scope: string;
@@ -194,6 +200,59 @@ export class ArtifactStore {
       out.push({ ref: tree.ref(node), content: row?.content ?? '' });
     }
     return out;
+  }
+
+  // 078: the files an export of a selection writes, with their tree paths (`a/b.md`), in path order. `refs` null is the
+  // whole view; a folder brings the visible files below it. Visibility is the view's (archived owners stay hidden).
+  exportView(view: View, refs: readonly string[] | null): ExportFile[] {
+    const tree = this.load(view.projectId);
+    let wanted: Set<string> | null = null;
+    if (refs !== null) {
+      wanted = new Set<string>();
+      for (const ref of refs) {
+        const node = this.resolve(tree, view, ref);
+        if (node === null) wanted = null;
+        else if (!node.folder) wanted?.add(node.id);
+        else for (const d of tree.descendants(node)) if (!d.folder && tree.visible(view, d)) wanted?.add(d.id);
+        if (wanted === null) break;
+      }
+    }
+    const out: ExportFile[] = [];
+    for (const node of this.visibleInOrder(tree, view)) {
+      if (node.folder || (wanted !== null && !wanted.has(node.id))) continue;
+      out.push({ path: tree.names(node).join('/'), content: this.contentText(node.id) });
+    }
+    return out;
+  }
+
+  // 078: everything an owner has, for the Archive view: its own artifacts and those of what it owns (a project: its
+  // workspaces and sessions; a workspace: its sessions). Archived or not; the tree paths are the Artifacts tab's.
+  exportOwner(owner: Scope): { name: string; files: ExportFile[] } {
+    const row =
+      owner.kind === 'project'
+        ? (this.db.prepare('SELECT name, id AS project_id FROM projects WHERE id = ?').get(owner.id) as { name: string; project_id: string } | undefined)
+        : owner.kind === 'workspace'
+          ? (this.db.prepare('SELECT name, project_id FROM workspaces WHERE id = ?').get(owner.id) as { name: string; project_id: string } | undefined)
+          : (this.db
+              .prepare('SELECT s.name AS name, w.project_id AS project_id FROM sessions s JOIN workspaces w ON w.id = s.workspace_id WHERE s.id = ?')
+              .get(owner.id) as { name: string; project_id: string } | undefined);
+    if (row === undefined) throw new RefusedError(`no ${owner.kind} ${owner.id}`);
+    const tree = this.load(row.project_id);
+    const owns = (scope: Scope): boolean => {
+      if (owner.kind === 'project') return true;
+      if (owner.kind === 'session') return scope.kind === 'session' && scope.id === owner.id;
+      return (scope.kind === 'workspace' && scope.id === owner.id) || (scope.kind === 'session' && tree.workspaceOf(scope.id) === owner.id);
+    };
+    const files: ExportFile[] = [];
+    const walk = (parentId: string | null): void => {
+      const kids = [...tree.kids(parentId)].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.name.localeCompare(b.name));
+      for (const n of kids) {
+        if (n.folder) walk(n.id);
+        else if (owns(n.scope)) files.push({ path: tree.names(n).join('/'), content: this.contentText(n.id) });
+      }
+    };
+    walk(null);
+    return { name: row.name, files };
   }
 
   // Nodes whose name or content contains the text (case-insensitive).
@@ -433,6 +492,11 @@ export class ArtifactStore {
   }
 
   // --- internals ---
+
+  private contentText(id: string): string {
+    const row = this.db.prepare('SELECT content FROM artifacts WHERE id = ?').get(id) as { content: string | null } | undefined;
+    return row?.content ?? '';
+  }
 
   private hiddenIds(tree: Tree): Set<string> {
     return new Set([...tree.byId.values()].filter((n) => !tree.live(n)).map((n) => n.id));

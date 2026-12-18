@@ -21,6 +21,8 @@ let written: string[];
 let setContextImpl: (ref: string, on: boolean, version: number) => Promise<ArtifactNodeDto>;
 let reads: string[];
 let contextState: () => 'none' | 'same' | 'changed' | 'error';
+let exportCalls: (string[] | null)[];
+let exportImpl: () => Promise<unknown>;
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe(): void {} unobserve(): void {} disconnect(): void {} });
@@ -31,6 +33,8 @@ beforeEach(() => {
   written = [];
   reads = [];
   contextState = () => 'none';
+  exportCalls = [];
+  exportImpl = async () => ({ status: 'saved', name: 'out.zip' });
   setContextImpl = async (ref, on, version) => ({ ...(tree.nodes.find((n) => n.ref === ref) as ArtifactNodeDto), context: on, version: version + 1 });
   (window as { seh?: unknown }).seh = {
     settings: { get: async (_k: string, f: unknown) => f, set: async () => undefined },
@@ -44,6 +48,10 @@ beforeEach(() => {
       },
       setContext: (_s: unknown, ref: string, on: boolean, version: number) => setContextImpl(ref, on, version),
       contextState: async () => contextState(),
+      exportNodes: async (_s: unknown, refs: string[] | null) => {
+        exportCalls.push(refs);
+        return exportImpl();
+      },
       onChanged: (l: () => void) => {
         changed = l;
         return () => undefined;
@@ -133,7 +141,7 @@ describe('Artifacts pane (075)', () => {
       row('artifact:/notes/a b.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
     });
     const items = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-    expect(items.map((i) => i.textContent)).toEqual(['Copy reference']);
+    expect(items.map((i) => i.textContent)).toEqual(['Copy reference', 'Export as .md…']);
     await act(async () => items[0].click());
     await settle();
     expect(written).toEqual(["'artifact:/notes/a b.md' "]);
@@ -332,3 +340,89 @@ describe('Agent context notice (076)', () => {
     expect((row('artifact:/plan.md').querySelector('input[role="switch"]') as HTMLInputElement).getAttribute('aria-disabled')).toBeNull();
   });
 });
+
+describe('Artifacts pane export (078)', () => {
+  const menuLabels = (): string[] => Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).map((i) => i.textContent ?? '');
+  const openMenu = async (el: HTMLElement): Promise<void> => {
+    await act(async () => {
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    });
+  };
+  const item = (label: string): HTMLElement => Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent === label) as HTMLElement;
+  const toolbar = (): HTMLElement => Array.from(container.querySelectorAll<HTMLElement>('.files-panel__head button')).find((b) => /Export all visible|Exporting/.test(b.textContent ?? '')) as HTMLElement;
+
+  it('labels the entry by what is selected: file, folder, several nodes', async () => {
+    await render(panel('scope'));
+    await openMenu(row('artifact:/notes/'));
+    expect(menuLabels()).toEqual(['Copy reference', 'Export folder as .zip…']);
+    await act(async () => item('Export folder as .zip…').click());
+    await settle();
+    expect(exportCalls).toEqual([['artifact:/notes/']]);
+    await click(row('artifact:/plan.md'), { metaKey: true });
+    await openMenu(row('artifact:/plan.md'));
+    expect(menuLabels()).toEqual(['Copy reference', 'Export 2 items as .zip…']);
+  });
+
+  it('exports all visible from the toolbar, shows the success toast and returns focus to the button', async () => {
+    await render(panel('scope'));
+    const button = toolbar();
+    await act(async () => button.focus());
+    await click(button);
+    expect(exportCalls).toEqual([null]);
+    expect(document.body.textContent).toContain('Exported to out.zip');
+    await act(async () => new Promise((r) => requestAnimationFrame(() => r(null))));
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('a cancelled dialog shows no message; a failure shows a toast whose Try again repeats the same export', async () => {
+    await render(panel('scope'));
+    exportImpl = async () => ({ status: 'cancelled' });
+    await click(toolbar());
+    expect(document.body.textContent).not.toMatch(/Exported|Export failed/);
+    exportImpl = async () => {
+      throw new Error("Error invoking remote method 'artifacts:export': Error: disk full");
+    };
+    await click(toolbar());
+    expect(document.body.textContent).toContain('Export failed: disk full');
+    exportImpl = async () => ({ status: 'saved', name: 'again.zip' });
+    const retry = Array.from(document.body.querySelectorAll<HTMLElement>('button')).find((b) => b.textContent === 'Try again') as HTMLElement;
+    await click(retry);
+    expect(exportCalls).toEqual([null, null, null]);
+    expect(document.body.textContent).toContain('Exported to again.zip');
+  });
+
+  it('shows "Exporting…" with aria-busy while the dialog is open and runs one export at a time', async () => {
+    await render(panel('scope'));
+    let release: (v: unknown) => void = () => undefined;
+    exportImpl = () => new Promise((resolve) => { release = resolve; });
+    await click(toolbar());
+    expect(toolbar().textContent).toBe('Exporting…');
+    expect(toolbar().getAttribute('aria-busy')).toBe('true');
+    await click(toolbar());
+    expect(exportCalls).toHaveLength(1);
+    await act(async () => release({ status: 'cancelled' }));
+    await settle();
+    expect(toolbar().textContent).toBe('Export all visible…');
+  });
+
+  it('offers "Export all visible…" on empty space, and keeps entries aria-disabled with the reason when there is no file', async () => {
+    tree = { supported: true, nodes: [node('artifact:/empty/')] };
+    await render(panel('scope'));
+    expect(toolbar().getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(toolbar().getAttribute('aria-describedby') as string)?.textContent).toBe('Nothing to export');
+    await click(toolbar());
+    expect(exportCalls).toEqual([]);
+    await openMenu(row('artifact:/empty/'));
+    expect(item('Export folder as .zip…').getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(item('Export folder as .zip…').getAttribute('aria-describedby') as string)?.textContent).toBe('Nothing to export');
+    await act(async () => item('Export folder as .zip…').click());
+    expect(exportCalls).toEqual([]);
+  });
+
+  it('opens a menu with only "Export all visible…" on empty space of the tree', async () => {
+    await render(panel('scope'));
+    await openMenu(container.querySelector('.files-panel__tree') as HTMLElement);
+    expect(menuLabels()).toEqual(['Export all visible…']);
+  });
+});
+

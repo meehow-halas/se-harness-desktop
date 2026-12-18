@@ -2573,7 +2573,7 @@ export function ProjectsView() {
             <ArchivedProjectsView
               refreshKey={archiveVersion}
               onRestored={onProjectRestored}
-              onToast={(text) => toasts.show({ text, retry: null })}
+              onToast={(text, options) => toasts.show({ text, retry: null }, options)}
             />
           ) : null}
           {detailsProject && !archivedOpen ? (
@@ -2586,7 +2586,7 @@ export function ProjectsView() {
               onBack={closeDetails}
               onAction={(action) => onProjectMenu(detailsProject, action)}
               onWorkspaceRestored={(restored) => onWorkspaceRestored(detailsProject.id, restored)}
-              onToast={(text) => toasts.show({ text, retry: null })}
+              onToast={(text, options) => toasts.show({ text, retry: null }, options)}
             />
           ) : null}
           {searchTarget !== null && searchTarget.id !== openSession?.id && searchNow !== null ? (

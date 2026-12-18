@@ -2,8 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- 078-feature-export-artifacts-as-md-or-zip (2026-12-18): User-only export of artifacts: one file as `.md`, several files or a folder as `.zip` with the tree paths (new dependency `fflate` 0.8.4); from the Artifacts tab menu and toolbar ("Export all visible…") and from the Archive view for archived projects, workspaces and sessions, without restoring them
+
 ### Changed
 
+- 078-feature-export-artifacts-as-md-or-zip (2026-12-18): Export artifacts as .md or .zip from Artifacts tab and Archive view (fflate)
 - 077-feature-review-notes-on-artifact-previews (2026-12-18): Review notes on artifact previews: artifact:/<path> notes with line ranges, stale check against the store, jump and markers
 - 076-feature-artifacts-as-agent-context-start-instruction-and-injection (2026-12-18): Artifacts as agent context: start instruction and injection via --append-system-prompt, sehd artifact context, tab notice
 - 075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle (2026-12-18): Artifacts tab: read-only tree, preview, drag/Copy reference of artifact: references, context toggle, Cmd/Ctrl+Shift+A

@@ -26,6 +26,15 @@ export interface ArtifactReadDto {
 
 export type ArtifactContextState = 'none' | 'same' | 'changed' | 'error';
 
+// 078: the owner whose artifacts the Archive view exports (archived or not).
+export interface ArtifactExportOwner {
+  kind: ArtifactScopeName;
+  id: string;
+}
+
+// An export: written (the file name the user chose), cancelled in the native dialog (nothing written), or nothing to export.
+export type ArtifactExportResult = { status: 'saved'; name: string } | { status: 'cancelled' } | { status: 'empty' };
+
 export interface ArtifactsApi {
   tree(scope: { kind: 'session' | 'workspace' | 'project'; id: string }): Promise<ArtifactTreeDto>;
   read(scope: { kind: 'session' | 'workspace' | 'project'; id: string }, ref: string): Promise<ArtifactReadDto>;
@@ -33,6 +42,13 @@ export interface ArtifactsApi {
   setContext(scope: { kind: 'session' | 'workspace' | 'project'; id: string }, ref: string, on: boolean, version: number): Promise<ArtifactNodeDto>;
   // Whether a session's agent context differs from what it got at start (076). `none`: no comparison applies.
   contextState(sessionId: string): Promise<ArtifactContextState>;
+  // 078, user only: saves the artifacts of the refs (null: everything the scope sees) through the native save dialog;
+  // one file is a `.md`, anything else a `.zip` with the tree paths.
+  exportNodes(scope: { kind: 'session' | 'workspace' | 'project'; id: string }, refs: string[] | null): Promise<ArtifactExportResult>;
+  // 078: the same for an owner's whole set (its own and what it owns) from the Archive view; always a `.zip`.
+  exportOwner(owner: ArtifactExportOwner): Promise<ArtifactExportResult>;
+  // 078: how many artifact files each owner has, in the order given.
+  exportCounts(owners: ArtifactExportOwner[]): Promise<number[]>;
   // The tree of a project changed (074 event).
   onChanged(listener: (event: { projectId: string }) => void): () => void;
 }

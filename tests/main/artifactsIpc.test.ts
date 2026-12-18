@@ -55,6 +55,7 @@ beforeEach(() => {
       workspaces: { get: (id) => (id === 'w1' || id === 'w2' ? { id, projectId: 'p1', name: `ws-${id}`, deletedAt: null } : null) },
       projects: { get: (id) => (id === 'p1' ? { id, name: 'Alpha project' } : null) },
       snapshots: { get: (k) => snapshots.get(k), set: (k, v) => void snapshots.set(k, v), delete: (k) => void snapshots.delete(k) },
+      exporter: { dialog: { showSaveDialog: async () => ({ canceled: true }) }, writeFile: async () => undefined },
     },
   );
   store.create(VIEW_S1, 'artifact:/shared/', { folder: true, scope: { kind: 'project', id: 'p1' } });
@@ -110,8 +111,10 @@ describe('Artifacts pane IPC (075)', () => {
     expect(after.context).toBe(true);
   });
 
-  it('exposes no write channel besides the context flag (the context state is a read)', () => {
-    expect([...handlers.keys()].sort()).toEqual([IPC.artifactsContextState, IPC.artifactsRead, IPC.artifactsSetContext, IPC.artifactsTree].sort());
+  it('exposes no tree write channel besides the context flag (the context state is a read, 078 export only saves a copy)', () => {
+    expect([...handlers.keys()].sort()).toEqual(
+      [IPC.artifactsContextState, IPC.artifactsRead, IPC.artifactsSetContext, IPC.artifactsTree, IPC.artifactsExport, IPC.artifactsExportOwner, IPC.artifactsExportCounts].sort(),
+    );
   });
 
   it('reports the context state of a running session against its start snapshot, none without one or for Cursor', async () => {
