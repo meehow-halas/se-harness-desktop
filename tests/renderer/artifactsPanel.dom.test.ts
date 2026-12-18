@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArtifactsPanel } from '../../src/renderer/artifacts/ArtifactsPanel';
 import { ToastProvider } from '../../src/renderer/ui/Toasts';
+import { setArtifactsFolders, setArtifactsPreview } from '../../src/renderer/worktrees/viewState';
 import { ARTIFACT_DRAG_TYPE, type ArtifactNodeDto, type ArtifactTreeDto } from '../../src/shared/artifacts';
 
 // DOM test (075): the Artifacts pane with the artifacts bridge replaced by a fake.
@@ -25,6 +26,11 @@ let exportCalls: (string[] | null)[];
 let exportImpl: () => Promise<unknown>;
 
 beforeEach(() => {
+  // The tree memory outlives a test: start every test from a collapsed tree with no preview.
+  for (const key of ['session:x', 'project:x']) {
+    setArtifactsFolders(key, []);
+    setArtifactsPreview(key, null);
+  }
   vi.stubGlobal('ResizeObserver', class { observe(): void {} unobserve(): void {} disconnect(): void {} });
   container = document.createElement('div');
   document.body.appendChild(container);
