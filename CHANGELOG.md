@@ -2,10 +2,6 @@
 
 ## [Unreleased]
 
-### Changed
-
-- 073-bug-session-auto-name-never-tag-markup (2026-12-18): Session auto name is never taken from tag markup: closing tags with attributes accepted, markup-only lines skipped, text outside tag blocks first
-
 ## [0.20.0] - 2026-12-18
 
 ### Changed
