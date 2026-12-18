@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 079-feature-focus-aware-side-pane-shortcuts (2026-12-18): Focus-aware side pane chords and Cmd+W, canvas Terminal/Files chords, chord labels in object menus, subtle focus region indicator
+
 ## [0.19.0] - 2026-12-16
 
 ### Added
