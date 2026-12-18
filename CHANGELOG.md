@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-18
+
 ### Added
 
 - 078-feature-export-artifacts-as-md-or-zip (2026-12-18): User-only export of artifacts: one file as `.md`, several files or a folder as `.zip` with the tree paths (new dependency `fflate` 0.8.4); from the Artifacts tab menu and toolbar ("Export all visible…") and from the Archive view for archived projects, workspaces and sessions, without restoring them
