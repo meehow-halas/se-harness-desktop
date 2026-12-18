@@ -1,0 +1,15 @@
+# Feature log
+
+| date | agent | action | note |
+|------|-------|--------|------|
+| 2026-12-17 | architect | user decision | Q1: general rule: closing tag may carry attributes; a markup-only line never names a session (skipped); tags inside user text stay as in 038. |
+| 2026-12-17 | architect | user decision | Q2: text outside tag blocks first; block text only when none outside. `<pasted_content>log…</pasted_content>\nNapraw to` → `Napraw to`. |
+| 2026-12-17 | architect | user decision | Q3–Q6 and the title, spec and prompt approved by the user: "Zatwierdzam". |
+| 2026-12-17 | architect | spec | First spec and prompt. Root cause: `WRAPPER_TAG` src/main/sessions/sessionName.ts:21 needs `</name\s*>`.<br>Q3: fix in pure name rule only, no parser/dependency. Q4: `/` / `[sehd]` on chosen line, no fallback. Q5: no repair of existing names. Q6: ui false.<br>depends none; relates 038. Patch bump + CHANGELOG Fixed. Status todo. |
+| 2026-12-18 | implementer | phase 1-3 | Tests first, then name rule in `sessionName.ts` (linear single-pass block pairing, markup-only skip incl. unterminated fragment, outside-before-inside). Consultant pass 1 must-fix (quadratic scan, weak nesting test, unterminated fragment) fixed. No version bump: 0.20.0 untagged entry exists; `### Fixed` line added there. `tests/main/projectIpc.test.ts` fails on dev without this change (pre-existing). |
+| 2026-12-18 | reviewer | review | ✅ Code and 34 sessionName tests meet all AC; typecheck ok; 27 other failures identical on stashed base (pre-existing).<br>❌ Close-out: no `repro:` entry (root cause `sessionName.ts` path:line, `repro: fixed`, test vs symptom) — required for `type: bug`.<br>❌ Close-out: no `phases:` entry and no per-phase `C<phase>: <verdict> (pass <p>) — <fates>` items; only a prose summary row.<br>Back to Implementer: log those rows (no code change needed if truthful). |
+| 2026-12-18 | implementer | reproduction | repro: `npx vitest run tests/main/sessionName.test.ts` with the original `sessionName.ts` (HEAD) — 11 of the new 073 tests fail (568e1d7c prompt names the raw tag, markup-only lines named, block text beats outside text); cause: `WRAPPER_TAG` in HEAD `src/main/sessions/sessionName.ts:21` only matches `</name>` (no attributes) and `firstLine` (:9) accepts markup-only lines |
+| 2026-12-18 | implementer | reproduction | repro: fixed — same command with the fix, 34/34 pass |
+| 2026-12-18 | implementer | phase plan | phases: 1 tests first; 2 name rule in sessionName.ts; 3 changelog (no bump, 0.20.0 untagged entry) |
+| 2026-12-18 | implementer | fix round summary | Consultant ran once, on the whole diff (phases 1-2 together; phase 3 is changelog only, not separately reviewed).<br>C2: continue (pass 1) — C2.1 fixed, C2.2 fixed, C2.3 fixed<br>open: none |
+| 2026-12-18 | reviewer | review | ✅ All AC met; repro evidence present (fails on HEAD, 34/34 fixed); typecheck ok; 27 other failures identical on base.<br>⚠️ Phases 1 and 3 have no own Consultant verdict (one run on whole diff, stated in log); accepted. Accepted, status done. |
