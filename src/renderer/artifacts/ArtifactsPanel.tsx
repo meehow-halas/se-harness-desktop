@@ -14,6 +14,7 @@ import {
 } from '../../shared/artifacts';
 import { Button } from '../ui/Button';
 import { Switch } from '../ui/Forms';
+import { Tooltip } from '../ui/Tooltip';
 import { Icon } from '../ui/Icon';
 import { Banner } from '../ui/Banner';
 import { Menu, useMenu, type MenuItem } from '../ui/Menu';
@@ -483,6 +484,15 @@ export function ArtifactsPanel({
       ) : tree !== null && rows.length === 0 ? (
         <p className="files-row--status files-panel__empty">{STRINGS.artifacts.empty}</p>
       ) : tree !== null ? (
+        <>
+        <div className="artifacts-columns">
+          <Button type="button" variant="link" compact className="artifacts-columns__scope" title={STRINGS.artifacts.scopeColumnHelp}>
+            {STRINGS.artifacts.scopeColumn}
+          </Button>
+          <Button type="button" variant="link" compact className="artifacts-columns__context" title={STRINGS.artifacts.contextHelp}>
+            {STRINGS.artifacts.contextColumn}
+          </Button>
+        </div>
         <div
           ref={treeRef}
           role="tree"
@@ -542,7 +552,10 @@ export function ArtifactsPanel({
                 ) : null}
                 <Icon name={isFolder ? 'folder' : 'file'} />
                 <span className="files-row__name">{row.name}</span>
-                <span className="chip">{scopeText}</span>
+                <span className="chip" title={STRINGS.artifacts.scopeVisibleTo[node.scope]}>
+                  {scopeText}
+                </span>
+                <Tooltip text={STRINGS.artifacts.contextHelp}>
                 <Switch
                   softDisabled={viaParent !== undefined}
                   describedBy={viaParent !== undefined ? reasonId : undefined}
@@ -553,6 +566,7 @@ export function ArtifactsPanel({
                   aria-label={STRINGS.artifacts.contextSwitch(row.name)}
                   onChange={(on) => void setContext(node, on)}
                 />
+                </Tooltip>
                 {viaParent !== undefined ? (
                   <span id={reasonId} className="visually-hidden">
                     {STRINGS.artifacts.viaParent(viaParent)}
@@ -562,6 +576,7 @@ export function ArtifactsPanel({
             );
           })}
         </div>
+        </>
       ) : null}
     </div>
   );

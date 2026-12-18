@@ -1,0 +1,8 @@
+# Feature log
+
+| date | agent | action | note |
+|------|-------|--------|------|
+| 2026-12-18 | architect | spec | First spec and prompt (autonomous). UX change to 075, renderer only, ui: true; Designer adds UX/UI decisions.<br>Q1: header is a sibling above role=tree, not inside it (keeps tree pattern and 075 keyboard behaviour).<br>Q2: basename number 081 from next-task (launch expected 080; next-task wins).<br>Q3: header hidden in loading/empty/first-load error states (nothing to label).<br>Deps: none; relates 075. Patch bump or extend unreleased entry per CLAUDE.md. |
+| 2026-12-18 | designer | ux | D1: header labels are focusable Button+Tooltip outside the tree — keyboard path for tooltips with no new tab stops inside the tree<br>D2: badge stays non-focusable, tooltip is a pointer extra — scope already in the row's accessible name<br>D3: shared width CSS variables for header and row columns — badge widths differ per scope<br>D4: switch wrapped in ui/Tooltip, name unchanged — already focusable, tooltip is description not name<br>D5: header stays during refresh, hidden only in loading/empty/first-load error — matches R10 |
+| 2026-12-18 | implementer | implemented | Header, badge/switch tooltips, shared column widths in ArtifactsPanel.tsx, strings.ts, sessions.css; 6 DOM tests added (29 pass).<br>No version bump: 0.22.0 is untagged, CHANGELOG 0.22.0 entry extended.<br>Open: typecheck error in objectMenus.ts (083, other session), not this task. |
+| 2026-12-18 | reviewer | review | Accepted (autonomous). All R1-R10 and ACs met: header outside role=tree, Button+Tooltip labels, badge title, switch Tooltip, shared width vars; 29 DOM tests and typecheck pass.<br>Change record written; no git (disabled). |

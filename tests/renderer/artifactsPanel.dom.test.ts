@@ -426,3 +426,73 @@ describe('Artifacts pane export (078)', () => {
   });
 });
 
+
+describe('Artifacts tree column explanations (081)', () => {
+  const HELP_CONTEXT = 'An agent receives this artifact when its session starts. Changes do not apply to sessions already running.';
+  const tab = (): HTMLElement => container.querySelector('.artifacts-columns') as HTMLElement;
+  const headerButton = (text: string): HTMLButtonElement =>
+    Array.from(container.querySelectorAll<HTMLButtonElement>('.artifacts-columns button')).find((b) => b.textContent === text) as HTMLButtonElement;
+  // Keyboard focus (a key press first, so focus counts as visible) opens React Aria's tooltip.
+  const focusByKeyboard = async (el: HTMLElement): Promise<void> => {
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      el.focus();
+    });
+    await settle();
+  };
+  const tooltips = (): string[] => Array.from(document.querySelectorAll('[role="tooltip"]')).map((t) => t.textContent ?? '');
+
+  it('renders a "Scope" and "Agent context" header above the tree, outside role=tree', async () => {
+    await render(panel());
+    const header = tab();
+    expect(header).not.toBeNull();
+    expect(header.textContent).toContain('Scope');
+    expect(header.textContent).toContain('Agent context');
+    const treeEl = container.querySelector('[role="tree"]') as HTMLElement;
+    expect(treeEl.contains(header)).toBe(false);
+    expect(header.compareDocumentPosition(treeEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(Array.from(treeEl.children).every((c) => c.getAttribute('role') === 'treeitem')).toBe(true);
+  });
+
+  it('shows the header tooltips on keyboard focus of each label', async () => {
+    await render(panel());
+    await focusByKeyboard(headerButton('Scope'));
+    expect(tooltips()).toEqual(['Where the artifact is visible: this project, this workspace or this session.']);
+    await focusByKeyboard(headerButton('Agent context'));
+    expect(tooltips()).toEqual([HELP_CONTEXT]);
+  });
+
+  it('gives each scope badge its "Visible to ..." tooltip and keeps it out of the tab order', async () => {
+    tree = { supported: true, nodes: [node('artifact:/p.md'), node('artifact:/w.md', { scope: 'workspace' }), node('artifact:/s.md', { scope: 'session' })] };
+    await render(panel());
+    const chipTitle = (ref: string): string | null => row(ref).querySelector('.chip')?.getAttribute('title') ?? null;
+    expect(chipTitle('artifact:/p.md')).toBe('Visible to this project');
+    expect(chipTitle('artifact:/w.md')).toBe('Visible to this workspace');
+    expect(chipTitle('artifact:/s.md')).toBe('Visible to this session');
+    expect(row('artifact:/p.md').querySelector('.chip')?.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('explains the switch on keyboard focus without changing its accessible name, and adds no tab stop in the tree', async () => {
+    await render(panel());
+    const sw = row('artifact:/plan.md').querySelector<HTMLInputElement>('input[role="switch"]') as HTMLInputElement;
+    expect(sw.getAttribute('aria-label')).toBe('Include in agent context: plan.md');
+    await focusByKeyboard(sw);
+    expect(tooltips()).toEqual([HELP_CONTEXT]);
+    expect(sw.getAttribute('aria-label')).toBe('Include in agent context: plan.md');
+    const treeEl = container.querySelector('[role="tree"]') as HTMLElement;
+    const stops = Array.from(treeEl.querySelectorAll<HTMLElement>('[tabindex], input, button')).filter((e) => e.tabIndex >= 0);
+    // Unchanged from 075: the one focusable row and its own switch; no badge, tooltip or header control inside the tree.
+    expect(stops.map((e) => e.getAttribute('role') ?? e.tagName)).toEqual(['treeitem', 'switch']);
+  });
+
+  it('adds exactly two tab stops before the tree', async () => {
+    await render(panel());
+    expect(Array.from(tab().querySelectorAll<HTMLElement>('button')).filter((e) => e.tabIndex >= 0)).toHaveLength(2);
+  });
+
+  it('shows no header while the tree is empty', async () => {
+    tree = { supported: true, nodes: [] };
+    await render(panel());
+    expect(container.querySelector('.artifacts-columns')).toBeNull();
+  });
+});

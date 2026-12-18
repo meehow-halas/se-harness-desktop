@@ -1974,8 +1974,41 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 }
 
 /* Artifacts pane (075): the scope chip sits at the end of the row, then the context switch. */
+/* 081: header and rows share the two column widths, so the labels sit over the badge and the switch. */
+.artifacts-panel {
+  --artifact-col-scope: calc(var(--control-h-sm) * 3);
+  --artifact-col-context: calc(var(--control-h-sm) * 4);
+}
 .artifacts-panel .files-row .chip {
   margin-inline-start: auto;
+  width: var(--artifact-col-scope);
+}
+.artifacts-panel .files-row .switch {
+  width: var(--artifact-col-context);
+  justify-content: center;
+}
+.artifacts-columns {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  padding-inline-end: var(--space-2);
+  font: var(--text-caption);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.artifacts-columns > * {
+  flex: none;
+  justify-content: center;
+  text-align: center;
+  font: var(--text-caption);
+  color: var(--color-muted);
+}
+.artifacts-columns__scope {
+  width: var(--artifact-col-scope);
+}
+.artifacts-columns__context {
+  width: var(--artifact-col-context);
 }
 .files-preview__placeholder,
 .files-panel__empty {

@@ -135,6 +135,12 @@ export const STRINGS = {
     agentContextError: 'Could not read the artifact context.',
     menuLabel: 'Artifact actions',
     scopeBadge: { project: 'Project', workspace: 'Workspace', session: 'Session' } as const,
+    // Column headers and tooltips of the tree (081).
+    scopeColumn: 'Scope',
+    scopeColumnHelp: 'Where the artifact is visible: this project, this workspace or this session.',
+    contextColumn: 'Agent context',
+    contextHelp: 'An agent receives this artifact when its session starts. Changes do not apply to sessions already running.',
+    scopeVisibleTo: { project: 'Visible to this project', workspace: 'Visible to this workspace', session: 'Visible to this session' } as const,
     ownerTitle: (scope: string, owner: string): string => (owner === '' ? scope : `${scope}: ${owner}`),
     selectedCount: (n: number): string => `${n} items`,
     previewLabel: 'Artifact preview',
