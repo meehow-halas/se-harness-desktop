@@ -1,7 +1,7 @@
 ---
 id: 084-feature-artifacts-tree-scope-icons-replace-header-and-badges
 title: "Artifacts tree: scope icons replace the column header and text badges"
-status: in progress
+status: done
 type: feature
 depends: []
 relates: [075-feature-artifacts-tab-tree-preview-drag-to-harness-context-toggle, 081-feature-explain-artifacts-tree-scope-and-agent-context-columns]
