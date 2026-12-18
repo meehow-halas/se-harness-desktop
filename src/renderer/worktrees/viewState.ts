@@ -32,3 +32,24 @@ export function changesExpanded(key: string): readonly string[] {
 export function setChangesExpanded(key: string, paths: readonly string[]): void {
   changesStore.set(key, [...paths]);
 }
+
+// The Artifacts tree (same memory as Files): expanded folder refs and the previewed artifact ref, keyed by scope.
+export interface ArtifactsViewState {
+  folders: readonly string[];
+  preview: string | null;
+}
+
+const EMPTY_ARTIFACTS: ArtifactsViewState = { folders: [], preview: null };
+const artifactsStore = new Map<string, ArtifactsViewState>();
+
+export function artifactsViewState(key: string): ArtifactsViewState {
+  return artifactsStore.get(key) ?? EMPTY_ARTIFACTS;
+}
+
+export function setArtifactsFolders(key: string, folders: readonly string[]): void {
+  artifactsStore.set(key, { folders: [...folders], preview: artifactsViewState(key).preview });
+}
+
+export function setArtifactsPreview(key: string, preview: string | null): void {
+  artifactsStore.set(key, { folders: artifactsViewState(key).folders, preview });
+}

@@ -37,7 +37,8 @@ describe('buildAgentContext (076)', () => {
     const text = startPrompt(buildAgentContext([]));
     expect(text).toContain('sehd artifact');
     expect(text).toContain('artifact:/<path>');
-    expect(text).toContain('only when the user asks');
+    expect(text).toContain('create a new artifact on your own');
+    expect(text).toContain('existing artifact only when the user asks');
     expect(text).toContain('No artifact is active.');
   });
 });

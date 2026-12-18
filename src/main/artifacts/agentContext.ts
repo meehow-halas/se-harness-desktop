@@ -52,7 +52,8 @@ export function buildAgentContext(active: readonly ActiveArtifact[], budget = CO
 export const ARTIFACT_INSTRUCTION = [
   'Artifacts are the shared markdown notes of this project (plans, reports, rules). Use the `sehd artifact` command:',
   '`sehd artifact list [REF]`, `find TEXT`, `read REF`, `create`, `write`, `move`, `scope`, `delete`. References look like `artifact:/<path>`.',
-  'Create, change, move or delete artifacts only when the user asks you to.',
+  'You may create a new artifact on your own when something is worth keeping for later (a decision, a plan, findings, a handoff note); keep it short and give it a clear path.',
+  'Change, move, change the scope of or delete an existing artifact only when the user asks you to.',
   'Run `sehd artifact context` to get the current set of active artifacts again; the set below was fixed when this session started.',
 ].join('\n');
 

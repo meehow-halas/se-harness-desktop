@@ -25,6 +25,7 @@ import { ReviewNotesBar } from '../notes/ReviewNotesBar';
 import type { ReviewNotesApi } from '../notes/useReviewNotes';
 import { ArtifactPreview } from './ArtifactPreview';
 import { useArtifactNotes } from './useArtifactNotes';
+import { artifactsViewState, setArtifactsFolders, setArtifactsPreview } from '../worktrees/viewState';
 import { STRINGS } from '../projects/strings';
 import { runExport, useExportRunning } from './exportState';
 
@@ -47,7 +48,14 @@ const BANNER_ID_PREFIX = 'artifacts-unsupported-';
 // The Artifacts pane (075): the project's artifact tree (074) as seen from this scope, a read-only markdown preview, drag
 // and "Copy reference" for `artifact:` references, and the `context` switch. Nothing here creates, edits, renames, moves,
 // rescopes or deletes an artifact. `mode` 'session' makes the rows draggable onto the harness (the owner handles the drop).
-export function ArtifactsPanel({
+type ArtifactsPanelProps = Parameters<typeof ArtifactsPanelBody>[0];
+
+// One instance per scope: a new scope is a new mount, so the expansion and preview of another scope never show here.
+export function ArtifactsPanel(props: ArtifactsPanelProps) {
+  return <ArtifactsPanelBody key={`${props.scope.kind}:${props.scope.id}`} {...props} />;
+}
+
+function ArtifactsPanelBody({
   scope,
   mode,
   notes,
@@ -73,11 +81,19 @@ export function ArtifactsPanel({
 }) {
   const [tree, setTree] = useState<ArtifactTreeDto | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const viewKey = `${scope.kind}:${scope.id}`;
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(artifactsViewState(viewKey).folders));
   const [selected, setSelected] = useState<string[]>([]);
   const [focusRef, setFocusRef] = useState<string | null>(null);
   const [anchor, setAnchor] = useState<string | null>(null);
-  const [previewRef, setPreviewRef] = useState<string | null>(null);
+  const [previewRef, setPreviewRefState] = useState<string | null>(() => artifactsViewState(viewKey).preview);
+  function setPreviewRef(ref: string | null): void {
+    setPreviewRefState(ref);
+    setArtifactsPreview(viewKey, ref);
+  }
+  useEffect(() => {
+    setArtifactsFolders(viewKey, [...expanded]);
+  }, [viewKey, expanded]);
   const [preview, setPreview] = useState<Preview>({ state: 'none' });
   const [busyRef, setBusyRef] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
