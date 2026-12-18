@@ -196,4 +196,66 @@ describe('Artifacts pane (075)', () => {
     expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Retry')).toBe(true);
     expect(container.querySelector('[role="tree"]')).toBeNull();
   });
+
+  const key = async (el: HTMLElement, k: string, init: KeyboardEventInit = {}): Promise<void> => {
+    await act(async () => {
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));
+    });
+    await settle();
+  };
+  const tabbable = (): string[] =>
+    Array.from(container.querySelectorAll<HTMLElement>('[role="treeitem"]')).filter((r) => r.tabIndex === 0).map((r) => r.dataset.ref as string);
+
+  it('keeps exactly one treeitem in the tab order when the focused row disappears by collapsing its folder', async () => {
+    await render(panel());
+    await act(async () => row('artifact:/notes/').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    await click(row('artifact:/notes/a b.md'));
+    expect(tabbable()).toEqual(['artifact:/notes/a b.md']);
+    await click(row('artifact:/notes/').querySelector('.files-row__chevron') as HTMLElement);
+    expect(row('artifact:/notes/a b.md')).toBeNull();
+    expect(tabbable()).toEqual(['artifact:/notes/']);
+    const sw = row('artifact:/plan.md').querySelector<HTMLInputElement>('input[role="switch"]') as HTMLInputElement;
+    expect(sw.tabIndex).toBe(-1);
+    expect((row('artifact:/notes/').querySelector('input[role="switch"]') as HTMLInputElement).tabIndex).not.toBe(-1);
+  });
+
+  it('moves with the arrow keys, expands and collapses folders, and Home/End jump to the ends', async () => {
+    await render(panel());
+    const first = row('artifact:/notes/');
+    await act(async () => first.focus());
+    await key(first, 'ArrowRight');
+    expect(row('artifact:/notes/a b.md')).not.toBeNull();
+    await key(first, 'ArrowRight');
+    expect(document.activeElement).toBe(row('artifact:/notes/a b.md'));
+    await key(row('artifact:/notes/a b.md'), 'ArrowLeft');
+    expect(document.activeElement).toBe(first);
+    await key(first, 'ArrowLeft');
+    expect(row('artifact:/notes/a b.md')).toBeNull();
+    await key(first, 'End');
+    expect(document.activeElement).toBe(row('artifact:/plan.md'));
+    await key(row('artifact:/plan.md'), 'ArrowUp');
+    expect(document.activeElement).toBe(first);
+    await key(first, 'ArrowDown');
+    await key(row('artifact:/plan.md'), 'Home');
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('opens the row menu with Shift+F10', async () => {
+    await render(panel());
+    const first = row('artifact:/plan.md');
+    await act(async () => first.focus());
+    await key(first, 'F10', { shiftKey: true });
+    expect(Array.from(document.querySelectorAll('[role="menuitem"]')).some((i) => i.textContent === 'Copy reference')).toBe(true);
+  });
+
+  it('does not select the row or change the preview when its context switch is used', async () => {
+    await render(panel());
+    await click(row('artifact:/plan.md'));
+    const before = reads.length;
+    const sw = row('artifact:/notes/').querySelector<HTMLInputElement>('input[role="switch"]') as HTMLInputElement;
+    await click(sw);
+    expect(row('artifact:/notes/').getAttribute('aria-selected')).toBe('false');
+    expect(row('artifact:/plan.md').getAttribute('aria-selected')).toBe('true');
+    expect(reads.length).toBe(before);
+  });
 });

@@ -125,7 +125,9 @@ export function ArtifactsPanel({
   }, [previewRef, previewVersion, tree === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rowRefs = rows.map((r) => r.node.ref);
-  const focusable = (ref: string): boolean => focusRef === ref || (focusRef === null && ref === rowRefs[0]);
+  // The focused row may be gone (collapsed folder, removed file): fall back to the first row so Tab can still enter the tree.
+  const focusTarget = focusRef !== null && rowRefs.includes(focusRef) ? focusRef : (rowRefs[0] ?? null);
+  const focusable = (ref: string): boolean => ref === focusTarget;
 
   function previewIfFile(node: ArtifactNodeDto): void {
     if (node.kind === 'file') setPreviewRef(node.ref);
@@ -138,6 +140,8 @@ export function ArtifactsPanel({
   }
 
   function onRowClick(e: MouseEvent, row: ArtifactRow): void {
+    // A click on the context switch toggles it only; it does not select the row or change the preview.
+    if ((e.target as HTMLElement).closest('[role="switch"], label') !== null) return;
     const ref = row.node.ref;
     setFocusRef(ref);
     previewIfFile(row.node);
