@@ -4,7 +4,7 @@ This project uses **seh**. Read the config at run time with `.seh/scripts/config
 
 The product and CLI binary are `seh`. The npm package is `se-harness`. Run the CLI only in this project. Never `npm install -g`. Never write skills, templates, or a CLI to `~/.claude/`, `~/.cursor/`, `~/.config/opencode/`, or any other machine-wide path.
 
-Supported hosts are the rows in `.seh/references/hosts.json`. Live skills, agents, rules, and brainstorm files are copies under **every** listed `skillsDir` / `agentsDir` / `rulesDir` / `brainstormDir`. On a host whose row has `commandsDir` (OpenCode, OMP), each `/_<name>` is also a command file there that only loads the skill of the same name. In this session use the copy this host loaded. Bodies match across copies. Role `model` is a map keyed by host `id` in `harness.config.json`; this host’s live agent file gets that host’s string only.
+Supported hosts are the rows in `.seh/references/hosts.json`. Live skills, agents, rules, and brainstorm files are copies under **every** listed `skillsDir` / `agentsDir` / `rulesDir` / `brainstormDir`. On a host whose row has `commandsDir` (OpenCode, OMP), each `/_<name>` is also a command file there that only loads the skill of the same name. On a row with `agentCommands: true` (OMP), `commandsDir` also holds `<role>.md` commands that launch the agent of that name with the user's text. In this session use the copy this host loaded. Bodies match across copies. Role `model` is a map keyed by host `id` in `harness.config.json`; this host’s live agent file gets that host’s string only.
 
 ## Binding flow
 
@@ -31,9 +31,13 @@ Exactly five product agents. Live copies live under every `agentsDir` in `.seh/r
 | Designer | Only for a spec with `ui: true`, or a UI change the user asks for on an existing task. Adds or changes the **UX/UI decisions** section and `UX:` acceptance criteria to the spec, and log rows `D<n>`. Read-only on application code. No git writes. Status unchanged. Does not change requirements or Architect decisions. |
 | Implementer | Implements the spec (`feature` or `bug`; a bug is reproduced and its root cause logged before the fix). Own phase plan. Runs inline in the session that invoked `/_doit` or `/_runit`, not as a subagent. After each phase, that session launches Consultant. Calls `.seh/scripts/start-task` before work (git worktree; does not switch the user’s checkout). |
 | Consultant | Code quality on the phase diff. Does not edit product code. Does not talk to the user. Does not judge spec compliance. Not a user-facing skill. |
-| Reviewer | Spec compliance (requirements + acceptance criteria) only, plus the reproduction evidence of a bug. After acceptance: record the change (`record-change`), then the enabled git operations; reports what a disabled one left to the user. Does not merge the PR, except in a `/_shipit` child launched with `Auto-merge: yes` (then via `merge-pr`). |
+| Reviewer | Spec compliance (requirements + acceptance criteria) only, plus the reproduction evidence of a bug. After acceptance: `close-task` (change record, archive), the version bump, status `done`, then the enabled git operations; reports what a disabled one left to the user. Does not merge the PR, except in a `/_shipit` child launched with `Auto-merge: yes` (then via `merge-pr`). |
 
 Models and optional role `rules` (reviewer may have `checklist`) come from `agents.roles` in the config. Each role’s `model` is keyed by host `id`. Brainstorm turns use `agents.brainstorm.model` for this host the same way.
+
+## Versions during a task
+
+During a seh task only the Reviewer changes the project version, after acceptance, and picks the level itself. No role asks the user about a version bump or its level. This wins over a project rule that asks for a bump with every change or for approval of the level. A spec or prompt holds no bump, level or target version. It covers seh tasks only, not a release the user asks for.
 
 ## Skills
 
@@ -73,6 +77,8 @@ OFF means seh does not do the action automatically; on the user's explicit reque
 | `log` | Log field and comments | `docs/feature-log/<basename>.log.md` |
 | `status` | `transition` to `agents.tracker.statuses` | `status:` in local spec frontmatter (`agents.statuses`) |
 
+After the Architect's `todo` a status changes only through `.seh/scripts/set-status`, which checks the step's evidence and runs `agents.testCommand`: never edit a `status:` line or call `transition` for it.
+
 On a tracker each log entry is one plain-text write (`<agent> · <entry kind>`, the note below, no date); `comment` and `set <key> log` with a markdown table are `BLOCKED:`. Spec and prompt stay markdown for agents: the scripts convert them to the tracker's format on `set` and back on `get` (Azure DevOps `history` takes them as plain text).
 
 A task is bound when `tracker:` in its local spec frontmatter holds a key, or its basename is the key; an unbound task keeps everything in repo files. Basename and branch never change after binding. With `spec` ON, a bound task has a local spec file only if basename differs from the key or `status` is OFF, and it is frontmatter only. At the first seh step that touches a bound task with local content for an ON action, move that content to the tracker once, then leave the stub and remove the moved prompt / log files; with `status` ON a `status:` line left in the local spec counts too: transition to it once, then remove the line (until then it is the task's status); content on both sides is `BLOCKED:` naming both (never for an artifact mapped to `comment` or `history`: the local content is added as a new entry), and a failed write keeps the local content. A `depends` status is read from where it lives (tracker: `agents.tracker.statuses.blocker`; local: `agents.statuses.done`); a tracker key that no local spec holds is always read from the tracker with `get`. Do not invent Jira or ADO status names. Credentials are in a local ignored file, never in git and never in chat.
@@ -98,15 +104,18 @@ Allowlisted git/`gh` and Jira / Azure DevOps operations run through `.seh/script
 | Script | Who |
 |--------|-----|
 | `start-task` | Implementer at start; Reviewer if the worktree is missing, with `--existing` (`BLOCKED:` instead of a new branch). Creates or reuses the worktree; does not switch the caller. Copies this task’s file-tracker files into the worktree, then removes uncommitted copies of those paths from the launch tree |
-| `archive-design` | Reviewer, after acceptance: moves the task's design file to `docs/archive/designs/` when no other unfinished task uses it |
+| `set-status` | Implementer (`"in progress"`, `implemented`); Reviewer (`"in review"`, `"in progress"` after ❌, `done`). The only way to change these statuses; refuses without the evidence and on red tests; writes a receipt in `.seh/local/receipts/` |
+| `close-task` | Reviewer, after acceptance: change record, spec, prompt, log and design files to `docs/archive/`. Safe to run again |
+| `record-change` | Called by `close-task` |
+| `archive-design` | Called by `close-task`: moves the task's design file to `docs/archive/designs/` when no other unfinished task uses it |
 | `commit-task` | Reviewer, after acceptance, or after resolving an update merge (from the worktree) |
 | `push-task` | Reviewer |
 | `open-pr` | Reviewer, after acceptance |
 | `update-from-base` | Reviewer, only on a merge conflict with `Auto-merge: yes` |
 | `return-to-base` | Reviewer, after the last enabled git operation (removes the seh worktree when clean) |
 | `next-task` | Architect, for a new files basename. Reads refs, writes only a counter in `.git/`; prints `number:` |
-| `jira` | `/_setit-se` (`meta`); Architect (`create`, `set`, `comment`, `get`, `transition todo`, `link`); Implementer (`get`, `transition inProgress`, `transition codeReview` at the end, `comment` / `set log`); Reviewer (`get`, `transition inReview` / `inProgress` / `done`, `comment`) |
-| `ado` | Same who-calls-what as `jira`, when `agents.tracker.kind` is `ado`: `/_setit-se` (`meta`); Architect (`create`, `set`, `comment`, `get`, `transition todo`, `link`); Implementer (`get`, `transition inProgress` / `codeReview`, `comment` / `set log`); Reviewer (`get`, `transition inReview` / `inProgress` / `done`, `comment`) |
+| `jira` | `/_setit-se` (`meta`); Architect (`create`, `set`, `comment`, `get`, `transition todo`, `link`); Implementer (`get`, `comment` / `set log`; status through `set-status`); Reviewer (`get`, `comment` / `set log`; status through `set-status`) |
+| `ado` | Same who-calls-what as `jira`, when `agents.tracker.kind` is `ado`: `/_setit-se` (`meta`); Architect (`create`, `set`, `comment`, `get`, `transition todo`, `link`); Implementer (`get`, `comment` / `set log`; status through `set-status`); Reviewer (`get`, `comment` / `set log`; status through `set-status`) |
 
 A `jira` / `ado` write verb in the rows above applies only when its action is ON (`create`: `create`, `link`; `spec` / `prompt` / `log`: `set` of that part, `comment` with `log`; `status`: `transition`); otherwise it is `BLOCKED:` and agents do not call it.
 

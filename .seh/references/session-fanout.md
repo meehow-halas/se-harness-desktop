@@ -71,6 +71,8 @@ Do not start sessions for keys in `waiting`, `blocked`, or `queued`.
 
 For `manual` (other hosts, Codex included: it has no host API to start a session), and after a sehd refusal on the first start of a wave: print one block per ready key with the exact command to run in a new session, and stop. Each command carries the user's mode words from this request (for example `/_runit MT-01 don't ask me`), so the new session runs in the same mode, and with a target the line `Target branch: <branch>` below the command (`shipit` blocks: see its skill). Do not guess a host API.
 
+**Run gate.** A parent with a run id (orchestration R12) that ends a turn while keys run in other sessions first registers them: `.seh/scripts/run-gate stop <run> --handed-off <session>...`. Each child is armed by its own prompt; no line is added to it.
+
 ## 4. Per-skill placement
 
 | Skill | Placement | Notes |

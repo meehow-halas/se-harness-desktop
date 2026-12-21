@@ -12,7 +12,7 @@ Mode from intent: `autonomous` if the user asked, in any language, for work with
 
 ## R3 Launch payload
 
-One list for every agent launch: `Mode:`; task key; `Conversation language: <name>` (always); `Worktree: <abs>` (Implementer and Reviewer; the Designer only with `UX change:`); `UX change: <the user's words>` (Designer, from `/_designit` on an existing task); `Target branch: <branch>` (only with a target); `Design: <path>` (Architect, only when the user named one); `User approval: <words>` (Architect for an existing-spec overwrite, Designer); `Critique: <report>` (Designer, second run only, the Critic's report verbatim); `Spec key:` and `Spec UX section:` (Critic only); `Design file: <path>` (Critic, designit); `User acceptance: <words>` (Reviewer); `User write request: <words>` (only under R7); `Project: <name>` and `Project dir: <abs>` (only in a workspace, R10). Nothing else. The Consultant launch is not in this list: its payload is in the Implementer file (*Phases and Consultant*).
+One list for every agent launch: `Mode:`; task key; `Conversation language: <name>` (always); `Worktree: <abs>` (Implementer and Reviewer; the Designer only with `UX change:`); `UX change: <the user's words>` (Designer, from `/_designit` on an existing task); `Target branch: <branch>` (only with a target); `Design: <path>` (Architect, only when the user named one); `User approval: <words>` (Architect for an existing-spec overwrite, Designer); `Critique: <report>` (Designer, second run only, the Critic's report verbatim); `Spec key:` and `Spec UX section:` (Critic only); `Design file: <path>` (Critic, designit); `User acceptance: <words>` (Reviewer); `User write request: <words>` (only under R7); `Project: <name>` and `Project dir: <abs>` (only in a workspace, R10); `Run: <id>` (Implementer and Reviewer, only with a run id, R12). Nothing else. The Consultant launch is not in this list: its payload is in the Implementer file (*Phases and Consultant*).
 
 ## R4 Follow the live agent file
 
@@ -101,6 +101,22 @@ For an agent whose launch names `Project: <name>` and `Project dir: <abs>`:
 - **Architect.** Write each task into its own project, with that project's config, tracker, `next-task` and content language. With several pairs, split into one task per project, record cross-project order in `depends` as `<project>/<basename>`, and `link` only tasks of one project. Never write into a project no pair names: when the work needs one, that is a `Q<n>` (`autonomous`: record in the log and the report that the project needs a task; write nothing there).
 
 A launch in a workspace root without those two lines: `BLOCKED: the launch names no project — relaunch with Project: and Project dir:`.
+
+## R11 Reviewer launch and task status
+
+The session that runs the pipeline launches the Reviewer with the R3 lines only. It does not narrow the job (for example "report only", "do not write the log or the changelog"), and it does not write a Reviewer log row, run `.seh/scripts/close-task`, or set `in review` or `done` itself. When a Reviewer comes back without its log row or its status, launch it again for the missing part. `implemented` is set before the Reviewer is launched. After the Architect's `todo` a status changes only through `.seh/scripts/set-status`, run by the role that owns the step: never by editing a `status:` line or calling `transition`.
+
+## R12 Run gate
+
+A typed `/_runit`, `/_doit` or `/_checkit` may add a **run id** to your context (hosts with a stop hook). The turn may then not end before every task of the run has its expected status: `doit` `implemented`, `runit` `done`, `checkit` `done`, or `in progress` after a review with ❌. With no run id (another host, or the skill was not typed) this rule does not apply.
+
+- As soon as the task keys are known: `.seh/scripts/run-gate tasks <run> <key>... --mode <mode>`.
+- Every `set-status` of the run takes `--run <run>`; every Implementer and Reviewer launch takes `Run: <run>`. A status changed without it does not complete the run.
+- Before a turn ends short of that status, register why, then print the usual `BLOCKED:` line or question:
+  - a stop (`BLOCKED:`, a failed guard, a usage error, a task that needs nothing): `run-gate stop <run> --blocked "<what stopped>" --evidence "<the failing line>"`;
+  - a question the mode allows (`autonomous`: none): `run-gate stop <run> --question Q<n> --kind <requirement|design|technical|consent> --text "<question>"`. A question about a version, its level or a release number is kind `version`, which is always refused: the Reviewer sets the version after acceptance, so go on;
+  - keys that run in other sessions: `run-gate stop <run> --handed-off <session>...`.
+- When an answer arrives for a paused run: `run-gate resume <run>`.
 
 ## X1 Offer the next step
 

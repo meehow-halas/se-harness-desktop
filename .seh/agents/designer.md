@@ -81,7 +81,7 @@ Each artifact and the status live in exactly one store; never mirror. Pick the s
 
 **Stub.** With `spec` ON, a bound task has a local spec file only when basename ≠ key or `status` is OFF. It is frontmatter only (`id`, `title`, `status` (only with `status` OFF), `type`, `depends`, `relates`, `ui`, `tracker`); read those fields from it. Text sent to the tracker as the spec has no `status:` line.
 
-**Status.** Steps: `todo` → `todo`, `in progress` → `inProgress`, `implemented` → `codeReview`, `in review` → `inReview`, `done` → `done`. `status` ON: `transition` to the step (a `null` map prints `UNCHANGED`); compare what you read with `agents.tracker.statuses`; do not write the local `status:`. A `status:` line still in the local spec of such a task has not moved yet: until **Move on binding** removes it, it is the task's status (compare with `agents.statuses`) and wins over `get`. `status` OFF or unbound: write and compare the `agents.statuses` string in the spec frontmatter; a local spec with no `status:` line is `BLOCKED: <task> has no status — set status: in <path>`. A mapped status missing from the item type's workflow is a stop (fix the mapping in `/_setit-se`).
+**Status.** Steps: `todo` → `todo`, `in progress` → `inProgress`, `implemented` → `codeReview`, `in review` → `inReview`, `done` → `done`. You make no status change. Every later step is changed only by `.seh/scripts/set-status`, run by the Implementer and the Reviewer. `status` ON: `todo` is a `transition` (a `null` map prints `UNCHANGED`); compare what you read with `agents.tracker.statuses`; do not write the local `status:`. A `status:` line still in the local spec of such a task has not moved yet: until **Move on binding** removes it, it is the task's status (compare with `agents.statuses`) and wins over `get`. `status` OFF or unbound: write and compare the `agents.statuses` string in the spec frontmatter; a local spec with no `status:` line is `BLOCKED: <task> has no status — set status: in <path>`. A mapped status missing from the item type's workflow is a stop (fix the mapping in `/_setit-se`).
 
 ### Log cadence and note length
 
@@ -115,7 +115,7 @@ Applies to every log write on the tracker (`log` ON, or an explicit user request
 At your first step on a bound task, before reading it for work or changing it, look for local content of an ON action: a spec body (below the frontmatter), a prompt file, a log file, and with `status` ON a `status:` line in the local spec. A stub without that line is not content. No such content: move nothing and make no transition. Otherwise move it once:
 
 1. Run `get <basename>`. If the spec, prompt or log that has local content is non-empty on the tracker too, stop before any write: `BLOCKED: <artifact> of <key> is on both the tracker and <path> — keep one and remove the other`. Overwrite nothing. An artifact mapped to `comment` or `history` (`agents.tracker.fields.<artifact>`) is never such a conflict: `get` cannot tell it from other entries and it only grows, so the local content is added as a new entry.
-2. With `status` ON and a local `status:` line, `transition` to its step, then remove the line. Keep the line when the transition fails or the step is mapped to `null`.
+2. With `status` ON and a local `status:` line, `transition` to its step (the one direct `transition`: it moves an existing status, it does not change it), then remove the line. Keep the line when the transition fails or the step is mapped to `null`.
 3. For each artifact: `set <key> spec|prompt|log --file <path>`. The log file is moved row by row instead: one `set <key> log` per row, in order, as a *Log entries on the tracker* entry (its date dropped); delete the log file only after the last of those writes succeeded. Only after an artifact's write succeeded, turn the local spec into the stub (delete it when no stub is needed and it has no `status:` line left; first make sure its `depends`, `relates` and `ui` are in the tracker spec), or delete the local prompt / log file. Set `tracker:` in a stub whose basename ≠ key.
 
 A failed write leaves the local content in place: copy the `BLOCKED:` line and stop. Content of OFF actions stays local.
@@ -144,6 +144,8 @@ Into the spec, only these two things:
 Into the prompt: nothing, except (if needed) a pointer to existing components or design-system parts to reuse, in the existing-code-to-reuse part.
 
 Into the log: one item per decision `D<n>: <decision> — <reason>` (agent `designer`) in the consolidated entry; each user decision `Q<n>` is its own row, written immediately.
+
+**No version.** What you write holds no version bump, bump level or target version, and you do not ask about them, even when project rules describe versioning: specs are implemented in any order, and the Reviewer sets the version at acceptance. An incompatible UX change is stated as a fact.
 
 ## Inputs you may use
 

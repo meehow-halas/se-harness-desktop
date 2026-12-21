@@ -9,6 +9,8 @@ Implementation only. Launch the Implementer for an existing spec + prompt. Same 
 
 Do not invent CLI commands. Do not merge a PR. Do not edit `CHANGELOG.md`.
 
+With a run id in your context, R12 (orchestration) applies: name the tasks with `.seh/scripts/run-gate tasks`, pass the run id on, and register every `BLOCKED:` or `Q<n>` before the turn ends.
+
 Stops (not questions) are one line:
 
 ```text
@@ -23,7 +25,7 @@ Before any work, R8 applies (`.seh/references/orchestration.md`): the four check
 
 In a workspace root (`seh.workspace.json` here) select the project first and run the guard for it: R10 in `.seh/references/orchestration.md`.
 
-Orchestration: follow `.seh/references/orchestration.md` (R1–R10, X1–X4). The rules below add to it.
+Orchestration: follow `.seh/references/orchestration.md` (R1–R12, X1–X4). The rules below add to it.
 
 ## Mode
 
@@ -115,7 +117,7 @@ R5 applies per task: a `BLOCKED:` or `Q<n>` from the Implementer stops that task
 
 **No stop between phases.** This session runs the Implementer inline, so it does not end the turn or report between phases, or between the last phase and the **Close-out**. Only a `BLOCKED:` line or a `Q<n>` question (R5) ends a task early. "Better not in one go", context size, "needs reading more files" or the number of phases left are not stops.
 
-When all phases have `continue`, the Implementer runs its **Close-out**, then sets status `implemented` and appends its log row, each in its store. Do not set `in review` or `done`. Do not start Reviewer.
+When all phases have `continue`, the Implementer runs its **Close-out**, appends its log row, then sets status `implemented` with `.seh/scripts/set-status`. Do not set `in review` or `done`. Do not start Reviewer.
 
 ## After Implementer finishes
 

@@ -1,0 +1,23 @@
+#!/bin/sh
+# run-gate prompt|check --host <id>      (host hooks, JSON on stdin)
+# run-gate tasks <run> <key>... [--mode interactive|critical|autonomous]
+# run-gate stop <run> --blocked <text> --evidence <text>
+# run-gate stop <run> --question <Q<n>> --kind <kind> --text <text>
+# run-gate stop <run> --handed-off <session>...
+# run-gate resume <run>
+# Keeps a runit / doit / checkit run from ending before its expected status.
+# Never changes a task status. A hook that cannot work lets the turn end and
+# says so. Invoked as .seh/scripts/run-gate after seh install.
+
+dir=$(dirname "$0")
+if ! command -v node >/dev/null 2>&1; then
+  case $1 in
+    prompt|check)
+      printf '%s\n' '{"systemMessage":"seh run gate is off: node is not available"}'
+      exit 0
+      ;;
+  esac
+  echo "BLOCKED: node is not available — install Node.js and retry run-gate"
+  exit 1
+fi
+exec node "$dir/run-gate.cjs" "$@"

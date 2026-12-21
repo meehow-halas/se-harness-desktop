@@ -2,9 +2,10 @@
 # record-change <task> --text <one line>
 # Adds one entry to the Unreleased "Changed" section of CHANGELOG.md at the project
 # root (created above the first "## " heading when missing), when
-# agents.reportChange in harness.config.json is not false. Otherwise
-# prints UNCHANGED and writes nothing (exit 0; the flow continues). Does not
-# stage or commit: commit-task does that. Works with git disabled.
+# agents.reportChange in harness.config.json is not false. Otherwise, and when
+# the file already has an entry for this task, prints UNCHANGED and writes
+# nothing (exit 0; the flow continues). Does not stage or commit: commit-task
+# does that. Works with git disabled.
 
 . "$(dirname "$0")/lib.sh"
 SEH_TASK_POS=1
@@ -69,12 +70,15 @@ file=$root/CHANGELOG.md
 date=$(date +%Y-%m-%d)
 entry="$task ($date): $text"
 
-if ! out=$(node -e '
+rc=0
+out=$(node -e '
 var fs = require("fs");
 var p = process.argv[1];
 var entry = process.argv[2];
 var src = fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "# Changelog\n";
 var lines = src.split("\n");
+var head = "- " + process.argv[3] + " (";
+if (lines.some(function (l) { return l.indexOf(head) === 0 && /^\d{4}-\d{2}-\d{2}\): /.test(l.slice(head.length)); })) process.exit(3);
 var u = lines.findIndex(function (l) { return /^## \[?Unreleased\]?\s*$/i.test(l); });
 if (u < 0) {
   var first = lines.findIndex(function (l) { return /^## /.test(l); });
@@ -104,7 +108,11 @@ if (u < 0) {
   }
 }
 fs.writeFileSync(p, lines.join("\n"));
-' "$file" "$entry" 2>&1); then
+' "$file" "$entry" "$task" 2>&1) || rc=$?
+if [ "$rc" -eq 3 ]; then
+  unchanged "entry: exists" "task: $task"
+fi
+if [ "$rc" -ne 0 ]; then
   blocked "could not write CHANGELOG.md ($out)" "check CHANGELOG.md is writable, then retry record-change"
 fi
 

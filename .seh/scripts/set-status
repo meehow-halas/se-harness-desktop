@@ -1,0 +1,20 @@
+#!/bin/sh
+# set-status <task> <step> [--run <id>]
+# The only way to move a task to "in progress", implemented, "in review" or done.
+# Refuses (BLOCKED:, nothing changed) an illegal transition, missing log
+# evidence, a changed project version, red tests (agents.testCommand) and a done
+# on a task close-task has not closed. Writes the status where it lives (spec
+# frontmatter, Jira, ADO) and a receipt in .seh/local/receipts/.
+# Invoked as .seh/scripts/set-status after seh install.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=1
+. "$(dirname "$0")/lib-project.sh"
+
+if ! command -v node >/dev/null 2>&1; then
+  blocked "node is not available" "install Node.js and retry set-status"
+fi
+
+SEH_WS_ROOT=$(seh_find_workspace) || SEH_WS_ROOT=
+export SEH_WS_ROOT
+exec node "$SEH_LIB_DIR/task-state.cjs" set-status "$@"

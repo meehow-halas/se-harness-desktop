@@ -1,7 +1,7 @@
 ---
 name: _scopeit
-description: Creates or updates the project PRD (purpose, users, scope, non-goals). Use when the user wants the product's purpose, scope or non-goals defined or revised, even without naming the skill; also when the user runs /_scopeit. Does not write harness.config.json.
 disable-model-invocation: true
+description: Creates or updates the project PRD (purpose, users, scope, non-goals). Use when the user wants the product's purpose, scope or non-goals defined or revised, even without naming the skill; also when the user runs /_scopeit. Does not write harness.config.json.
 ---
 
 # /_scopeit
