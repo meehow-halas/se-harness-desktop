@@ -1,9 +1,9 @@
 ---
 id: 068-feature-linux-release-workflow
 title: Linux debs in the release workflow
-status: todo
+status: done
 type: feature
-depends: [063-bug-unit-tests-green-on-macos-and-linux, 064-feature-linux-deb-packaging-and-runtime-dependencies, 065-feature-linux-desktop-integration, 066-feature-manual-linux-vm-test-desktop-integration, 067-feature-manual-linux-vm-test-sessions-and-harnesses]
+depends: []
 relates: []
 tracker:
 ui: false

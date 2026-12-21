@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-21
+
+### Changed
+
+- 070-feature-linux-ubuntu-26-04-alongside-24-04 (2026-12-21): Linux: Ubuntu 26.04 LTS is supported next to 24.04 LTS with the same deb; user guide names both releases (26.04 checked manually, no CI on 26.04)
+- 067-feature-manual-linux-vm-test-sessions-and-harnesses (2026-12-21): Manual Linux VM test of sessions, harnesses, status, side pane and orchestration passed on Ubuntu 24.04 arm64 (Wayland)
+- 066-feature-manual-linux-vm-test-desktop-integration (2026-12-21): Manual Linux VM test of install, app lifecycle and desktop integration passed on Ubuntu 24.04 arm64 (Wayland)
+- 086-bug-window-size-lost-on-logout (2026-12-21): Fix: main window size, maximised and full screen state are saved while the window changes, so they survive a logout or kill.
+- 072-bug-linux-first-show-window-after-close-does-nothing (2026-12-21): Linux: after closing the window, the first "Show window" or launch from Activities shows the window; it no longer waits for a second request.
+- 071-bug-linux-deb-app-icon-only-1024 (2026-12-21): Linux: the deb ships the app icon at the standard hicolor sizes (16-512), so GNOME shows the SE Harness icon; check:deb rejects a deb without them.
+- 068-feature-linux-release-workflow (2026-12-18): Release workflow builds macOS dmg and Linux x64/arm64 debs via shared linux-package action
+- 069-bug-linux-deb-build-invalid-electron-builder-config (2026-12-16): Linux: the deb build works again in CI (deb options moved to build.deb, statusline helper is executable); npm test now validates the electron-builder config.
+- 065-feature-linux-desktop-integration (2026-12-16): Linux: closing the window keeps the app running with a tray icon and launcher badge (window-title fallback), the first-close hint uses tray wording, and Settings > Notifications shows the libnotify and AppIndicator guidance.
+- 064-feature-linux-deb-packaging-and-runtime-dependencies (2026-12-16): Linux: deb only for Ubuntu 24.04 (x64 and arm64), AppImage removed; deb depends on tmux (>= 3.4) and netcat-openbsd; sehd and status hooks prefer nc.openbsd; packaged smoke also checks better-sqlite3; check:deb validates the deb in CI.
+
+### Fixed
+
+- Sessions (2026-12-18): a session whose process exits right after start is no longer left without an end state when tmux records no exit status.
+- 063-bug-unit-tests-green-on-macos-and-linux (2026-12-16): Updating a project whose saved folder no longer exists keeps that folder and does not block the edit (004); the Worktrees tab refresh button, its rows and the Files review-note markers use the shared Button (026), so the UI scan has no raw controls (0.19.1)
+
 ## [0.22.0] - 2026-12-18
 
 ### Added

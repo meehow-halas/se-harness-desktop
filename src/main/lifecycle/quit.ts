@@ -5,10 +5,15 @@ export interface QuitSituation {
   // The user has chosen in the Quit dialog.
   confirmed: boolean;
   hasWindow: boolean;
-  // The app stays running without a window (macOS), so one can be opened to ask.
+  // The app stays running without a window (staysRunningWithoutWindow), so one can be opened to ask.
   canReopen: boolean;
   // Logout or shutdown: no dialog, behaves as Leave.
   systemQuit: boolean;
+}
+
+// Closing the last window does not quit the app on macOS and Linux: sessions and status tracking continue (007).
+export function staysRunningWithoutWindow(platform: NodeJS.Platform): boolean {
+  return platform === 'darwin' || platform === 'linux';
 }
 
 // What the app does when it is asked to quit (007). "ask": the Quit dialog in the window must answer first.

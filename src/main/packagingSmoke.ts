@@ -64,3 +64,50 @@ export function runPtySmoke(
     });
   });
 }
+
+// The slice of better-sqlite3's Database that the smoke uses. Kept structural so tests can pass a fake.
+export interface SqliteLike {
+  prepare(source: string): { get(): unknown };
+  close(): void;
+}
+
+export interface SqliteSmokeResult {
+  ok: boolean;
+  value?: unknown;
+  reason?: string;
+}
+
+export const SQLITE_SMOKE_QUERY = 'select 1';
+
+// Opens an in-memory database (the open function), runs `select 1` and expects the number 1 in the single column.
+// Proves that the packed app's better-sqlite3 loads and executes for the package's architecture.
+export function runSqliteSmoke(open: () => SqliteLike): SqliteSmokeResult {
+  let db: SqliteLike | undefined;
+  try {
+    db = open();
+    const row = db.prepare(SQLITE_SMOKE_QUERY).get();
+    const value = typeof row === 'object' && row !== null ? Object.values(row)[0] : undefined;
+    if (value === 1) return { ok: true, value };
+    return { ok: false, value, reason: `select 1 returned ${JSON.stringify(row)}` };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+  } finally {
+    // A failing close does not change the verdict: the smoke asks whether the module loads and answers `select 1`.
+    try {
+      db?.close();
+    } catch {
+      // ignored on purpose, see above
+    }
+  }
+}
+
+export interface PackagingSmokeResult {
+  ok: boolean;
+  pty: SmokeResult;
+  sqlite: SqliteSmokeResult;
+}
+
+// The packaging smoke passes only when both the PTY run and the better-sqlite3 check pass.
+export function combineSmoke(pty: SmokeResult, sqlite: SqliteSmokeResult): PackagingSmokeResult {
+  return { ok: pty.ok && sqlite.ok, pty, sqlite };
+}

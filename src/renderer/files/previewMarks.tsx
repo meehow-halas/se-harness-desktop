@@ -5,6 +5,7 @@ import { type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
 import { STRINGS } from '../projects/strings';
 import { useNoteChipMenu } from '../notes/noteChipMenu';
 import { markGroups } from './fileMarks';
+import { Button } from '../ui/Button';
 
 // The markdown blocks a selection covers, as [0-based start, end exclusive] source line pairs (059, D2 of 077). A block that
 // wraps a selected block is left out unless the selection covers its own text (a list item with text before a nested
@@ -186,14 +187,13 @@ export function MarkLayer({
         m.kind === 'strip' ? (
           <span key={`strip-${i}`} className="files-preview__strip-bar" aria-hidden="true" style={{ top: m.top, height: m.height }} />
         ) : (
-          <button
+          <Button
             key={`marker-${i}`}
-            type="button"
             className="files-preview__marker review-chip"
             aria-label={markerName(m.nums, m.label)}
             data-note-ids={m.ids.join(' ')}
             style={{ top: m.top }}
-            onClick={() => onPress(m.ids)}
+            onPress={() => onPress(m.ids)}
             onMouseEnter={() => onHover(m.ids)}
             onMouseLeave={() => onHover(null)}
             onContextMenu={
@@ -206,7 +206,7 @@ export function MarkLayer({
             }
           >
             {m.nums.join(',')}
-          </button>
+          </Button>
         ),
       )}
       {chipMenu.element}

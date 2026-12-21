@@ -18,6 +18,8 @@ type Load = { state: 'loading' } | { state: 'error'; message: string } | { state
 export const SAVE_FAILED = 'Could not save this setting. Try again.';
 export const ALL_OFF = 'All notifications are off. The badge and the tray still update.';
 
+export const LIBNOTIFY_INSTALL = 'sudo apt install libnotify-bin';
+
 export function allOffText(values: Values): string {
   return values.needs_input || values.idle || values.error ? '' : ALL_OFF;
 }
@@ -26,8 +28,33 @@ export function testResultText(result: TestNotificationResultDto): string {
   return result.ok ? 'Test notification sent.' : result.message;
 }
 
+// Linux: delivery failed or there is no notification support (012).
+function LibnotifyBanner() {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Banner>
+      <p>Desktop notifications are not available. Install libnotify and a notification daemon.</p>
+      <p>
+        Install: <code>{LIBNOTIFY_INSTALL}</code>{' '}
+        <Button
+          type="button"
+          onPress={() => {
+            // A rejected write keeps "Copy": the command stays on screen to select by hand.
+            void navigator.clipboard.writeText(LIBNOTIFY_INSTALL).then(
+              () => setCopied(true),
+              () => undefined,
+            );
+          }}
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </Button>
+      </p>
+    </Banner>
+  );
+}
+
 // Settings > Notifications (012): which statuses notify, a test, and the banner when the system refuses.
-export function NotificationSettings() {
+export function NotificationSettings({ isMac = isMacPlatform() }: { isMac?: boolean }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [values, setValues] = useState<Values>({ needs_input: true, idle: true, error: true });
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -93,14 +120,16 @@ export function NotificationSettings() {
     <section aria-labelledby="notifications-heading" className="notification-settings">
       <h2 id="notifications-heading">Notifications</h2>
       <div role="status">
-        {failed && isMacPlatform() ? (
+        {!failed ? null : isMac ? (
           <Banner>
             <span>{`macOS is not allowing notifications from ${APP_DISPLAY_NAME}. Turn them on in System Settings > Notifications.`}</span>{' '}
             <Button type="button" onPress={() => void window.seh.notifications.openSystemSettings().catch(() => undefined)}>
               Open System Settings
             </Button>
           </Banner>
-        ) : null}
+        ) : (
+          <LibnotifyBanner />
+        )}
       </div>
       {load.state === 'error' ? (
         <Banner tone="error" role="alert">
@@ -145,6 +174,7 @@ export function NotificationSettings() {
           </Button>
           <p role="status">{testText}</p>
           </div>
+          {isMac ? null : <p className="help">No tray icon? On GNOME, turn on the AppIndicator extension.</p>}
         </>
       )}
     </section>

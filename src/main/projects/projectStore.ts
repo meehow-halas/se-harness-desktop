@@ -175,7 +175,8 @@ export class ProjectStore implements ProfileReferences {
       ...current,
       name: cleanName(input.name, 'Project'),
       harnessProfileId: cleanHarness(input.harnessProfileId),
-      directory: cleanProjectDirectory(input.directory),
+      // An unchanged saved directory is kept even if its folder is gone: a missing folder does not block editing (004).
+      directory: current.directory !== null && input.directory === current.directory ? current.directory : cleanProjectDirectory(input.directory),
     };
     this.db
       .prepare('UPDATE projects SET name = ?, harness_profile_id = ?, directory = ? WHERE id = ?')

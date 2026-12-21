@@ -3,9 +3,15 @@
 # with the session token (008) and prints the reply body as JSON. The app decides the caller from the token; no
 # argument names the caller. Takes SEHD_TOKEN and SEHD_SOCKET from the session environment (never from arguments).
 # Exit codes: 0 ok, 1 refused or app error (reason on stderr), 2 usage, 3 not in a seh session or no reply.
-# Socket client: `nc -U`. The app dispatches on the request's newline and closes the socket after its one reply line,
-# which ends nc. BSD netcat on macOS; OpenBSD netcat on Linux. LC_ALL=C keeps the ranges ASCII.
+# Socket client: `nc.openbsd -U` when on PATH, else `nc -U` (BSD netcat on macOS). The app dispatches on the request's
+# newline and closes the socket after its one reply line, which ends nc. LC_ALL=C keeps the ranges ASCII.
 export LC_ALL=C
+
+# The socket client: nc.openbsd when installed, else nc. Empty when neither is on PATH.
+nc_bin=''
+if command -v nc.openbsd >/dev/null 2>&1; then nc_bin=nc.openbsd
+elif command -v nc >/dev/null 2>&1; then nc_bin=nc
+fi
 
 usage() {
   printf '%s\n' \
@@ -49,9 +55,9 @@ request() {
   if [ "${#token}" -ne 64 ] || [ -n "$(printf '%s' "$token" | tr -d '0-9a-f')" ] || [ -z "$SEHD_SOCKET" ]; then
     fail 'not running in a seh session (SEHD_TOKEN or SEHD_SOCKET missing)' 3
   fi
-  command -v nc >/dev/null 2>&1 || fail 'nc is not installed' 3
+  [ -n "$nc_bin" ] || fail 'nc is not installed' 3
   line=$(printf '{"token":"%s","kind":"request","event":%s,"payload":%s}' "$token" "$(json_str "$1")" "$2")
-  REPLY=$(printf '%s\n' "$line" | nc -U "$SEHD_SOCKET" 2>/dev/null)
+  REPLY=$(printf '%s\n' "$line" | "$nc_bin" -U "$SEHD_SOCKET" 2>/dev/null)
   [ -n "$REPLY" ] || fail 'no reply from the app' 3
 }
 

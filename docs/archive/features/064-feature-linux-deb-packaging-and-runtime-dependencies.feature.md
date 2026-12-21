@@ -1,7 +1,7 @@
 ---
 id: 064-feature-linux-deb-packaging-and-runtime-dependencies
 title: Linux deb packaging for x64 and arm64 with runtime dependencies
-status: todo
+status: done
 type: feature
 depends: [063-bug-unit-tests-green-on-macos-and-linux]
 relates: [065-feature-linux-desktop-integration, 068-feature-linux-release-workflow]

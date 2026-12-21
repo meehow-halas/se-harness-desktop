@@ -101,20 +101,20 @@ export function WorktreesPanel({
       <header className="worktrees-panel__head">
         <span className="worktrees-panel__count">{countText}</span>
         <span className="worktrees-panel__spacer" />
-        <button
+        <Button
           ref={refreshButton}
-          type="button"
-          className="icon-button compact"
+          iconOnly
+          compact
           aria-label={STRINGS.worktrees.refresh}
           title={STRINGS.worktrees.refresh}
           aria-disabled={busy}
           aria-busy={busy}
-          onClick={() => {
+          onPress={() => {
             if (!busy) void run();
           }}
         >
           <Icon name="refresh" />
-        </button>
+        </Button>
       </header>
       <div className="worktrees-panel__body">
         {failed ? (
@@ -188,12 +188,11 @@ function WorktreeRow({
   const clickTitle = missing ? `${entry.path} — ${STRINGS.worktreeView.rowMissingReason}` : `${entry.path} — ${STRINGS.worktreeView.rowOpenHint}`;
   return (
     <li className="record" data-current={entry.current ? 'true' : undefined} data-missing={missing ? 'true' : undefined}>
-      <button
-        type="button"
+      <Button
         className="record__main"
         aria-disabled={missing}
         title={clickTitle}
-        onClick={() => {
+        onPress={() => {
           if (!missing) onActivate();
         }}
         onContextMenu={(e) => {
@@ -219,7 +218,7 @@ function WorktreeRow({
           </span>
         </span>
         <span className="record__meta">{pathLine}</span>
-      </button>
+      </Button>
       <Button
         ref={triggerRef}
         iconOnly

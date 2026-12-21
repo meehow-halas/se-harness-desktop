@@ -6,6 +6,7 @@ import {
   checkElectronDist,
   checkExecutables,
   checkSpawnHelpers,
+  REQUIRED_HELPERS,
 } from '../../scripts/lib/packaged-checks.mjs';
 
 let root: string;
@@ -101,5 +102,12 @@ describe('checkElectronDist', () => {
     fs.mkdirSync(path.join(root, 'node_modules/electron/dist'), { recursive: true });
     fs.writeFileSync(path.join(root, 'node_modules/electron/path.txt'), 'Electron.app/Contents/MacOS/Electron');
     expect(checkElectronDist(root)).toEqual({ ok: true });
+  });
+});
+
+describe('helpers in the repository', () => {
+  it('are executable, so the packed copies pass check:packaged (069)', () => {
+    const resources = path.join(__dirname, '../../resources');
+    expect(checkExecutables(resources, REQUIRED_HELPERS)).toEqual({ ok: true });
   });
 });

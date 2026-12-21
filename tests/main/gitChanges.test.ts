@@ -2,19 +2,31 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, unlinkSync, writeFileSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { commitAll, commitAndPush, pushCurrent, readChanges, readDiff } from '../../src/main/changes/gitChanges';
 import { DIFF_BYTE_LIMIT } from '../../src/shared/changes';
 
 // Real git against temporary repositories. A bare folder is the remote; nothing leaves the machine.
-const ENV = {
-  ...process.env,
+// Git identity of the test repositories, independent of ~/.gitconfig (063). The code under test runs git with
+// process.env (commitAll, commitAndPush), so the identity is set there for this file and restored after it.
+const IDENTITY = {
   GIT_AUTHOR_NAME: 'Test',
   GIT_AUTHOR_EMAIL: 'test@example.invalid',
   GIT_COMMITTER_NAME: 'Test',
   GIT_COMMITTER_EMAIL: 'test@example.invalid',
   GIT_CONFIG_GLOBAL: '/dev/null',
 };
+const ENV = { ...process.env, ...IDENTITY };
+const savedEnv = Object.fromEntries(Object.keys(IDENTITY).map((k) => [k, process.env[k]]));
+beforeAll(() => {
+  Object.assign(process.env, IDENTITY);
+});
+afterAll(() => {
+  for (const [k, v] of Object.entries(savedEnv)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+});
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, env: ENV, encoding: 'utf8' });

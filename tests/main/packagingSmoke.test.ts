@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { runPtySmoke, SMOKE_MARKER, type PtyLike, type PtySpawn } from '../../src/main/packagingSmoke';
+import Database from 'better-sqlite3';
+import {
+  combineSmoke,
+  runPtySmoke,
+  runSqliteSmoke,
+  SMOKE_MARKER,
+  type PtyLike,
+  type PtySpawn,
+  type SmokeResult,
+  type SqliteLike,
+  type SqliteSmokeResult,
+} from '../../src/main/packagingSmoke';
 
 // Fake PTY: emits the given output chunks, then exits with the given code.
 function fakePty(chunks: string[], exitCode: number): { spawn: PtySpawn; calls: Array<[string, string[]]> } {
@@ -54,5 +65,63 @@ describe('runPtySmoke', () => {
     const spawn: PtySpawn = () => ({ onData: () => undefined, onExit: () => undefined });
     const result = await runPtySmoke(spawn, '/bin/sh', [], {}, 20);
     expect(result).toMatchObject({ ok: false, exitCode: null, reason: 'no exit within 20 ms' });
+  });
+});
+
+const PTY_OK: SmokeResult = { ok: true, exitCode: 0, output: SMOKE_MARKER };
+const PTY_FAILED: SmokeResult = { ok: false, exitCode: 1, output: '', reason: 'exit code 1' };
+const SQLITE_OK: SqliteSmokeResult = { ok: true, value: 1 };
+const SQLITE_FAILED: SqliteSmokeResult = { ok: false, reason: 'Could not locate the bindings file' };
+
+// Fake database: prepare(...).get() returns the given row, and close() is recorded.
+function fakeDb(row: unknown, closed: boolean[]): SqliteLike {
+  return {
+    prepare: () => ({ get: () => row }),
+    close: () => {
+      closed.push(true);
+    },
+  };
+}
+
+describe('runSqliteSmoke', () => {
+  it('passes for the real better-sqlite3 with an in-memory database', () => {
+    const result = runSqliteSmoke(() => new Database(':memory:'));
+    expect(result).toEqual({ ok: true, value: 1 });
+  });
+
+  it('fails when the result of select 1 is not the number 1', () => {
+    const closed: boolean[] = [];
+    const result = runSqliteSmoke(() => fakeDb({ 1: 2 }, closed));
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('select 1 returned {"1":2}');
+    expect(closed).toHaveLength(1);
+  });
+
+  it('fails with the load error when the database cannot be opened', () => {
+    const result = runSqliteSmoke(() => {
+      throw new Error('better_sqlite3.node: wrong ELF class');
+    });
+    expect(result).toEqual({ ok: false, reason: 'better_sqlite3.node: wrong ELF class' });
+  });
+
+  it('closes the database after a successful run', () => {
+    const closed: boolean[] = [];
+    const result = runSqliteSmoke(() => fakeDb({ 1: 1 }, closed));
+    expect(result.ok).toBe(true);
+    expect(closed).toHaveLength(1);
+  });
+});
+
+describe('combineSmoke (the packaging smoke result)', () => {
+  it('passes only when the PTY and better-sqlite3 both pass', () => {
+    expect(combineSmoke(PTY_OK, SQLITE_OK)).toEqual({ ok: true, pty: PTY_OK, sqlite: SQLITE_OK });
+  });
+
+  it('fails when the PTY fails, even with better-sqlite3 ok', () => {
+    expect(combineSmoke(PTY_FAILED, SQLITE_OK).ok).toBe(false);
+  });
+
+  it('fails when better-sqlite3 fails, even with the PTY ok', () => {
+    expect(combineSmoke(PTY_OK, SQLITE_FAILED).ok).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ name: package
 on:
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +20,14 @@ jobs:
             os: macos-latest
           - name: linux-x64
             os: ubuntu-24.04
+            deb_arch: amd64
+            unpacked: release/linux-unpacked
+            artifact: linux-deb-x64
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            deb_arch: arm64
+            unpacked: release/linux-arm64-unpacked
+            artifact: linux-deb-arm64
     steps:
       - uses: actions/checkout@v4
 
@@ -29,7 +38,7 @@ jobs:
 
       - name: Install Linux runtime dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb libfuse2 tmux
+        run: sudo apt-get update && sudo apt-get install -y xvfb tmux netcat-openbsd
 
       - name: Install macOS runtime dependencies
         if: runner.os == 'macOS'
@@ -48,28 +57,26 @@ jobs:
         if: runner.os == 'macOS'
         run: npm run dist:mac:dmg
 
-      - name: Build packages (Linux AppImage and deb)
-        if: runner.os == 'Linux'
-        run: npm run dist:linux
-
       - name: spawn-helper is executable (macOS)
         if: runner.os == 'macOS'
         run: npm run check:packaged -- "release/mac-arm64/SE Harness.app/Contents/Resources/app.asar.unpacked"
 
-      - name: spawn-helper is executable (Linux)
-        if: runner.os == 'Linux'
-        run: npm run check:packaged -- "release/linux-unpacked/resources/app.asar.unpacked"
-
-      - name: Packed app runs a PTY (macOS)
+      - name: Packed app runs a PTY and better-sqlite3 (macOS)
         if: runner.os == 'macOS'
         run: npm run smoke:packaged -- "release/mac-arm64/SE Harness.app/Contents/MacOS/SE Harness"
 
-      - name: Packed app runs a PTY (Linux, from the packed directory)
+      - name: Build the deb and run every Linux check
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm run smoke:packaged -- release/linux-unpacked/se-harness --no-sandbox
+        uses: ./.github/actions/linux-package
+        with:
+          deb-arch: ${{ matrix.deb_arch }}
+          unpacked: ${{ matrix.unpacked }}
 
-      - name: Install the deb and run a PTY from it (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y ./release/*.deb
-          xvfb-run -a npm run smoke:packaged -- "/opt/SE Harness/se-harness" --no-sandbox
+      - name: Upload the deb (Linux)
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: release/*.deb
+          if-no-files-found: warn
+          retention-days: 14

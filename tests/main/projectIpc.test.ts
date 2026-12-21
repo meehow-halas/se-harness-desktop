@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { IPC } from '../../src/shared/api';
 import { runMigrations } from '../../src/main/db/migrate';
 import { hugStoredFrames, registerProjectIpc, type IpcHandleTarget } from '../../src/main/projects/ipc';
@@ -10,6 +10,10 @@ import { ProjectStore } from '../../src/main/projects/projectStore';
 import { findFreePosition, frameHeightForRows, frameWidthForColumns, NEW_FRAME_COLUMNS } from '../../src/shared/canvasLayout';
 
 type Listener = (event: unknown, ...args: unknown[]) => unknown;
+
+// A project requires an existing directory (b0ef7ba); one temp folder serves every project in this file.
+const PROJECT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'seh-063-project-'));
+afterAll(() => fs.rmSync(PROJECT_DIR, { recursive: true, force: true }));
 
 // Captures handlers so the test calls the real channel functions, as the renderer's bridge would.
 function harness(
@@ -41,7 +45,7 @@ function harness(
 describe('project IPC', () => {
   it('refuses a geometry that overlaps another frame of the same project, naming it', () => {
     const { call } = harness();
-    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: PROJECT_DIR }) as { id: string };
     const a = call(IPC.workspaceCreate, project.id, { name: 'Alpha', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 0 }) as {
       id: string;
     };
@@ -61,7 +65,7 @@ describe('project IPC', () => {
 
   it('refuses a new frame that would overlap, before anything is stored', () => {
     const { call, store } = harness();
-    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: PROJECT_DIR }) as { id: string };
     call(IPC.workspaceCreate, project.id, { name: 'Alpha', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 0 });
     expect(() => call(IPC.workspaceCreate, project.id, { name: 'Gamma', harnessProfileId: 'p-claude', directory: null }, { x: 200, y: 0 })).toThrow(
       'Gamma cannot move there: overlaps Alpha.',
@@ -71,7 +75,7 @@ describe('project IPC', () => {
 
   it('places a new frame at the given spot, with the default one-column size', () => {
     const { call } = harness();
-    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: PROJECT_DIR }) as { id: string };
     const created = call(IPC.workspaceCreate, project.id, { name: 'W', harnessProfileId: 'p-claude', directory: null }, { x: 808, y: 240 }) as {
       x: number;
       y: number;
@@ -84,7 +88,7 @@ describe('project IPC', () => {
   it('accepts a spot found from the listed frames even when a frame grew to hold its tiles', () => {
     const tiles: Record<string, number> = {};
     const { call } = harness(tiles);
-    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: PROJECT_DIR }) as { id: string };
     const alpha = call(IPC.workspaceCreate, project.id, { name: 'Alpha', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 0 }) as {
       id: string;
     };
@@ -101,7 +105,7 @@ describe('project IPC', () => {
     const tiles: Record<string, number> = {};
     const collapsed: Record<string, string[]> = {};
     const { call } = harness(tiles, collapsed);
-    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: PROJECT_DIR }) as { id: string };
     const alpha = call(IPC.workspaceCreate, project.id, { name: 'Alpha', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 0 }) as {
       id: string;
     };
@@ -118,7 +122,7 @@ describe('project IPC', () => {
     const tiles: Record<string, number> = {};
     const collapsed: Record<string, string[]> = {};
     const { call } = harness(tiles, collapsed);
-    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: PROJECT_DIR }) as { id: string };
     const alpha = call(IPC.workspaceCreate, project.id, { name: 'Alpha', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 0 }) as {
       id: string;
     };
@@ -142,7 +146,7 @@ describe('project IPC', () => {
 
   it('refuses non-finite coordinates on create and geometry, and wrong types instead of coercing them', () => {
     const { call } = harness();
-    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: PROJECT_DIR }) as { id: string };
     expect(() => call(IPC.workspaceCreate, project.id, { name: 'W', harnessProfileId: 'p-claude', directory: null }, { x: Number.NaN, y: 0 })).toThrow(
       'X must be a number.',
     );
@@ -153,8 +157,8 @@ describe('project IPC', () => {
 
   it('updates a project and a workspace and lists them back', () => {
     const { call } = harness();
-    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
-    const renamed = call(IPC.projectUpdate, project.id, { name: 'Renamed', harnessProfileId: 'p-claude', directory: null }) as { name: string };
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: PROJECT_DIR }) as { id: string };
+    const renamed = call(IPC.projectUpdate, project.id, { name: 'Renamed', harnessProfileId: 'p-claude', directory: PROJECT_DIR }) as { name: string };
     expect(renamed.name).toBe('Renamed');
     const ws = call(IPC.workspaceCreate, project.id, { name: 'W', harnessProfileId: 'p-claude', directory: null }, { x: 0, y: 0 }) as { id: string };
     call(IPC.workspaceUpdate, ws.id, { name: 'W2', harnessProfileId: 'p-claude', directory: null });
@@ -169,7 +173,7 @@ describe('project IPC', () => {
     fs.rmSync(dir, { recursive: true });
     const listed = call(IPC.projectList) as Array<{ id: string; directoryMissing: boolean }>;
     expect(listed.find((p) => p.id === project.id)?.directoryMissing).toBe(true);
-    const renamed = call(IPC.projectUpdate, project.id, { name: 'Still editable', harnessProfileId: 'p-claude', directory: null }) as { name: string };
+    const renamed = call(IPC.projectUpdate, project.id, { name: 'Still editable', harnessProfileId: 'p-claude', directory: dir }) as { name: string };
     expect(renamed.name).toBe('Still editable');
   });
 
@@ -188,7 +192,7 @@ describe('project IPC frame growth', () => {
   function column() {
     const tiles: Record<string, number> = {};
     const { call, store } = harness(tiles);
-    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: PROJECT_DIR }) as { id: string };
     const make = (name: string, y: number) =>
       (call(IPC.workspaceCreate, project.id, { name, harnessProfileId: 'p-claude', directory: null }, { x: 0, y }) as Ws).id;
     // Created out of spatial order: the push must follow positions, not rows in the table.
@@ -261,7 +265,7 @@ describe('stored frames at start', () => {
     const tiles: Record<string, number> = {};
     const collapsed: Record<string, string[]> = {};
     const { call, store } = harness(tiles, collapsed);
-    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: null }) as { id: string };
+    const project = call(IPC.projectCreate, { name: 'P', harnessProfileId: 'p-claude', directory: PROJECT_DIR }) as { id: string };
     const make = (name: string, y: number) =>
       (call(IPC.workspaceCreate, project.id, { name, harnessProfileId: 'p-claude', directory: null }, { x: 0, y }) as { id: string }).id;
     const two = make('Two', 0);
