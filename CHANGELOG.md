@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-21
+
+### Fixed
+
+- Thumbnails: a tile no longer keeps a stale (or blank) thumbnail when the pane prints more output in the same second as the capture.
+
 ## [0.23.0] - 2026-12-21
 
 ### Changed

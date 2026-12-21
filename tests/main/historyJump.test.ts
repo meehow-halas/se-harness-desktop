@@ -72,6 +72,9 @@ describe('history search and jump on real tmux', () => {
 // An ended session keeps its dead pane (remain-on-exit, 005): search and jump still work there (006 D14, D17).
 describe('history on a dead pane', () => {
   const DEAD = 'seh-history-dead';
+  // Its own socket: the block above has just killed its server, and a client that connects while that server is still
+  // going down fails ("tmux could not start session", seen on a loaded arm64 runner).
+  const tmux = new TmuxServer(`${socket}-dead`);
 
   afterAll(async () => {
     await tmux.run(['kill-server']);

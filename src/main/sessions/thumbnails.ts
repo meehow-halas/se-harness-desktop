@@ -124,6 +124,7 @@ export class ThumbnailService {
 
   private async runTick(): Promise<ThumbnailUpdate[]> {
     if (this.visible.length === 0) return [];
+    const startedAt = Math.floor(Date.now() / 1000);
     const listed = await this.deps.tmux.run(['list-panes', '-a', '-F', '#{session_name}|#{window_activity}']);
     if (listed.code !== 0) return [];
     const activity = parseActivity(listed.stdout);
@@ -140,7 +141,11 @@ export class ThumbnailService {
     for (const pane of changed) {
       const text = texts.get(pane.tmuxName);
       if (text === undefined) continue;
-      this.lastActivity.set(pane.tmuxName, activity.get(pane.tmuxName) ?? '');
+      // Activity has 1 s resolution: output after this capture, in the same second, keeps the value. Such a pane is not
+      // recorded, so the next tick captures it again.
+      const seen = activity.get(pane.tmuxName) ?? '';
+      if (Number(seen) >= startedAt) this.lastActivity.delete(pane.tmuxName);
+      else this.lastActivity.set(pane.tmuxName, seen);
       this.memory.set(pane.sessionId, text);
       updates.push({ sessionId: pane.sessionId, text });
     }

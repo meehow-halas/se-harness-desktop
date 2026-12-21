@@ -43,8 +43,12 @@ describe('FolderWatchers (031: expanded folders only, released on collapse)', ()
     const seen: { scopeKey: string; path: string }[] = [];
     const watchers = new FolderWatchers((scopeKey, rel) => seen.push({ scopeKey, path: rel }));
     watchers.watch('project:p1', '', dir);
-    fs.writeFileSync(path.join(dir, 'new.txt'), '');
-    for (let i = 0; i < 50 && seen.length === 0; i += 1) await new Promise((r) => setTimeout(r, 40));
+    // On macOS the FSEvents stream starts after watch() returns, so an early change can go unreported: keep changing
+    // the folder until one is reported.
+    for (let i = 0; i < 100 && seen.length === 0; i += 1) {
+      fs.writeFileSync(path.join(dir, `new-${i}.txt`), '');
+      await new Promise((r) => setTimeout(r, 100));
+    }
     watchers.unwatch('project:p1', '');
     expect(seen[0]).toEqual({ scopeKey: 'project:p1', path: '' });
   });
