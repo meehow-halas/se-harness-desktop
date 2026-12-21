@@ -4,6 +4,7 @@
 
 ### Changed
 
+- 086-bug-window-size-lost-on-logout (2026-12-21): Fix: main window size, maximised and full screen state are saved while the window changes, so they survive a logout or kill.
 - 072-bug-linux-first-show-window-after-close-does-nothing (2026-12-21): Linux: after closing the window, the first "Show window" or launch from Activities shows the window; it no longer waits for a second request.
 - 071-bug-linux-deb-app-icon-only-1024 (2026-12-21): Linux: the deb ships the app icon at the standard hicolor sizes (16-512), so GNOME shows the SE Harness icon; check:deb rejects a deb without them.
 - 068-feature-linux-release-workflow (2026-12-18): Release workflow builds macOS dmg and Linux x64/arm64 debs via shared linux-package action

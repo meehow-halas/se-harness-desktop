@@ -47,3 +47,4 @@
 | 2026-12-17 | implementer | follow-up | Bugs created from the 24.04 run: 071-bug-linux-deb-app-icon-only-1024 (T2) and 072-bug-linux-first-show-window-after-close-does-nothing (T7, T8). Both status todo. |
 | 2026-12-21 | implementer | result | Reruns for 071/072 on local debs (Docker build of linux-support, not the CI run, so not the "one build" of the AC): T2 icon pass (diag072 deb), T7 pass repeatedly (fix072 deb). T8 not reported. |
 | 2026-12-21 | implementer | result | fix072b local deb: T4, T7, T8 (pgrep 1), T18 (size), T19 (logout, session) pass. T19 note: window size/position after login are those of the last close, not of the moment of logout. |
+| 2026-12-21 | implementer | result | fix086 local deb: T18 (size), T19 (size and maximised state after logout) pass; position not restored (not checked on Wayland). |
