@@ -4,6 +4,7 @@
 
 ### Changed
 
+- 066-feature-manual-linux-vm-test-desktop-integration (2026-12-21): Manual Linux VM test of install, app lifecycle and desktop integration passed on Ubuntu 24.04 arm64 (Wayland)
 - 086-bug-window-size-lost-on-logout (2026-12-21): Fix: main window size, maximised and full screen state are saved while the window changes, so they survive a logout or kill.
 - 072-bug-linux-first-show-window-after-close-does-nothing (2026-12-21): Linux: after closing the window, the first "Show window" or launch from Activities shows the window; it no longer waits for a second request.
 - 071-bug-linux-deb-app-icon-only-1024 (2026-12-21): Linux: the deb ships the app icon at the standard hicolor sizes (16-512), so GNOME shows the SE Harness icon; check:deb rejects a deb without them.

@@ -1,10 +1,10 @@
 ---
 id: 066-feature-manual-linux-vm-test-desktop-integration
 title: Manual Linux VM test - install, app lifecycle and desktop integration
-status: in progress
+status: done
 type: feature
 depends: [064-feature-linux-deb-packaging-and-runtime-dependencies, 065-feature-linux-desktop-integration]
-relates: [067-feature-manual-linux-vm-test-sessions-and-harnesses, 068-feature-linux-release-workflow, 070-feature-linux-ubuntu-26-04-alongside-24-04]
+relates: [067-feature-manual-linux-vm-test-sessions-and-harnesses, 068-feature-linux-release-workflow, 070-feature-linux-ubuntu-26-04-alongside-24-04, 071-bug-linux-deb-app-icon-only-1024, 072-bug-linux-first-show-window-after-close-does-nothing, 086-bug-window-size-lost-on-logout]
 tracker:
 ui: false
 ---
@@ -13,21 +13,21 @@ ui: false
 
 ## Abstract
 
-Manual test plan, run by the user on the existing Ubuntu 26.04 LTS arm64 virtual machine (UTM) on the Apple Silicon Mac. It checks what no CI runner can: installing the deb on a real GNOME desktop, the launcher entry, the sandbox, closing and quitting, background sessions across app restart and logout, tray, badge, notifications, keep-awake, theme and window state, in the Wayland session. This task contains no code work; automated checks of the same features are in 063, 064 and 065. A failed check becomes a new bug task; this task is done when every check passes on one build.
+Manual test plan, run by the user on the existing Ubuntu 24.04 LTS arm64 virtual machine (UTM) on the Apple Silicon Mac. It checks what no CI runner can: installing the deb on a real GNOME desktop, the launcher entry, the sandbox, closing and quitting, background sessions across app restart and logout, tray, badge, notifications, keep-awake, theme and window state, in the Wayland session. This task contains no code work; automated checks of the same features are in 063, 064 and 065. A failed check becomes a new bug task; this task is done when every check has passed on that VM, on the CI build or on a later build that holds the fixes. Manual coverage of Ubuntu 26.04 belongs to 070.
 
 ## Requirements
 
 ### Rules of this plan
 
 - Manual only. No code, test or workflow changes are made under this task. A failure is filed as a new `bug` task (with `/_planit`) that names the check id, the build and the observation; after its fix, the check is run again on a new build.
-- Every check is run on the same build: one `linux-deb-arm64` artifact of one `package.yml` run (064 R7) from the branch that holds 064 and 065. Its run id and app version are recorded in the log before the first check (current build: run 49895652801, app version 0.19.1, built on Ubuntu 24.04; the same deb serves 24.04 and 26.04, 070).
+- Build: the `linux-deb-arm64` artifact of one `package.yml` run (064 R7) from the branch that holds 064 and 065: run 49895652801, app version 0.19.1, built on Ubuntu 24.04. Its run id and app version are recorded in the log before the first check. A check rerun after a fix may use a later build of that branch that holds the fix (the local Docker debs built from `linux-support` after 071, 072 and 086); each result row names its build.
 - Result per check, in the log: `T<n> wayland: pass` or `T<n> wayland: fail — <what was seen>`. Commands below are typed in the VM's Terminal unless a step says otherwise.
-- Done: every check below has `pass`, on one build.
+- Done: every check below has `pass` on the Ubuntu 24.04 arm64 VM in the Wayland session; the passes may come from different builds (rule above).
 
 ### VM setup (once; snapshot after S7)
 
-- S1 Hypervisor on the Mac: the user's existing UTM VM, a virtualized (not emulated) arm64 guest. Record its vCPU, RAM and disk (4 vCPU, 8 GB RAM, 40 GB disk recommended), network shared with the host, clipboard sharing optional.
-- S2 The guest already runs Ubuntu 26.04 LTS arm64 with the GNOME desktop; nothing is installed in this step. Record how it was installed (ISO file name, and whether `ubuntu-desktop` was added to a server install).
+- S1 Hypervisor on the Mac: the user's existing UTM VM, a virtualized (not emulated) arm64 guest (4 vCPU, 8 GB RAM, 40 GB disk recommended; not recorded, Q8), network shared with the host, clipboard sharing optional.
+- S2 The guest already runs Ubuntu 24.04 LTS arm64 with the GNOME desktop; nothing is installed in this step. How it was installed is not recorded (Q8).
 - S3 Log in to the "Ubuntu" session. Record: `lsb_release -d`, `uname -r`, `echo $XDG_SESSION_TYPE` (must print `wayland`), `gnome-shell --version`.
 - S4 Check the tray host: `gnome-extensions list --enabled | grep ubuntu-appindicators` prints `ubuntu-appindicators@ubuntu.com`. If it does not, run `gnome-extensions enable ubuntu-appindicators@ubuntu.com` and record that.
 - S5 Tools: `sudo apt install -y git curl` and set a git identity (`git config --global user.name test`, `git config --global user.email test@example.invalid`).
@@ -37,7 +37,7 @@ Manual test plan, run by the user on the existing Ubuntu 26.04 LTS arm64 virtual
 
 ### Checks (Wayland session)
 
-- T1 Install (wayland). `sudo apt install -y ./se-harness-desktop_<version>_arm64.deb`. Expected: install succeeds; the apt output does not contain "Skipping the installation of the AppArmor profile"; `tmux -V` prints `tmux 3.6a`; `command -v nc.openbsd` prints a path; `test -f /etc/apparmor.d/se-harness && echo ok` prints `ok`; `dpkg -s se-harness-desktop | grep Version` shows the build's version.
+- T1 Install (wayland). `sudo apt install -y ./se-harness-desktop_<version>_arm64.deb`. Expected: install succeeds; the apt output does not contain "Skipping the installation of the AppArmor profile"; `tmux -V` prints `tmux 3.4` or newer; `command -v nc.openbsd` prints a path; `test -f /etc/apparmor.d/se-harness && echo ok` prints `ok`; `dpkg -s se-harness-desktop | grep Version` shows the build's version.
 - T2 Launcher (wayland). Open Activities, type "SE Harness", start it. Expected: the entry has the app icon; the window opens on the canvas; the Dock shows one SE Harness icon with a running indicator (not a generic icon and not a second entry). Right-click the Dock icon, "Pin to Dash", quit with tray > "Quit" and start from the pinned icon: same result.
 - T3 Sandbox (wayland). With the app running: `pgrep -fa "/opt/SE Harness/se-harness" | grep -c -- --no-sandbox` prints `0`. (Chromium stops at start when it cannot sandbox and `--no-sandbox` is absent, so a running app without the flag is sandboxed.)
 - T4 Single instance (wayland). With the window open, start the app again from Activities. Expected: no second window; the existing window is shown.
@@ -60,13 +60,15 @@ Manual test plan, run by the user on the existing Ubuntu 26.04 LTS arm64 virtual
 
 ## Acceptance criteria
 
-- The log holds the environment (S1 guest, S2 install record, S3 output, hypervisor, artifact run id, app version) before the first result.
-- Each check T1–T20 has a `pass` result in the log, all on one build.
+- The log holds the environment (S3 output, hypervisor, artifact run id, app version) before the first result.
+- Each check T1–T20 has a `pass` result in the log on the Ubuntu 24.04 arm64 Wayland VM, on build run 49895652801 or on a later build of `linux-support` that holds the fixes (071, 072, 086); each result names its build.
 - Each `fail` seen during the run links the bug task filed for it, and is followed by a `pass` on a later build that holds the fix.
 
 ## Architectural decisions
 
 - Q1 arm64 VM on the Apple Silicon Mac with the arm64 deb (064 Q3): native speed, same package format as CI; x64 is covered by the automated CI install and sandboxed smoke of 064.
-- Q2 The user's existing UTM Ubuntu 26.04 LTS arm64 VM, no 24.04 VM (user decision 2026-12-17): 26.04 is supported alongside 24.04 (070) with one deb per arch for both; 24.04 install is covered by the CI install jobs (064, 070).
-- Q3 Wayland only: Ubuntu 26.04 GNOME has no Xorg session (070 Q6). Xorg on 24.04 is not verified manually under this plan.
+- Q2 The user's existing UTM Ubuntu 24.04 LTS arm64 VM (the environment the run used, 2026-12-17; user decision Q6, 2026-12-21). Manual coverage of Ubuntu 26.04 belongs to 070; the same deb serves both releases (070).
+- Q3 Wayland only: the run used the Wayland session (Ubuntu's default). Xorg on 24.04 is not verified manually under this plan (070 Q7).
+- Q6 Passes from different builds count (user decision 2026-12-21). Accepted risk: the fixes of 071, 072 and 086 were rerun only on the checks they touch, not together with all other checks on one build. Window position after close or logout need not be restored; only the size and the maximised state are checked.
+- Q8 The S1 guest settings and the S2 install record are not required in the log (user decision 2026-12-21): they do not change any check result.
 - Not in this plan: the libnotify Banner with a missing notification service and the macOS Banner — covered by DOM tests in 065, since GNOME always runs a notification service. Cursor Agent — WiP by user decision (2026-12-03 and 2026-12-04, `docs/archive/feature-log/010-cursor-status-adapter.log.md`). Sessions, harnesses, files and orchestration — 067.
