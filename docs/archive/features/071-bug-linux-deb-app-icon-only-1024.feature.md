@@ -1,7 +1,7 @@
 ---
 id: 071-bug-linux-deb-app-icon-only-1024
 title: Linux deb shows the generic icon in GNOME (only a 1024x1024 hicolor icon is shipped)
-status: todo
+status: done
 type: bug
 depends: []
 relates: [064-feature-linux-deb-packaging-and-runtime-dependencies, 066-feature-manual-linux-vm-test-desktop-integration, 069-bug-linux-deb-build-invalid-electron-builder-config, 070-feature-linux-ubuntu-26-04-alongside-24-04]

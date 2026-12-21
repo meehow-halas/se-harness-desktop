@@ -5,6 +5,9 @@ export const DESKTOP_ENTRY_PATH = 'usr/share/applications/se-harness.desktop';
 export const APPARMOR_PROFILE_PATH = 'opt/SE Harness/resources/apparmor-profile';
 export const REQUIRED_DEPENDS = ['tmux (>= 3.4)', 'netcat-openbsd'];
 export const EXPECTED_ARCHITECTURES = ['amd64', 'arm64'];
+// The hicolor sizes GNOME looks up; a deb with only a 1024x1024 icon shows the generic gear.
+export const ICON_SIZES = [16, 24, 32, 48, 64, 128, 256, 512];
+export const iconPath = (size) => `usr/share/icons/hicolor/${size}x${size}/apps/se-harness.png`;
 
 // Parses the output of `dpkg-deb -f <deb> Depends Architecture`: lines of "Field: value".
 export function parseControl(text) {
@@ -62,6 +65,17 @@ export function checkAppArmorProfile(files) {
   return normaliseFileList(files).includes(APPARMOR_PROFILE_PATH) ? null : `${APPARMOR_PROFILE_PATH} is missing`;
 }
 
+export function checkIconSet(files) {
+  const present = new Set(normaliseFileList(files));
+  const missing = ICON_SIZES.map(iconPath).filter((path) => !present.has(path));
+  return missing.length === 0 ? null : `missing icons: ${missing.join(', ')}`;
+}
+
+export function checkDesktopIcon(entryText) {
+  const lines = entryText.split('\n').map((line) => line.trim());
+  return lines.includes('Icon=se-harness') ? null : 'desktop entry lacks Icon=se-harness';
+}
+
 // Applies every rule. `deb` = { depends, architecture, files, desktopEntry } where desktopEntry is the file text or
 // undefined when the file is missing. Returns { ok, failures }.
 export function checkDeb(deb, expectedArchitecture) {
@@ -71,6 +85,8 @@ export function checkDeb(deb, expectedArchitecture) {
     checkDesktopEntryPresent(deb.files),
     deb.desktopEntry === undefined ? null : checkStartupWmClass(deb.desktopEntry),
     deb.desktopEntry === undefined ? null : checkNoNoSandbox(deb.desktopEntry),
+    deb.desktopEntry === undefined ? null : checkDesktopIcon(deb.desktopEntry),
+    checkIconSet(deb.files),
     checkAppArmorProfile(deb.files),
   ].filter((failure) => failure !== null);
   return { ok: failures.length === 0, failures };

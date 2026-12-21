@@ -86,7 +86,7 @@
       "category": "public.app-category.developer-tools"
     },
     "linux": {
-      "icon": "build/icon.png",
+      "icon": "build/linux-icons",
       "target": [
         "deb"
       ],

@@ -1,7 +1,7 @@
 ---
 id: 072-bug-linux-first-show-window-after-close-does-nothing
 title: Linux - first "Show window" or launch after closing the window does nothing
-status: todo
+status: done
 type: bug
 depends: []
 relates: [065-feature-linux-desktop-integration, 066-feature-manual-linux-vm-test-desktop-integration, 070-feature-linux-ubuntu-26-04-alongside-24-04]

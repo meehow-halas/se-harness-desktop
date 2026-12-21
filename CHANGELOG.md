@@ -4,6 +4,8 @@
 
 ### Changed
 
+- 072-bug-linux-first-show-window-after-close-does-nothing (2026-12-21): Linux: after closing the window, the first "Show window" or launch from Activities shows the window; it no longer waits for a second request.
+- 071-bug-linux-deb-app-icon-only-1024 (2026-12-21): Linux: the deb ships the app icon at the standard hicolor sizes (16-512), so GNOME shows the SE Harness icon; check:deb rejects a deb without them.
 - 068-feature-linux-release-workflow (2026-12-18): Release workflow builds macOS dmg and Linux x64/arm64 debs via shared linux-package action
 - 069-bug-linux-deb-build-invalid-electron-builder-config (2026-12-16): Linux: the deb build works again in CI (deb options moved to build.deb, statusline helper is executable); npm test now validates the electron-builder config.
 - 065-feature-linux-desktop-integration (2026-12-16): Linux: closing the window keeps the app running with a tray icon and launcher badge (window-title fallback), the first-close hint uses tray wording, and Settings > Notifications shows the libnotify and AppIndicator guidance.

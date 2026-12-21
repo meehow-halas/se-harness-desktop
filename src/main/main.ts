@@ -104,7 +104,7 @@ import { createAttentionUi, TitleFallback } from './notify/attentionUi';
 import { installAppMenu, setMenuState } from './appMenu';
 import { isMenuStateDto } from '../shared/shortcuts';
 import { onModelChange, trayModel } from './notify/trayModel';
-import { showMainWindow } from './singleInstance';
+import { revealWhenLoaded, showMainWindow } from './singleInstance';
 
 // The app's own tmux server. `SEH_TMUX_SOCKET` (for tests on a separate server) replaces the default name.
 const TMUX_SOCKET = process.env.SEH_TMUX_SOCKET?.trim() || 'seh';
@@ -148,9 +148,7 @@ function createWindow(): BrowserWindow {
       sandbox: true,
     },
   });
-  win.once('ready-to-show', () => win.show());
-  // A page that fails to load never paints: the window is still shown, so the app cannot start invisible.
-  win.webContents.once('did-fail-load', () => win.show());
+  revealWhenLoaded(win, process.platform);
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
   });

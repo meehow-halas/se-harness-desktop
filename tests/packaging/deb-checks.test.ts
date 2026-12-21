@@ -3,6 +3,7 @@ import {
   APPARMOR_PROFILE_PATH,
   checkDeb,
   DESKTOP_ENTRY_PATH,
+  iconPath,
   normaliseFileList,
   parseControl,
 } from '../../scripts/lib/deb-checks.mjs';
@@ -14,6 +15,7 @@ const GOOD_ENTRY = [
   '[Desktop Entry]',
   'Name=SE Harness',
   'Exec=/opt/SE\\ Harness/se-harness %U',
+  'Icon=se-harness',
   'StartupWMClass=se-harness',
   'Categories=Development;',
   '',
@@ -22,6 +24,8 @@ const GOOD_FILES = [
   './usr/share/applications/se-harness.desktop',
   './opt/SE Harness/se-harness',
   './opt/SE Harness/resources/apparmor-profile',
+  // Sizes are written out, not imported from ICON_SIZES: the test stays an independent oracle.
+  ...[16, 24, 32, 48, 64, 128, 256, 512].map((n) => `./usr/share/icons/hicolor/${n}x${n}/apps/se-harness.png`),
 ];
 
 interface Deb {
@@ -99,6 +103,31 @@ describe('checkDeb: one failing fixture per rule', () => {
     const files = GOOD_FILES.filter((name) => !name.endsWith('apparmor-profile'));
     const result = checkDeb({ ...goodDeb(), files }, 'arm64');
     expect(result.failures).toEqual([`${APPARMOR_PROFILE_PATH} is missing`]);
+  });
+});
+
+describe('checkDeb: launcher icon', () => {
+  it.each([16, 24, 32, 48, 64, 128, 256, 512])('fails when the %i px icon is not in the package', (size) => {
+    const files = GOOD_FILES.filter((name) => name !== `./${iconPath(size)}`);
+    expect(checkDeb({ ...goodDeb(), files }, 'arm64').failures).toEqual([`missing icons: ${iconPath(size)}`]);
+  });
+
+  it('names every missing size of a package that only has the 1024 px icon', () => {
+    const files = [
+      ...GOOD_FILES.filter((name) => !name.includes('/icons/')),
+      './usr/share/icons/hicolor/1024x1024/apps/se-harness.png',
+    ];
+    const [failure] = checkDeb({ ...goodDeb(), files }, 'arm64').failures;
+    for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
+      expect(failure).toContain(`usr/share/icons/hicolor/${size}x${size}/apps/se-harness.png`);
+    }
+  });
+
+  it.each([
+    ['no Icon line', GOOD_ENTRY.replace('Icon=se-harness\n', '')],
+    ['another icon name', GOOD_ENTRY.replace('Icon=se-harness', 'Icon=electron')],
+  ])('fails when the desktop entry has %s', (_label, desktopEntry) => {
+    expect(checkDeb({ ...goodDeb(), desktopEntry }, 'arm64').failures).toEqual(['desktop entry lacks Icon=se-harness']);
   });
 });
 
