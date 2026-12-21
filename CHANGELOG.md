@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-21
+
 ### Changed
 
 - 070-feature-linux-ubuntu-26-04-alongside-24-04 (2026-12-21): Linux: Ubuntu 26.04 LTS is supported next to 24.04 LTS with the same deb; user guide names both releases (26.04 checked manually, no CI on 26.04)
@@ -17,6 +19,7 @@
 
 ### Fixed
 
+- Sessions (2026-12-18): a session whose process exits right after start is no longer left without an end state when tmux records no exit status.
 - 063-bug-unit-tests-green-on-macos-and-linux (2026-12-16): Updating a project whose saved folder no longer exists keeps that folder and does not block the edit (004); the Worktrees tab refresh button, its rows and the Files review-note markers use the shared Button (026), so the UI scan has no raw controls (0.19.1)
 
 ## [0.22.0] - 2026-12-18
