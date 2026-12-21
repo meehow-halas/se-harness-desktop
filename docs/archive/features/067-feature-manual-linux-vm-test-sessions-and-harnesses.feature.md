@@ -1,7 +1,7 @@
 ---
 id: 067-feature-manual-linux-vm-test-sessions-and-harnesses
 title: Manual Linux VM test - sessions, harnesses, status, side pane and orchestration
-status: todo
+status: done
 type: feature
 depends: [064-feature-linux-deb-packaging-and-runtime-dependencies, 065-feature-linux-desktop-integration]
 relates: [066-feature-manual-linux-vm-test-desktop-integration, 068-feature-linux-release-workflow, 070-feature-linux-ubuntu-26-04-alongside-24-04]

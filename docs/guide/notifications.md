@@ -31,7 +31,7 @@ sudo apt install libnotify-bin
 - The badge and the tray are always on. They do not depend on the notification choices above.
 - The tray menu lists sessions that need attention and has **Show window** and **Quit**.
 
-## Linux (Ubuntu 24.04, GNOME)
+## Linux (Ubuntu 24.04 or 26.04, GNOME)
 
 - The tray icon is white. It needs the AppIndicator extension; a click opens the menu, and **Show window** brings the window back.
 - The count is in the menu header and the tooltip, not beside the icon.

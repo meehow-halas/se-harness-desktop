@@ -63,7 +63,7 @@
 
 ## Window position is not restored (Linux, Wayland)
 
-- On Wayland the compositor places windows, so only the window size is restored.
+- On Wayland the compositor places windows, so only the window size is restored. Ubuntu 26.04 always runs Wayland: it has no GNOME Xorg session.
 
 Back to the [guide index](index.md).
 

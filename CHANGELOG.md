@@ -4,6 +4,8 @@
 
 ### Changed
 
+- 070-feature-linux-ubuntu-26-04-alongside-24-04 (2026-12-21): Linux: Ubuntu 26.04 LTS is supported next to 24.04 LTS with the same deb; user guide names both releases (26.04 checked manually, no CI on 26.04)
+- 067-feature-manual-linux-vm-test-sessions-and-harnesses (2026-12-21): Manual Linux VM test of sessions, harnesses, status, side pane and orchestration passed on Ubuntu 24.04 arm64 (Wayland)
 - 066-feature-manual-linux-vm-test-desktop-integration (2026-12-21): Manual Linux VM test of install, app lifecycle and desktop integration passed on Ubuntu 24.04 arm64 (Wayland)
 - 086-bug-window-size-lost-on-logout (2026-12-21): Fix: main window size, maximised and full screen state are saved while the window changes, so they survive a logout or kill.
 - 072-bug-linux-first-show-window-after-close-does-nothing (2026-12-21): Linux: after closing the window, the first "Show window" or launch from Activities shows the window; it no longer waits for a second request.
