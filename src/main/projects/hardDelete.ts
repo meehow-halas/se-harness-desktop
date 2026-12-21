@@ -29,6 +29,8 @@ export function hardDeleteProject(db: Db, projectId: string): ProjectCounts {
     db.prepare(`DELETE FROM session_thumbnails WHERE session_id IN (${sessionIds})`).run({ p: projectId });
     db.prepare(`DELETE FROM session_turns WHERE session_id IN (${sessionIds})`).run({ p: projectId });
     db.prepare('DELETE FROM usage_records WHERE project_id = ?').run(projectId);
+    // The project's artifact tree (074) goes with it.
+    db.prepare('DELETE FROM artifacts WHERE project_id = ?').run(projectId);
     // Orchestrator links (016) reference sessions on both sides; they go before the sessions.
     db.prepare(`DELETE FROM agent_links WHERE child_id IN (${sessionIds}) OR orchestrator_id IN (${sessionIds})`).run({ p: projectId });
     db.prepare(`DELETE FROM sessions WHERE id IN (${sessionIds})`).run({ p: projectId });

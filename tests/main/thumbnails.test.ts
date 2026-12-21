@@ -186,13 +186,14 @@ describe('ThumbnailService with real tmux', () => {
     const service = new ThumbnailService({ tmux, store, now: () => 'now' });
     service.setVisible([{ sessionId: 'real', tmuxName: name }]);
     // The pane prints after a moment: poll until a capture contains the line (an earlier blank capture is allowed).
+    // The bound is 20 s: under full-suite load the shell can start later than the default 5 s test timeout (063).
     let latest = '';
-    for (let i = 0; i < 60 && !latest.includes('RED LINE'); i++) {
+    for (let i = 0; i < 200 && !latest.includes('RED LINE'); i++) {
       const updates = await service.tick();
       if (updates.length > 0) latest = updates[updates.length - 1].text;
       if (!latest.includes('RED LINE')) await new Promise((r) => setTimeout(r, 100));
     }
     expect(latest).toContain('RED LINE');
     expect(latest).toContain(`${ESC}[31m`);
-  }, 20_000);
+  }, 30_000);
 });

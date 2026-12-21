@@ -8,7 +8,7 @@ import * as pty from 'node-pty';
 import { getSessionEnv, importLoginShellEnv } from './env';
 import { registerIpc } from './ipc';
 import { KeepAwake } from './lifecycle/keepAwake';
-import { endAllSessions, quitPlan } from './lifecycle/quit';
+import { endAllSessions, quitPlan, staysRunningWithoutWindow } from './lifecycle/quit';
 import { CLOSE_HINT_SHOWN_KEY, holdsClose } from './lifecycle/closeHint';
 import { StartupReport } from './lifecycle/startupReport';
 import { watchSystemQuit } from './lifecycle/systemQuit';
@@ -77,6 +77,10 @@ import { parseCursorAdapterConfig } from './status/cursorWindow';
 import { cursorDeclined, registerCursorHooksIpc } from './status/cursorHooksIpc';
 import { hookHarnessName } from './status/adapters';
 import { AgentLinks } from './orchestration/agentLinks';
+import { ARTIFACT_COMMANDS, ArtifactCommands } from './artifacts/commands';
+import { ArtifactStore } from './artifacts/store';
+import { registerArtifactsIpc } from './artifacts/ipc';
+import { forgetContextSnapshot, startContextArgs } from './artifacts/contextTracker';
 import { MAX_CHILDREN_KEY, OrchestrationCommands, clampMaxChildren } from './orchestration/commands';
 import { TurnStore, claudeLastReply, ompLastReply } from './orchestration/turns';
 import { type InputClassifier, WakeEngine, inputLineEmpty, parseInputClassifier, pasteInto, visiblePaneText } from './orchestration/wake';
@@ -87,17 +91,20 @@ import { THEME_COLOURS, THEME_KEY, tmuxScrollbarStyle, tmuxWindowStyle } from '.
 import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath } from './status/harnessArgs';
 import { ompConfigOverlayArgs } from './status/ompOverlay';
 import { TmuxServer } from './sessions/tmuxServer';
-import { runPtySmoke, SMOKE_MARKER } from './packagingSmoke';
+import { combineSmoke, runPtySmoke, runSqliteSmoke, SMOKE_MARKER } from './packagingSmoke';
+import Database from 'better-sqlite3';
 import { ensureSingleInstance } from './singleInstance';
 import { NOTIFY_KEYS, type OpenRequestDto } from '../shared/notifications';
 import { NotificationDelivery } from './notify/delivery';
 import { Notifier } from './notify/notifier';
 import { openRequestFor } from './notify/openRequest';
-import { glyphBitmap, GLYPH_SCALE } from './notify/trayIcons';
+import { openNotificationSettings } from './notify/systemSettings';
+import { GLYPH_SCALE } from './notify/trayIcons';
+import { createAttentionUi, TitleFallback } from './notify/attentionUi';
 import { installAppMenu, setMenuState } from './appMenu';
 import { isMenuStateDto } from '../shared/shortcuts';
-import { onModelChange, trayMenu, trayModel, type TrayModel } from './notify/trayModel';
-import { showMainWindow } from './singleInstance';
+import { onModelChange, trayModel } from './notify/trayModel';
+import { revealWhenLoaded, showMainWindow } from './singleInstance';
 
 // The app's own tmux server. `SEH_TMUX_SOCKET` (for tests on a separate server) replaces the default name.
 const TMUX_SOCKET = process.env.SEH_TMUX_SOCKET?.trim() || 'seh';
@@ -141,9 +148,7 @@ function createWindow(): BrowserWindow {
       sandbox: true,
     },
   });
-  win.once('ready-to-show', () => win.show());
-  // A page that fails to load never paints: the window is still shown, so the app cannot start invisible.
-  win.webContents.once('did-fail-load', () => win.show());
+  revealWhenLoaded(win, process.platform);
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
   });
@@ -362,6 +367,12 @@ async function bootstrap(): Promise<void> {
         ...(builtIn === 'omp'
           ? await ompConfigOverlayArgs({ ...launch, env: { ...getSessionEnv(), ...launch.env } }, app.getPath('userData'))
           : []),
+        // 076: the artifact instruction and the active artifacts, at start only (Claude Code and omp).
+        ...startContextArgs(builtIn, launch, {
+          store: artifacts,
+          snapshots: uiState,
+          projectOfWorkspace: (workspaceId) => projects.getWorkspace(workspaceId)?.projectId ?? null,
+        }),
       ],
       // 036: a resumed conversation's counters start again; the turn tracker drops its pre-resume baseline.
       conversationResumed: (sessionId) => claudeTurns.forget(sessionId),
@@ -463,6 +474,19 @@ async function bootstrap(): Promise<void> {
   });
   // Soft delete (014): scrollback stored first, then the tmux session removed, then the session is marked deleted.
   const sessionStore = new SessionStore(db);
+  // Artifacts (074): the tree-changed event goes to the window with the project.
+  const artifacts = new ArtifactStore(db, {
+    changed: (projectId) => mainWindow?.webContents.send(IPC.artifactsChanged, { projectId }),
+  });
+  registerArtifactsIpc(ipcMain, {
+    store: artifacts,
+    sessions: { get: (id) => sessions.get(id) },
+    profiles,
+    workspaces: { get: (id) => projects.getWorkspace(id) },
+    projects: { get: (id) => projects.getProject(id) },
+    snapshots: uiState,
+    exporter: { dialog, writeFile: (file, data) => fs.promises.writeFile(file, data) },
+  });
   const sessionOutput = new SessionOutputStore(db);
   // Workspace and project delete (014): the same steps per session; the project removal is one transaction.
   const softDeleteSession = (id: string, at: string): boolean => {
@@ -480,6 +504,7 @@ async function bootstrap(): Promise<void> {
   };
   registerProjectArchiveIpc(ipcMain, {
     db,
+    artifacts,
     projects,
     sessionsOf: (workspaceId) => sessions.list(workspaceId),
     flow: archiveFlow,
@@ -487,7 +512,10 @@ async function bootstrap(): Promise<void> {
     profileBuiltIn: (profileId) => profiles.get(profileId)?.builtIn ?? null,
     now: () => new Date().toISOString(),
     forgetSession: (id) => summary?.forget(id),
-    forgetNotes: (id) => uiState.delete(reviewNotesKey(id)),
+    forgetNotes: (id) => {
+      uiState.delete(reviewNotesKey(id));
+      forgetContextSnapshot(uiState, id);
+    },
     changed: () => {
       mainWindow?.webContents.send(IPC.sessionsChanged);
       mainWindow?.webContents.send(IPC.usageChanged);
@@ -497,9 +525,13 @@ async function bootstrap(): Promise<void> {
   // Restore and permanent delete of archived sessions (048).
   registerSessionRestoreIpc(ipcMain, {
     db,
+    artifacts,
     endShell: (scope) => shells.end(scope),
     changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
-    forgetSession: (id) => uiState.delete(reviewNotesKey(id)),
+    forgetSession: (id) => {
+      uiState.delete(reviewNotesKey(id));
+      forgetContextSnapshot(uiState, id);
+    },
   });
   // The `sehd` commands (016) over the status socket: the caller is the token's session.
   const turns = new TurnStore(db);
@@ -561,13 +593,20 @@ async function bootstrap(): Promise<void> {
       await pasteInto(tmux, session.tmuxName, text);
     },
   });
-  statusRouter.onRequest((request) => commands.handle(request.sessionId, request.name, request.payload));
+  // The `sehd artifact` commands (074) run on the same socket and token: the caller's view decides what they see.
+  const artifactCommands = new ArtifactCommands({ sessions, profiles, workspaces: { get: (id) => projects.getWorkspace(id) }, store: artifacts, snapshots: uiState });
+  statusRouter.onRequest((request) =>
+    ARTIFACT_COMMANDS.has(request.name)
+      ? artifactCommands.handle(request.sessionId, request.name, request.payload)
+      : commands.handle(request.sessionId, request.name, request.payload),
+  );
   // Turn ends (016 last_turn_end, last_reply): Claude Code Stop, omp agent_end, Cursor stop.
   const nowIso = (): string => new Date().toISOString();
   statusRouter.subscribe('claude', 'Stop', (d) => turns.record(d.sessionId, nowIso(), claudeLastReply(d.payload)));
   statusRouter.subscribe('omp', 'agent_end', (d) => turns.record(d.sessionId, nowIso(), ompLastReply(d.payload)));
   statusRouter.subscribe(CURSOR_HOOK_HARNESS, 'stop', (d) => turns.record(d.sessionId, nowIso(), null));
   registerArchiveIpc(ipcMain, {
+    artifactsChanged: (sessionId) => artifacts.notify(artifacts.projectOfSession(sessionId)),
     get: (id) => sessions.get(id),
     end: (id) => sessions.end(id),
     softDelete: softDeleteSession,
@@ -778,12 +817,15 @@ async function bootstrap(): Promise<void> {
   // so the quit leaves the sessions running (tmux keeps them).
   let screensStored = false;
   let quitConfirmed = false;
-  // On macOS the app stays in the Dock without a window; Linux keeps Electron's default for now.
-  const staysRunning = process.platform === 'darwin';
+  // Without a window the app stays in the Dock (macOS) or the tray (Linux).
+  const staysRunning = staysRunningWithoutWindow(process.platform);
   const isSystemQuit = watchSystemQuit(powerMonitor, () => app.quit());
   let pendingQuit: QuitRequest | null = null;
+  // The window title carries the count where the launcher shows no badge (065).
+  const titleFallback = new TitleFallback();
   if (staysRunning) app.on('window-all-closed', () => undefined);
   onWindowCreated = (win) => {
+    titleFallback.attach(win);
     win.on('close', (event) => {
       const contents = win.webContents;
       const hold = holdsClose({
@@ -911,43 +953,34 @@ async function bootstrap(): Promise<void> {
   ipcMain.handle(IPC.notificationsState, () => delivery.state());
   ipcMain.handle(IPC.notificationsTest, () => delivery.test(showWindow));
   ipcMain.handle(IPC.notificationsOpenSystemSettings, () =>
-    shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension'),
+    openNotificationSettings(process.platform, (url) => shell.openExternal(url)),
   );
-  // Dock badge and tray on macOS. Linux (launcher badge, title fallback, tray) is not done yet.
-  if (process.platform === 'darwin') {
-    const icon = (variant: TrayModel['variant']) => {
-      const { buffer, size } = glyphBitmap(variant);
-      const image = nativeImage.createFromBitmap(buffer, { width: size, height: size, scaleFactor: GLYPH_SCALE });
-      image.setTemplateImage(true);
-      return image;
-    };
-    const tray = new Tray(icon('default'));
-    const update = onModelChange(
-      () => {
-        const { overall, entries } = summary!.attention();
-        return trayModel(overall, entries, placeOf);
+  // Badge and tray wherever the app runs without a window: it is the way back to it and to Quit.
+  if (staysRunning) {
+    const ui = createAttentionUi(
+      {
+        platform: process.platform,
+        createImage: ({ buffer, size }) => nativeImage.createFromBitmap(buffer, { width: size, height: size, scaleFactor: GLYPH_SCALE }),
+        createTray: (image) => new Tray(image),
+        buildMenu: (items) => Menu.buildFromTemplate(items),
+        setDockBadge: (text) => app.dock?.setBadge(text),
+        setBadgeCount: (count) => app.setBadgeCount(count),
+        titleFallback,
       },
-      (model) => {
-        const badge = model.count > 0 ? String(model.count) : '';
-        app.dock?.setBadge(badge);
-        tray.setImage(icon(model.variant));
-        tray.setTitle(badge);
-        tray.setToolTip(model.tooltip);
-        tray.setContextMenu(
-          Menu.buildFromTemplate(
-            trayMenu(model, {
-              openSession: openInWindow,
-              showWindow,
-              // The Quit flow of 007 asks in the window, so the app comes forward first.
-              quit: () => {
-                app.focus({ steal: true });
-                app.quit();
-              },
-            }),
-          ),
-        );
+      {
+        openSession: openInWindow,
+        showWindow,
+        // The Quit flow of 007 asks in the window, so the app comes forward first.
+        quit: () => {
+          app.focus({ steal: true });
+          app.quit();
+        },
       },
     );
+    const update = onModelChange(() => {
+      const { overall, entries } = summary!.attention();
+      return trayModel(overall, entries, placeOf);
+    }, ui.apply);
     refreshAttention = () => {
       if (!db?.open) return;
       try {
@@ -961,7 +994,7 @@ async function bootstrap(): Promise<void> {
     every(() => refreshAttention(), EVENT_DRAIN_MS);
     shutdown.add(() => {
       refreshAttention = () => undefined;
-      tray.destroy();
+      ui.destroy();
     });
   }
 
@@ -971,15 +1004,18 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-// Packaging smoke mode: prove that a PTY works inside the packed app, then exit. No window, no database.
+// Packaging smoke mode: prove that a PTY works and that better-sqlite3 loads (in-memory database) inside the packed app,
+// then exit. No window.
 async function runPackagingSmoke(): Promise<void> {
   await app.whenReady();
-  const result = await runPtySmoke(
+  const ptyResult = await runPtySmoke(
     (file, args, options) => pty.spawn(file, args, options),
     '/bin/sh',
     ['-c', `echo ${SMOKE_MARKER}`],
     process.env,
   );
+  const sqliteResult = runSqliteSmoke(() => new Database(':memory:'));
+  const result = combineSmoke(ptyResult, sqliteResult);
   console.log(JSON.stringify({ packagingSmoke: result }));
   app.exit(result.ok ? 0 : 1);
 }

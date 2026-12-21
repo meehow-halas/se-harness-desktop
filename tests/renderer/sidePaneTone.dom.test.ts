@@ -19,18 +19,22 @@ function tokens(theme: 'light' | 'dark'): { pane: string; term: string; outside:
   if (!inside || !outside) throw new Error('no fixture');
   const root = getComputedStyle(document.documentElement);
   return {
-    pane: root.getPropertyValue('--color-side-pane-bg').trim(),
+    pane: root.getPropertyValue('--color-side-pane-term-bg').trim(),  // 061: the pane's tab workspace tone
     term: getComputedStyle(inside).getPropertyValue('--term-bg').trim(),
     outside: getComputedStyle(outside).getPropertyValue('--term-bg').trim(),
   };
 }
 
 describe('side pane tone', () => {
-  it.each(['light', 'dark'] as const)('the %s theme gives the pane terminal the side-pane colour, other terminals keep theirs', (theme) => {
+  // Light: the pane tone equals the app terminal tone (both #ffffff), so the outside check pins the app token itself.
+  it.each([
+    ['light', '#ffffff', '#ffffff'],
+    ['dark', '#222222', '#1a1a1a'],
+  ] as const)('the %s theme gives the pane terminal %s and other terminals keep the app tone %s', (theme, paneTone, appTone) => {
     const { pane, term, outside } = tokens(theme);
-    expect(pane).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(pane).toBe(paneTone);
     expect(term).toBe(pane);
-    expect(outside).not.toBe(pane);
+    expect(outside).toBe(appTone);
   });
 
   it('differs between the light and dark themes', () => {

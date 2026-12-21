@@ -1,0 +1,41 @@
+name: linux-package
+description: Build the Linux deb and run every check on it (the caller installs xvfb, tmux and netcat-openbsd first, the unit tests need them). Shared by package.yml and release.yml, so a release never ships a deb the package workflow would reject.
+
+inputs:
+  deb-arch:
+    description: Expected deb architecture (amd64 or arm64)
+    required: true
+  unpacked:
+    description: Unpacked app directory electron-builder writes for this architecture
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Build deb (no publish)
+      shell: bash
+      run: npm run dist:linux -- --publish never
+
+    - name: Helpers are executable
+      shell: bash
+      env:
+        UNPACKED: ${{ inputs.unpacked }}
+      run: npm run check:packaged -- "$UNPACKED/resources/app.asar.unpacked"
+
+    - name: Deb metadata
+      shell: bash
+      env:
+        DEB_ARCH: ${{ inputs.deb-arch }}
+      run: npm run check:deb -- release/*.deb "$DEB_ARCH"
+
+    - name: Packed app runs a PTY and better-sqlite3 (from the unpacked directory)
+      shell: bash
+      env:
+        UNPACKED: ${{ inputs.unpacked }}
+      run: xvfb-run -a npm run smoke:packaged -- "$UNPACKED/se-harness" --no-sandbox
+
+    - name: Install the deb and run the smoke from it, with the sandbox on
+      shell: bash
+      run: |
+        sudo apt-get install -y ./release/*.deb
+        xvfb-run -a npm run smoke:packaged -- "/opt/SE Harness/se-harness"

@@ -1,5 +1,6 @@
 import type { ChangeActionResultDto, ChangeDiffDto, ChangesSnapshotDto } from './changes';
 import type { WorktreesSnapshotDto } from './worktrees';
+import type { ArtifactsApi } from './artifacts';
 import type { MenuStateDto } from './shortcuts';
 // Shared between main, preload and renderer. Channel names and the bridge shape live here only.
 
@@ -101,6 +102,17 @@ export const IPC = {
   usageSummary: 'usage:summary',
   usageBreakdown: 'usage:breakdown',
   usageChanged: 'usage:changed',
+  // The artifact tree of a project changed (074); the payload is { projectId }.
+  artifactsChanged: 'artifacts:changed',
+  // The Artifacts pane (075): the visible tree, one file's content, the context flag.
+  artifactsTree: 'artifacts:tree',
+  artifactsRead: 'artifacts:read',
+  artifactsSetContext: 'artifacts:setContext',
+  artifactsContextState: 'artifacts:contextState',
+  // 078: user-only export through the native save dialog.
+  artifactsExport: 'artifacts:export',
+  artifactsExportOwner: 'artifacts:exportOwner',
+  artifactsExportCounts: 'artifacts:exportCounts',
   // The session open in the viewport and window focus, reported by the window (011 Visible rule).
   sessionsVisibility: 'sessions:visibility',
   clipboardWrite: 'clipboard:write',
@@ -292,6 +304,7 @@ export interface SehApi {
   shell: ShellApi;
   openShells: OpenShellsApi;
   files: FilesApi;
+  artifacts: ArtifactsApi;
   changes: ChangesApi;
   worktrees: WorktreesApi;
 }

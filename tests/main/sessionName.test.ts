@@ -121,3 +121,77 @@ describe('auto name from a tag-wrapped first prompt (038 R1)', () => {
     expect(deriveAutoName('<agent-message from="x"></agent-message>')).toBeNull();
   });
 });
+
+describe('auto name never taken from tag markup (073)', () => {
+  it('names the 568e1d7c prompt from the pasted text, not from the tag', () => {
+    const prompt: string = '\n\n<pasted_content id="22ee">Pasted log line one\nline two</pasted_content id="22ee">\n';
+    expect(deriveAutoName(prompt)).toBe('Pasted log line one');
+  });
+
+  it('accepts a closing tag with attributes on a single line', () => {
+    expect(deriveAutoName('<note a="1">Check the build</note a="1">')).toBe('Check the build');
+  });
+
+  it('prefers text outside tag blocks over text inside them', () => {
+    expect(deriveAutoName('<pasted_content id="1">log line</pasted_content id="1">\nNapraw to')).toBe('Napraw to');
+    expect(deriveAutoName('Napraw to\n<pasted_content>log line</pasted_content>')).toBe('Napraw to');
+    expect(deriveAutoName('<pasted_content>log line</pasted_content>\nNapraw to')).toBe('Napraw to');
+  });
+
+  it('counts same-name nesting when pairing the closing tag', () => {
+    const prompt: string = '<box a="1">\n<box>inner text</box>\nouter text\n</box a="1">';
+    expect(deriveAutoName(prompt)).toBe('outer text');
+    expect(deriveAutoName('<box>\n<box>inner text</box>\n</box>\nafter')).toBe('after');
+    expect(deriveAutoName('<box>\n<box>a</box>\n</box>')).toBe('a');
+    expect(deriveAutoName('<a>\n<a>x</a>\n</a>')).toBe('x');
+  });
+
+  it('skips markup-only lines and uses the next line with text', () => {
+    expect(deriveAutoName('<pasted_content id="x">\nFix it')).toBe('Fix it');
+    expect(deriveAutoName('<a><b>\nFix it')).toBe('Fix it');
+    expect(deriveAutoName('<br/>\n  </x>  \nFix it')).toBe('Fix it');
+  });
+
+  it('does not name the session from a prompt made only of markup', () => {
+    expect(deriveAutoName('<pasted_content id="x">')).toBeNull();
+    expect(deriveAutoName('<a><b>')).toBeNull();
+    expect(deriveAutoName('<a x="1"></a x="1">')).toBeNull();
+    expect(deriveAutoName('<a>\n<b>\n</b>\n</a>')).toBeNull();
+  });
+
+  it('uses the first line with text inside the block when nothing is outside, skipping markup lines there', () => {
+    expect(deriveAutoName('<outer id="1">\n<inner k="v">\nReal words</inner k="v">\n</outer id="1">')).toBe('Real words');
+  });
+
+  it('keeps tags inside the user text', () => {
+    expect(deriveAutoName('Use <div> here')).toBe('Use <div> here');
+    expect(deriveAutoName('<b>bold</b> is wrong here')).toBe('<b>bold</b> is wrong here');
+    expect(deriveAutoName('<b>one</b> and <b>two</b>')).toBe('<b>one</b> and <b>two</b>');
+    expect(deriveAutoName('<agent-message>text</other>')).toBe('<agent-message>text</other>');
+  });
+
+  it('applies slash / wake checks to the chosen line without fallback', () => {
+    expect(deriveAutoName('<n a="1">/clear</n a="1">')).toBeNull();
+    expect(deriveAutoName('<n a="1">[sehd] wake\nmore</n a="1">')).toBeNull();
+    expect(deriveAutoName('/clear\n<n>x</n>')).toBeNull();
+    expect(deriveAutoName('<n>x</n>\n/clear')).toBeNull();
+  });
+
+  it('applies the 40-character cut to the chosen line', () => {
+    const long: string = 'word '.repeat(24).trim();
+    expect(deriveAutoName(`<p id="1">${long}</p id="1">`)).toBe(deriveAutoName(long));
+    expect(deriveAutoName(`<p id="1">log</p id="1">\n${long}`)).toBe(deriveAutoName(long));
+  });
+
+  it('does not name the session from an unterminated tag fragment', () => {
+    expect(deriveAutoName('<pasted_content id="1"')).toBeNull();
+    expect(deriveAutoName(`<a x="${'y'.repeat(20000)}`)).toBeNull();
+    expect(deriveAutoName('<pasted_content id="1"\nFix it')).toBe('Fix it');
+  });
+
+  it('stays fast on a large markup-only prompt', () => {
+    const started = Date.now();
+    expect(deriveAutoName('<a>\n'.repeat(30000))).toBeNull();
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+});

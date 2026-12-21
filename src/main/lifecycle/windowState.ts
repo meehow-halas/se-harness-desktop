@@ -4,6 +4,8 @@ export const WINDOW_STATE_KEY = 'window.state';
 export const DEFAULT_WINDOW_SIZE = { width: 1000, height: 640 };
 // How much of a saved window must lie on a screen for its position to be used: enough title bar to grab.
 const MIN_VISIBLE = { width: 100, height: 40 };
+// A drag-resize fires on every frame; one write follows once the window has been still this long.
+const SAVE_DELAY_MS = 500;
 
 export interface Rect {
   x: number;
@@ -29,7 +31,14 @@ export interface StatefulWindow {
   isFullScreen(): boolean;
   maximize(): void;
   setFullScreen(flag: boolean): void;
+  on(event: 'resize', listener: () => void): unknown;
+  on(event: 'move', listener: () => void): unknown;
+  on(event: 'maximize', listener: () => void): unknown;
+  on(event: 'unmaximize', listener: () => void): unknown;
+  on(event: 'enter-full-screen', listener: () => void): unknown;
+  on(event: 'leave-full-screen', listener: () => void): unknown;
   on(event: 'close', listener: () => void): unknown;
+  on(event: 'closed', listener: () => void): unknown;
 }
 
 export function parseWindowState(value: unknown): WindowState | null {
@@ -65,13 +74,31 @@ export function readWindowState(store: StateStore): WindowState | null {
   return parseWindowState(store.get(WINDOW_STATE_KEY, null));
 }
 
-// Reapplies the saved maximised or full screen state and saves the state whenever the window is closed (also on quit).
+// Reapplies the saved maximised or full screen state and saves the state while the window changes (a logout or a killed
+// process never closes the window) and at once when it is closed (also on quit).
 export function keepWindowState(win: StatefulWindow, saved: WindowState | null, store: StateStore, canSave: () => boolean): void {
   if (saved?.maximized) win.maximize();
   if (saved?.fullScreen) win.setFullScreen(true);
-  win.on('close', () => {
+  const save = () => {
     if (!canSave()) return;
     const state: WindowState = { bounds: win.getNormalBounds(), maximized: win.isMaximized(), fullScreen: win.isFullScreen() };
     store.set(WINDOW_STATE_KEY, state);
+  };
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  const saveLater = () => {
+    clearTimeout(pending);
+    pending = setTimeout(save, SAVE_DELAY_MS);
+  };
+  win.on('resize', saveLater);
+  win.on('move', saveLater);
+  win.on('maximize', saveLater);
+  win.on('unmaximize', saveLater);
+  win.on('enter-full-screen', saveLater);
+  win.on('leave-full-screen', saveLater);
+  // A destroyed window cannot be read any more. `close` can be held back (054), so later changes are saved again.
+  win.on('close', () => {
+    clearTimeout(pending);
+    save();
   });
+  win.on('closed', () => clearTimeout(pending));
 }

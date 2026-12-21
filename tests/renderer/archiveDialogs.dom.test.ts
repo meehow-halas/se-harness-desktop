@@ -41,6 +41,7 @@ function fakeBridge(projects: Record<string, unknown>): void {
   // Cost reads of the project details never settle here: the cost region is not under test.
   const pending = () => new Promise<never>(() => undefined);
   (window as { seh?: unknown }).seh = {
+    artifacts: { exportCounts: async (owners: unknown[]) => owners.map(() => 1) },
     projects: { listWorkspaces: async () => [], ...projects },
     sessions: { onChanged: () => () => undefined, onAutoArchived: () => () => undefined },
     settings: { get: async (_key: string, fallback: unknown) => fallback, set: async () => undefined },
@@ -300,6 +301,7 @@ describe('cost section default (019 review)', () => {
     const breakdown = vi.fn(async () => ({ rows: [], total: undefined }));
     const pending = () => new Promise<never>(() => undefined);
     (window as { seh?: unknown }).seh = {
+    artifacts: { exportCounts: async (owners: unknown[]) => owners.map(() => 1) },
       costs: { onChanged: () => () => undefined, breakdown, summary: pending },
       projects: {},
       uiState: { get: async (_k: string, f: unknown) => f, set: async () => undefined },

@@ -158,13 +158,25 @@ async function waitForFocus(): Promise<void> {
 
 describe('harness drop focus (040)', () => {
   it('a valid Files drop inserts the paths and focuses the harness terminal', async () => {
+    // Frames are driven by the test, not by the real 16 ms timer: "not yet focused" must not depend on machine load (063).
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    });
     const target = await openSplitSession();
     const paths = ['/work/shop/a b.ts', '/work/shop/c.md'];
     await drop(target, [FILES_DRAG_TYPE], JSON.stringify(paths));
     expect(term.paste).toHaveBeenCalledExactlyOnceWith(insertText(paths));
     // Deferred: the focus is requested in a later frame, not inside the drop handler.
     expect(term.focus).not.toHaveBeenCalled();
-    await waitForFocus();
+    expect(frames.length).toBeGreaterThan(0);
+    for (let i = 0; i < 10 && frames.length > 0; i++) {
+      const pending = frames.splice(0);
+      await act(async () => {
+        for (const cb of pending) cb(performance.now());
+      });
+    }
     expect(term.focus).toHaveBeenCalledTimes(1);
   });
 

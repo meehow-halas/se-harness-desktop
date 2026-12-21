@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runMigrations } from '../../src/main/db/migrate';
 import type { Db } from '../../src/main/db/database';
 import { EventLog } from '../../src/main/sessions/eventLog';
@@ -15,6 +15,9 @@ import type { Project, Workspace } from '../../src/main/projects/projectStore';
 
 // Real tmux on a throwaway socket. The harness is a stub script that records its argv (NUL-separated) and
 // environment, then exits with STUB_EXIT or sleeps. Every assertion is on tmux state or the stub's output.
+
+// Every wait is bounded by waitFor's deadline (30 s); the default 5 s test timeout would cut it short on a loaded runner.
+vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 });
 
 const SOCKET = `seh-test-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
 const tmuxServer = new TmuxServer(SOCKET);
@@ -70,7 +73,7 @@ function argvOf(file: string): string[] {
   return fs.readFileSync(file, 'utf8').split('\0').filter((_, i, a) => i < a.length - 1);
 }
 
-async function waitFor<T>(check: () => Promise<T | null | undefined | false>, timeoutMs = 8000): Promise<T> {
+async function waitFor<T>(check: () => Promise<T | null | undefined | false>, timeoutMs = 30000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await check();
@@ -94,10 +97,14 @@ beforeAll(() => {
     stub,
     [
       '#!/bin/sh',
-      ': > "$STUB_ARGV"',
-      'for a in "$@"; do printf "%s\\0" "$a" >> "$STUB_ARGV"; done',
-      'printf "%s\\n" "$SEHD_TEST" > "$STUB_ENV"',
-      'printf "%s" "$PATH" > "$STUB_ENV.path"',
+      // Each file is written whole under a temporary name and renamed, so a test that sees the file sees all of it.
+      ': > "$STUB_ARGV.tmp"',
+      'for a in "$@"; do printf "%s\\0" "$a" >> "$STUB_ARGV.tmp"; done',
+      'printf "%s\\n" "$SEHD_TEST" > "$STUB_ENV.tmp"',
+      'printf "%s" "$PATH" > "$STUB_ENV.path.tmp"',
+      'mv "$STUB_ENV.tmp" "$STUB_ENV"',
+      'mv "$STUB_ENV.path.tmp" "$STUB_ENV.path"',
+      'mv "$STUB_ARGV.tmp" "$STUB_ARGV"',
       'if [ -n "$STUB_SLEEP" ]; then sleep 1000; fi',
       'exit "${STUB_EXIT:-0}"',
       '',
@@ -125,6 +132,26 @@ beforeEach(async () => {
   for (const f of ['argv', 'env', 'env.path']) fs.rmSync(path.join(dir, f), { force: true });
   db.exec('DELETE FROM sessions');
 });
+
+// tmux 3.4 on Linux sometimes never records the exit status of a process that exits right after it starts, under load
+// (measured: about 1 in 60 starts with 1 CPU shared by busy loops): the pane is dead with neither status nor signal, and no
+// pane-died hook runs. A test that asserts the exit code needs a start where tmux did record it, so this starts again
+// when tmux lost it. The service's own handling of that case is covered by 'a dead pane whose exit status ...'.
+async function startExiting(svc: SessionService, code: string) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const session = await svc.start(baseInput({ STUB_EXIT: code }));
+    const settled = await waitFor(async () => {
+      const pane = (await tmuxServer.panes())?.find((p) => p.sessionName === session.tmuxName);
+      if (!pane?.dead) return null;
+      return pane.deadStatus !== null ? 'recorded' : 'lost';
+    }).catch(() => 'lost');
+    // A dead pane gets a moment longer: its status may still be on its way.
+    if (settled === 'recorded') return session;
+    const later = await waitFor(async () => (await tmuxServer.panes())?.find((p) => p.sessionName === session.tmuxName)?.deadStatus !== null || null, 2500).catch(() => false);
+    if (later) return session;
+  }
+  throw new Error('tmux recorded no exit status in 8 starts');
+}
 
 function baseInput(extra: Record<string, string> = {}) {
   return {
@@ -293,7 +320,7 @@ describe('tmux session start', () => {
 describe('exit detection', () => {
   it('a harness that exits with code 7 ends as exited with code 7', async () => {
     const { svc } = makeService();
-    const session = await svc.start(baseInput({ STUB_EXIT: '7' }));
+    const session = await startExiting(svc, '7');
     const ended = await waitFor(async () => {
       await svc.reconcile();
       const s = svc.get(session.id);
@@ -412,7 +439,11 @@ describe('exit detection', () => {
       return svc.get(session.id)?.status === 'exited';
     });
     await tmuxServer.exec(['kill-session', '-t', `=${session.tmuxName}`]);
-    await svc.reconcile();
+    // Killing the last session stops the server, which answers "unknown" while it goes down: reconcile until it knows.
+    await waitFor(async () => {
+      await svc.reconcile();
+      return svc.get(session.id)?.exitReason === 'lost';
+    });
     expect(svc.get(session.id)?.exitReason).toBe('lost');
   });
 
@@ -420,7 +451,11 @@ describe('exit detection', () => {
     const { svc } = makeService();
     const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
     await tmuxServer.exec(['kill-session', '-t', `=${session.tmuxName}`]);
-    const after = await svc.onViewClosed(session.id);
+    // The server of the last session goes down with it and answers "unknown" meanwhile: ask until it knows.
+    const after = await waitFor(async () => {
+      const s = await svc.onViewClosed(session.id);
+      return s?.status === 'exited' ? s : null;
+    });
     expect(after?.status).toBe('exited');
     expect(after?.exitReason).toBe('lost');
   });
@@ -472,6 +507,50 @@ describe('unknown tmux answers', () => {
     const after = await svc.onViewClosed(session.id);
     expect(after?.status).toBe('running');
     expect(after?.exitReason).toBeNull();
+  });
+});
+
+// tmux marks a pane dead when its pty closes and fills in the exit status only once it has reaped the process: a
+// reconciliation in between sees a dead pane without a status (seen on loaded Linux runners).
+describe('a dead pane whose exit status tmux has not read yet', () => {
+  type Dead = { dead: boolean; deadStatus: number | null; deadSignalled: boolean };
+  class Scripted extends TmuxServer {
+    state: Dead = { dead: true, deadStatus: null, deadSignalled: false };
+    override async panes() {
+      const real = await super.panes();
+      return real === null ? null : real.map((p) => ({ ...p, ...this.state }));
+    }
+  }
+
+  it('is not ended with a null exit code: the row waits until the status is known', async () => {
+    const tmux = new Scripted(SOCKET);
+    const { svc } = makeService({ tmux });
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await svc.reconcile();
+    expect(svc.get(session.id)?.status).toBe('running');
+    tmux.state = { dead: true, deadStatus: 7, deadSignalled: false };
+    await svc.reconcile();
+    expect(svc.get(session.id)).toMatchObject({ status: 'exited', exitCode: 7, exitReason: null });
+  });
+
+  it('is ended without a code when tmux never reports a status, so the row does not stay running for good', async () => {
+    const tmux = new Scripted(SOCKET);
+    const { svc } = makeService({ tmux, unsettledPaneMs: 150 });
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await svc.reconcile();
+    expect(svc.get(session.id)?.status).toBe('running');
+    await new Promise((r) => setTimeout(r, 250));
+    await svc.reconcile();
+    expect(svc.get(session.id)).toMatchObject({ status: 'exited', exitCode: null, exitReason: null });
+  });
+
+  it('is ended once the harness is known to have been killed by a signal', async () => {
+    const tmux = new Scripted(SOCKET);
+    tmux.state = { dead: true, deadStatus: null, deadSignalled: true };
+    const { svc } = makeService({ tmux });
+    const session = await svc.start(baseInput({ STUB_SLEEP: '1' }));
+    await svc.reconcile();
+    expect(svc.get(session.id)).toMatchObject({ status: 'exited', exitCode: null });
   });
 });
 
@@ -590,7 +669,7 @@ describe('session service edges', () => {
 describe('hook events', () => {
   it('pane-died records the exit code 7 from the event file alone', async () => {
     const { svc } = makeService();
-    const session = await svc.start(baseInput({ STUB_EXIT: '7' }));
+    const session = await startExiting(svc, '7');
     const ended = await waitFor(() => {
       svc.drainEvents();
       const s = svc.get(session.id);
@@ -656,8 +735,9 @@ describe('hook events', () => {
       status: { environment: (id) => ({ SEHD_TOKEN: `t-${id}` }), invalidate: (id) => invalidated.push(id) },
     });
     const exited = await svc.start(baseInput({ STUB_EXIT: '7' }));
-    await waitFor(() => {
+    await waitFor(async () => {
       svc.drainEvents();
+      await svc.reconcile();
       return svc.get(exited.id)?.status === 'exited' ? true : null;
     });
     expect(invalidated).toContain(exited.id);
@@ -729,12 +809,13 @@ describe('hook events', () => {
     const session = await svc.start(baseInput({ STUB_EXIT: '3' }));
     expect(issued).toHaveLength(1);
     expect(router.handle(JSON.stringify({ token: issued[0], kind: 'event', harness: 'h', event: 'e', payload: {} })).status).toBe(200);
-    await waitFor(() => {
+    await waitFor(async () => {
       svc.drainEvents();
+      await svc.reconcile();
       return svc.get(session.id)?.status === 'exited' ? true : null;
     });
     expect(router.handle(JSON.stringify({ token: issued[0], kind: 'event', harness: 'h', event: 'e', payload: {} })).status).toBe(401);
-  });
+  }, 15_000); // waitFor above allows 8 s for the stub to exit; the default 5 s timeout cut it short under load (063)
 
   it('a session asks for its status variables at start and keeps them out of its command', async () => {
     const issued: string[] = [];
@@ -810,6 +891,27 @@ describe('harness status injection (009)', () => {
     expect(launch.env.SEHD_TEST).toBe('marker-42');
     expect(launch.env.UNRELATED).toBeUndefined();
     expect(launch.command).toBe(profile({ builtIn: 'omp' }).resolvedPath);
+  });
+
+  it('tells harnessArgs the id of the session being started and its workspace, the same id the row gets (076)', async () => {
+    const launches: HarnessLaunch[] = [];
+    const { svc } = makeService(
+      {
+        status: {
+          environment: () => ({}),
+          invalidate: () => undefined,
+          harnessArgs: (_builtIn, launch) => {
+            launches.push(launch);
+            return [];
+          },
+        },
+      },
+      { builtIn: 'claude-code' },
+    );
+    const input = baseInput({ STUB_SLEEP: '1' });
+    const session = await svc.start(input);
+    expect(launches[0].sessionId).toBe(session.id);
+    expect(launches[0].workspaceId).toBe(session.workspaceId);
   });
 
   it('does not mark a session starting when tmux refused to create it', async () => {

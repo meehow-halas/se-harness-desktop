@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { holdsClose } from '../../src/main/lifecycle/closeHint';
-import { endAllSessions, quitPlan } from '../../src/main/lifecycle/quit';
+import { endAllSessions, quitPlan, staysRunningWithoutWindow } from '../../src/main/lifecycle/quit';
 import { SYSTEM_QUIT_WINDOW_MS, watchSystemQuit } from '../../src/main/lifecycle/systemQuit';
 
 const base = { live: 2, confirmed: false, hasWindow: true, canReopen: true, systemQuit: false };
@@ -43,6 +43,20 @@ describe('system quit (007)', () => {
     expect(isSystemQuit()).toBe(true);
     clock += SYSTEM_QUIT_WINDOW_MS;
     expect(isSystemQuit()).toBe(false);
+  });
+});
+
+describe('background run (007)', () => {
+  it.each(['darwin', 'linux'] as const)('keeps running after the last window closes on %s', (platform) => {
+    expect(staysRunningWithoutWindow(platform)).toBe(true);
+  });
+
+  it('does not claim it on a platform that is not a target', () => {
+    expect(staysRunningWithoutWindow('win32')).toBe(false);
+  });
+
+  it.each(['darwin', 'linux'] as const)('holds the first close back on %s', (platform) => {
+    expect(holdsClose({ staysRunning: staysRunningWithoutWindow(platform), quitting: false, shown: false, canAsk: true })).toBe(true);
   });
 });
 

@@ -15,6 +15,7 @@ export type SidePaneKind = PaneKind;
 const DEFAULT_KINDS: readonly SidePaneKind[] = ['shell', 'files'];
 
 function regionName(kind: SidePaneKind, name: string): string {
+  if (kind === 'artifacts') return STRINGS.artifacts.region(name);
   if (kind === 'worktrees') return STRINGS.worktrees.region(name);
   if (kind === 'changes') return STRINGS.changes.region(name);
   return kind === 'files' ? STRINGS.files.region(name) : STRINGS.shell.region(name);
@@ -93,7 +94,7 @@ export function SidePane({
       ) : (
         <>
           <div className="side-pane__bar">
-            <span className="side-pane__title">{kind === 'worktrees' ? STRINGS.worktrees.title : kind === 'changes' ? STRINGS.changes.title : kind === 'files' ? STRINGS.files.title : STRINGS.shell.title}</span>
+            <span className="side-pane__title">{kind === 'artifacts' ? STRINGS.artifacts.title : kind === 'worktrees' ? STRINGS.worktrees.title : kind === 'changes' ? STRINGS.changes.title : kind === 'files' ? STRINGS.files.title : STRINGS.shell.title}</span>
             {extras}
           </div>
           <div className="side-pane__body">{children}</div>

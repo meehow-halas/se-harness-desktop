@@ -31,7 +31,7 @@ When sessions are running, quitting asks what to do:
 - **End all sessions**: stops every session. Their output stays readable.
 - **Cancel**: nothing changes.
 
-Closing the window (not quitting) keeps sessions running. The app stays in the dock.
+Closing the window (not quitting) keeps sessions running. The app stays in the dock (macOS) or the tray (Linux).
 
 ## Lost sessions
 

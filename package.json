@@ -1,9 +1,10 @@
 {
   "name": "se-harness-desktop",
-  "version": "0.19.0",
+  "version": "0.23.0",
   "private": true,
   "description": "Electron desktop app for running several AI agent sessions in parallel",
   "main": "dist/main/main.js",
+  "desktopName": "se-harness.desktop",
   "type": "commonjs",
   "scripts": {
     "postinstall": "node node_modules/electron/install.js && node scripts/fix-spawn-helper.mjs",
@@ -15,7 +16,8 @@
     "test": "vitest run",
     "dist:mac": "npm run build && electron-builder --mac --arm64 --dir",
     "dist:mac:dmg": "npm run build && electron-builder --mac --arm64",
-    "dist:linux": "npm run build && electron-builder --linux --x64",
+    "dist:linux": "npm run build && electron-builder --linux deb",
+    "check:deb": "node scripts/check-deb.mjs",
     "check:electron-dist": "node scripts/check-electron-dist.mjs",
     "check:packaged": "node scripts/check-packaged.mjs",
     "smoke:packaged": "node scripts/smoke-packaged.mjs"
@@ -28,6 +30,7 @@
     "@xterm/xterm": "6.0.0",
     "better-sqlite3": "13.2.0",
     "dompurify": "^3.5.1",
+    "fflate": "0.8.4",
     "highlight.js": "^11.12.0",
     "lucide-react": "1.88.0",
     "markdown-it": "^15.0.3",
@@ -83,15 +86,30 @@
       "category": "public.app-category.developer-tools"
     },
     "linux": {
-      "icon": "build/icon.png",
+      "icon": "build/linux-icons",
       "target": [
-        "AppImage",
         "deb"
       ],
       "category": "Development",
       "executableName": "se-harness",
+      "syncDesktopName": true,
       "maintainer": "SE Harness <noreply@localhost>",
       "vendor": "SE Harness"
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "tmux (>= 3.4)",
+        "netcat-openbsd"
+      ]
     },
     "publish": null
   }

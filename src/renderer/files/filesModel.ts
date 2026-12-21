@@ -1,4 +1,5 @@
 import type { FileEntryDto } from '../../shared/api';
+import { ARTIFACT_DRAG_TYPE } from '../../shared/artifacts';
 
 // The Files tree's state, pure (031). The renderer keeps one of these per scope; the main process lists the disk.
 
@@ -99,7 +100,7 @@ export function parseDraggedPaths(value: string): string[] {
 // The harness pane accepts a drag from session Files (FILES_DRAG_TYPE) or an OS file drag (the standard 'Files' type, 041).
 // Any other drag (text, links) is not accepted.
 export function acceptsHarnessDrop(types: ArrayLike<string>): boolean {
-  return Array.from(types).some((t) => t === FILES_DRAG_TYPE || t === 'Files');
+  return Array.from(types).some((t) => t === FILES_DRAG_TYPE || t === 'Files' || t === ARTIFACT_DRAG_TYPE);
 }
 
 // The text a paste inserts for files on the clipboard (041 D6): the drop's format; null when there are none (the text route).

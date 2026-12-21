@@ -2,6 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// The status helpers (008 sehd-hook, 016 sehd, 013 statusline) must be packed unpacked and executable.
+export const REQUIRED_HELPERS = ['sehd-hook', 'sehd', 'claude-statusline.sh'];
+
 // Walks a directory tree and returns every regular file whose name matches, sorted.
 export function findFiles(root, matches) {
   const found = [];
@@ -50,6 +53,22 @@ export function checkExecutables(unpackedDir, names) {
     else if (!hits.every(isExecutable)) problems.push(`${name} not executable`);
   }
   return problems.length === 0 ? { ok: true } : { ok: false, reason: problems.join('; ') };
+}
+
+// The packed app prints one line {"packagingSmoke":{"ok":...,"pty":{...},"sqlite":{...}}} (src/main/main.ts). The smoke
+// passes only when that line exists and the whole result and both parts are ok.
+export function smokeOutputPassed(text) {
+  for (const line of text.split('\n')) {
+    let parsed;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const smoke = parsed && parsed.packagingSmoke;
+    if (smoke) return smoke.ok === true && smoke.pty?.ok === true && smoke.sqlite?.ok === true;
+  }
+  return false;
 }
 
 // Electron's binary is downloaded during install; a silent failure leaves dist/ empty or without path.txt.

@@ -7,7 +7,7 @@ export type ShellLayoutMode = 'replace' | 'split';
 // The side pane's kind (031): the shell (terminal) or the read-only Files tree; Changes (050) is the session's git changes;
 // Worktrees (051) lists the repository's git worktrees (session screen only).
 // A missing or unknown stored value is `shell`.
-export type PaneKind = 'shell' | 'files' | 'changes' | 'worktrees';
+export type PaneKind = 'shell' | 'files' | 'changes' | 'worktrees' | 'artifacts';
 
 export interface SessionLayout {
   mode: ShellLayoutMode;
@@ -57,7 +57,7 @@ export function parseLayout(value: JsonValue | undefined): SessionLayout {
 
 // Stored kind check (031, 050): anything that is not a known kind is the shell.
 export function paneKindFrom(value: unknown): PaneKind {
-  return value === 'files' || value === 'changes' || value === 'worktrees' ? value : 'shell';
+  return value === 'files' || value === 'changes' || value === 'worktrees' || value === 'artifacts' ? value : 'shell';
 }
 
 export function clampPct(pct: number): number {
@@ -139,4 +139,43 @@ export function focusSwitch(layout: SessionLayout, split: boolean, inPane: boole
 export function togglePane(layout: SessionLayout, kind: PaneKind): SessionLayout {
   if (layout.shellShown && layout.kind === kind) return { ...layout, shellShown: false };
   return { ...layout, kind, shellShown: true };
+}
+
+// The focus region (079): where the user is working in a session view. The last keyboard focus or press decides; the
+// region is stored separately from DOM focus because a press on non-focusable pane content moves no focus.
+export type FocusRegion = 'harness' | 'pane';
+// Where a focus or pointer event happened: inside the side pane, inside the harness area, or elsewhere (session bar,
+// sidebar, dialogs, menus).
+export type FocusArea = FocusRegion | 'other';
+
+// R2, R5: an event inside one of the two areas sets the region; an event outside both leaves it as it was.
+export function regionAfterEvent(current: FocusRegion, area: FocusArea): FocusRegion {
+  return area === 'other' ? current : area;
+}
+
+// R3: the region that applies now. A hidden pane leaves only the harness; Replace with the pane shown leaves only the
+// pane (`split` is the displayed mode); in Split the tracked region applies.
+export function effectiveRegion(layout: SessionLayout, split: boolean, tracked: FocusRegion): FocusRegion {
+  if (!layout.shellShown) return 'harness';
+  return split ? tracked : 'pane';
+}
+
+// The pane chords of a session view (079 R6–R9): what the chord for `kind` does now.
+// show: the pane is hidden → show that kind and focus it. hide: that kind is shown and the user is in the pane (or in
+// Replace) → hide it, focus the harness. focus-pane: that kind is shown in Split, the user is in the harness → only
+// move focus into the pane. switch: another kind is shown → switch to `kind` and focus it.
+export type PaneChord = 'show' | 'hide' | 'focus-pane' | 'switch';
+
+export function paneChord(layout: SessionLayout, kind: PaneKind, split: boolean, region: FocusRegion): PaneChord {
+  if (!layout.shellShown) return 'show';
+  if (layout.kind !== kind) return 'switch';
+  return effectiveRegion(layout, split, region) === 'harness' ? 'focus-pane' : 'hide';
+}
+
+// Cmd+W in a session view (079 R11, R12): with the pane shown and the region `pane` it hides the pane; otherwise it
+// leaves the session view.
+export type BackAction = 'hide-pane' | 'leave';
+
+export function backAction(layout: SessionLayout, split: boolean, region: FocusRegion): BackAction {
+  return layout.shellShown && effectiveRegion(layout, split, region) === 'pane' ? 'hide-pane' : 'leave';
 }

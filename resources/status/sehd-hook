@@ -3,12 +3,19 @@
 # session token. Always exits 0 within about two seconds and prints {} on stdout, even with the app not running and
 # even when stdin is never closed (the read is bounded). Takes SEHD_TOKEN and SEHD_SOCKET from the session environment.
 # The payload travels as a JSON string inside the envelope, so its text cannot add or change envelope keys; the app
-# parses it. Socket client: `nc -U -w 1` (BSD netcat on macOS; OpenBSD netcat on Linux). Other netcat variants are
-# not supported. LC_ALL=C is set so the character ranges below are ASCII on every system.
+# parses it. Socket client: `nc.openbsd -U -w 1` when it is on PATH (Debian and Ubuntu netcat-openbsd), else `nc -U -w 1`
+# (BSD netcat on macOS). Other netcat variants behind `nc` are not supported on Linux.
+# LC_ALL=C is set so the character ranges below are ASCII on every system.
 export LC_ALL=C
 
 harness="$1"
 event="$2"
+
+# The socket client: nc.openbsd when installed, else nc, else none (the hook then prints {} without sending).
+nc_bin=''
+if command -v nc.openbsd >/dev/null 2>&1; then nc_bin=nc.openbsd
+elif command -v nc >/dev/null 2>&1; then nc_bin=nc
+fi
 
 send() {
   local payload token esc
@@ -61,13 +68,13 @@ send() {
   [ "${#token}" -eq 64 ] || return 0
   case "$token" in *[!0-9a-f]*) return 0 ;; esac
   printf '{"token":"%s","kind":"event","harness":"%s","event":"%s","payload":"%s"}\n' \
-    "$token" "$harness" "$event" "$esc" | nc -U -w 1 "$SEHD_SOCKET" >/dev/null 2>&1
+    "$token" "$harness" "$event" "$esc" | "$nc_bin" -U -w 1 "$SEHD_SOCKET" >/dev/null 2>&1
 }
 
 case "$harness" in ''|*[!A-Za-z0-9_.-]*) printf '{}'; exit 0 ;; esac
 case "$event" in ''|*[!A-Za-z0-9_.-]*) printf '{}'; exit 0 ;; esac
 
-if [ -n "$SEHD_TOKEN" ] && [ -n "$SEHD_SOCKET" ] && command -v nc >/dev/null 2>&1; then
+if [ -n "$SEHD_TOKEN" ] && [ -n "$SEHD_SOCKET" ] && [ -n "$nc_bin" ]; then
   send
 fi
 
