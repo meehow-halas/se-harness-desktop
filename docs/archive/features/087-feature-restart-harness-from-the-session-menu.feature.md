@@ -1,7 +1,7 @@
 ---
 id: 087-feature-restart-harness-from-the-session-menu
 title: Restart harness from the session menu
-status: todo
+status: done
 type: feature
 depends: []
 relates: [036-resume-coding-agent-sessions-after-reboot, 016-agent-session-orchestration, 043-feature-sidebar-session-menu-parity]

@@ -32,7 +32,7 @@ export class WakeEngine {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   // One paste at a time per orchestrator: a second send waits for the first (it finds nothing queued then).
   private readonly sending = new Set<string>();
-  // Orchestrators that ended: a check still in flight must not arm a timer for them (session ids are not reused).
+  // Orchestrators that ended: a check still in flight must not arm a timer for them. A resume (same id) lifts it.
   private readonly ended = new Set<string>();
 
   constructor(private readonly ports: WakePorts) {}
@@ -81,6 +81,11 @@ export class WakeEngine {
   drop(orchestratorId: string): void {
     this.ended.add(orchestratorId);
     this.cancel(orchestratorId);
+  }
+
+  // The orchestrator was resumed: it takes wake events again.
+  revive(orchestratorId: string): void {
+    this.ended.delete(orchestratorId);
   }
 
   private cancel(orchestratorId: string): void {

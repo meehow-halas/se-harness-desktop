@@ -26,6 +26,8 @@ export function ShellPanel({
   onWorktreeChange,
   vanished = false,
   onWorktreeVanished,
+  keepFocus = false,
+  onAttached,
 }: {
   scope: ShellScopeDto;
   name: string;
@@ -35,6 +37,9 @@ export function ShellPanel({
   onWorktreeChange?(path: string | null): void;
   vanished?: boolean;
   onWorktreeVanished?(): void;
+  // The terminal attaches without taking focus (091); `onAttached` says that decision has been made.
+  keepFocus?: boolean;
+  onAttached?(): void;
 }) {
   const target: ShellScopeDto = { kind: scope.kind, id: scope.id, worktree };
   const [attempt, setAttempt] = useState(0);
@@ -139,6 +144,8 @@ export function ShellPanel({
             onFocusBar={() => undefined}
             onSearch={() => undefined}
             onExited={setExitCode}
+            keepFocus={keepFocus}
+            onAttached={onAttached}
           />
         </div>
       ) : null}

@@ -11,6 +11,7 @@ import { defaultNewSessionHarness, selectableHarnesses } from '../harnessChoices
 import { DirectoryField } from '../projects/dialogs';
 import { Modal } from '../ui/Dialog';
 import { viewportCells } from './viewportCells';
+import { RESUME_COLS, RESUME_ROWS } from './useSessionResume';
 import { Banner } from '../ui/Banner';
 import { reasonOf } from '../projects/reasonOf';
 import { SkeletonRows } from '../ui/Skeleton';
@@ -116,6 +117,88 @@ export function EndSessionDialog({ session, onEnded, onClose }: EndSessionDialog
         </Button>
         <Button className="destructive" type="button" onPress={() => void end()} isDisabled={ending} aria-busy={ending}>
           {ending ? 'Ending…' : error !== null ? 'Try again' : 'End session'}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+interface RestartSessionDialogProps {
+  session: SessionDto;
+  // False once the session stopped running by itself: there is nothing left to restart.
+  running: boolean;
+  // True while the restart call is in flight, false once it returned (whatever the outcome).
+  onBusy(busy: boolean): void;
+  onRestarted(session: SessionDto): void;
+  // The harness was stopped and the new start failed: the session is `killed`.
+  onStartFailed(session: SessionDto, reason: string): void;
+  onClose(): void;
+}
+
+// Restart harness (087): stop and start on the same conversation in one main-process call. Cancel has the initial focus.
+export function RestartSessionDialog({ session, running, onBusy, onRestarted, onStartFailed, onClose }: RestartSessionDialogProps) {
+  const [restarting, setRestarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [stopped, setStopped] = useState(false);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
+  const gone = stopped || (!running && !restarting);
+
+  async function restart() {
+    if (restarting || gone) return;
+    setRestarting(true);
+    setError(null);
+    onBusy(true);
+    try {
+      const restarted = await window.seh.sessions.restart(session.id, RESUME_COLS, RESUME_ROWS);
+      onBusy(false);
+      onRestarted(restarted);
+    } catch (err) {
+      const reason = reasonOf(err);
+      // The row says which half failed: still running (the stop), or `killed` (the new start).
+      const row = await window.seh.sessions.list(session.workspaceId).then(
+        (list) => list.find((s) => s.id === session.id),
+        () => undefined,
+      );
+      onBusy(false);
+      // Ended by itself before anything was signalled: main refuses with this text.
+      const endedByItself = `${reason}.` === STRINGS.restart.notRunning;
+      if (row?.status === 'killed' && !endedByItself) {
+        onStartFailed(row, reason);
+        return;
+      }
+      if (endedByItself || (row !== undefined && row.status !== 'running')) setStopped(true);
+      else setError(STRINGS.restart.stopFailed(`${reason}.`));
+      setRestarting(false);
+    }
+  }
+
+  const label = restarting ? STRINGS.restart.restarting : error !== null ? STRINGS.restart.tryAgain : STRINGS.restart.confirm;
+  return (
+    <Modal title={STRINGS.restart.title(session.name)} onClose={onClose} busy={restarting}>
+      <p>{STRINGS.restart.body}</p>
+      {gone ? (
+        <Banner tone="error" role="alert">
+          <p>{STRINGS.restart.notRunning}</p>
+        </Banner>
+      ) : error !== null ? (
+        <Banner tone="error" role="alert">
+          <p>{error}</p>
+        </Banner>
+      ) : null}
+      <div className="dialog-actions">
+        <Button className="dialog-cancel" type="button" ref={cancel} onPress={onClose} isDisabled={restarting}>
+          {STRINGS.restart.cancel}
+        </Button>
+        <Button className="destructive" type="button" onPress={() => void restart()} isDisabled={restarting || gone} aria-busy={restarting}>
+          {/* All three labels take the same grid cell, so the button keeps the width of the longest one. */}
+          <span className="button-stack">
+            {[STRINGS.restart.confirm, STRINGS.restart.restarting, STRINGS.restart.tryAgain].map((text) => (
+              <span key={text} aria-hidden={text !== label} className={text === label ? undefined : 'button-stack__spare'}>
+                {text}
+              </span>
+            ))}
+          </span>
         </Button>
       </div>
     </Modal>

@@ -25,6 +25,7 @@ import { FilesPanel } from '../files/FilesPanel';
 import { ArtifactsPanel } from '../artifacts/ArtifactsPanel';
 import { ARTIFACT_DRAG_TYPE, parseDraggedRefs, referenceText } from '../../shared/artifacts';
 import { SessionChangesPane } from '../notes/SessionChangesPane';
+import { focusChangesList } from '../changes/listFocus';
 import { useReviewNotes } from '../notes/useReviewNotes';
 import { requestViewSelectFocus, viewScopeKey } from '../worktrees/viewKey';
 import { WorktreesPanel } from '../worktrees/WorktreesPanel';
@@ -60,7 +61,9 @@ import {
 import type { ShellScopeDto } from '../../shared/api';
 import type { RevealRequest } from '../../shared/revealPath';
 import type { NoteRef } from '../../shared/reviewNotes';
-import { hasShellDirectory, type ShellDirectoryRows } from '../shells/shellDirectory';
+import { hasShellDirectory, shellDirectoryOf, type ShellDirectoryRows } from '../shells/shellDirectory';
+import { sameDirectory, takenOverLayout } from '../shells/takeover';
+import { copyExpansion } from '../worktrees/viewState';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
 import { FIT_ALL_EVENT, matchShortcut, parseMenuCommand, platformOf, primaryChord, type ShortcutAction } from '../../shared/shortcuts';
@@ -75,7 +78,7 @@ import { pendingNotices, sendFailedText } from '../sessions/orchestrationView';
 import { LostView } from '../sessions/LostView';
 import { useSessionResume } from '../sessions/useSessionResume';
 import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
-import { ArchiveProjectDialog, ArchiveSessionDialog, DeleteProjectDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
+import { ArchiveProjectDialog, ArchiveSessionDialog, DeleteProjectDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog, RestartSessionDialog } from '../sessions/SessionDialogs';
 import { ArchivedProjectsView } from './ArchivedProjectsView';
 import { CursorRemovalDialog, type CursorRemovalItem } from './CursorRemovalDialog';
 import { ProjectDetailsView, type DetailsTab } from './ProjectDetailsView';
@@ -115,7 +118,16 @@ const KEY_EXPANDED = 'projects.expanded';
 // Expanded workspaces in the tree (035 req. 5): kept apart from the canvas frame collapse (020).
 const KEY_EXPANDED_WORKSPACES = 'projects.expandedWorkspaces';
 const KEY_TREE_WIDTH = 'projects.treeWidth';
+// The open session view a new session is created from (091).
+interface TakeoverSource {
+  sessionId: string;
+  layout: SessionLayout;
+  bodyPx: number;
+  directory: string | null | undefined;
+}
+
 const viewKey = (projectId: string): string => `canvas.view.${projectId}`;
+
 // Workspace ids drawn collapsed to their header (020), per project.
 const collapsedKey = (projectId: string): string => `canvas.collapsed.${projectId}`;
 const NO_COLLAPSED: string[] = [];
@@ -185,6 +197,7 @@ type SessionDialog =
   | { kind: 'new'; workspace: WorkspaceDto }
   | { kind: 'rename'; session: SessionDto }
   | { kind: 'end'; session: SessionDto }
+  | { kind: 'restart'; session: SessionDto }
   | { kind: 'delete'; session: SessionDto }
   | null;
 
@@ -554,6 +567,16 @@ export function ProjectsView() {
     };
   }, []);
   const [sessionDialog, setSessionDialog] = useState<SessionDialog>(null);
+  // Restart harness (087): while the call is in flight the session is shown as it was (running), not as the ended one
+  // in between. The epoch remounts its open view, which then attaches to the new process.
+  const [restarting, setRestarting] = useState<SessionDto | null>(null);
+  // Read by the list load and the hook status listener, which outlive the render that set it.
+  const restartHeld = useRef<SessionDto | null>(null);
+  restartHeld.current = restarting;
+  const [restartEpochs, setRestartEpochs] = useState<Record<string, number>>({});
+  const [keepFocusId, setKeepFocusId] = useState<string | null>(null);
+  const [focusResumeId, setFocusResumeId] = useState<string | null>(null);
+  const resumeButton = useRef<HTMLButtonElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   // Search history of a session row in the tree that is not the open session (043): the open session does not change.
   const [searchTarget, setSearchTarget] = useState<SessionDto | null>(null);
@@ -630,6 +653,63 @@ export function ProjectsView() {
   useEffect(() => {
     if (!paneShownNow) setFocusRegion('harness');
   }, [paneShownNow]);
+
+  // A session created from an open session view takes over its side pane layout (091). `createdId` is the new session
+  // until its harness has attached; `userMovedId` says the user moved focus meanwhile, so it is not pulled back.
+  // `quietShellId`: the taken-over Terminal tab attaches without taking focus.
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [userMovedId, setUserMovedId] = useState<string | null>(null);
+  const [quietShellId, setQuietShellId] = useState<string | null>(null);
+  useEffect(() => {
+    if (createdId === null) return;
+    const id = createdId;
+    const inHarness = (t: EventTarget | null) => t instanceof Element && t.closest('.open-view__session') !== null;
+    function onUserMove(e: Event): void {
+      if (e.type === 'keydown' && (e as KeyboardEvent).key !== 'Tab') return;
+      // A focus move counts only into the pane or the bar: a closing dialog restores focus elsewhere by itself.
+      if (e.type === 'focusin' && !(e.target instanceof Element && e.target.closest('.side-pane, .open-view__bar') !== null)) return;
+      if (e.type === 'pointerdown' && inHarness(e.target)) return;
+      setUserMovedId(id);
+    }
+    const events = ['pointerdown', 'keydown', 'focusin'] as const;
+    events.forEach((type) => document.addEventListener(type, onUserMove, true));
+    return () => events.forEach((type) => document.removeEventListener(type, onUserMove, true));
+  }, [createdId]);
+  // Another view, or a pane that no longer shows the Terminal, ends the new session's special focus handling.
+  useEffect(() => {
+    const id = openSession?.id ?? null;
+    if (createdId !== null && createdId !== id) setCreatedId(null);
+    if (quietShellId === null) return;
+    if (quietShellId !== id || (sessionLayoutNow !== null && !(sessionLayoutNow.shellShown && sessionLayoutNow.kind === 'shell'))) setQuietShellId(null);
+  }, [openSession?.id, sessionLayoutNow, createdId, quietShellId]);
+
+  // What a new session takes over from the session view that is open now; null when none is.
+  function takeoverSource(): TakeoverSource | null {
+    if (openNow === null || sessionLayoutNow === null || detailsProject !== null || archivedOpen) return null;
+    // The source's project may no longer be the shown one (its workspace menu of another project): the workspaces read
+    // for the tree still hold its row. The shown project's list is the freshest, so it comes first.
+    const rows = shellRows();
+    const known = [...workspaces, ...Object.values(readWorkspaces).flat(), ...rows.workspaces];
+    const directory = shellDirectoryOf({ kind: 'session', id: openNow.id }, { projects, workspaces: known, sessions: [openNow] });
+    return { sessionId: openNow.id, layout: sessionLayoutNow, bodyPx, directory };
+  }
+  // Read through a ref: a quick start may run from a callback made by an earlier render.
+  const takeoverSourceRef = useRef(takeoverSource);
+  takeoverSourceRef.current = takeoverSource;
+
+  // Writes the new session's layout and expansion. Called before its view opens, so the load below reads them.
+  function takeOver(source: TakeoverSource | null, session: SessionDto, ws: WorkspaceDto): void {
+    if (source === null) return;
+    const layout = takenOverLayout(source.layout, source.bodyPx);
+    window.seh.settings.set(layoutKey(session.id), layoutJson(layout)).catch((err: unknown) => {
+      toasts.show({ text: `Could not save the shell layout. ${reasonOf(err)}`, retry: null });
+    });
+    const directory = shellDirectoryOf({ kind: 'session', id: session.id }, { projects, workspaces: [ws], sessions: [session] });
+    if (sameDirectory(source.directory, directory)) copyExpansion(`session:${source.sessionId}`, `session:${session.id}`);
+    setCreatedId(session.id);
+    setUserMovedId(null);
+    setQuietShellId(layout.shellShown && layout.kind === 'shell' ? session.id : null);
+  }
 
   // Loads the layout of the session view that opens (D4, D13). Replace always starts on the session terminal.
   useEffect(() => {
@@ -828,7 +908,7 @@ export function ProjectsView() {
       } else if (kind === 'worktrees') {
         document.querySelector<HTMLElement>('.worktrees-list .record:not([data-missing]) .record__main')?.focus();
       } else if (kind === 'changes') {
-        document.querySelector<HTMLElement>('.changes-item__head[tabindex="0"], .changes-panel__state, .changes-panel button')?.focus();
+        focusChangesList();
       } else {
         document.querySelector<HTMLElement>('.side-pane .xterm-helper-textarea')?.focus();
       }
@@ -904,8 +984,9 @@ export function ProjectsView() {
   function switchPaneKind(kind: PaneKind): void {
     if (openSession === null || sessionLayoutNow === null || sessionLayoutNow.kind === kind) return;
     updateSessionLayout({ kind });
-    // Worktrees keeps focus on its switch button (051): the list is the next Tab stop.
-    if (kind !== 'worktrees') focusPaneContent(kind);
+    // Worktrees keeps focus on its switch button (051): the list is the next Tab stop. Changes keeps focus where it is, so
+    // arrowing the tab strip passes over it; a click on its tab moves focus into the list (092).
+    if (kind !== 'worktrees' && kind !== 'changes') focusPaneContent(kind);
   }
 
   // "Insert path into session" (031): the paths go into the harness input as pasted text (no Enter), the body shows the
@@ -1095,6 +1176,7 @@ export function ProjectsView() {
       resume.start(session.id);
     } else if (action === 'rename') setSessionDialog({ kind: 'rename', session });
     else if (action === 'delete') setSessionDialog({ kind: 'delete', session });
+    else if (action === 'restart') setSessionDialog({ kind: 'restart', session });
     else setSessionDialog({ kind: 'end', session });
   }
 
@@ -1533,6 +1615,18 @@ export function ProjectsView() {
       toasts.show({ text: `Could not resume the session: ${resume.state.reason}`, retry: null });
     }
   }, [resume.state]);
+  const restartFailure = openNow !== null ? resume.restartFailures[openNow.id] : undefined;
+  // Focus goes to Resume after a failed restart (087), a frame after the closing dialog has given focus back.
+  useEffect(() => {
+    if (focusResumeId === null || openNow?.id !== focusResumeId) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        resumeButton.current?.focus();
+        setFocusResumeId(null);
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusResumeId, openNow]);
   // Status summary (011): refreshed when a session's status changes and on each sessions reload.
   const [summary, setSummary] = useState<StatusSummaryDto | null>(null);
   // Cost per project, workspace, session (015): refreshed on each usage change pushed by the main process.
@@ -1571,6 +1665,8 @@ export function ProjectsView() {
       () => undefined,
     );
     const off = window.seh.sessions.onHookStatus((change) => {
+      // The harness that Restart harness stops may report its exit on the way (087).
+      if (change.status === 'exited' && restartHeld.current?.id === change.sessionId) return;
       setLiveStatus((prev) => ({ ...prev, [change.sessionId]: change.status }));
       setActivityAt((prev) => ({ ...prev, [change.sessionId]: Date.now() }));
       setStaleIds((prev) => (prev[change.sessionId] === (change.annotation !== null) ? prev : { ...prev, [change.sessionId]: change.annotation !== null }));
@@ -1643,7 +1739,10 @@ export function ProjectsView() {
     void (async () => {
       try {
         const lists: Record<string, SessionDto[]> = {};
-        for (const ws of workspaces) lists[ws.id] = await window.seh.sessions.list(ws.id);
+        for (const ws of workspaces) {
+          const list = await window.seh.sessions.list(ws.id);
+          lists[ws.id] = list.map((s) => (restartHeld.current?.id === s.id ? restartHeld.current : s));
+        }
         const ids = Object.values(lists).flatMap((list) => list.map((s) => s.id));
         const stored = ids.length > 0 ? await window.seh.sessions.thumbnails(ids) : {};
         if (cancelled) return;
@@ -2076,8 +2175,10 @@ export function ProjectsView() {
     }
     startingRef.current.add(ws.id);
     setStartingIds([...startingRef.current]);
+    const source = takeoverSourceRef.current();
     try {
       const session = await window.seh.sessions.start(plan.input);
+      takeOver(source, session, ws);
       setSessionsReload((n) => n + 1);
       setSelection({ kind: 'workspace', id: ws.id, projectId: ws.projectId });
       setHistoryOpen(false);
@@ -2676,7 +2777,7 @@ export function ProjectsView() {
                   menu={openMenu}
                   label="Session actions"
                   items={sessionMenuItems(
-                    openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0, openNow.resumable === true),
+                    openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0, openNow.resumable === true, openNow.restartable === true),
                     (action) => onTileAction(openNow, action),
                     { search: primaryChord('search', platform), delete: primaryChord('archiveSession', platform) },
                     !shellOk({ kind: 'session', id: openNow.id }),
@@ -2690,6 +2791,7 @@ export function ProjectsView() {
                     <>
                       {' '}
                       <Button
+                        ref={resumeButton}
                         type="button"
                         className="primary"
                         aria-busy={resumeBusy}
@@ -2704,7 +2806,14 @@ export function ProjectsView() {
               ) : null}
               {resumeFailure !== null ? (
                 <Banner tone="error" role="alert">
-                  {`Could not resume this session: ${resumeFailure.reason}. Opening the session again tries again.`}
+                  {openNow.status === 'killed'
+                    ? STRINGS.restart.resumeKilledFailed(resumeFailure.reason.replace(/\.+$/, ''))
+                    : `Could not resume this session: ${resumeFailure.reason}. Opening the session again tries again.`}
+                </Banner>
+              ) : null}
+              {restartFailure !== undefined && openNow.status !== 'running' ? (
+                <Banner tone="error" role="alert">
+                  {STRINGS.restart.startFailed(restartFailure)}
                 </Banner>
               ) : null}
               {(() => {
@@ -2739,8 +2848,15 @@ export function ProjectsView() {
                       ) : (
                         <TerminalView
                           ref={terminalRef}
-                          // A resume changes the status: the view remounts so it attaches to the new session.
-                          key={`${openSession.id}:${openNow.status}`}
+                          // A resume changes the status and a restart its epoch: the view remounts so it attaches to the new process.
+                          key={`${openSession.id}:${openNow.status}:${restartEpochs[openSession.id] ?? 0}`}
+                          hideExit={restarting?.id === openSession.id}
+                          keepFocus={keepFocusId === openSession.id || userMovedId === openSession.id}
+                          onAttached={() => {
+                            setKeepFocusId(null);
+                            setCreatedId(null);
+                            setUserMovedId(null);
+                          }}
                           sessionId={openSession.id}
                           name={openSession.name}
                           screenReaderMode={screenReaderMode}
@@ -2777,6 +2893,9 @@ export function ProjectsView() {
                           kind={sessionLayoutNow?.kind ?? 'shell'}
                           kinds={SESSION_PANE_KINDS}
                           onKindChange={switchPaneKind}
+                          onKindPress={(kind) => {
+                            if (kind === 'changes') focusPaneContent(kind);
+                          }}
                           name={openNow.name}
                           hideLabel={paneHideLabel(sessionLayoutNow?.kind ?? 'shell')}
                           split={{ isSplit: sessionLayoutNow !== null && displayedMode(sessionLayoutNow, bodyPx) === 'split', onToggle: toggleSplitLayout }}
@@ -2856,6 +2975,8 @@ export function ProjectsView() {
                               onWorktreeChange={(path) => setShellWorktree({ kind: 'session', id: openNow.id }, path)}
                               vanished={shellVanished[shellScopeKey({ kind: 'session', id: openNow.id })] === true}
                               onWorktreeVanished={() => markShellVanished({ kind: 'session', id: openNow.id })}
+                              keepFocus={quietShellId === openNow.id}
+                              onAttached={() => setQuietShellId(null)}
                             />
                           )}
                         </SidePane>
@@ -3129,6 +3250,7 @@ export function ProjectsView() {
           profileName={profileName}
           onClose={() => setSessionDialog(null)}
           onStarted={(session) => {
+            takeOver(takeoverSource(), session, sessionDialog.workspace);
             setSessionDialog(null);
             setSessionsReload((n) => n + 1);
             setOpenSession(session);
@@ -3177,6 +3299,35 @@ export function ProjectsView() {
             const target = rest[index] ?? rest[index - 1] ?? null;
             if (target) setDomFocus({ selector: `[data-session-id="${target.id}"] .session-tile__open`, nonce: Date.now() });
             else setFocusRequest({ id: deleted.workspaceId, nonce: nextFocusNonce() });
+          }}
+        />
+      ) : null}
+      {sessionDialog?.kind === 'restart' ? (
+        <RestartSessionDialog
+          session={sessionDialog.session}
+          running={(Object.values(sessionsByWorkspace).flat().find((s) => s.id === sessionDialog.session.id) ?? sessionDialog.session).status === 'running'}
+          onClose={() => setSessionDialog(null)}
+          onBusy={(busy) => {
+            const { session } = sessionDialog;
+            setRestarting(busy ? session : null);
+            if (busy) resume.setRestartFailure(session.id, null);
+            else setSessionsReload((n) => n + 1);
+          }}
+          onRestarted={(session) => {
+            setSessionDialog(null);
+            setRestartEpochs((prev) => ({ ...prev, [session.id]: (prev[session.id] ?? 0) + 1 }));
+            setSessionsByWorkspace((prev) => ({ ...prev, [session.workspaceId]: (prev[session.workspaceId] ?? []).map((s) => (s.id === session.id ? { ...s, ...session } : s)) }));
+            if (openSession?.id === session.id) setKeepFocusId(session.id);
+            setOpenSession((open) => (open?.id === session.id ? session : open));
+            setAnnouncement(STRINGS.restart.done(session.name));
+          }}
+          onStartFailed={(session, reason) => {
+            setSessionDialog(null);
+            resume.setRestartFailure(session.id, reason);
+            setSessionsByWorkspace((prev) => ({ ...prev, [session.workspaceId]: (prev[session.workspaceId] ?? []).map((s) => (s.id === session.id ? session : s)) }));
+            returnPan.current = null;
+            setOpenSession(session);
+            setFocusResumeId(session.id);
           }}
         />
       ) : null}

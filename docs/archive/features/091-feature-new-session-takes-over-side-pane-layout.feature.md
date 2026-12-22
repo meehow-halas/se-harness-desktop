@@ -1,7 +1,7 @@
 ---
 id: 091-feature-new-session-takes-over-side-pane-layout
 title: A new session takes over the side pane layout of the open session
-status: todo
+status: done
 type: feature
 depends: []
 relates: [029-open-a-shell-from-a-session-workspace-or-project, 038-sidebar-session-naming-and-side-pane-ux-fixes, 062-feature-session-view-state-files-changes]

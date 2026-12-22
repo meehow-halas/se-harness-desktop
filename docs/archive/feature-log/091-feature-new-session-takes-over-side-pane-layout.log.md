@@ -1,0 +1,19 @@
+| date | agent | action | note |
+|------|-------|--------|------|
+| 2026-12-22 | architect | user decision | Q2: whole side pane layout, plus Files/Artifacts/Changes expansion in the same directory; no preview or chosen worktree.<br>User: "ok, przyjmuje rekomendację. a może jeszcze stan rozwinięcia drzewa w Files i zmian w Changes? bo to jest zapamiętywane per sesja, prawda?" / "Tak, dokładamy" |
+| 2026-12-22 | architect | user decision | Q3: source pane in full view -> new session shows it in split.<br>User: "a może jeżeli w obecnej sesji boczny panel jest na fullscreen to niech w nowej będzie częściowy a nie ukryty?" |
+| 2026-12-22 | architect | user decision | Q4: two tasks and titles approved; narrow window -> harness only; user-created sessions only; focus on harness.<br>User: "Zatwierdzam" |
+| 2026-12-22 | architect | user decision | Q5: spec and prompt approved. User: "Zatwierdzam" |
+| 2026-12-22 | architect | spec | Spec and prompt. Layout and view state copied once at creation; renderer only; no new dependencies.<br>depends: none; relates 029, 038, 062. |
+| 2026-12-22 | designer | user decision | Q6: UX section and UX criteria approved. User: "Zatwierdzam" |
+| 2026-12-22 | designer | spec | D1: focus and focus region stay on the harness regardless of load order; a user's own focus move is kept — the session is created to type to the harness<br>D2: no new text, announcement or setting — the result is visible<br>D3: taken-over tab kept with its existing empty/loading/error state — predictable layout<br>D4: hidden pane not shown on widening — no movement while typing<br>D5: only expansion taken over, no selection or scroll — matches spec scope |
+| 2026-12-22 | implementer | start | Branch dev (worktree disabled), launch checkout. |
+| 2026-12-22 | implementer | phase plan | phases: 1 pure takeover logic + tests; 2 apply on both creation paths, focus + tests |
+| 2026-12-22 | implementer | implemented | Branch dev. New session from a session view takes over pane layout and same-directory expansion; harness keeps focus.<br>Added src/renderer/shells/takeover.ts, tests/renderer/sessionTakeover.test.ts, tests/renderer/sessionTakeover.dom.test.ts; changed src/renderer/projects/ProjectsView.tsx, src/renderer/shells/ShellPanel.tsx, src/renderer/worktrees/viewState.ts.<br>C1: continue (pass 1) — C1.1 applied, C1.2 applied<br>C2: continue (pass 1) — C2.1 applied, C2.2 applied, C2.3 applied, C2.4 applied |
+| 2026-12-22 | reviewer | start | Review started (branch dev, worktree disabled, launch checkout). |
+| 2026-12-22 | reviewer | review | review: rejected<br>❌ AC "Same directory", cross-project: src/renderer/projects/ProjectsView.tsx:688-697 reads the source workspace only from the palette tree + selected project; after sidebar "New session…" in another project (palette never opened) directory is unknown, so expansion is not taken over (reproduced in a temporary DOM test). |
+| 2026-12-22 | implementer | implemented | Fix round 1 (branch dev): source directory also resolved from workspaces read for the tree, so expansion carries over across projects.<br>Changed src/renderer/projects/ProjectsView.tsx, tests/renderer/sessionTakeover.dom.test.ts (cross-project test, failed before the fix).<br>C2: continue (pass 2) — no findings (C2.1–C2.4 applied earlier) |
+| 2026-12-22 | reviewer | start | Review started, round 2 (branch dev, worktree disabled, launch checkout). |
+| 2026-12-22 | reviewer | start | Review started, acceptance run (branch dev, worktree disabled, launch checkout). |
+| 2026-12-22 | reviewer | review | review: accepted<br>typecheck ok; npm test 261 files, 2700 tests passed. User acceptance: "Akceptuję". |
+| 2026-12-22 | reviewer | version | version: 0.25.0 → 0.25.0 (no bump; minor already covered) — 0.25.0 is untagged, so the 091 entry went into it. |

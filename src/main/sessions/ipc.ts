@@ -22,7 +22,7 @@ export function isSessionId(value: unknown): value is string {
 // Only the lookups and actions the IPC layer uses; a test can supply exactly these.
 export type SessionLookup = Pick<
   SessionService,
-  'get' | 'attachCommand' | 'list' | 'start' | 'end' | 'resume' | 'rename' | 'capture' | 'jumpTo'
+  'get' | 'attachCommand' | 'list' | 'start' | 'end' | 'resume' | 'restart' | 'rename' | 'capture' | 'jumpTo'
 >;
 
 // The thumbnail operations the IPC layer uses.
@@ -50,6 +50,8 @@ export function toSessionDto(session: Session): SessionDto {
     endedAt: session.endedAt,
     // 036: an ended, not archived session with a stored coding-agent id can be resumed.
     resumable: session.deletedAt === null && session.status !== 'running' && session.agentSessionId !== null,
+    // 087: a running session with a stored coding-agent id can restart its harness on that conversation.
+    restartable: status === 'running' && session.deletedAt === null && session.agentSessionId !== null,
   };
 }
 
@@ -124,6 +126,15 @@ export function registerSessionIpc(
     if (!isSessionId(id)) throw new Error('A session id is required');
     if (!isSize(cols) || !isSize(rows)) throw new Error('cols and rows must be whole numbers between 1 and 1000');
     return toSessionDto(await sessions.resume(id, { cols, rows }));
+  });
+
+  ipc.handle(IPC.sessionRestart, async (_e, id, cols, rows) => {
+    if (!isSessionId(id)) throw new Error('A session id is required');
+    if (!isSize(cols) || !isSize(rows)) throw new Error('cols and rows must be whole numbers between 1 and 1000');
+    // The screen before the harness is stopped, as for End session.
+    const pane = livePane(sessions, id);
+    if (pane) await thumbs.captureNow(pane);
+    return toSessionDto(await sessions.restart(id, { cols, rows }));
   });
 
   ipc.handle(IPC.sessionEnd, async (_e, id) => {

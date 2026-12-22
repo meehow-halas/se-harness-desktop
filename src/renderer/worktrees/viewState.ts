@@ -53,3 +53,11 @@ export function setArtifactsFolders(key: string, folders: readonly string[]): vo
 export function setArtifactsPreview(key: string, preview: string | null): void {
   artifactsStore.set(key, { folders: artifactsViewState(key).folders, preview });
 }
+
+// A new session in the same directory starts with the source's expansion, not its previews (091). Both keys are a
+// session's own-directory view (`session:<id>`). The setters copy the arrays, so the two views stay independent.
+export function copyExpansion(fromKey: string, toKey: string): void {
+  setFilesFolders(toKey, filesViewState(fromKey).folders);
+  setArtifactsFolders(toKey, artifactsViewState(fromKey).folders);
+  setChangesExpanded(toKey, changesExpanded(fromKey));
+}

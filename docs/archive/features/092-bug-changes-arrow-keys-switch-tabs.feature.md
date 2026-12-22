@@ -1,7 +1,7 @@
 ---
 id: 092-bug-changes-arrow-keys-switch-tabs
 title: "Changes: arrow keys collapse and expand changes instead of switching tabs"
-status: todo
+status: done
 type: bug
 depends: []
 relates: [050-feature-session-changes-tab, 079-feature-focus-aware-side-pane-shortcuts]
