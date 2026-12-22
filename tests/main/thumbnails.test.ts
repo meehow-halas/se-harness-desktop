@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import os from 'node:os';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { runMigrations } from '../../src/main/db/migrate';
 import type { Db } from '../../src/main/db/database';
 import { TmuxServer, type TmuxResult } from '../../src/main/sessions/tmuxServer';
@@ -116,6 +116,23 @@ describe('ThumbnailService.tick', () => {
     const updated = await service.tick();
     expect(updated).toEqual([{ sessionId: 'a', text: 'second\n' }]);
     expect(service.get('a')).toBe('second\n');
+  });
+
+  it('recaptures when more output lands in the same second as the capture (activity has 1 s resolution)', async () => {
+    const store = memoryStore();
+    let text = '\n';
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_500);
+    onTestFinished(() => clock.mockRestore());
+    const activity = '1700000000';
+    const fake = fakeTmux(
+      () => `seh-a|${activity}\n`,
+      () => `${text}${markerFor('seh-a')}\n`,
+    );
+    const service = new ThumbnailService({ tmux: fake.tmux, store, now: () => 'now' });
+    service.setVisible([{ sessionId: 'a', tmuxName: 'seh-a' }]);
+    await service.tick();
+    text = 'late\n';
+    expect(await service.tick()).toEqual([{ sessionId: 'a', text: 'late\n' }]);
   });
 
   it('with no visible panes, a tick calls tmux not at all', async () => {

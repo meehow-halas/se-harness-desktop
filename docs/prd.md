@@ -33,7 +33,7 @@ TBD — not stated by the user
 
 ## Constraints
 
-- Platforms: macOS (arm64) and Linux; Windows is out of v1.
+- Platforms: macOS (arm64) and Linux (deb for Ubuntu 24.04 and 26.04 LTS with GNOME, x64 and arm64); other distributions and desktops are not tested; Windows is out of v1.
 - Internal distribution: macOS builds are ad-hoc signed, no notarization.
 - Requires system tmux >= 3.4.
 - Harness hooks never modify user config files; injection only through CLI flags or session environment.
@@ -61,6 +61,5 @@ TBD — not stated by the user
 
 ## Open questions
 
-- Linux (Ubuntu 24.04 desktop) packaging, notifications, badge and tray verified only in a container; manual check before the first release.
 - Wake delivery by paste into the orchestrator pane not yet verified for omp and Cursor Agent; their orchestration stays off until it is.
 - Tray icon variants may be hard to tell apart at 16–22 px.
