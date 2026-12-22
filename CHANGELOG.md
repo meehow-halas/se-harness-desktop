@@ -13,6 +13,7 @@
 - 091-feature-new-session-takes-over-side-pane-layout (2026-12-22): A new session created from an open session view takes over its side pane layout and, in the same directory, its Files, Artifacts and Changes expansion.
 - 092-bug-changes-arrow-keys-switch-tabs (2026-12-22): Fix: in the Changes tab, Left/Right and Shift+Left/Right act on the changes, and choosing Changes puts focus on the first file.
 - 093-bug-wake-events-after-session-resume (2026-12-22): Fix: a resumed or restarted orchestrator gets wake events again, and a resumed child reports every later end.
+- The side pane splitter and the Files and Artifacts splitters turn the accent colour on hover and drag, like the sidebar's edge.
 - 087-feature-restart-harness-from-the-session-menu (2026-12-22): Restart harness item in the session menu restarts a running Claude Code or omp session on the same conversation, so it loads the installed harness version.
 - 088-feature-tool-activity-setting-for-omp-sessions (2026-12-22): Tool activity setting (Detailed/Concise/Hidden) in Settings > General controls omp tool and thinking display via the per-session overlay.
 - 089-bug-omp-session-id-flag-needs-19-4-2 (2026-12-21): Fix: omp older than 19.4.2 no longer exits at once; --session-id is passed only to 19.4.2+, the omp minimum is 19.4.2, and sessions started on older omp cannot be resumed.

@@ -1263,11 +1263,17 @@ button.archive-restore {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 50%;
+  /* A whole-pixel offset, no transform: a half-pixel line is blurred over two pixels and looks dim. */
+  left: 11px;
   width: 1px;
   /* The same hairline colour as the sidebar's edge (.pane-splitter). */
   background: var(--color-border);
-  transform: translateX(-50%);
+}
+
+/* Hover and drag colour the line like the sidebar's edge (.pane-splitter). */
+.open-view__splitter:hover::before,
+.open-view__splitter:active::before {
+  background: var(--color-accent);
 }
 
 .open-view__splitter:focus-visible {
