@@ -145,6 +145,8 @@ If a `.seh/scripts/` helper refuses, copy that `BLOCKED:` line into the report, 
 
 Rule files written by seh. Read a file before working on the paths it names. Scope is advisory.
 
+- Read `.codex/rules/lesson-general-verification.md` for all work.
+- Read `.codex/rules/lesson-typescript-fs-watch-tests.md` when working on `tests/main/**/*.test.ts`.
 - Read `.codex/rules/seh-javascript-modules.md` when working on `**/*.js`, `**/*.jsx`, `**/*.mjs`, `**/*.cjs`.
 - Read `.codex/rules/seh-javascript-tests.md` when working on `**/*.test.js`, `**/*.test.jsx`, `**/*.spec.js`.
 - Read `.codex/rules/seh-typescript-modules.md` when working on `**/*.ts`, `**/*.tsx`.
