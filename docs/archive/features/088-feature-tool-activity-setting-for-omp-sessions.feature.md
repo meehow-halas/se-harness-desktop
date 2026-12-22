@@ -1,7 +1,7 @@
 ---
 id: 088-feature-tool-activity-setting-for-omp-sessions
 title: Tool activity setting for omp sessions
-status: todo
+status: done
 type: feature
 depends: []
 relates: [036-resume-coding-agent-sessions-after-reboot, 037-live-git-branch-status-line-in-omp-and-claude-code-sessions, 087-feature-restart-harness-from-the-session-menu]
