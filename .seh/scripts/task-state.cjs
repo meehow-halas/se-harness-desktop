@@ -1,0 +1,695 @@
+"use strict";
+
+// The logic of set-status and close-task; the sh scripts of those names select
+// the project and call it. Output is the OK / UNCHANGED / BLOCKED: contract.
+
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { spawnSync } = require("child_process");
+const { load } = require("./config.cjs");
+const versionFiles = require("./version-files.cjs");
+
+const STEPS = ["todo", "in progress", "implemented", "in review", "done"];
+const TRACKER_STEP = {
+  todo: "todo",
+  "in progress": "inProgress",
+  implemented: "codeReview",
+  "in review": "inReview",
+  done: "done",
+};
+// Target step: the steps it may be reached from.
+const FROM = {
+  "in progress": ["todo", "in review", "in progress"],
+  implemented: ["in progress"],
+  "in review": ["implemented", "in review"],
+  done: ["in review"],
+};
+const FOLDERS = [
+  ["features", "feature"],
+  ["prompt", "prompt"],
+  ["feature-log", "log"],
+];
+
+class Blocked extends Error {
+  constructor(what, todo) {
+    super(`BLOCKED: ${what} — ${todo}`);
+  }
+}
+
+// A BLOCKED: line of another seh script is passed on as it is.
+class Relay extends Error {}
+
+const exists = (file) => fs.existsSync(file);
+const readText = (file) => (exists(file) ? fs.readFileSync(file, "utf8") : null);
+
+function git(dir, ...args) {
+  const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout.replace(/\n$/, "") : null;
+}
+
+function writeAtomic(file, body) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, body);
+  fs.renameSync(tmp, file);
+}
+
+const FRONTMATTER = /^﻿?---\r?\n([\s\S]*?)\r?\n---/;
+
+function frontmatter(text, key) {
+  const block = FRONTMATTER.exec(text || "");
+  const line = block && new RegExp(`^${key}:[ \\t]*(.*)$`, "m").exec(block[1]);
+  if (!line) return "";
+  const raw = line[1].trim();
+  const quoted = /^(["'])(.*?)\1/.exec(raw);
+  return quoted ? quoted[2] : raw.replace(/(^|\s+)#.*$/, "");
+}
+
+function taskFile(dir, folder, kind, name, archived) {
+  return path.join(dir, "docs", archived ? "archive" : "", folder, `${name}.${kind}.md`);
+}
+
+// Basename of the task: the argument, or the spec that holds it in tracker:.
+function basename(dirs, task) {
+  for (const dir of dirs) {
+    if ([false, true].some((a) => exists(taskFile(dir, "features", "feature", task, a)))) return task;
+  }
+  for (const dir of dirs) {
+    for (const folder of ["docs/features", "docs/archive/features"]) {
+      const at = path.join(dir, folder);
+      if (!exists(at)) continue;
+      const hit = fs
+        .readdirSync(at)
+        .filter((n) => n.endsWith(".feature.md"))
+        .find((n) => frontmatter(fs.readFileSync(path.join(at, n), "utf8"), "tracker") === task);
+      if (hit) return hit.slice(0, -".feature.md".length);
+    }
+  }
+  return task;
+}
+
+// Where the task lives. launch: the checkout seh runs in (config, receipts).
+// work: the task worktree, or the launch checkout without one.
+function context(task) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(task)) {
+    throw new Blocked(`invalid task ${task}`, "pass the task basename or issue key");
+  }
+  const top = git(process.cwd(), "rev-parse", "--show-toplevel");
+  const here = fs.realpathSync(top || process.cwd());
+  const rawCommon = top === null ? null : git(here, "rev-parse", "--git-common-dir");
+  const common = rawCommon === null ? null : fs.realpathSync(path.resolve(here, rawCommon));
+  const worktrees = common && path.join(common, "seh-worktrees") + path.sep;
+  const launch = common && here.startsWith(worktrees) ? path.dirname(common) : here;
+
+  let config;
+  try {
+    config = load(launch).config;
+  } catch (err) {
+    throw new Blocked(err.message, err.hint || "fix the config and retry");
+  }
+  const agents = (config && config.agents) || {};
+  const base = typeof agents.baseBranch === "string" ? agents.baseBranch.trim() : "";
+  const gitOn = Boolean(common) && base !== "";
+
+  const name = basename([here, launch], task);
+  const taskWorktree = common && path.join(common, "seh-worktrees", name);
+  const work = gitOn && exists(taskWorktree) ? fs.realpathSync(taskWorktree) : launch;
+
+  // In a workspace .seh/ exists only in the root.
+  let local = path.join(launch, ".seh", "local");
+  let project = "";
+  const ws = process.env.SEH_WS_ROOT;
+  if (ws && common) {
+    const { projects } = require("./workspace.cjs");
+    const hit = projects(ws).find((p) => p.common === common);
+    if (hit) {
+      local = path.join(ws, ".seh", "local");
+      project = hit.name;
+    }
+  }
+
+  const ctx = { task, name, launch, work, agents, base, gitOn };
+  ctx.receiptFile = path.join(local, "receipts", project, `${name}.json`);
+  ctx.testLog = path.join(local, "test-output", project, `${name}.log`);
+  try {
+    ctx.receipt = JSON.parse(readText(ctx.receiptFile) || "{}");
+  } catch {
+    throw new Blocked(`${ctx.receiptFile} is unreadable`, `remove it, then run set-status ${task} "in progress"`);
+  }
+  bind(ctx);
+  return ctx;
+}
+
+// The active spec, else the archived one.
+function specPath(ctx) {
+  return [false, true]
+    .map((a) => taskFile(ctx.work, "features", "feature", ctx.name, a))
+    .find(exists);
+}
+
+function bind(ctx) {
+  const tracker = ctx.agents.tracker;
+  ctx.tracker = tracker && typeof tracker === "object" ? tracker : null;
+  ctx.key = null;
+  if (!ctx.tracker) return;
+  const t = ctx.tracker;
+  ctx.kind = t.kind === "ado" ? "ado" : "jira";
+  const spec = specPath(ctx);
+  const held = spec ? frontmatter(fs.readFileSync(spec, "utf8"), "tracker") : "";
+  const shape = ctx.kind === "ado" ? /^\d+$/ : /^[A-Z][A-Z0-9_]*-\d+$/;
+  ctx.key = held || (shape.test(ctx.name) ? ctx.name : null);
+}
+
+const writes = (ctx, action) => Boolean(ctx.key && ctx.tracker.write && ctx.tracker.write[action] === true);
+
+function script(ctx, name, args) {
+  const env = { ...process.env };
+  delete env.SEH_WS_ROOT;
+  const r = spawnSync("sh", [path.join(__dirname, name), ...args], {
+    cwd: ctx.work,
+    env,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (r.status !== 0) {
+    const out = `${r.stdout || ""}${r.stderr || ""}`.trim();
+    const at = out.indexOf("BLOCKED: ");
+    if (at === -1) throw new Blocked(`${name} failed (${out || r.status})`, "check that error and retry");
+    throw new Relay(out.slice(at));
+  }
+  return r.stdout.replace(/\n$/, "").split("\n");
+}
+
+// The work item: status and the three bodies.
+function item(ctx) {
+  if (!ctx.item) {
+    const text = script(ctx, ctx.kind, ["get", ctx.key]).join("\n");
+    const section = (from, to) => {
+      const open = `${from}\nBEGIN ${to}\n`;
+      const start = text.indexOf(open);
+      const end = text.indexOf(`\nEND ${to}`, start + open.length - 1);
+      return start === -1 || end === -1 ? "" : text.slice(start + open.length, end);
+    };
+    const last = text.lastIndexOf("\nEND prompt\nBEGIN log\n");
+    ctx.item = {
+      status: (/^status: (.*)$/m.exec(text) || [])[1] || "",
+      spec: section(/^issuetype: .*$/m.exec(text)?.[0] || "", "spec"),
+      prompt: section("END spec", "prompt"),
+      log: last === -1 ? "" : text.slice(last + "\nEND prompt\nBEGIN log\n".length).replace(/\n?END log$/, ""),
+    };
+  }
+  return ctx.item;
+}
+
+function logText(ctx) {
+  if (writes(ctx, "log")) return item(ctx).log;
+  for (const archived of [false, true]) {
+    const text = readText(taskFile(ctx.work, "feature-log", "log", ctx.name, archived));
+    if (text !== null) return text;
+  }
+  return "";
+}
+
+// Entries in log order: { agent, action, items }. Reads the file table and the
+// "<agent> · <entry kind>" entries of a tracker.
+function parseLog(text) {
+  const entries = [];
+  let current = null;
+  const split = (s) => s.split(/<br\s*\/?>/i).map((i) => i.trim()).filter(Boolean);
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith("|")) {
+      current = null;
+      const cells = line.replace(/\|$/, "").split(/(?<!\\)\|/).slice(1);
+      if (cells.length < 4) continue;
+      entries.push({
+        agent: cells[1].trim().toLowerCase(),
+        action: cells[2].trim().toLowerCase(),
+        items: split(cells.slice(3).join("|")),
+      });
+      continue;
+    }
+    const head = /^(architect|designer|critic|implementer|consultant|reviewer) · (.+)$/i.exec(line);
+    if (head) {
+      current = { agent: head[1].toLowerCase(), action: head[2].trim().toLowerCase(), items: [] };
+      entries.push(current);
+    } else if (current && line) {
+      current.items.push(...split(line));
+    }
+  }
+  return entries;
+}
+
+const lastIndex = (list, test) => list.reduce((found, e, i) => (test(e) ? i : found), -1);
+
+// Phase numbers of the newest phases: item.
+function plannedPhases(entries) {
+  const next = /^(C\d|open:|design:|target:|repro:|Q\d|D\d|review:|phases:|❌)/;
+  let phases = [];
+  for (const { items } of entries) {
+    items.forEach((text, i) => {
+      if (!/^phases:/.test(text)) return;
+      let plan = text.slice("phases:".length);
+      for (const more of items.slice(i + 1)) {
+        if (next.test(more)) break;
+        plan += ` ${more}`;
+      }
+      phases = plan.split(";").map((p) => (/^\s*(\d+)\b/.exec(p) || [])[1]).filter(Boolean);
+    });
+  }
+  return phases;
+}
+
+const isReport = (e) => e.agent === "reviewer" && e.items.some((i) => /^review:\s*(accepted|rejected)\b/i.test(i));
+const isCloseOut = (e) => e.agent === "implementer" && e.action === "implemented";
+
+// The newest Reviewer report, only when it is later than the newest close-out.
+function currentReport(entries) {
+  const report = lastIndex(entries, isReport);
+  if (report === -1 || report < lastIndex(entries, isCloseOut)) return null;
+  const { items } = entries[report];
+  const open =
+    items.some((i) => /^review:\s*rejected\b/i.test(i)) || items.some((i) => i.startsWith("❌"));
+  return { open };
+}
+
+function hasBody(ctx, action, folder, kind) {
+  if (writes(ctx, action)) return item(ctx)[action].trim() !== "";
+  return exists(taskFile(ctx.work, folder, kind, ctx.name, false));
+}
+
+function configured(ctx, step) {
+  const value = ctx.agents.statuses && ctx.agents.statuses[step];
+  if (typeof value !== "string" || !value) {
+    throw new Blocked(`agents.statuses["${step}"] is not set`, "run /_setit-se");
+  }
+  return value;
+}
+
+// Where the status lives and which step it is at.
+function currentStatus(ctx, target) {
+  const spec = specPath(ctx);
+  const text = spec ? fs.readFileSync(spec, "utf8") : "";
+  const local = frontmatter(text, "status");
+  // A status: line not moved to the tracker yet is still the task's status.
+  if (writes(ctx, "status") && !local) {
+    const value = item(ctx).status;
+    const map = ctx.tracker.statuses || {};
+    let steps = STEPS.filter((s) => map[TRACKER_STEP[s]] === value);
+    const r = ctx.receipt;
+    if (r.store === ctx.kind && r.seen === value && r.step) steps = [r.step];
+    if (!steps.length && map.todo == null) steps = ["todo"];
+    return { store: ctx.kind, value, steps };
+  }
+  if (!spec) throw new Blocked(`${ctx.task} has no spec`, "pass the task basename or issue key");
+  if (!local) {
+    throw new Blocked(`${ctx.task} has no status`, `set status: in ${path.relative(ctx.work, spec)}`);
+  }
+  return {
+    store: "file",
+    spec,
+    value: local,
+    steps: STEPS.filter((s) => configured(ctx, s) === local),
+  };
+}
+
+function writeFileStatus(spec, value) {
+  const text = fs.readFileSync(spec, "utf8");
+  const block = FRONTMATTER.exec(text)[0];
+  const next = block.replace(/^status:[ \t]*(["']?)[^\r\n]*/m, (line, quote) => {
+    const q = quote || (/^[\s"'[\]{}&*!|>%@`#]|: | #|:$/.test(value) ? '"' : "");
+    return `status: ${q}${value}${q}`;
+  });
+  writeAtomic(spec, text.replace(block, () => next));
+}
+
+function scanVersions(ctx) {
+  const tracked = ctx.gitOn ? git(ctx.work, "ls-files", "-z") : null;
+  const files = tracked === null ? versionFiles.walk(ctx.work) : tracked.split("\0").filter(Boolean);
+  return versionFiles.scan(files, (rel) => readText(path.join(ctx.work, rel)));
+}
+
+// Branch the task is cut from: the logged target, else agents.baseBranch.
+function baseRefs(ctx, entries) {
+  const target = entries
+    .flatMap((e) => e.items)
+    .map((i) => (/^target:\s*(\S+)/.exec(i) || [])[1])
+    .find(Boolean);
+  const branch = target || ctx.base;
+  return [`refs/remotes/origin/${branch}`, `refs/heads/${branch}`].filter(
+    (ref) => git(ctx.work, "rev-parse", "--verify", "--quiet", ref) !== null
+  );
+}
+
+const readRef = (ctx, ref) => (rel) => git(ctx.work, "show", `${ref}:${rel}`);
+
+// BLOCKED when a version recorded at the start differs, unless the base has it.
+function checkVersions(ctx, entries) {
+  const refs = ctx.gitOn ? baseRefs(ctx, entries) : [];
+  let stored = ctx.receipt.versions;
+  const notes = [];
+  if (!stored) {
+    const from = refs.map((ref) => git(ctx.work, "merge-base", "HEAD", ref)).find(Boolean);
+    if (!from) return ["no recorded start; the version is not checked"];
+    const files = (git(ctx.work, "ls-tree", "-r", "-z", "--name-only", from) || "").split("\0");
+    stored = versionFiles.scan(files.filter(Boolean), readRef(ctx, from)).versions;
+  }
+  const changed = [];
+  for (const [rel, before] of Object.entries(stored)) {
+    const text = readText(path.join(ctx.work, rel));
+    if (text === null) continue; // moved or deleted by the task
+    let now;
+    try {
+      now = versionFiles.parserFor(rel)(text);
+    } catch {
+      notes.push(`could not parse ${rel}; its version is not checked`);
+      continue;
+    }
+    const props = Object.keys(before).filter((p) => p in now && now[p] !== before[p]);
+    if (!props.length) continue;
+    const fromBase = refs.some((ref) => {
+      const source = readRef(ctx, ref)(rel);
+      if (source === null) return false;
+      try {
+        const there = versionFiles.parserFor(rel)(source);
+        return props.every((p) => there[p] === now[p]);
+      } catch {
+        return false;
+      }
+    });
+    if (!fromBase) {
+      changed.push(`${rel} (${props.map((p) => `${before[p]} -> ${now[p]}`).join(", ")})`);
+    }
+  }
+  if (changed.length) {
+    throw new Blocked(
+      `the project version changed during the task: ${changed.join("; ")}`,
+      "restore it; the Reviewer bumps after acceptance"
+    );
+  }
+  return notes;
+}
+
+// agents.testCommand: the command, or false for a project without tests.
+function testCommand(ctx) {
+  const command = ctx.agents.testCommand;
+  if (command === false) return false;
+  if (typeof command !== "string" || !command.trim()) {
+    throw new Blocked("no test command", "run /_setit-se");
+  }
+  return command;
+}
+
+function runTests(ctx, command) {
+  if (command === false) return null;
+  fs.mkdirSync(path.dirname(ctx.testLog), { recursive: true });
+  const out = fs.openSync(ctx.testLog, "w");
+  const env = { ...process.env };
+  delete env.SEH_WS_ROOT;
+  const r = spawnSync("sh", ["-c", command], { cwd: ctx.work, env, stdio: ["ignore", out, out] });
+  fs.closeSync(out);
+  if (r.status !== 0) {
+    throw new Blocked(`tests failed (exit ${r.status === null ? r.signal : r.status})`, `see ${ctx.testLog}, fix and retry`);
+  }
+  return 0;
+}
+
+function checkClosed(ctx) {
+  const missing = [];
+  if (!ctx.receipt.closed) missing.push("no closed entry in the receipt");
+  for (const [folder, kind] of FOLDERS) {
+    const file = taskFile(ctx.work, folder, kind, ctx.name, false);
+    if (exists(file)) missing.push(`${path.relative(ctx.work, file)} is not archived`);
+  }
+  if (missing.length) {
+    throw new Blocked(
+      `${ctx.task} is not closed: ${missing.join("; ")}`,
+      `run .seh/scripts/close-task ${ctx.task} --text <one line: what changed>`
+    );
+  }
+}
+
+function setStatus(args) {
+  const usage = 'usage: set-status <task> "in progress"|implemented|"in review"|done [--run <id>]';
+  const rest = [];
+  let run = null;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--run") {
+      run = args[++i];
+      if (!run) throw new Blocked("missing value for --run", usage);
+    } else if (args[i].startsWith("-")) {
+      throw new Blocked(`unknown option ${args[i]}`, usage);
+    } else {
+      rest.push(args[i]);
+    }
+  }
+  const [task, target] = rest;
+  if (rest.length !== 2 || !Object.prototype.hasOwnProperty.call(FROM, target)) {
+    throw new Blocked("missing or unknown step", usage);
+  }
+
+  const ctx = context(task);
+  const status = currentStatus(ctx, target);
+  const from = status.steps.find((s) => FROM[target].includes(s));
+  if (!from) {
+    const at = status.steps[0] || `the unknown status ${status.value}`;
+    throw new Blocked(`${task} cannot go to ${target} from ${at}`, `allowed from: ${FROM[target].join(", ")}`);
+  }
+
+  const notes = [];
+  const needsTests = target === "implemented" || target === "done";
+  const command = needsTests ? testCommand(ctx) : null;
+  let log = null;
+  const entries = () => {
+    if (log === null) log = logText(ctx);
+    return parseLog(log);
+  };
+
+  if (target === "in progress") {
+    for (const [action, folder, kind] of [["spec", "features", "feature"], ["prompt", "prompt", "prompt"]]) {
+      if (!hasBody(ctx, action, folder, kind)) {
+        throw new Blocked(`${task} has no ${action}`, `run /_planit ${task}`);
+      }
+    }
+    const found = currentReport(entries());
+    if (from === "in review" && !(found && found.open)) {
+      throw new Blocked(
+        `${task} is in review without an open ❌`,
+        "the Reviewer logs its report row (review: rejected) first"
+      );
+    }
+  }
+  if (target === "implemented") {
+    const list = entries();
+    const phases = plannedPhases(list);
+    if (!phases.length) throw new Blocked("the log has no phases: entry", "write the phase plan first");
+    const verdicts = new Set(
+      list.flatMap((e) => e.items).map((i) => (/^C(\d+):\s*\S/.exec(i) || [])[1]).filter(Boolean)
+    );
+    const open = phases.filter((p) => !verdicts.has(p));
+    if (open.length) {
+      throw new Blocked(
+        `no Consultant verdict for phase ${open.join(", ")}`,
+        "run the Consultant and log C<phase>: <verdict> first"
+      );
+    }
+    if (lastIndex(list, isCloseOut) <= lastIndex(list, isReport)) {
+      throw new Blocked(
+        "the log has no close-out row for this round",
+        "append the implementer row with action implemented first"
+      );
+    }
+  }
+  if (target === "done") {
+    checkClosed(ctx);
+    const found = currentReport(entries());
+    if (!found) {
+      throw new Blocked(
+        "the log has no Reviewer report row for the newest work",
+        "the Reviewer logs review: accepted first"
+      );
+    }
+    if (found.open) throw new Blocked("the newest Reviewer report has an open ❌", "fix it and review again");
+  }
+
+  let versions = ctx.receipt.versions;
+  if (target === "in progress" && (!versions || ctx.receipt.step === "done")) {
+    const found = scanVersions(ctx);
+    versions = found.versions;
+    notes.push(...found.notes);
+  }
+  if (target === "implemented") notes.push(...checkVersions(ctx, entries()));
+  const testExit = needsTests ? runTests(ctx, command) : null;
+  const logHash = crypto.createHash("sha256").update(log === null ? logText(ctx) : log).digest("hex");
+
+  // Everything passed: change the status.
+  let unchanged = from === target;
+  let value = status.value;
+  if (!unchanged && status.store === "file") {
+    value = configured(ctx, target);
+    writeFileStatus(status.spec, value);
+  } else if (!unchanged) {
+    const lines = script(ctx, ctx.kind, ["transition", ctx.key, TRACKER_STEP[target]]);
+    const wanted = (ctx.tracker.statuses || {})[TRACKER_STEP[target]];
+    unchanged = lines[0] === "UNCHANGED";
+    if (wanted) value = wanted;
+  }
+
+  // The step this one came from; a repeated call of the same run keeps it.
+  const came = unchanged && run && ctx.receipt.run === run && ctx.receipt.from ? ctx.receipt.from : from;
+  const receipt = {
+    ...ctx.receipt,
+    task: ctx.name,
+    step: target,
+    from: came,
+    store: status.store,
+    seen: value,
+    time: new Date().toISOString(),
+    run,
+    testExit,
+    logHash,
+    versions,
+  };
+  if (target === "in progress") delete receipt.closed;
+  writeAtomic(ctx.receiptFile, `${JSON.stringify(receipt, null, 2)}\n`);
+
+  return [
+    unchanged ? "UNCHANGED" : "OK",
+    `task: ${ctx.name}`,
+    `step: ${target}`,
+    `store: ${status.store}`,
+    `status: ${value}`,
+    ...(needsTests ? [`tests: ${testExit === null ? "none" : "passed"}`] : []),
+    ...notes.map((n) => `note: ${n}`),
+    `receipt: ${ctx.receiptFile}`,
+  ];
+}
+
+const tracked = (ctx, rel) => git(ctx.work, "ls-files", "--error-unmatch", "--", rel) !== null;
+const relative = (ctx, file) => path.relative(ctx.work, file);
+
+// Moves one task file to docs/archive/, content unchanged. false: nothing to do.
+function archive(ctx, folder, kind) {
+  const from = taskFile(ctx.work, folder, kind, ctx.name, false);
+  if (!exists(from)) return false;
+  const to = taskFile(ctx.work, folder, kind, ctx.name, true);
+  if (exists(to) && !fs.readFileSync(to).equals(fs.readFileSync(from))) {
+    throw new Blocked(
+      `${relative(ctx, to)} already exists with other content`,
+      `keep one of it and ${relative(ctx, from)}, then retry close-task`
+    );
+  }
+  try {
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.renameSync(from, to);
+  } catch (err) {
+    throw new Blocked(`could not move ${relative(ctx, from)} (${err.message})`, "fix that and retry close-task");
+  }
+  return true;
+}
+
+// What a commit has to carry, read from the checkout: a run that follows an
+// interrupted one lists the same paths.
+function closedPaths(ctx, designs) {
+  const archived = [];
+  const removed = [];
+  for (const [folder, kind] of FOLDERS) {
+    const from = relative(ctx, taskFile(ctx.work, folder, kind, ctx.name, false));
+    const to = taskFile(ctx.work, folder, kind, ctx.name, true);
+    if (exists(path.join(ctx.work, from)) || !exists(to)) continue;
+    archived.push(relative(ctx, to));
+    if (tracked(ctx, from)) removed.push(from);
+  }
+  const dir = path.join(ctx.work, "docs", "archive", "designs");
+  for (const design of designs) {
+    if (exists(path.join(ctx.work, design))) continue; // kept for another task
+    const slug = path.basename(design, ".design.md");
+    for (const name of exists(dir) ? fs.readdirSync(dir).sort() : []) {
+      const same = name === `${slug}.design.md` ||
+        (name.startsWith(`${slug}-`) && /^\d+\.design\.md$/.test(name.slice(slug.length + 1)));
+      const rel = `docs/archive/designs/${name}`;
+      if (same && !tracked(ctx, rel)) archived.push(rel);
+    }
+    if (tracked(ctx, design)) removed.push(design);
+  }
+  return { archived, removed };
+}
+
+function closeTask(args) {
+  const usage = "usage: close-task <task> --text <one line: what changed> [--done <other-task>]";
+  const rest = [];
+  const done = [];
+  let text = null;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--text") text = args[++i];
+    else if (args[i] === "--done") {
+      if (!args[i + 1]) throw new Blocked("missing value for --done", usage);
+      done.push("--done", args[++i]);
+    } else if (args[i].startsWith("-")) throw new Blocked(`unknown option ${args[i]}`, usage);
+    else rest.push(args[i]);
+  }
+  if (rest.length !== 1 || !text) throw new Blocked("missing task or --text", usage);
+  const ctx = context(rest[0]);
+  let changed = !ctx.receipt.closed;
+
+  const record = script(ctx, "record-change", [ctx.name, "--text", text]);
+  if (record[0] === "OK") changed = true;
+  const recorded = record[0] === "OK" || record.includes("entry: exists");
+  const lines = [`record: ${record.filter((l) => !l.startsWith("task: ")).join(", ")}`];
+
+  for (const [folder, kind] of FOLDERS) {
+    if (archive(ctx, folder, kind)) changed = true;
+  }
+
+  const designs = [
+    ...new Set(
+      parseLog(logText(ctx))
+        .flatMap((e) => e.items)
+        .map((i) => (/^design:\s*`?(docs\/designs\/[^/\s`]+\.design\.md)/.exec(i) || [])[1])
+        .filter(Boolean)
+    ),
+  ];
+  for (const design of designs) {
+    const out = script(ctx, "archive-design", [ctx.name, design, ...done]);
+    lines.push(...out.filter((l) => /^(design|path|used_by): /.test(l)));
+    if (out[0] === "OK") changed = true;
+  }
+
+  const paths = closedPaths(ctx, designs);
+  if (changed) {
+    const closed = { record: record[0], ...paths, time: new Date().toISOString() };
+    writeAtomic(ctx.receiptFile, `${JSON.stringify({ ...ctx.receipt, task: ctx.name, closed }, null, 2)}\n`);
+  }
+
+  return [
+    changed ? "OK" : "UNCHANGED",
+    `task: ${ctx.name}`,
+    ...lines,
+    ...(recorded ? ["changelog: CHANGELOG.md"] : []),
+    ...paths.archived.map((p) => `archived: ${p}`),
+    ...paths.removed.map((p) => `removed: ${p}`),
+    `receipt: ${ctx.receiptFile}`,
+  ];
+}
+
+function main([command, ...args]) {
+  const run = { "set-status": setStatus, "close-task": closeTask }[command];
+  if (!run) throw new Blocked(`unknown command ${command}`, "use set-status or close-task");
+  process.stdout.write(`${run(args).join("\n")}\n`);
+}
+
+module.exports = { basename, frontmatter };
+
+if (require.main === module) {
+  try {
+    main(process.argv.slice(2));
+  } catch (err) {
+    if (err instanceof Relay || err instanceof Blocked) {
+      process.stdout.write(`${err.message}\n`);
+    } else {
+      process.stdout.write(`BLOCKED: ${err.message} — fix that and retry\n`);
+    }
+    process.exitCode = 1;
+  }
+}

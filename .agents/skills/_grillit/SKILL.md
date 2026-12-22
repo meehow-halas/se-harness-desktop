@@ -5,7 +5,7 @@ description: CRUD brainstorm members, build app context, and run a consult round
 
 # $_grillit
 
-Members, app context, and a consult. Orchestrate the round. Do **not** role-play personae or the facilitator. Do not put a facilitator in `agents/`. Do not invent CLI commands. `$_setit-se` does not edit members.
+Members, app context, and a consult. Orchestrate the round. Do **not** role-play personae or the facilitator. Do not put a facilitator in `agents/`. Do not invent CLI commands. `/_setit-se` does not edit members.
 
 Orchestration: follow `.seh/references/orchestration.md` (R1–R10, X1–X5). The rules below add to it.
 
@@ -44,7 +44,7 @@ Only in a workspace root (R10). One project per call: its `harness.config.json`,
 Read `.seh/references/hosts.json`. If this session has a host command line `Host: <id>` naming a row in that table, that is this session’s host `id`. A host command writes that line, and it wins because a host may also load skills from another host’s `skillsDir` (OpenCode reads `.claude/skills`; OMP reads `.claude/skills`, `.opencode/skills` and `.agents/skills`). Otherwise find the rows whose `skillsDir` contains the `$_grillit` skill that loaded. One row: that is the host. More than one row (a shared directory such as `.agents/skills`, which other tools read too, or `.claude/skills` read by OpenCode or OMP): the directory does not decide it. Use the row for the tool you are running in (you know which one), and if you are not sure, ask the user once which coding assistant they are using (the host), listing the row `id`s. Use that row’s `agentsDir` and `brainstormDir`. If no row matches:
 
 ```text
-BLOCKED: this skill is not in a hosts.json skillsDir — run $_setit-se
+BLOCKED: this skill is not in a hosts.json skillsDir — run /_setit-se
 ```
 
 ---
@@ -66,7 +66,7 @@ This skill does not start because `$_runit` decided to. `$_runit` never starts a
 
 ## Config shape
 
-`agents.brainstorm` in `harness.config.json`. `$_setit-se` does not write members or the brainstorm model. Read it through `.seh/scripts/config` (X4). `consult` and `model` may also be the user’s own: when writing either, ask project or local (X4; one question per key). `members` is always written to `harness.config.json`.
+`agents.brainstorm` in `harness.config.json`. `/_setit-se` does not write members or the brainstorm model. Read it through `.seh/scripts/config` (X4). `consult` and `model` may also be the user’s own: when writing either, ask project or local (X4; one question per key). `members` is always written to `harness.config.json`.
 
 | Key | Role |
 |-----|------|
@@ -109,7 +109,7 @@ Live files: `<brainstormDir>/members/<id>.md` for **every** `brainstormDir` in `
 1. How often to ask the personae (made-up users; consult threshold): `any` change users can see / `significant`: changes that are hard to undo or change how the product is used / `broad`: only big ones, such as a new part of the product. Default if they skip: `significant`. Write `agents.brainstorm.consult`.
 2. Model for persona and facilitator turns. If `model` is already a complete map with every host `id`, reuse it. Otherwise use **per-host confirm** from above and write `agents.brainstorm.model` as a map keyed by host `id`.
 
-Later creates reuse those keys. Do not ask again unless the user is changing them here (not in `$_setit-se`). A model change is one cell `(host)` unless the map is incomplete.
+Later creates reuse those keys. Do not ask again unless the user is changing them here (not in `/_setit-se`). A model change is one cell `(host)` unless the map is incomplete.
 
 Then ask for a short name (`id`), a one-line `description`, who they are (`identity`), what they care about (`cares`) and what they dislike (`dislikes`), one question at a time. Append to `members` and write the markdown.
 

@@ -16,6 +16,7 @@ export function Tabs({
   items,
   selectedId,
   onSelectionChange,
+  onTabClick,
   children,
   className,
   barClassName,
@@ -26,6 +27,8 @@ export function Tabs({
   items: readonly TabItem[];
   selectedId: string;
   onSelectionChange(id: string): void;
+  // A click on a tab, the selected one too.
+  onTabClick?(id: string): void;
   children?: ReactNode;
   // Class of the tab list (the tablist element).
   className?: string;
@@ -46,7 +49,7 @@ export function Tabs({
       <div ref={barRef} className={['tabs__bar', barClassName].filter(Boolean).join(' ')}>
         <TabList aria-label={label} className={['tabs__list', className].filter(Boolean).join(' ')}>
           {items.map((item) => (
-            <Tab key={item.id} id={item.id} className="tabs__tab">
+            <Tab key={item.id} id={item.id} className="tabs__tab" onClick={() => onTabClick?.(item.id)}>
               <span className="tabs__label" data-label={item.label} title={item.title}>
                 {item.label}
               </span>

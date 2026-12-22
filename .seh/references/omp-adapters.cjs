@@ -6,9 +6,12 @@
 //
 //   node .seh/references/omp-adapters.cjs agent <agent.md> --model <value>
 //   node .seh/references/omp-adapters.cjs settings <.omp/settings.json> --prefix <p> [--old-prefix <q>]
+//   node .seh/references/omp-adapters.cjs agent-command <agent.md> [--target <command.md>]
 //
 // agent prints the OMP agent file. settings prints the merged
-// .omp/settings.json (the caller writes it). Bad input prints `BLOCKED:` on
+// .omp/settings.json (the caller writes it). agent-command prints the command
+// file that launches that agent; with --target it refuses a file seh did not
+// write. Bad input prints `BLOCKED:` on
 // stderr and exits 1; nothing is written by this file.
 
 const fs = require("fs");
@@ -46,6 +49,9 @@ const SKILL_NAMES = [
 // Aliases OMP creates for the same skill when it also reads `.claude/skills`
 // and `.agents/skills`. Suppressed through `skills.ignoredSkills`.
 const ALIAS_ROOTS = ["claude", "agents"];
+
+// Start of the line that marks a command file as seh's; the rest holds the prefix.
+const AGENT_COMMAND_MARK = "Host: `omp` (agent command written by ";
 
 function blocked(message) {
   const err = new Error(message);
@@ -108,6 +114,24 @@ function agentToMd(md, opts = {}) {
   let out = lines.join("\n") + "\n" + body;
   if (!out.endsWith("\n")) out += "\n";
   return out;
+}
+
+function agentCommandToMd(md) {
+  const { fields } = splitFrontmatter(md);
+  if (!fields.name) throw blocked("agent frontmatter has no name");
+  if (!fields.description) throw blocked("agent frontmatter has no description");
+  return [
+    "---",
+    `description: ${yamlString(fields.description)}`,
+    "---",
+    "",
+    `Launch the agent \`${fields.name}\` with the task tool, once, and pass it the user's text below unchanged as its task. Do not do the work in this session. When it finishes, relay its report. If the text is empty, ask the user for the task and launch nothing.`,
+    "",
+    `${AGENT_COMMAND_MARK}/_setit-se).`,
+    "",
+    "Task from the user (may be empty): $ARGUMENTS",
+    "",
+  ].join("\n");
 }
 
 function aliasesFor(prefix) {
@@ -184,7 +208,23 @@ function main(argv) {
     process.stdout.write(mergeSettings(current, prefix, oldPrefix));
     return;
   }
-  process.stderr.write("usage: omp-adapters.cjs agent <template.md> --model <value> | settings <file> --prefix <p> [--old-prefix <q>]\n");
+  if (cmd === "agent-command") {
+    if (!file) throw blocked("agent-command needs a template path");
+    const ti = rest.indexOf("--target");
+    if (ti !== -1) {
+      const target = rest[ti + 1];
+      if (!target) throw blocked("agent-command --target needs a path");
+      if (fs.existsSync(target)) {
+        const lines = fs.readFileSync(target, "utf8").split("\n");
+        if (!lines.some((line) => line.startsWith(AGENT_COMMAND_MARK))) {
+          throw blocked(`${target} is not a seh agent command`);
+        }
+      }
+    }
+    process.stdout.write(agentCommandToMd(fs.readFileSync(file, "utf8")));
+    return;
+  }
+  process.stderr.write("usage: omp-adapters.cjs agent <template.md> --model <value> | settings <file> --prefix <p> [--old-prefix <q>] | agent-command <template.md> [--target <file>]\n");
   process.exit(2);
 }
 
@@ -197,4 +237,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { agentToMd, mergeSettings, aliasesFor, TOOL_MAP, SKILL_NAMES };
+module.exports = { agentToMd, agentCommandToMd, mergeSettings, aliasesFor, TOOL_MAP, SKILL_NAMES };

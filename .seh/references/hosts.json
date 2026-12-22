@@ -14,6 +14,10 @@
       "hooksEvent": "SessionStart",
       "hooksShape": "claude-nested",
       "hooksHostArg": "claude-code",
+      "gateHooks": {
+        "prompt": "UserPromptSubmit",
+        "check": "Stop"
+      },
       "sessionSpawn": "start_session",
       "modelSuggest": {
         "architect": "opus",
@@ -23,7 +27,8 @@
         "consultant": "haiku",
         "reviewer": "sonnet",
         "brainstorm": "sonnet"
-      }
+      },
+      "gateCommandPrefix": "\"$CLAUDE_PROJECT_DIR\"/"
     },
     {
       "id": "cursor",
@@ -50,6 +55,10 @@
         "consultant": "composer-2.5",
         "reviewer": "cursor-grok-4.6-medium",
         "brainstorm": "cursor-grok-4.6-medium"
+      },
+      "gateHooks": {
+        "prompt": "beforeSubmitPrompt",
+        "check": "stop"
       }
     },
     {
@@ -75,7 +84,9 @@
         "consultant": "anthropic/claude-haiku-5-5",
         "reviewer": "anthropic/claude-sonnet-5-5",
         "brainstorm": "anthropic/claude-sonnet-5-5"
-      }
+      },
+      "gateFile": ".opencode/plugins/seh-run-gate.js",
+      "gateSource": "references/opencode-run-gate.js"
     },
     {
       "id": "codex",
@@ -105,6 +116,10 @@
         "consultant": "gpt-6-luna",
         "reviewer": "gpt-6.1-sol",
         "brainstorm": "gpt-6.1-sol"
+      },
+      "gateHooks": {
+        "prompt": "UserPromptSubmit",
+        "check": "Stop"
       }
     },
     {
@@ -112,6 +127,7 @@
       "invokePrefix": "/",
       "skillsDir": ".omp/skills",
       "commandsDir": ".omp/commands",
+      "agentCommands": true,
       "agentsDir": ".omp/agents",
       "rulesDir": ".omp/rules",
       "rulesExt": ".mdc",
@@ -133,7 +149,9 @@
         "consultant": "anthropic/claude-haiku-5-5",
         "reviewer": "anthropic/claude-sonnet-5-5",
         "brainstorm": "anthropic/claude-sonnet-5-5"
-      }
+      },
+      "gateFile": ".omp/extensions/seh-run-gate.js",
+      "gateSource": "references/omp-run-gate.js"
     }
   ]
 }

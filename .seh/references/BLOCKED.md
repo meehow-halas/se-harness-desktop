@@ -24,4 +24,6 @@ BLOCKED: target branch <branch> equals agents.baseBranch — name another branch
 BLOCKED: <branch> is not a valid branch name — name another branch
 ```
 
+With a run id, register the stop before the turn ends (`.seh/references/orchestration.md` R12); the printed line stays as it is.
+
 Commands in a `BLOCKED:` line are written with `/`. On a host whose `invokePrefix` in `.seh/references/hosts.json` is another character (Codex: `$`), say that character instead when relaying the line.

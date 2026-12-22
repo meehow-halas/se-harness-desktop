@@ -67,13 +67,13 @@ afterEach(() => {
 });
 
 describe('Side pane settings card (038)', () => {
-  it('shows split view on a fresh install, after the Terminal card, with its description', async () => {
+  it('shows split view on a fresh install, after the Terminal and Tool activity cards, with its description', async () => {
     install({});
     await render();
     expect(card()).not.toBeNull();
     expect(selected()).toBe('Split view');
     const headings = Array.from(container.querySelectorAll('h3')).map((h) => h.textContent);
-    expect(headings.indexOf('Side pane')).toBe(headings.indexOf('Terminal') + 1);
+    expect(headings.indexOf('Side pane')).toBe(headings.indexOf('Terminal') + 2);
     const group = card()?.querySelector('[aria-label="Default side-pane mode"]');
     expect(group?.getAttribute('aria-describedby')).toBe('side-pane-help');
     expect(document.getElementById('side-pane-help')?.textContent).toBe('Used by sessions that have not changed their own mode.');

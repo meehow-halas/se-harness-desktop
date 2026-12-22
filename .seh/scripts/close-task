@@ -1,0 +1,19 @@
+#!/bin/sh
+# close-task <task> --text <one line: what changed> [--done <other-task>]
+# The file work after acceptance, in one call: record-change, move the spec,
+# prompt and log to docs/archive/, archive-design for each design: row of the
+# log. Safe to run again. Writes the "closed" entry set-status done requires.
+# Does not stage or commit. Works with git disabled.
+# Invoked as .seh/scripts/close-task after seh install.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=1
+. "$(dirname "$0")/lib-project.sh"
+
+if ! command -v node >/dev/null 2>&1; then
+  blocked "node is not available" "install Node.js and retry close-task"
+fi
+
+SEH_WS_ROOT=$(seh_find_workspace) || SEH_WS_ROOT=
+export SEH_WS_ROOT
+exec node "$SEH_LIB_DIR/task-state.cjs" close-task "$@"

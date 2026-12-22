@@ -84,10 +84,12 @@ import { forgetContextSnapshot, startContextArgs } from './artifacts/contextTrac
 import { MAX_CHILDREN_KEY, OrchestrationCommands, clampMaxChildren } from './orchestration/commands';
 import { TurnStore, claudeLastReply, ompLastReply } from './orchestration/turns';
 import { type InputClassifier, WakeEngine, inputLineEmpty, parseInputClassifier, pasteInto, visiblePaneText } from './orchestration/wake';
+import { orchestrationResumed } from './orchestration/resumed';
 import { offerCursorHooks } from './status/cursorHooksFile';
 import { parseClaudeAdapterConfig } from './status/adapterConfig';
 import { AppTheme } from './appTheme';
 import { THEME_COLOURS, THEME_KEY, tmuxScrollbarStyle, tmuxWindowStyle } from '../shared/theme';
+import { TOOL_ACTIVITY_KEY, parseToolActivity } from '../shared/toolActivity';
 import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath } from './status/harnessArgs';
 import { ompConfigOverlayArgs } from './status/ompOverlay';
 import { TmuxServer } from './sessions/tmuxServer';
@@ -341,6 +343,7 @@ async function bootstrap(): Promise<void> {
         .then((text) => sessionOutput.save(sessionId, text, new Date().toISOString()))
         .catch((err: unknown) => console.warn(`Could not store the output of ${sessionId}:`, err));
     },
+    onResumed: (sessionId) => orchestrationResumed(sessionId, orchestration, wake),
     windowStyle: () => tmuxWindowStyle(theme.resolved()),
     status: {
       binDir: sehdBinDir(app.isPackaged, app.getAppPath(), process.resourcesPath),
@@ -363,9 +366,13 @@ async function bootstrap(): Promise<void> {
           theme.resolved(),
         ),
         // 037 (Q6): omp's own git segment is hidden with a --config overlay; the pane gets the session env on top of
-        // the app's, so the read does too.
+        // the app's, so the read does too. 088: the tool activity setting is read here, so at each start and resume.
         ...(builtIn === 'omp'
-          ? await ompConfigOverlayArgs({ ...launch, env: { ...getSessionEnv(), ...launch.env } }, app.getPath('userData'))
+          ? await ompConfigOverlayArgs(
+              { ...launch, env: { ...getSessionEnv(), ...launch.env } },
+              app.getPath('userData'),
+              parseToolActivity(ipcSettings.get(TOOL_ACTIVITY_KEY, null)),
+            )
           : []),
         // 076: the artifact instruction and the active artifacts, at start only (Claude Code and omp).
         ...startContextArgs(builtIn, launch, {
@@ -551,6 +558,7 @@ async function bootstrap(): Promise<void> {
     cursorHooksInstalled: (directory) => offerCursorHooks(directory).kind === 'unchanged',
     // The pending count is shown by the tiles: every queue change refreshes the session list.
     changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
+    stoppingForRestart: (sessionId) => sessions.isStoppingForRestart(sessionId),
   });
   const commands = orchestration;
   // Wake delivery (016): paste into an idle orchestrator with an empty input line; the pattern comes from each adapter file.

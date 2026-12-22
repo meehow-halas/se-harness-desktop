@@ -1,0 +1,17 @@
+| date | agent | action | note |
+|------|-------|--------|------|
+| 2026-12-22 | architect | user decision | Q1: choosing Changes focuses the first file; Left/Right that file, Shift all (also from tab strip); tabs switch only from the strip.<br>User: "Przyjmuję rekomendację" |
+| 2026-12-22 | architect | user decision | Q4: two tasks and titles approved. User: "Zatwierdzam" |
+| 2026-12-22 | architect | user decision | Q5: spec and prompt approved. User: "Zatwierdzam" |
+| 2026-12-22 | architect | spec | Spec and prompt. Pane focus and key handling only; no new shortcuts or dependencies.<br>depends: none; relates 050, 079. |
+| 2026-12-22 | designer | user decision | Q6: UX/UI section and UX criteria approved. User: "Zatwierdzam" |
+| 2026-12-22 | designer | spec | D1: focus the first file's chevron — it exposes the expanded state.<br>D2: focus ring visible also after a mouse click — arrows act on that row.<br>D3: loading and empty states keep focus on the Changes tab — one predictable, keyboard-usable place.<br>D4: no new UI, texts or tab-order change — bug fix only. |
+| 2026-12-22 | designer | user decision | Q7: post-critique revision approved; 079 chords unchanged, first-file focus only when the pane is shown or switched to Changes (and on tab click). User: "Zatwierdzam" |
+| 2026-12-22 | designer | spec | D5: chord with Changes already shown follows 079 — hiding and return to last focus stay.<br>D6: ring on programmatic focus after choosing by mouse, direct clicks as today — only then is the target unclear.<br>D7: Cmd+` shares the default target; Worktrees row menu keeps focus on the selector — existing behaviour.<br>D8: a list appearing later does not move focus, Shift+arrows without a list do nothing — no surprise jumps.<br>D9: name the Shift+Tab path and both header areas — makes criteria checkable. |
+| 2026-12-22 | implementer | start | Branch dev (worktree disabled), launch checkout. |
+| 2026-12-22 | implementer | reproduction | repro: tests/renderer/changesKeys.dom.test.ts, 6 of 8 failed: focus stays on body, arrows do not change rows.<br>Cause: ProjectsView.tsx:842 selector matches nothing focusable; ChangesPanel.tsx:775 no Left/Right and react-aria stops propagation; ChangesPanel.tsx:814 handler misses the tab strip. |
+| 2026-12-22 | implementer | phase plan | phases: 1 keys (rows, Shift+arrows from whole pane); 2 focus on choosing Changes |
+| 2026-12-22 | implementer | implemented | Branch dev. Row Left/Right, Shift+arrows pane-wide, first-row focus on tab click/chord. repro: fixed — changesKeys.dom.test.ts 11/11.<br>Changed: ChangesPanel.tsx, ProjectsView.tsx, SidePane.tsx, Tabs.tsx, sessions.css; new changes/listFocus.ts, tests/renderer/changesKeys.dom.test.ts.<br>C1: continue (pass 1) — C1.1 applied, C1.2 applied<br>C2: continue (pass 1) — C2.1 applied, C2.2 applied, C2.3 applied, C2.4 applied |
+| 2026-12-22 | implementer | verification | Added error/Try again, Cmd+` and Worktrees row menu tests; changesKeys.dom.test.ts 14/14. Focus ring not viewed in the running app. |
+| 2026-12-22 | reviewer | review started | Round 1. Checks run with Node 22.23.4 (shell default 22.12.0 crashes vitest workers). |
+| 2026-12-22 | reviewer | review | review: accepted<br>Typecheck OK; npm test 2678/2678; changesKeys.dom.test.ts 14/14 (Node 22.23.4). User checked in Electron: "sprawdziłem w electron, wszyskto jest ok".<br>version: 0.25.0 kept (patch) — v0.25.0 is untagged, so this fix joins its CHANGELOG entry. |

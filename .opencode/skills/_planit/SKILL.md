@@ -1,7 +1,7 @@
 ---
 name: _planit
-description: Run the Architect once for a request. Use when the user wants a request turned into a plan, spec, breakdown or design before any code is written, even without naming the skill; also when the user runs /_planit. Offers the next step; does not start it.
 disable-model-invocation: true
+description: Run the Architect once for a request. Use when the user wants a request turned into a plan, spec, breakdown or design before any code is written, even without naming the skill; also when the user runs /_planit. Offers the next step; does not start it.
 ---
 
 # /_planit

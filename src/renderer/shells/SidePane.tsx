@@ -28,6 +28,7 @@ export function SidePane({
   hideLabel,
   split,
   onKindChange,
+  onKindPress,
   className,
   style,
   onHide,
@@ -43,6 +44,8 @@ export function SidePane({
   split?: { isSplit: boolean; onToggle(): void };
   // Present when the pane may switch kind (031 D3): the bar shows the Terminal | Files switch.
   onKindChange?(kind: SidePaneKind): void;
+  // A click on a segment, the shown one too (092); arrowing the strip does not call it.
+  onKindPress?(kind: SidePaneKind): void;
   className?: string;
   // Split width of the pane (D14); absent for a pane that fills the body.
   style?: CSSProperties;
@@ -84,6 +87,7 @@ export function SidePane({
           items={(kinds.includes(kind) ? kinds : [kind, ...kinds]).map((value) => ({ id: value, label: kindLabel(value), title: kindTooltip(value, platform) }))}
           selectedId={kind}
           onSelectionChange={(id) => onKindChange(id as SidePaneKind)}
+          onTabClick={(id) => onKindPress?.(id as SidePaneKind)}
           barClassName="side-pane__bar side-pane__bar--tabs"
           bar={extras}
         >

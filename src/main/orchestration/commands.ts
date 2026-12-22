@@ -52,6 +52,8 @@ export interface OrchestrationPorts {
   cursorHooksInstalled(directory: string): boolean;
   // The wake queue of an orchestrator changed (the window shows the pending count again).
   changed?(orchestratorId: string): void;
+  // Restart harness is stopping this session (087): neither that end nor a status it reports on the way is an event.
+  stoppingForRestart?(sessionId: string): boolean;
 }
 
 // What the tile shows for a session in the orchestration relation (016 D1, D2, D10).
@@ -93,7 +95,7 @@ export class OrchestrationCommands {
 
   // A child's status changed (from the status store). Only idle and error are wake events here; an end is `childEnded`.
   childStatusChanged(childId: string, status: string): void {
-    if (!WAKE_STATUSES.has(status)) return;
+    if (!WAKE_STATUSES.has(status) || this.ports.stoppingForRestart?.(childId) === true) return;
     const orchestrator = this.ports.links.orchestratorOf(childId);
     if (orchestrator === null || !this.orchestratorRunning(orchestrator)) return;
     const child = this.ports.sessions.get(childId);
@@ -104,7 +106,7 @@ export class OrchestrationCommands {
   // session that is gone (`lost`). The status store does not report the last two, so the session end is the source.
   // One event per child, for its orchestrator when that is running.
   childEnded(childId: string): void {
-    if (this.endQueued.has(childId)) return;
+    if (this.endQueued.has(childId) || this.ports.stoppingForRestart?.(childId) === true) return;
     const orchestrator = this.ports.links.orchestratorOf(childId);
     if (orchestrator === null) return;
     this.endQueued.add(childId);
@@ -165,6 +167,11 @@ export class OrchestrationCommands {
       waiter.resolve([]);
     }
     this.ports.changed?.(orchestratorId);
+  }
+
+  // The session was resumed: as a child, its next end is a new one.
+  sessionResumed(sessionId: string): void {
+    this.endQueued.delete(sessionId);
   }
 
   // An ended orchestrator takes no wake events (its children keep running; their events are not kept).

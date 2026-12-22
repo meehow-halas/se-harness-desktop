@@ -7,8 +7,11 @@ export type HarnessKind = 'omp' | 'claude-code' | 'cursor-agent' | 'tmux';
 export const MINIMUM_VERSIONS: Partial<Record<HarnessKind, string>> = {
   tmux: '3.4',
   'claude-code': '2.1.326',
-  omp: '19.4.0',
+  omp: '19.4.2',
 };
+
+// The first omp that accepts `--session-id` (089). Its own value: a later raise of the minimum must not move it.
+export const OMP_SESSION_ID_VERSION = '19.4.2';
 
 // Parses the output of `<tool> --version`. Returns the version string, or null when it cannot be read.
 // Real outputs: "tmux 3.8", "2.1.326 (Claude Code)", "omp/19.4.0", "2026.12.01-2cce722".

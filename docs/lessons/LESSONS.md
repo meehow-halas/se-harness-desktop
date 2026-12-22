@@ -1,0 +1,9 @@
+# Lessons
+
+## general
+
+- [general/verification](general/verification.md): reproduce full-run-only test failures by looping the file under file churn
+
+## typescript
+
+- [typescript/fs-watch-tests](typescript/fs-watch-tests.md): repeat the change until fs.watch notifies, within a bounded wait

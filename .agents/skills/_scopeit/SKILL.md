@@ -25,39 +25,39 @@ Shape: `.seh/references/BLOCKED.md`.
 
 Before any work. Check in the order below; the first failing check stops the run. Compare `.seh/VERSION` and `seh.generatedFrom` after trimming whitespace.
 
-In a workspace root (`seh.workspace.json` here) select the project first and run the guard for it: R10 in `.seh/references/orchestration.md`. The PRD, `agents.docs` and the repo you read are that project's; one project per call. Called from `$_setit-se`, the project is the one it names.
+In a workspace root (`seh.workspace.json` here) select the project first and run the guard for it: R10 in `.seh/references/orchestration.md`. The PRD, `agents.docs` and the repo you read are that project's; one project per call. Called from `/_setit-se`, the project is the one it names.
 
 1. If `.seh/` or `.seh/VERSION` is missing:
 
 ```text
-BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then $_setit-se
+BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then /_setit-se
 ```
 
 2. If `harness.config.json` is missing:
 
 ```text
-BLOCKED: setup is incomplete — run $_setit-se
+BLOCKED: setup is incomplete — run /_setit-se
 ```
 
 3. If `.seh/VERSION` does not match `seh.generatedFrom` in `harness.config.json`:
 
 ```text
-BLOCKED: generated files do not match the installed templates — run $_setit-se
+BLOCKED: generated files do not match the installed templates — run /_setit-se
 ```
 
 ## Mode
 
-The PRD path is the entry of `agents.docs` that is the PRD (the first one that is a product requirements document; on the first run of `$_setit-se`, `docs/prd.md`).
+The PRD path is the entry of `agents.docs` that is the PRD (the first one that is a product requirements document; on the first run of `/_setit-se`, `docs/prd.md`).
 
 - The file exists → **update**.
 - `agents.docs` has a PRD entry but the file is missing:
 
 ```text
-BLOCKED: PRD from agents.docs not found (<path>) — run $_setit-se
+BLOCKED: PRD from agents.docs not found (<path>) — run /_setit-se
 ```
 
-- `agents.docs` has no PRD entry (outside a call from `$_setit-se`, see **Called from setit-se**): the same `BLOCKED`, with `<path>` = `docs/prd.md`. `$_setit-se` registers the PRD.
-- Called from `$_setit-se` and no PRD exists → **create**, at `docs/prd.md`.
+- `agents.docs` has no PRD entry (outside a call from `/_setit-se`, see **Called from setit-se**): the same `BLOCKED`, with `<path>` = `docs/prd.md`. `/_setit-se` registers the PRD.
+- Called from `/_setit-se` and no PRD exists → **create**, at `docs/prd.md`.
 
 ## The `TBD` rule
 
@@ -79,11 +79,11 @@ A section that reads `TBD — not stated by the user` is no constraint. Agents t
 - Show the affected section before and after, **one change per message**. Write only after the user accepts. Never rewrite the whole file or sections the change does not touch.
 - A PRD that does not use the template headings (not made by seh): keep its structure. Put new content in the closest matching section, or, after acceptance, in a new section with a template heading.
 - No argument and `TBD` sections exist: propose filling them (one question, recommendation first). No `TBD` sections: ask what to change.
-- When the purpose changed: finish with one line that the one-sentence product description in the project settings (`product` in `harness.config.json`) may be out of date, and that `$_setit-se` changes it.
+- When the purpose changed: finish with one line that the one-sentence product description in the project settings (`product` in `harness.config.json`) may be out of date, and that `/_setit-se` changes it.
 
 ## Called from setit-se
 
-On the first run of `$_setit-se`, when the project has no PRD, `$_setit-se` reads this file from `.seh/skills/scopeit/SKILL.md` (the host may not see the new skill yet) and runs **Create** in its own session. The config is already written, so the **Guard** passes as usual; this skill assumes no other entry. On return `$_setit-se` registers the path in `agents.docs` and the `product` line. The `$_planit` question belongs to this skill; `$_setit-se` does not repeat it.
+On the first run of `/_setit-se`, when the project has no PRD, `/_setit-se` reads this file from `.seh/skills/scopeit/SKILL.md` (the host may not see the new skill yet) and runs **Create** in its own session. The config is already written, so the **Guard** passes as usual; this skill assumes no other entry. On return `/_setit-se` registers the path in `agents.docs` and the `product` line. The `$_planit` question belongs to this skill; `/_setit-se` does not repeat it.
 
 ## Do not
 

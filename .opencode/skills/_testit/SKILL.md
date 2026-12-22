@@ -1,7 +1,7 @@
 ---
 name: _testit
-description: Writes manual test scenarios for one task from its spec, records the tester's results, and offers a bug report for a failed scenario. Use when the user wants a task tested manually, its scenarios written or its results recorded, even without naming the skill; also when the user runs /_testit. Offers /_runit; does not start it.
 disable-model-invocation: true
+description: Writes manual test scenarios for one task from its spec, records the tester's results, and offers a bug report for a failed scenario. Use when the user wants a task tested manually, its scenarios written or its results recorded, even without naming the skill; also when the user runs /_testit. Offers /_runit; does not start it.
 ---
 
 # /_testit

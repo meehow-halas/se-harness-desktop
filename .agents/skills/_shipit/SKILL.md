@@ -26,13 +26,13 @@ Before any work, R8 applies (`.seh/references/orchestration.md`): the four check
 Git disabled (`agents.baseBranch` empty or `null`): there are no PRs to merge.
 
 ```text
-BLOCKED: $_shipit needs git — set agents.baseBranch with $_setit-se
+BLOCKED: $_shipit needs git — set agents.baseBranch with /_setit-se
 ```
 
 Any git operation disabled (`agents.git` present and one of `worktree`, `commit`, `push`, `pr` not `true`; missing `agents.git` = all enabled):
 
 ```text
-BLOCKED: $_shipit needs worktree, commit, push and pr enabled — change them in $_setit-se
+BLOCKED: $_shipit needs worktree, commit, push and pr enabled — change them in /_setit-se
 ```
 
 An explicit user request does not satisfy this requirement. A disabled tracker action or git operation is off automatically only: a child does it on the user's explicit request made in that child's session (agent files, `--user-request`). The parent never adds `--user-request` and adds no line to the child prompt for it.

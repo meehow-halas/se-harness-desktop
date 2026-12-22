@@ -1001,3 +1001,15 @@ dialog h3,
   color: var(--color-muted);
   font: var(--text-caption);
 }
+
+/* A button whose label changes and keeps its width (087): the labels share one grid cell. */
+.button-stack {
+  display: inline-grid;
+  justify-items: center;
+}
+.button-stack > * {
+  grid-area: 1 / 1;
+}
+.button-stack__spare {
+  visibility: hidden;
+}

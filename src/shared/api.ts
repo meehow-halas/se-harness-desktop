@@ -64,6 +64,7 @@ export const IPC = {
   sessionStart: 'sessions:start',
   sessionEnd: 'sessions:end',
   sessionResume: 'sessions:resume',
+  sessionRestart: 'sessions:restart',
   sessionArchive: 'sessions:archive',
   // Restore and permanent delete of one archived session (048).
   sessionRestore: 'sessions:restore',
@@ -466,6 +467,8 @@ export interface SessionDto {
   endedAt: string | null;
   // 036: ended, not archived, with a stored coding-agent id: Resume can restart it.
   resumable?: boolean;
+  // 087: running, not archived, with a stored coding-agent id: Restart harness is offered.
+  restartable?: boolean;
   orchestration?: OrchestrationViewDto;
 }
 
@@ -489,6 +492,9 @@ export interface SessionThumbnailEvent {
 
 // History search (006 D17): at most this many matches are returned; the total still counts all of them.
 export const HISTORY_RESULT_CAP = 200;
+
+// Restart harness (087): why a restart is refused for a session that ended by itself. The window matches this text.
+export const SESSION_NOT_RUNNING = 'This session is no longer running.';
 
 // History search (006 D17): one line per match, split around the matched text for bold rendering.
 export interface HistoryMatchDto {
@@ -528,6 +534,9 @@ export interface SessionsApi {
   end(sessionId: string): Promise<SessionDto>;
   // Restarts an ended session on its stored coding-agent conversation, in the same row (036). Rejects with the reason.
   resume(sessionId: string, cols: number, rows: number): Promise<SessionDto>;
+  // Stops the harness and starts it again on the stored conversation (087). Rejects with the reason; the session is
+  // still running when the stop failed and `killed` when the new start failed.
+  restart(sessionId: string, cols: number, rows: number): Promise<SessionDto>;
   // Soft delete (014): stores the scrollback, ends the process, removes the tmux session. Not restorable.
   archive(sessionId: string): Promise<void>;
   rename(sessionId: string, name: string): Promise<SessionDto>;

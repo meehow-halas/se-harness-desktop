@@ -528,7 +528,10 @@ if (cmd === "format-get") {
   const fields = (item && item.fields) || {};
   const id = String(item.id != null ? item.id : fields["System.Id"] || "");
   const commentsText = () =>
-    (Array.isArray(comments.comments) ? comments.comments : [])
+    // Oldest first, whatever order the API answers in: set-status reads the log
+    // as a sequence.
+    (Array.isArray(comments.comments) ? [...comments.comments] : [])
+      .sort((a, b) => String((a && a.createdDate) || "").localeCompare(String((b && b.createdDate) || "")))
       .map((c) => md.htmlToMarkdown(scalar(c && c.text)))
       .filter(Boolean)
       .join("\n\n");

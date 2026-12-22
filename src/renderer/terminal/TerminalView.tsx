@@ -101,6 +101,12 @@ interface TerminalViewProps {
   // The harness view (041 D6): a paste takes the files on the clipboard first, as their paths, before text. Read once when
   // the terminal is created; changing it later has no effect until the view remounts.
   pastesFiles?: boolean;
+  // Restart harness (087) replaces the process: the old one's exit is not shown as the end of the session.
+  hideExit?: boolean;
+  // The view remounted after a restart: focus stays where the restart left it (the menu opener).
+  keepFocus?: boolean;
+  // The view has attached and its focus decision is made: `keepFocus` has served its one mount.
+  onAttached?: () => void;
 }
 
 // The open view (006 D6, D8): one attached xterm over the viewport. Size comes from the fit addon; the tmux window
@@ -108,7 +114,7 @@ interface TerminalViewProps {
 // back to the DOM renderer without blocking output or input. Copy comes from tmux (OSC 52) or the xterm selection
 // (Cmd/Ctrl+C); paste is bracketed (term.paste).
 export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(function TerminalView(
-  { sessionId, name, screenReaderMode, readOnly, onBack, onFocusBar, onSearch, starting = false, harnessName, channel, onExited, pastesFiles = false },
+  { sessionId, name, screenReaderMode, readOnly, onBack, onFocusBar, onSearch, starting = false, harnessName, channel, onExited, pastesFiles = false, hideExit = false, keepFocus = false, onAttached },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -127,6 +133,10 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   // Read by the effect without being a dependency: a rename must not tear down the attached client.
   const nameRef = useRef(name);
   nameRef.current = name;
+  const keepFocusRef = useRef(keepFocus);
+  keepFocusRef.current = keepFocus;
+  const onAttachedRef = useRef(onAttached);
+  onAttachedRef.current = onAttached;
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(true);
   const [exitCode, setExitCode] = useState<number | null>(null);
@@ -337,7 +347,8 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       .then(() => {
         if (!active) return;
         setConnecting(false);
-        if (focusOnAttach(readOnlyRef.current, document.activeElement)) term.focus();
+        if (!keepFocusRef.current && focusOnAttach(readOnlyRef.current, document.activeElement)) term.focus();
+        onAttachedRef.current?.();
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -399,7 +410,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   const showStarting = starting && !printed && exitCode === null && error === null;
   return (
     <section aria-label={`Terminal: ${name}`} aria-busy={connecting} className="terminal-view">
-      {exitCode !== null ? (
+      {exitCode !== null && !hideExit ? (
         <p className="terminal-view__exited">{`Exited with code ${exitCode}. The output is read-only.`}</p>
       ) : null}
       <div className="terminal-view__screen">

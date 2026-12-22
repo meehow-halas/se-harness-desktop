@@ -1,7 +1,7 @@
 ---
 name: _startit
-description: Guide by team role - finds out what the user does (product owner or analyst, designer, tech writer, tester, developer), shows what they can do in this project and which skill to start with. Use when the user asks what to do next, how to start, or what they can do in this project, even without naming the skill; also when the user runs /_startit. Offers one next step; does not start it.
 disable-model-invocation: true
+description: Guide by team role - finds out what the user does (product owner or analyst, designer, tech writer, tester, developer), shows what they can do in this project and which skill to start with. Use when the user asks what to do next, how to start, or what they can do in this project, even without naming the skill; also when the user runs /_startit. Offers one next step; does not start it.
 ---
 
 # /_startit

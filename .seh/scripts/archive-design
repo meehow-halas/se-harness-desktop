@@ -193,16 +193,32 @@ if [ -n "$open" ]; then
   unchanged "design: kept" "path: $rel" "used_by: $open"
 fi
 
-# A slug can be used again after its first file was archived.
-dest=docs/archive/designs/$name
-n=2
-while [ -e "$here/$dest" ]; do
-  dest=docs/archive/designs/${name%.design.md}-$n.design.md
-  n=$((n + 1))
+# A rerun, or a run interrupted after the copy: the archive already holds this
+# content, so no second copy is made.
+dest=
+for _old in "$here/docs/archive/designs/$name" \
+  "$here/docs/archive/designs/${name%.design.md}"-[0-9]*.design.md; do
+  if [ -f "$_old" ] && cmp -s "$src" "$_old"; then
+    dest=${_old#"$here/"}
+    break
+  fi
 done
 
-if ! out=$(mkdir -p "$here/docs/archive/designs" 2>&1 && cp "$src" "$here/$dest" 2>&1); then
-  blocked "could not write $dest ($out)" "check docs/archive is writable, then retry archive-design"
+if [ -n "$dest" ]; then
+  if [ ! -f "$here/$rel" ] && [ "$launch" != "untracked" ] && [ "$launch" != "dirty" ]; then
+    unchanged "design: already archived" "path: $rel"
+  fi
+else
+  # A slug can be used again after its first file was archived.
+  dest=docs/archive/designs/$name
+  n=2
+  while [ -e "$here/$dest" ]; do
+    dest=docs/archive/designs/${name%.design.md}-$n.design.md
+    n=$((n + 1))
+  done
+  if ! out=$(mkdir -p "$here/docs/archive/designs" 2>&1 && cp "$src" "$here/$dest" 2>&1); then
+    blocked "could not write $dest ($out)" "check docs/archive is writable, then retry archive-design"
+  fi
 fi
 
 # The content is in $dest now: remove the copies it replaces.

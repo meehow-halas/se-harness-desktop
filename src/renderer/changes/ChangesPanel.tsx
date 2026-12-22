@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { ChangeDiffDto, ChangeEntryDto, ChangesSnapshotDto, ChangeActionResultDto, DiffLineDto } from '../../shared/changes';
 import { changePathAbsolute } from '../../shared/changes';
 import { commitPushReadyState, commitPushState, commitReadyState, commitState, expandAllPaths, pushState, type ActionState } from '../../shared/changes';
@@ -10,6 +10,7 @@ import { Icon } from '../ui/Icon';
 import { Menu, useMenu, type MenuItem } from '../ui/Menu';
 import { TextAreaField } from '../ui/Forms';
 import { createRefreshGate, type RefreshGate } from './refreshGate';
+import { takeListFocus } from './listFocus';
 
 import { matchShortcut, platformOf } from '../../shared/shortcuts';
 import { isMacPlatform } from '../terminal/chords';
@@ -162,6 +163,10 @@ function DiffBody({
 }
 
 const NO_PLAN = { markers: [] as MarkerView[], strip: new Set<number>(), hot: new Set<number>() };
+
+function hasCommandModifier(e: { metaKey: boolean; ctrlKey: boolean; altKey: boolean }): boolean {
+  return e.metaKey || e.ctrlKey || e.altKey;
+}
 
 function asNote(id: string, text: string, refs: NoteRef[], worktree: string | null): ReviewNote {
   return { id, text, refs, worktree };
@@ -772,8 +777,14 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     headers.current[next]?.focus();
   }
 
-  function onHeaderKey(e: KeyboardEvent<HTMLElement>, index: number, path: string): void {
-    if (e.key === 'ArrowDown') {
+  // react-aria stops a handled button's keys unless told to go on: every key the row does not use must reach the app.
+  function onHeaderKey(e: KeyboardEvent<HTMLElement> & { continuePropagation?(): void }, index: number, path: string): void {
+    if (e.shiftKey || hasCommandModifier(e)) {
+      e.continuePropagation?.();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      setOpen(path, e.key === 'ArrowRight');
+    } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       moveFocus(index + 1);
     } else if (e.key === 'ArrowUp') {
@@ -785,6 +796,8 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     } else if (e.key === 'End') {
       e.preventDefault();
       moveFocus(total - 1);
+    } else {
+      e.continuePropagation?.();
     }
   }
 
@@ -809,19 +822,36 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     return () => window.removeEventListener('keydown', onWindowKey);
   }, []);
 
-  // Shift+Left / Shift+Right collapse and expand all, anywhere in the pane except the commit message field and while
-  // text is selected (058). Cmd/Ctrl+L opens the review note field (058).
-  function onPanelKey(e: KeyboardEvent<HTMLDivElement>): void {
-    if (!e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-    if ((window.getSelection()?.toString() ?? '') !== '') return;
-    const tag = (e.target as HTMLElement).tagName;
-    if (tag === 'TEXTAREA' || tag === 'INPUT') return;
-    if (!hasChanges) return;
-    e.preventDefault();
-    if (e.key === 'ArrowRight') expandAll();
-    else collapseAll();
-  }
+  // Shift+Left / Shift+Right collapse and expand all, anywhere in the side pane (092), except a text field and while
+  // text is selected (058). The capture phase runs before the tab strip and the select, which would use the arrows.
+  // Subscribed on every render, so the handler always sees the list on screen.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const pane = panel?.closest('.side-pane') ?? panel;
+    if (!pane) return;
+    const onKey = (event: Event) => {
+      const e = event as globalThis.KeyboardEvent;
+      if (!e.shiftKey || hasCommandModifier(e) || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') return;
+      const selected = (window.getSelection()?.toString() ?? '') !== '';
+      // On the tab strip the keys never switch tabs, whatever they do to the changes.
+      if (selected && target.getAttribute('role') !== 'tab') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (selected || !hasChanges) return;
+      if (e.key === 'ArrowRight') expandAll();
+      else collapseAll();
+    };
+    pane.addEventListener('keydown', onKey, true);
+    return () => pane.removeEventListener('keydown', onKey, true);
+  });
 
+  // The first read is in: a focus that waits for the list moves to its first file (092).
+  const loaded = snap !== null;
+  useEffect(() => {
+    if (loaded) takeListFocus();
+  }, [loaded]);
 
   // Runs one action. The buttons are disabled while it runs; a success clears the message, a failure keeps it.
   async function runAction(kind: ActionKind): Promise<boolean> {
@@ -969,7 +999,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   ];
 
   return (
-    <div ref={panelRef} className="changes-panel" aria-label={STRINGS.changes.region(name)} onKeyDown={onPanelKey}>
+    <div ref={panelRef} className="changes-panel" aria-label={STRINGS.changes.region(name)}>
       <header className="changes-panel__head">
         <WorktreeSelect
           scope={scope}
