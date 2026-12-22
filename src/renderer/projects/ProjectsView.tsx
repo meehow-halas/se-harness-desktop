@@ -25,6 +25,7 @@ import { FilesPanel } from '../files/FilesPanel';
 import { ArtifactsPanel } from '../artifacts/ArtifactsPanel';
 import { ARTIFACT_DRAG_TYPE, parseDraggedRefs, referenceText } from '../../shared/artifacts';
 import { SessionChangesPane } from '../notes/SessionChangesPane';
+import { focusChangesList } from '../changes/listFocus';
 import { useReviewNotes } from '../notes/useReviewNotes';
 import { requestViewSelectFocus, viewScopeKey } from '../worktrees/viewKey';
 import { WorktreesPanel } from '../worktrees/WorktreesPanel';
@@ -839,7 +840,7 @@ export function ProjectsView() {
       } else if (kind === 'worktrees') {
         document.querySelector<HTMLElement>('.worktrees-list .record:not([data-missing]) .record__main')?.focus();
       } else if (kind === 'changes') {
-        document.querySelector<HTMLElement>('.changes-item__head[tabindex="0"], .changes-panel__state, .changes-panel button')?.focus();
+        focusChangesList();
       } else {
         document.querySelector<HTMLElement>('.side-pane .xterm-helper-textarea')?.focus();
       }
@@ -915,8 +916,9 @@ export function ProjectsView() {
   function switchPaneKind(kind: PaneKind): void {
     if (openSession === null || sessionLayoutNow === null || sessionLayoutNow.kind === kind) return;
     updateSessionLayout({ kind });
-    // Worktrees keeps focus on its switch button (051): the list is the next Tab stop.
-    if (kind !== 'worktrees') focusPaneContent(kind);
+    // Worktrees keeps focus on its switch button (051): the list is the next Tab stop. Changes keeps focus where it is, so
+    // arrowing the tab strip passes over it; a click on its tab moves focus into the list (092).
+    if (kind !== 'worktrees' && kind !== 'changes') focusPaneContent(kind);
   }
 
   // "Insert path into session" (031): the paths go into the harness input as pasted text (no Enter), the body shows the
@@ -2817,6 +2819,9 @@ export function ProjectsView() {
                           kind={sessionLayoutNow?.kind ?? 'shell'}
                           kinds={SESSION_PANE_KINDS}
                           onKindChange={switchPaneKind}
+                          onKindPress={(kind) => {
+                            if (kind === 'changes') focusPaneContent(kind);
+                          }}
                           name={openNow.name}
                           hideLabel={paneHideLabel(sessionLayoutNow?.kind ?? 'shell')}
                           split={{ isSplit: sessionLayoutNow !== null && displayedMode(sessionLayoutNow, bodyPx) === 'split', onToggle: toggleSplitLayout }}

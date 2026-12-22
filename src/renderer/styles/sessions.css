@@ -1767,6 +1767,7 @@ button.archive-restore {
 .changes-item__toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: var(--control-h-sm); }
 .changes-item__chevron { display: inline-flex; }
 .changes-item__toggle:focus-visible,
+.changes-item__toggle[data-chosen]:focus,
 .changes-item__path:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; border-radius: var(--radius-control); }
 .changes-item__path { display: block; flex: 1; min-width: var(--control-h-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
 .changes-item__path:hover:not(:disabled) { text-decoration: underline; }
