@@ -4,6 +4,7 @@ import { TILES_PER_ROW_DEFAULT, TILES_PER_ROW_KEY, TILES_PER_ROW_MAX, TILES_PER_
 import { SCREEN_READER_KEY } from '../terminal/screenReader';
 import { KEEP_AWAKE_KEY, type KeepAwakeState } from '../../shared/lifecycle';
 import { ThemeSetting } from './ThemeSetting';
+import { ToolActivitySetting } from './ToolActivitySetting';
 import { HiddenPathsSetting } from './HiddenPathsSetting';
 import { KeyboardSetting } from './KeyboardSetting';
 import { SessionLimitCard } from './SessionLimitCard';
@@ -281,6 +282,8 @@ export function GeneralView() {
                 : 'Turn this on if you use a screen reader and your system does not report it.'}
             </p>
           </section>
+
+          <ToolActivitySetting />
 
           <section aria-labelledby="side-pane-heading" className="card">
             <h3 id="side-pane-heading">Side pane</h3>

@@ -9,6 +9,7 @@ Open with **Cmd+,** (Linux: **Ctrl+,**), or **SE Harness > Settings...** on macO
 - **Power > Keep the system awake while agents are working**: prevents sleep while any session is working. It does not prevent sleep when you close the lid.
 - **Agent orchestration > Max child sessions per orchestrator**: default 10, maximum 10. Applies to new sessions only.
 - **Terminal > Screen reader mode for terminals**: turn on if you use a screen reader and your system does not report it.
+- **Tool activity > Tool activity display**: how much omp sessions print. Default **Concise**. Applies to omp sessions only, started or resumed after a change; running sessions keep their current view. See [Harnesses](harnesses.md#tool-activity-omp).
 
 ## Notifications
 
@@ -30,6 +31,8 @@ Back to the [guide index](index.md).
 - src/renderer/settings/GeneralView.tsx
 - src/renderer/settings/ThemeSetting.tsx
 - src/renderer/settings/KeyboardSetting.tsx
+- src/renderer/settings/ToolActivitySetting.tsx
+- src/shared/toolActivity.ts
 - src/renderer/settings/NotificationSettings.tsx
 - src/renderer/settings/HarnessesView.tsx
 - src/renderer/settings/PricesView.tsx

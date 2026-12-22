@@ -144,10 +144,34 @@ describe('agent session id on start', () => {
     expect(argv()).toContain(b.agentSessionId ?? '');
   });
 
-  it('passes --session-id for omp too', async () => {
-    const { svc } = makeService({ id: 'stub', builtIn: 'omp' });
+  it.each(['19.4.2', '19.5.0'])('passes --session-id for omp %s', async (detectedVersion) => {
+    const { svc } = makeService({ builtIn: 'omp', detectedVersion });
     const s = await svc.start(START);
     await waitFor(async () => fs.existsSync(argvFile));
+    expect(argv().filter((x) => x === '--session-id')).toHaveLength(1);
+    expect(s.agentSessionId).toMatch(UUID);
+    expect(argv()[argv().indexOf('--session-id') + 1]).toBe(s.agentSessionId);
+  });
+
+  // 089: omp below 19.4.2 exits with "unknown flag: --session-id".
+  it.each(['19.4.0', '19.4.1', null])('starts omp %s without --session-id, stores no id and cannot resume', async (detectedVersion) => {
+    const { svc } = makeService({ builtIn: 'omp', detectedVersion, args: ['--from-profile'] });
+    const s = await svc.start({ ...START, model: 'm1', initialPrompt: 'hi' });
+    await waitFor(async () => fs.existsSync(argvFile) && argv().length >= 4);
+    expect(argv()).toEqual(['--from-profile', '--model', 'm1', 'hi']);
+    expect(s.agentSessionId).toBeNull();
+    await waitFor(async () => {
+      await svc.reconcile();
+      return svc.get(s.id)?.status === 'exited';
+    });
+    await expect(svc.resume(s.id, { cols: 100, rows: 30 })).rejects.toThrow('no stored conversation');
+  });
+
+  it.each(['2.1.0', null])('keeps --session-id for claude-code below minimum or unread (%s)', async (detectedVersion) => {
+    const { svc } = makeService({ detectedVersion });
+    const s = await svc.start(START);
+    await waitFor(async () => fs.existsSync(argvFile));
+    expect(s.agentSessionId).toMatch(UUID);
     expect(argv()).toEqual(expect.arrayContaining(['--session-id', s.agentSessionId ?? '']));
   });
 
@@ -214,6 +238,16 @@ describe('resume', () => {
     await svc.resume(s.id, { cols: 100, rows: 30 });
     const cwd = await waitFor(async () => fs.existsSync(cwdFile) && fs.readFileSync(cwdFile, 'utf8').trim());
     expect(fs.realpathSync(cwd)).toBe(fs.realpathSync(other));
+  });
+
+  // 089: an id stored earlier is resumed whatever omp version is detected now.
+  it.each(['19.4.2', '19.4.0'])('resumes an omp session with a stored id when %s is detected', async (detectedVersion) => {
+    const s = await startEnded(makeService({ builtIn: 'omp', detectedVersion: '19.4.2' }).svc);
+    fs.rmSync(argvFile, { force: true });
+    await makeService({ builtIn: 'omp', detectedVersion }).svc.resume(s.id, { cols: 100, rows: 30 });
+    await waitFor(async () => fs.existsSync(argvFile) && argv().includes('--resume'));
+    expect(argv()).not.toContain('--session-id');
+    expect(argv()[argv().indexOf('--resume') + 1]).toBe(s.agentSessionId);
   });
 
   // Reboot (acceptance 48): the tmux server disappears with the running harness; reconciliation marks the row lost.

@@ -55,7 +55,9 @@ describe('harnessStatus', () => {
 
   it('omp: below minimum warns, equal and above are ready', () => {
     expect(harnessStatus('omp', '19.3.0').level).toBe('warning');
-    expect(harnessStatus('omp', '19.4.0').level).toBe('ready');
+    expect(harnessStatus('omp', '19.4.0')).toMatchObject({ level: 'warning', reason: expect.stringContaining('19.4.2') });
+    expect(harnessStatus('omp', '19.4.1').level).toBe('warning');
+    expect(harnessStatus('omp', '19.4.2').level).toBe('ready');
     expect(harnessStatus('omp', '20.0.0').level).toBe('ready');
   });
 

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 090-bug-folder-watchers-test-flaky-under-load (2026-12-21): Test-only: the folderWatchers change-notification test rewrites the file until notified, so it no longer fails under load.
+
+## [0.24.0] - 2026-12-22
+
+### Changed
+
+- 088-feature-tool-activity-setting-for-omp-sessions (2026-12-22): Tool activity setting (Detailed/Concise/Hidden) in Settings > General controls omp tool and thinking display via the per-session overlay.
+- 089-bug-omp-session-id-flag-needs-19-4-2 (2026-12-21): Fix: omp older than 19.4.2 no longer exits at once; --session-id is passed only to 19.4.2+, the omp minimum is 19.4.2, and sessions started on older omp cannot be resumed.
+
 ## [0.23.0] - 2026-12-21
 
 ### Changed

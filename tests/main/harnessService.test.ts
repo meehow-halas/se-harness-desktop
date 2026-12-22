@@ -111,7 +111,7 @@ describe('version status', () => {
     const { svc } = service(
       fakeProbe(
         { claude: '/bin/claude', omp: '/bin/omp' },
-        { '/bin/claude': '2.1.325 (Claude Code)', '/bin/omp': 'omp/19.4.0' },
+        { '/bin/claude': '2.1.325 (Claude Code)', '/bin/omp': 'omp/19.4.2' },
       ),
     );
     await svc.seedBuiltIns();

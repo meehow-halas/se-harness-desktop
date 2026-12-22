@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import type { HarnessProfile } from '../harness/profiles';
 import type { TmuxGuard } from '../harness/service';
+import { compareVersions, OMP_SESSION_ID_VERSION } from '../harness/versions';
 import type { Project, Workspace } from '../projects/projectStore';
 import { buildSessionCommand, effectiveValues } from './command';
 import type { EventLog } from './eventLog';
@@ -129,6 +130,13 @@ export function agentIdFlagKind(builtIn: string | null): boolean {
   return builtIn === 'claude-code' || builtIn === 'omp';
 }
 
+// Whether a new session gets `--session-id`: omp rejects the flag below 19.4.2 (089). An unread version counts as older.
+function takesNewSessionId(profile: Pick<HarnessProfile, 'builtIn' | 'detectedVersion'>): boolean {
+  if (!agentIdFlagKind(profile.builtIn)) return false;
+  if (profile.builtIn !== 'omp') return true;
+  return profile.detectedVersion !== null && compareVersions(profile.detectedVersion, OMP_SESSION_ID_VERSION) >= 0;
+}
+
 export class SessionService {
   private readonly now: () => string;
   private readonly newId: () => string;
@@ -190,7 +198,7 @@ export class SessionService {
 
     const passed = this.passedEnv();
     // 036: Claude Code and omp get an app-chosen session id, so the conversation can be resumed later.
-    const agentSessionId = agentIdFlagKind(profile.builtIn) ? this.newAgentId() : null;
+    const agentSessionId = takesNewSessionId(profile) ? this.newAgentId() : null;
     const env = { ...passed, ...profile.env, ...(input.env ?? {}) };
     const id = this.newId();
     const hookArgs =
