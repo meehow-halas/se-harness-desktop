@@ -1,7 +1,7 @@
 ---
 id: 093-bug-wake-events-after-session-resume
 title: Wake events keep working after an orchestrator or child session is resumed
-status: in progress
+status: done
 type: bug
 depends: []
 relates: [016-agent-session-orchestration, 036-resume-coding-agent-sessions-after-reboot, 087-feature-restart-harness-from-the-session-menu]

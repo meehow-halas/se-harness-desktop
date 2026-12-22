@@ -31,6 +31,8 @@ export interface SessionServiceDeps {
   guard: () => Promise<TmuxGuard>;
   // The session ended (exit, end, lost): the app stores its scrollback (014). Optional.
   onEnded?(sessionId: string): void;
+  // An ended session runs again under the same id (Resume, Restart harness). Optional.
+  onResumed?(sessionId: string): void;
   // Login-shell environment (001): PATH, LANG and LC_* are passed to every session.
   baseEnv: () => NodeJS.ProcessEnv;
   now?: () => string;
@@ -481,6 +483,7 @@ export class SessionService {
     this.resumedPanes.set(session.tmuxName, await this.newPane(session.tmuxName));
     this.deps.store.reopen(id);
     this.failedStarts.delete(id);
+    this.deps.onResumed?.(id);
     // Resumable sessions are Claude Code and omp (never status off, which is the cursor-agent child case): tracked.
     this.deps.status?.started?.(id, profile.builtIn, profile.provider, cwd, false);
     this.deps.status?.conversationResumed?.(id);

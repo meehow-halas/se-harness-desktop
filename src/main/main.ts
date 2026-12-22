@@ -84,6 +84,7 @@ import { forgetContextSnapshot, startContextArgs } from './artifacts/contextTrac
 import { MAX_CHILDREN_KEY, OrchestrationCommands, clampMaxChildren } from './orchestration/commands';
 import { TurnStore, claudeLastReply, ompLastReply } from './orchestration/turns';
 import { type InputClassifier, WakeEngine, inputLineEmpty, parseInputClassifier, pasteInto, visiblePaneText } from './orchestration/wake';
+import { orchestrationResumed } from './orchestration/resumed';
 import { offerCursorHooks } from './status/cursorHooksFile';
 import { parseClaudeAdapterConfig } from './status/adapterConfig';
 import { AppTheme } from './appTheme';
@@ -342,6 +343,7 @@ async function bootstrap(): Promise<void> {
         .then((text) => sessionOutput.save(sessionId, text, new Date().toISOString()))
         .catch((err: unknown) => console.warn(`Could not store the output of ${sessionId}:`, err));
     },
+    onResumed: (sessionId) => orchestrationResumed(sessionId, orchestration, wake),
     windowStyle: () => tmuxWindowStyle(theme.resolved()),
     status: {
       binDir: sehdBinDir(app.isPackaged, app.getAppPath(), process.resourcesPath),

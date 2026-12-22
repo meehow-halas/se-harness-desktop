@@ -169,6 +169,11 @@ export class OrchestrationCommands {
     this.ports.changed?.(orchestratorId);
   }
 
+  // The session was resumed: as a child, its next end is a new one.
+  sessionResumed(sessionId: string): void {
+    this.endQueued.delete(sessionId);
+  }
+
   // An ended orchestrator takes no wake events (its children keep running; their events are not kept).
   private orchestratorRunning(orchestratorId: string): boolean {
     return this.ports.sessions.get(orchestratorId)?.status === 'running';
