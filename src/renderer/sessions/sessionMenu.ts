@@ -3,25 +3,27 @@ import type { MenuItem } from '../ui/Menu';
 import { STRINGS } from '../projects/strings';
 import { SEND_NOW_LABEL } from './orchestrationView';
 
-export type SessionTileAction = 'open' | 'search' | 'shell' | 'rename' | 'end' | 'delete' | 'sendNow' | 'resume';
+export type SessionTileAction = 'open' | 'search' | 'shell' | 'rename' | 'end' | 'delete' | 'sendNow' | 'resume' | 'restart';
 
 // Menu items (006 D4): Open, Search history, Rename; End session only for live sessions.
 // Send now (016 D3) comes first, only while wake events are pending. Resume (036) only for an ended-by-user session
-// that can resume; lost and exited sessions resume on open and have no item.
-export function menuActionsFor(status: SessionStatusDto, pendingEvents = 0, resumable = false): SessionTileAction[] {
+// that can resume; lost and exited sessions resume on open and have no item. Restart harness (087) comes directly
+// before End session, for a running session that main says is restartable.
+export function menuActionsFor(status: SessionStatusDto, pendingEvents = 0, resumable = false, restartable = false): SessionTileAction[] {
   const sendNow: SessionTileAction[] = pendingEvents > 0 ? ['sendNow'] : [];
   const resume: SessionTileAction[] = status === 'killed' && resumable ? ['resume'] : [];
+  const restart: SessionTileAction[] = restartable ? ['restart'] : [];
   // Archive session (014, renamed 048) is last, after a separator in the menu; it is offered for every session.
   const actions: SessionTileAction[] =
     status === 'running'
-      ? ['open', 'search', 'shell', 'rename', 'end', 'delete']
+      ? ['open', 'search', 'shell', 'rename', ...restart, 'end', 'delete']
       : ['open', 'search', 'shell', 'rename', ...resume, 'delete'];
   return [...sendNow, ...actions];
 }
 
 // The menu of the open session view (017): the session is open already, and a lost one has no history to search.
-export function openViewActionsFor(status: SessionStatusDto, pendingEvents = 0, resumable = false): SessionTileAction[] {
-  return menuActionsFor(status, pendingEvents, resumable).filter((a) => a !== 'open' && !(a === 'search' && status === 'lost'));
+export function openViewActionsFor(status: SessionStatusDto, pendingEvents = 0, resumable = false, restartable = false): SessionTileAction[] {
+  return menuActionsFor(status, pendingEvents, resumable, restartable).filter((a) => a !== 'open' && !(a === 'search' && status === 'lost'));
 }
 
 // What a tree row's menu choice does (043): search and resume target the row's session; the open session changes only
@@ -34,7 +36,7 @@ export function rowMenuItems(
   chords: Partial<Record<SessionTileAction, string>> = {},
   shellDisabled = false,
 ): MenuItem[] {
-  const actions = openViewActionsFor(session.status, session.orchestration?.pendingEvents ?? 0, session.resumable === true);
+  const actions = openViewActionsFor(session.status, session.orchestration?.pendingEvents ?? 0, session.resumable === true, session.restartable === true);
   return sessionMenuItems(actions, (action) => run(session, action), chords, shellDisabled);
 }
 
@@ -52,6 +54,7 @@ const LABEL: Record<SessionTileAction, string> = {
   search: 'Search history',
   shell: STRINGS.shell.open,
   rename: 'Rename…',
+  restart: STRINGS.restart.menu,
   end: 'End session…',
   delete: 'Archive session…',
   sendNow: SEND_NOW_LABEL,

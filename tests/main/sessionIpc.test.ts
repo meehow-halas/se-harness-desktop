@@ -3,6 +3,7 @@ import { IPC } from '../../src/shared/api';
 import { AttachManager, type AttachTarget, type PtyLike, type PtySpawnOptions } from '../../src/main/sessions/attach';
 import {
   registerSessionIpc,
+  toSessionDto,
   type OrchestrationIpcPort,
   type SessionIpcTarget,
   type SessionLookup,
@@ -24,6 +25,7 @@ interface Spawned {
 interface Calls {
   starts: { workspaceId: string; name?: string; cols: number; rows: number }[];
   ends: string[];
+  restarts: [string, { cols: number; rows: number }][];
   renames: [string, string][];
   visible: string[][];
   captures: string[];
@@ -31,7 +33,7 @@ interface Calls {
 }
 
 function harness(sessions: Record<string, Session>, attachTargets: Record<string, Promise<AttachTarget>>) {
-  const calls: Calls = { starts: [], ends: [], renames: [], visible: [], captures: [], jumps: [] };
+  const calls: Calls = { starts: [], ends: [], restarts: [], renames: [], visible: [], captures: [], jumps: [] };
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
   const listeners = new Map<string, (event: unknown, ...args: unknown[]) => void>();
   const target: SessionIpcTarget = {
@@ -80,6 +82,10 @@ function harness(sessions: Record<string, Session>, attachTargets: Record<string
     end: (id) => {
       calls.ends.push(id);
       return Promise.resolve(session(id, { status: 'exited', exitReason: 'killed', exitCode: null }));
+    },
+    restart: (id, size) => {
+      calls.restarts.push([id, size]);
+      return Promise.resolve(session(id, { agentSessionId: 'agent-1' }));
     },
     rename: (id, name) => {
       calls.renames.push([id, name]);
@@ -389,5 +395,34 @@ describe('session IPC: orchestration (016 D2, D6)', () => {
   it('a refused Send now rejects with the reason, so the window can show it', async () => {
     const h = harness({ refused: session('refused') }, {});
     await expect(h.invoke(IPC.sessionSendNow, 'refused')).rejects.toThrow('pane gone');
+  });
+});
+
+describe('session IPC: restart harness (087)', () => {
+  it('captures the screen, restarts at the given size and returns a restartable row', async () => {
+    const h = harness({ a: session('a', { agentSessionId: 'agent-1' }) }, {});
+    await expect(h.invoke(IPC.sessionRestart, 'a', 90, 20)).resolves.toMatchObject({ id: 'a', status: 'running', restartable: true });
+    expect(h.calls.captures).toEqual(['a']);
+    expect(h.calls.restarts).toEqual([['a', { cols: 90, rows: 20 }]]);
+  });
+
+  it.each([
+    ['empty id', ['', 80, 24]],
+    ['cols 0', ['a', 0, 24]],
+  ])('refuses bad input (%s)', async (_label, args) => {
+    const h = harness({ a: session('a') }, {});
+    await expect(h.invoke(IPC.sessionRestart, ...args)).rejects.toThrow();
+    expect(h.calls.restarts).toEqual([]);
+  });
+
+  it.each([
+    ['running with a stored id', {}, true],
+    ['running without a stored id', { agentSessionId: null }, false],
+    ['killed', { status: 'exited', exitReason: 'killed' }, false],
+    ['lost', { status: 'exited', exitReason: 'lost' }, false],
+    ['exited', { status: 'exited' }, false],
+    ['archived', { deletedAt: '2026-12-02T00:00:00.000Z' }, false],
+  ] as const)('restartable for a session %s: %s', (_label, overrides, expected) => {
+    expect(toSessionDto(session('a', { agentSessionId: 'agent-1', ...overrides })).restartable).toBe(expected);
   });
 });

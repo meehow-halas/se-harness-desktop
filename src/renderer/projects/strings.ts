@@ -1,3 +1,4 @@
+import { SESSION_NOT_RUNNING } from '../../shared/api';
 // UI text for the projects view, in one place (no i18n library in this project). Short, plain English.
 export const STRINGS = {
   canvasLabel: 'Workspace canvas',
@@ -385,5 +386,20 @@ export const STRINGS = {
         ? `Archived 1 oldest session in ${workspace} (limit ${limit})`
         : `Archived ${count} oldest sessions in ${workspace} (limit ${limit})`,
     showArchive: 'Show archive',
+  },
+  // Restart harness (087).
+  restart: {
+    menu: 'Restart harness…',
+    title: (name: string): string => `Restart harness in "${name}"?`,
+    body: 'This stops the harness and starts it again on the same conversation, so it loads the installed version. Anything it is doing now (a reply or a tool call) is interrupted.',
+    cancel: 'Cancel',
+    confirm: 'Restart harness',
+    restarting: 'Restarting…',
+    tryAgain: 'Try again',
+    stopFailed: (reason: string): string => `Could not restart the harness. ${reason}`,
+    startFailed: (reason: string): string => `Could not restart the harness: ${reason}. Use Resume to try again.`,
+    resumeKilledFailed: (reason: string): string => `Could not resume this session: ${reason}. Use Resume to try again.`,
+    notRunning: SESSION_NOT_RUNNING,
+    done: (name: string): string => `Harness restarted: ${name}`,
   },
 } as const;

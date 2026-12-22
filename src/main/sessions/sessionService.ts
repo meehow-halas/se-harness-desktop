@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
+import { SESSION_NOT_RUNNING } from '../../shared/api';
 import type { HarnessProfile } from '../harness/profiles';
 import type { TmuxGuard } from '../harness/service';
 import { compareVersions, OMP_SESSION_ID_VERSION } from '../harness/versions';
@@ -150,6 +151,13 @@ export class SessionService {
   private readonly resumedPanes = new Map<string, ResumedPane | null>();
   // When reconciliation first saw each running session's pane dead without an exit status (by session id).
   private readonly unsettledSince = new Map<string, number>();
+  // Restart harness (087): the call in flight per session, a count of restarts per session, the sessions being
+  // restarted, those whose harness is being stopped for it, and those whose new start failed.
+  private readonly restartRuns = new Map<string, Promise<Session>>();
+  private readonly restartCount = new Map<string, number>();
+  private readonly restarting = new Set<string>();
+  private readonly stoppingForRestart = new Set<string>();
+  private readonly failedStarts = new Set<string>();
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.now = deps.now ?? (() => new Date().toISOString());
@@ -306,7 +314,12 @@ export class SessionService {
   // End session: signals the harness process only. The tmux session and its dead pane stay (remain-on-exit).
   // SIGTERM, then SIGHUP, then SIGKILL, until the pane is dead; throws when it is still alive after all three.
   // The exit is recorded when the pane dies (pane-died event or reconciliation), as reason killed.
-  async end(id: string): Promise<Session> {
+  end(id: string): Promise<Session> {
+    return this.stop(id);
+  }
+
+  // `onSignal` runs once, right before the first signal: not at all when the harness had already ended by itself.
+  private async stop(id: string, onSignal?: () => void): Promise<Session> {
     const session = this.running(id);
     const panes = await this.deps.tmux.panes();
     // tmux did not answer: the session is not ended, and the caller must know that.
@@ -318,6 +331,7 @@ export class SessionService {
     }
     // The session may have ended while the pane list was read: then its pid may be gone or reused, so do nothing.
     if (this.require(id).status !== 'running') return this.require(id);
+    onSignal?.();
     this.deps.store.setKillRequested(id);
     const grace = this.deps.endGraceMs ?? END_GRACE_MS;
     const steps = [
@@ -354,6 +368,54 @@ export class SessionService {
     const run = this.startQueue.then(() => this.resumeOne(id, size));
     this.startQueue = run.catch(() => undefined);
     return run;
+  }
+
+  // Restart harness (087): stops the harness like End session and starts it again like Resume, as one queued step. A
+  // second call for a session whose restart is in flight gets the same result.
+  restart(id: string, size: { cols: number; rows: number }): Promise<Session> {
+    const inFlight = this.restartRuns.get(id);
+    if (inFlight) return inFlight;
+    const run = this.startQueue.then(() => this.restartOne(id, size)).finally(() => this.restartRuns.delete(id));
+    this.restartRuns.set(id, run);
+    this.startQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  // True while restart is stopping this session's harness: that end is not an event for its orchestrator (087).
+  isStoppingForRestart(id: string): boolean {
+    return this.stoppingForRestart.has(id);
+  }
+
+  private async restartOne(id: string, size: { cols: number; rows: number }): Promise<Session> {
+    const session = this.require(id);
+    if (session.deletedAt !== null) throw new Error('This session is archived and cannot be restarted.');
+    if (session.status !== 'running') throw new Error(SESSION_NOT_RUNNING);
+    if (session.agentSessionId === null) throw new Error('This session has no stored conversation to resume.');
+    this.restartCount.set(id, (this.restartCount.get(id) ?? 0) + 1);
+    this.restarting.add(id);
+    try {
+      let signalled = false;
+      let stopped: Session;
+      try {
+        stopped = await this.stop(id, () => {
+          signalled = true;
+          this.stoppingForRestart.add(id);
+        });
+      } finally {
+        this.stoppingForRestart.delete(id);
+      }
+      if (stopped.status === 'running') throw new Error('The process is still running, or tmux did not confirm that it stopped.');
+      if (!signalled) throw new Error(SESSION_NOT_RUNNING);
+      try {
+        return await this.resumeOne(id, size);
+      } catch (err) {
+        // The row stays `killed`, also when its tmux session was already removed: a `lost` one would resume on open.
+        this.failedStarts.add(id);
+        throw err;
+      }
+    } finally {
+      this.restarting.delete(id);
+    }
   }
 
   private async resumeOne(id: string, size: { cols: number; rows: number }): Promise<Session> {
@@ -418,6 +480,7 @@ export class SessionService {
     this.resumedPanes.set(session.tmuxName, null);
     this.resumedPanes.set(session.tmuxName, await this.newPane(session.tmuxName));
     this.deps.store.reopen(id);
+    this.failedStarts.delete(id);
     // Resumable sessions are Claude Code and omp (never status off, which is the cursor-agent child case): tracked.
     this.deps.status?.started?.(id, profile.builtIn, profile.provider, cwd, false);
     this.deps.status?.conversationResumed?.(id);
@@ -575,9 +638,11 @@ export class SessionService {
   async onViewClosed(id: string): Promise<Session | null> {
     const before = this.deps.store.get(id);
     if (!before || before.deletedAt !== null) return before;
+    const restarts = this.restartCount.get(id);
     const present = await this.deps.tmux.hasSession(before.tmuxName);
     // Unknown (tmux did not answer): change nothing.
-    if (present === null) return this.deps.store.get(id);
+    // A restart replaces the tmux session: an answer from before or during one says nothing about the new one (087).
+    if (present === null || this.restarting.has(id) || this.restartCount.get(id) !== restarts) return this.deps.store.get(id);
     // Re-read: events may have ended the session during the await; markGone works from the current row.
     const current = this.deps.store.get(id);
     if (current && current.deletedAt === null && !present) this.markGone(current);
@@ -618,7 +683,7 @@ export class SessionService {
   private markGone(session: Session): void {
     if (session.status === 'running') {
       this.endRow(session.id, { exitCode: null, exitReason: 'lost' });
-    } else if (session.exitReason !== 'lost') {
+    } else if (session.exitReason !== 'lost' && !this.restarting.has(session.id) && !this.failedStarts.has(session.id)) {
       this.deps.store.markLost(session.id, this.now());
     }
   }

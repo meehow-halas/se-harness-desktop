@@ -396,6 +396,20 @@ describe('child end (016): killed and lost children reach the orchestrator', () 
     expect(cmd.pending('orch')).toHaveLength(1);
   });
 
+  it('a child being stopped by Restart harness queues nothing, and its later end still does', async () => {
+    await linkedChild();
+    let restarting = true;
+    const cmd = new OrchestrationCommands({ ...portsWith(10), stoppingForRestart: (id) => restarting && id === 'child-1' });
+    endChild('child-1', 'killed', null);
+    cmd.childStatusChanged('child-1', 'idle');
+    cmd.childStatusChanged('child-1', 'error');
+    cmd.childEnded('child-1');
+    expect(cmd.pending('orch')).toEqual([]);
+    restarting = false;
+    cmd.childEnded('child-1');
+    expect(cmd.pending('orch')).toHaveLength(1);
+  });
+
   it('an end of a session that is not a child, or under a stopped orchestrator, queues nothing', async () => {
     const cmd = await linkedChild();
     endChild('child-1', 'killed', null);

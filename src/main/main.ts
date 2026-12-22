@@ -556,6 +556,7 @@ async function bootstrap(): Promise<void> {
     cursorHooksInstalled: (directory) => offerCursorHooks(directory).kind === 'unchanged',
     // The pending count is shown by the tiles: every queue change refreshes the session list.
     changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
+    stoppingForRestart: (sessionId) => sessions.isStoppingForRestart(sessionId),
   });
   const commands = orchestration;
   // Wake delivery (016): paste into an idle orchestrator with an empty input line; the pattern comes from each adapter file.

@@ -75,7 +75,7 @@ import { pendingNotices, sendFailedText } from '../sessions/orchestrationView';
 import { LostView } from '../sessions/LostView';
 import { useSessionResume } from '../sessions/useSessionResume';
 import { HistorySearchPanel } from '../sessions/HistorySearchPanel';
-import { ArchiveProjectDialog, ArchiveSessionDialog, DeleteProjectDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog } from '../sessions/SessionDialogs';
+import { ArchiveProjectDialog, ArchiveSessionDialog, DeleteProjectDialog, DeleteWorkspaceDialog, EndSessionDialog, NewSessionDialog, RenameSessionDialog, RestartSessionDialog } from '../sessions/SessionDialogs';
 import { ArchivedProjectsView } from './ArchivedProjectsView';
 import { CursorRemovalDialog, type CursorRemovalItem } from './CursorRemovalDialog';
 import { ProjectDetailsView, type DetailsTab } from './ProjectDetailsView';
@@ -185,6 +185,7 @@ type SessionDialog =
   | { kind: 'new'; workspace: WorkspaceDto }
   | { kind: 'rename'; session: SessionDto }
   | { kind: 'end'; session: SessionDto }
+  | { kind: 'restart'; session: SessionDto }
   | { kind: 'delete'; session: SessionDto }
   | null;
 
@@ -554,6 +555,16 @@ export function ProjectsView() {
     };
   }, []);
   const [sessionDialog, setSessionDialog] = useState<SessionDialog>(null);
+  // Restart harness (087): while the call is in flight the session is shown as it was (running), not as the ended one
+  // in between. The epoch remounts its open view, which then attaches to the new process.
+  const [restarting, setRestarting] = useState<SessionDto | null>(null);
+  // Read by the list load and the hook status listener, which outlive the render that set it.
+  const restartHeld = useRef<SessionDto | null>(null);
+  restartHeld.current = restarting;
+  const [restartEpochs, setRestartEpochs] = useState<Record<string, number>>({});
+  const [keepFocusId, setKeepFocusId] = useState<string | null>(null);
+  const [focusResumeId, setFocusResumeId] = useState<string | null>(null);
+  const resumeButton = useRef<HTMLButtonElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   // Search history of a session row in the tree that is not the open session (043): the open session does not change.
   const [searchTarget, setSearchTarget] = useState<SessionDto | null>(null);
@@ -1095,6 +1106,7 @@ export function ProjectsView() {
       resume.start(session.id);
     } else if (action === 'rename') setSessionDialog({ kind: 'rename', session });
     else if (action === 'delete') setSessionDialog({ kind: 'delete', session });
+    else if (action === 'restart') setSessionDialog({ kind: 'restart', session });
     else setSessionDialog({ kind: 'end', session });
   }
 
@@ -1533,6 +1545,18 @@ export function ProjectsView() {
       toasts.show({ text: `Could not resume the session: ${resume.state.reason}`, retry: null });
     }
   }, [resume.state]);
+  const restartFailure = openNow !== null ? resume.restartFailures[openNow.id] : undefined;
+  // Focus goes to Resume after a failed restart (087), a frame after the closing dialog has given focus back.
+  useEffect(() => {
+    if (focusResumeId === null || openNow?.id !== focusResumeId) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        resumeButton.current?.focus();
+        setFocusResumeId(null);
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusResumeId, openNow]);
   // Status summary (011): refreshed when a session's status changes and on each sessions reload.
   const [summary, setSummary] = useState<StatusSummaryDto | null>(null);
   // Cost per project, workspace, session (015): refreshed on each usage change pushed by the main process.
@@ -1571,6 +1595,8 @@ export function ProjectsView() {
       () => undefined,
     );
     const off = window.seh.sessions.onHookStatus((change) => {
+      // The harness that Restart harness stops may report its exit on the way (087).
+      if (change.status === 'exited' && restartHeld.current?.id === change.sessionId) return;
       setLiveStatus((prev) => ({ ...prev, [change.sessionId]: change.status }));
       setActivityAt((prev) => ({ ...prev, [change.sessionId]: Date.now() }));
       setStaleIds((prev) => (prev[change.sessionId] === (change.annotation !== null) ? prev : { ...prev, [change.sessionId]: change.annotation !== null }));
@@ -1643,7 +1669,10 @@ export function ProjectsView() {
     void (async () => {
       try {
         const lists: Record<string, SessionDto[]> = {};
-        for (const ws of workspaces) lists[ws.id] = await window.seh.sessions.list(ws.id);
+        for (const ws of workspaces) {
+          const list = await window.seh.sessions.list(ws.id);
+          lists[ws.id] = list.map((s) => (restartHeld.current?.id === s.id ? restartHeld.current : s));
+        }
         const ids = Object.values(lists).flatMap((list) => list.map((s) => s.id));
         const stored = ids.length > 0 ? await window.seh.sessions.thumbnails(ids) : {};
         if (cancelled) return;
@@ -2676,7 +2705,7 @@ export function ProjectsView() {
                   menu={openMenu}
                   label="Session actions"
                   items={sessionMenuItems(
-                    openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0, openNow.resumable === true),
+                    openViewActionsFor(openNow.status, openNow.orchestration?.pendingEvents ?? 0, openNow.resumable === true, openNow.restartable === true),
                     (action) => onTileAction(openNow, action),
                     { search: primaryChord('search', platform), delete: primaryChord('archiveSession', platform) },
                     !shellOk({ kind: 'session', id: openNow.id }),
@@ -2690,6 +2719,7 @@ export function ProjectsView() {
                     <>
                       {' '}
                       <Button
+                        ref={resumeButton}
                         type="button"
                         className="primary"
                         aria-busy={resumeBusy}
@@ -2704,7 +2734,14 @@ export function ProjectsView() {
               ) : null}
               {resumeFailure !== null ? (
                 <Banner tone="error" role="alert">
-                  {`Could not resume this session: ${resumeFailure.reason}. Opening the session again tries again.`}
+                  {openNow.status === 'killed'
+                    ? STRINGS.restart.resumeKilledFailed(resumeFailure.reason.replace(/\.+$/, ''))
+                    : `Could not resume this session: ${resumeFailure.reason}. Opening the session again tries again.`}
+                </Banner>
+              ) : null}
+              {restartFailure !== undefined && openNow.status !== 'running' ? (
+                <Banner tone="error" role="alert">
+                  {STRINGS.restart.startFailed(restartFailure)}
                 </Banner>
               ) : null}
               {(() => {
@@ -2739,8 +2776,11 @@ export function ProjectsView() {
                       ) : (
                         <TerminalView
                           ref={terminalRef}
-                          // A resume changes the status: the view remounts so it attaches to the new session.
-                          key={`${openSession.id}:${openNow.status}`}
+                          // A resume changes the status and a restart its epoch: the view remounts so it attaches to the new process.
+                          key={`${openSession.id}:${openNow.status}:${restartEpochs[openSession.id] ?? 0}`}
+                          hideExit={restarting?.id === openSession.id}
+                          keepFocus={keepFocusId === openSession.id}
+                          onAttached={() => setKeepFocusId(null)}
                           sessionId={openSession.id}
                           name={openSession.name}
                           screenReaderMode={screenReaderMode}
@@ -3177,6 +3217,35 @@ export function ProjectsView() {
             const target = rest[index] ?? rest[index - 1] ?? null;
             if (target) setDomFocus({ selector: `[data-session-id="${target.id}"] .session-tile__open`, nonce: Date.now() });
             else setFocusRequest({ id: deleted.workspaceId, nonce: nextFocusNonce() });
+          }}
+        />
+      ) : null}
+      {sessionDialog?.kind === 'restart' ? (
+        <RestartSessionDialog
+          session={sessionDialog.session}
+          running={(Object.values(sessionsByWorkspace).flat().find((s) => s.id === sessionDialog.session.id) ?? sessionDialog.session).status === 'running'}
+          onClose={() => setSessionDialog(null)}
+          onBusy={(busy) => {
+            const { session } = sessionDialog;
+            setRestarting(busy ? session : null);
+            if (busy) resume.setRestartFailure(session.id, null);
+            else setSessionsReload((n) => n + 1);
+          }}
+          onRestarted={(session) => {
+            setSessionDialog(null);
+            setRestartEpochs((prev) => ({ ...prev, [session.id]: (prev[session.id] ?? 0) + 1 }));
+            setSessionsByWorkspace((prev) => ({ ...prev, [session.workspaceId]: (prev[session.workspaceId] ?? []).map((s) => (s.id === session.id ? { ...s, ...session } : s)) }));
+            if (openSession?.id === session.id) setKeepFocusId(session.id);
+            setOpenSession((open) => (open?.id === session.id ? session : open));
+            setAnnouncement(STRINGS.restart.done(session.name));
+          }}
+          onStartFailed={(session, reason) => {
+            setSessionDialog(null);
+            resume.setRestartFailure(session.id, reason);
+            setSessionsByWorkspace((prev) => ({ ...prev, [session.workspaceId]: (prev[session.workspaceId] ?? []).map((s) => (s.id === session.id ? session : s)) }));
+            returnPan.current = null;
+            setOpenSession(session);
+            setFocusResumeId(session.id);
           }}
         />
       ) : null}
