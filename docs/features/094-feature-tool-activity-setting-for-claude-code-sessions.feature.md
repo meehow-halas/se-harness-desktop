@@ -56,14 +56,14 @@ Out of scope: Cursor sessions, per-session or per-profile values, a switch for f
 - Theme, Keyboard, Power, Canvas, Side pane and the hidden Files paths are still on General.
 - A value saved in a moved card before this task is shown on Sessions, and saving, validation and error messages of the moved cards work as before.
 - UX: the Tool activity card has a block "omp" and a block "Claude Code", each with its own segmented control under a distinct accessible name.
-- UX: under each control, without any interaction and whatever value is selected, Detailed, Concise (marked default) and Hidden are listed with what the session shows and a "Sets:" line ("nothing" / no `viewMode` for Detailed), in the wording of UX/UI decisions.
-- UX: the Claude Code block states that fullscreen (`CLAUDE_CODE_NO_FLICKER=1`) applies with every value, and names the two cases that keep the classic renderer.
-- UX: the card states that a value applies to new and resumed sessions, that running sessions do not change and that Cursor Agent sessions do not change; "Applies to omp sessions only" is gone.
+- UX: under each control, without any interaction and whatever value is selected, Detailed, Concise (marked default) and Hidden are listed with what the session shows and a "Sets:" line ("nothing" / no `viewMode` for Detailed), in the wording of UX/UI decisions; a Claude Code behaviour or shortcut sentence may instead be the observed text recorded in the feature log.
+- UX: the Claude Code block states that fullscreen (`CLAUDE_CODE_NO_FLICKER=1`) applies with every value, and names the two cases that keep the classic renderer, saying that the screen reader mode is Claude Code's own and not the Terminal card's setting.
+- UX: the card states that a value applies to new and resumed sessions, that running sessions do not change and that the setting does not affect Cursor Agent sessions; "Applies to omp sessions only" is gone.
 - UX: the value descriptions add no tab stop and are not part of a control's accessible description.
-- UX: at the narrowest supported window width all card text is readable, with no horizontal scroll or truncation.
-- UX: the descriptions stay visible while a value loads and after a read or save error, and a read or save error shows in the block of the control it belongs to.
-- UX: each shortcut and behaviour sentence for Claude Code matches what the live check observed.
-- UX: the Sessions page has the heading "Sessions" and, while its settings load or cannot be read, shows the same loading placeholder and error with Retry as General.
+- UX: in an 800 px wide window (220 px Settings sidebar included) all card text is readable, with no horizontal scroll or truncation.
+- UX: once the Sessions page has loaded, the descriptions stay visible while a control's value loads and after its read or save error; the error shows in that control's block, and the two Retry buttons have distinct accessible names.
+- UX: each Claude Code shortcut and behaviour sentence on the card matches the live-check observation recorded in the task's feature log.
+- UX: the Sessions page is at `#settings/sessions` with the heading "Sessions"; while its settings load or after that read fails it shows the same loading placeholder or error with Retry as General, and none of its four cards.
 
 ## Architectural decisions
 
@@ -76,20 +76,21 @@ Out of scope: Cursor sessions, per-session or per-profile values, a switch for f
 
 ## UX/UI decisions
 
-- **Sessions page.** Built like General: sidebar link with no extra decoration, `h2` "Sessions", cards in the requirement 10 order. Loading placeholder, read error with Retry and save error banner work as on General.
+- **Sessions page.** Route `#settings/sessions`. Built like General: sidebar link with no extra decoration, `h2` "Sessions", cards in the requirement 10 order. All four cards, Tool activity included, are inside the page load gate: while the page settings load, the loading placeholder stands in place of them; if the read fails, the error with Retry does; no card and no description shows then. The save error banner is below the cards, as on General.
 - **One Tool activity card, two blocks.** Heading "Tool activity", the intro, then block "omp" and block "Claude Code" (subheadings), then the Cursor note. Each block: segmented control (order Detailed, Concise, Hidden; default Concise), then the three value descriptions. The controls are named "Tool activity for omp" and "Tool activity for Claude Code".
-- **All descriptions visible.** A static description list per block (value name, behaviour, "Sets:" line), independent of the selection, so values can be compared before picking. No tooltip, disclosure or selected-item highlight. Keys and variables in `code`.
-- **Accessibility and layout.** Native headings and description list, not focusable. A control's description is the intro plus its own error, not the list. Text wraps; nothing is truncated. Existing text styles and colour tokens.
-- **States.** Each control loads, saves and reports its read or save error on its own, as in 088. Descriptions show in every state.
+- **All descriptions visible.** A static description list per block (value name, behaviour, "Sets:" line), independent of the selection, so values can be compared before picking. No tooltip, disclosure or selected-item highlight. Keys, variables, `/focus` and `verbose` in `code`.
+- **Accessibility and layout.** Native headings and description list, not focusable. A control's description is the intro plus its own error, not the list. Text wraps; nothing is truncated.
+- **Text styles** (existing tokens). Block subheading `h4`: `--text-group`. Value name (`dt`): `--text-emphasis`. Behaviour: `--text-body`. "Sets:" line: `--text-caption` in `--color-muted`, as `.help`; intro and notes use `.help`. `dd` has no indent; `--space-2` between values.
+- **States.** Once the page has loaded, each Tool activity control loads, saves and reports its read or save error on its own, inside its block, as in 088. Descriptions show in each of these control states. The two read-error buttons show "Retry" and are named "Retry Tool activity for omp" and "Retry Tool activity for Claude Code".
 - **Copy** (plain English constants; replaces the 088 help paragraph):
   - Intro: "How much new and resumed sessions show. Running sessions keep their current view."
   - omp, Detailed: "Your own omp display settings apply." / "Sets: nothing."
   - omp, Concise (default): "One row per tool call; thinking is hidden. Ctrl+O shows or hides tool details; Ctrl+T shows thinking." / "Sets: `display.toolActivity: concise`, `hideThinkingBlock: true`."
   - omp, Hidden: "No tool rows; thinking is hidden. Ctrl+O does not show tool rows; Ctrl+T shows thinking." / "Sets: `display.toolActivity: hidden`, `hideThinkingBlock: true`."
-  - Claude Code, Detailed: "Your own view settings apply, including a saved /focus." / "Sets: no `viewMode`."
-  - Claude Code, Concise (default): "Normal view with shortened tool output, also if you saved /focus or verbose. Ctrl+O opens the full transcript and back." / "Sets: `viewMode: \"default\"`."
+  - Claude Code, Detailed: "Your own view settings apply, including a saved `/focus`." / "Sets: no `viewMode`."
+  - Claude Code, Concise (default): "Normal view with shortened tool output, also if you saved `/focus` or `verbose`. Ctrl+O opens the full transcript and back." / "Sets: `viewMode: \"default\"`."
   - Claude Code, Hidden: "Focus view: your last prompt, a one-line summary of tool calls with edit counts, and the final response. Ctrl+O opens the full transcript and back." / "Sets: `viewMode: \"focus\"`."
-  - Under the Claude Code list: "Claude Code sessions run fullscreen with every value: the app sets `CLAUDE_CODE_NO_FLICKER=1`. Claude Code's screen reader mode and `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` keep the classic renderer."
-  - End of card: "Cursor Agent sessions do not change."
-- **Live check wins.** The Claude Code behaviour and shortcut sentences come from Claude Code's documentation, not from the app. If the live check differs, the card says what was observed.
+  - Under the Claude Code list: "Claude Code sessions run fullscreen with every value: the app sets `CLAUDE_CODE_NO_FLICKER=1`. Claude Code's own screen reader mode (not the Terminal card's setting) and `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` keep the classic renderer."
+  - End of card: "This setting does not affect Cursor Agent sessions."
+- **Live check wins.** The Claude Code behaviour and shortcut sentences come from Claude Code's documentation, not from the app. The live check records what it observed in the task's feature log. Where that differs, the card shows the observed text and this section is updated to it.
 - **Card scope.** Mouse, scrollbar, "Search history" and archive contents are in the user guide, not in the card.
