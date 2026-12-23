@@ -24,9 +24,11 @@ export interface SehDocDto {
 export type SehStatusDto =
   // `group` indexes the snapshot's groups.
   | { kind: 'group'; group: number; raw: string }
-  | { kind: 'unknown'; raw: string }
+  // `tracker`: the name is the tracker item's and matches no step (101).
+  | { kind: 'unknown'; raw: string; tracker?: boolean }
   | { kind: 'none' }
-  | { kind: 'tracker' }
+  // Kept in the tracker and not read (101).
+  | { kind: 'tracker'; reading: boolean }
   | { kind: 'unreadable' };
 
 export interface SehTaskDto {
@@ -38,14 +40,65 @@ export interface SehTaskDto {
   // The task's own seh worktree, when its files come from there.
   worktree: { branch: string } | null;
   // The bound tracker item. `url` is null when the config gives none.
-  tracker: { key: string; name: SehTrackerName; url: string | null } | null;
+  tracker: SehTaskTrackerDto | null;
+  // Opened by its tracker key, with no local file (101).
+  byKey: boolean;
   docs: Record<SehDocKind, SehDocDto>;
   // seh's own gates, mirrored so an action can be disabled with its reason (100); seh still enforces them.
   // The spec has `ui: true`, the Designer is enabled and there is no UX/UI decisions section.
   needsDesign: boolean;
   // The `depends` entries whose status is readable and not done.
   unmetDepends: string[];
+  // Those whose status cannot be read: they disable nothing and are named (101).
+  unreadDepends: string[];
+  // Those whose status is the tracker's: they are read beside the task (101).
+  trackerDepends: string[];
 }
+
+// What the tracker's item holds (101). A part is null when it was not read.
+export interface SehTrackerContentDto {
+  summary: string;
+  status: string;
+  spec: string | null;
+  prompt: string | null;
+  log: string | null;
+}
+
+export interface SehTrackerReadDto {
+  reading: boolean;
+  // When `content` was read.
+  readAt: string | null;
+  failure: SehTrackerFailure | null;
+  content: SehTrackerContentDto | null;
+}
+
+export interface SehTaskTrackerDto {
+  key: string;
+  name: SehTrackerName;
+  url: string | null;
+  // Which parts and the status the tracker stores (`agents.tracker.write`).
+  writes: { spec: boolean; prompt: boolean; log: boolean; status: boolean };
+  // Reads the app makes by itself: only what the tracker stores.
+  read: SehTrackerReadDto;
+  // Reads the user asked for ("Show item", "Open <KEY>"): every part.
+  item: SehTrackerReadDto;
+}
+
+export interface SehTrackerDto {
+  name: SehTrackerName;
+  consent: 'allowed' | 'needed' | 'changed';
+  // For the consent banner: `.seh/scripts/jira get`, and where it runs.
+  command: string;
+  directory: string;
+  // A spec, prompt, log or status action is on.
+  always: boolean;
+  // `.seh/scripts` relative to the view's directory.
+  scripts: string;
+  // The source of the key form.
+  keyPattern: string;
+}
+
+export type SehOpenKeyResult = { ok: true; taskKey: string } | { ok: false; failure: SehTrackerFailure };
 
 export type SehSnapshotDto =
   | { state: 'none' }
@@ -62,6 +115,8 @@ export type SehSnapshotDto =
       configError: string | null;
       // Task folders that exist but cannot be read.
       folderErrors: { path: string; reason: string }[];
+      // null without a configured tracker (101).
+      tracker: SehTrackerDto | null;
       // True when no active task folder could be read.
       unreadable: boolean;
     };
@@ -96,4 +151,25 @@ export interface SehTasksApi {
   watch(scope: ShellScopeDto): Promise<void>;
   unwatch(scope: ShellScopeDto): Promise<void>;
   onChanged(listener: (event: SehTasksChangedEvent) => void): () => void;
+  // Tracker reads (101). The panel opened or "Refresh tasks": what needs the tracker is read in the background.
+  trackerRefresh(scope: ShellScopeDto): Promise<void>;
+  // The panel closed: calls not started are dropped.
+  trackerClose(scope: ShellScopeDto): Promise<void>;
+  // A task was opened: it goes first.
+  trackerRead(scope: ShellScopeDto, taskKey: string): Promise<void>;
+  trackerAllow(scope: ShellScopeDto): Promise<void>;
+  trackerWithdraw(scope: ShellScopeDto): Promise<void>;
+  // `label`: the clicked control's text, passed on as the user's request.
+  trackerShow(scope: ShellScopeDto, taskKey: string, label: string): Promise<void>;
+  trackerOpenKey(scope: ShellScopeDto, key: string, label: string): Promise<SehOpenKeyResult>;
+  trackerRemoveKey(scope: ShellScopeDto, key: string): Promise<void>;
+  trackerRestoreKey(scope: ShellScopeDto, key: string): Promise<void>;
+}
+
+// Why a tracker read failed (101). `line`: the script's own line, else the exit or system error code. `program`: the missing program.
+export type SehTrackerFailureKind = 'consent' | 'credentials' | 'network' | 'script-missing' | 'refused' | 'program' | 'not-found' | 'timeout' | 'other';
+export interface SehTrackerFailure {
+  kind: SehTrackerFailureKind;
+  line: string | null;
+  program: string | null;
 }

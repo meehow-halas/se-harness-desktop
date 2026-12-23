@@ -8,6 +8,7 @@ import { registerSehTasksIpc } from '../../src/main/seh/ipc';
 import type { IpcHandleTarget } from '../../src/main/ipc';
 import { insertText } from '../../src/renderer/files/filesModel';
 import { ProjectsView } from '../../src/renderer/projects/ProjectsView';
+import { memoryStore, trackerService } from '../fixtures/sehTracker';
 import { layoutKey, type PaneKind } from '../../src/renderer/shells/sessionLayout';
 import { ToastProvider } from '../../src/renderer/ui/Toasts';
 import { IPC, type ProjectDto, type SessionDto, type SessionStartDto, type WorkspaceDto } from '../../src/shared/api';
@@ -54,6 +55,7 @@ function stubSeh(): unknown {
     sessionsOf: () => taskSessions,
     workspacesOf: (scope) => (scope.kind === 'session' ? [] : spaces.map((w) => ({ id: w.id, name: w.name, directory: cwd }))),
     send: (event) => listeners.forEach((l) => l(event)),
+    tracker: trackerService(memoryStore().settings).service,
   });
   const call = (channel: string) => async (...args: unknown[]) => main.get(channel)?.(undefined, ...args);
   const handlers: Record<string, Record<string, unknown>> = {

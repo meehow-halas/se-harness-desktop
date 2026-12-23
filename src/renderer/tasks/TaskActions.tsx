@@ -5,7 +5,7 @@ import { Button } from '../ui/Button';
 import { Menu, useMenu } from '../ui/Menu';
 import { SplitButton } from '../ui/SplitButton';
 import type { SehTaskContextState } from './useSehTasks';
-import { noPrompt, reasonLines, taskActions, type TaskMode } from './taskRules';
+import { isFinished, noPrompt, reasonLines, taskActions, type TaskMode } from './taskRules';
 
 // The action row of a task's document header (100): the seh actions, "Insert prompt" (session view) and "Sessions: N".
 
@@ -26,10 +26,13 @@ interface Props {
   starting: boolean;
   onRun(run: TaskRun): void;
   onInsertPrompt(): void;
+  // "Show <tracker> item" and "Remove from list" (101); absent where they do not apply.
+  onShowItem?: { label: string; run(opener: HTMLElement): void };
+  onRemove?(): void;
   onOpenSession(session: SehTaskSessionDto): void;
 }
 
-export function TaskActions({ task, configUnreadable, context: { context, failed }, session, starting, onRun, onInsertPrompt, onOpenSession }: Props) {
+export function TaskActions({ task, configUnreadable, context: { context, failed }, session, starting, onRun, onInsertPrompt, onShowItem, onRemove, onOpenSession }: Props) {
   const id = useId();
   const workspaceMenu = useMenu();
   const sessionMenu = useMenu();
@@ -47,7 +50,8 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
     const index = lines.findIndex((l) => l.text === text);
     return index < 0 ? undefined : `${id}-${index}`;
   };
-  const sessions = context?.sessions.filter((s) => s.taskKey === task.key) ?? [];
+  // A task opened by key that got local files keeps the sessions linked to its key.
+  const sessions = context?.sessions.filter((s) => s.taskKey === task.key || s.taskKey === task.tracker?.key) ?? [];
 
   function choose(skill: SehSkill, mode: TaskMode, opener: HTMLElement, group: HTMLElement): void {
     if (session !== null) onRun({ task, skill, mode, workspaceId: null });
@@ -58,7 +62,8 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
     }
   }
 
-  if (actions.length === 0 && none === null && insert === null && sessions.length === 0) return null;
+  const unchecked = isFinished(task) ? [] : task.unreadDepends;
+  if (actions.length === 0 && none === null && insert === null && sessions.length === 0 && !onShowItem && !onRemove && unchecked.length === 0) return null;
   return (
     <div className="tasks-actions">
       <div className="tasks-actions__row">
@@ -83,6 +88,16 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
             {insert.label}
           </Button>
         )}
+        {onShowItem === undefined ? null : (
+          <Button type="button" compact data-action="show-item" onPress={(e) => onShowItem.run(e.target as HTMLElement)}>
+            {onShowItem.label}
+          </Button>
+        )}
+        {onRemove === undefined ? null : (
+          <Button type="button" compact onPress={onRemove}>
+            {STRINGS.tasks.removeFromList}
+          </Button>
+        )}
         {sessions.length === 0 ? null : (
           <Button
             type="button"
@@ -103,6 +118,7 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
           {line}
         </p>
       ))}
+      {unchecked.length === 0 ? null : <p className="tasks-actions__reason">{STRINGS.tasks.couldNotCheck(unchecked)}</p>}
       <Menu
         menu={workspaceMenu}
         label={STRINGS.tasks.newSessionIn}

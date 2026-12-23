@@ -5,7 +5,18 @@ import { STRINGS } from '../projects/strings';
 
 export type TaskRow =
   | { type: 'group'; id: string; group: string; label: string; count: number; open: boolean }
-  | { type: 'task'; id: string; group: string | null; task: SehTaskDto };
+  | { type: 'task'; id: string; group: string | null; task: SehTaskDto }
+  // "Open <KEY> from <tracker>": the search text is a key no listed task has (101).
+  | { type: 'open'; id: string; key: string };
+
+export const OPEN_ROW_ID = 'open';
+
+export function openKeyOf(snapshot: Snapshot, search: string): string | null {
+  const key = search.trim();
+  const tracker = snapshot.tracker;
+  if (tracker === null || !new RegExp(tracker.keyPattern).test(key)) return null;
+  return snapshot.tasks.some((t) => t.key === key || t.tracker?.key === key) ? null : key;
+}
 
 export const UNMATCHED_GROUP = 'unmatched';
 export const ARCHIVED_GROUP = 'archived';
@@ -24,7 +35,12 @@ export function taskGroup(task: SehTaskDto): string {
 
 export function matches(task: SehTaskDto, search: string): boolean {
   const query = search.trim().toLowerCase();
-  return query === '' || task.key.toLowerCase().includes(query) || (task.title ?? '').toLowerCase().includes(query);
+  return (
+    query === '' ||
+    task.key.toLowerCase().includes(query) ||
+    (task.title ?? '').toLowerCase().includes(query) ||
+    (task.tracker?.key ?? '').toLowerCase().includes(query)
+  );
 }
 
 export function rowId(key: string): string {
@@ -41,21 +57,23 @@ export function taskRows(
 ): TaskRow[] {
   const found = snapshot.tasks.filter((t) => matches(t, search));
   const taskRow = (task: SehTaskDto, group: string | null): TaskRow => ({ type: 'task', id: rowId(task.key), group, task });
+  const key = openKeyOf(snapshot, search);
+  const open: TaskRow[] = key === null ? [] : [{ type: 'open', id: OPEN_ROW_ID, key }];
   // An unreadable config gives no status strings: one flat list.
-  if (snapshot.groups.length === 0) return found.map((t) => taskRow(t, null));
+  if (snapshot.groups.length === 0) return [...open, ...found.map((t) => taskRow(t, null))];
   const searching = search.trim() !== '';
   const groups = [
     ...snapshot.groups.map((label, i) => ({ group: `step:${i}`, label })),
     { group: UNMATCHED_GROUP, label: STRINGS.tasks.unmatched },
     { group: ARCHIVED_GROUP, label: STRINGS.tasks.archived },
   ];
-  return groups.flatMap(({ group, label }): TaskRow[] => {
+  return [...open, ...groups.flatMap(({ group, label }): TaskRow[] => {
     const tasks = found.filter((t) => taskGroup(t) === group);
     if (tasks.length === 0) return [];
     const open = searching ? closedInSearch[group] !== true : (opened[group] ?? startsOpen(group));
     const header: TaskRow = { type: 'group', id: `group:${group}`, group, label, count: tasks.length, open };
     return open ? [header, ...tasks.map((t) => taskRow(t, group))] : [header];
-  });
+  })];
 }
 
 function statusChip(task: SehTaskDto): string | null {
@@ -64,7 +82,7 @@ function statusChip(task: SehTaskDto): string | null {
   // A matched active task has its status in the group header.
   if (status.kind === 'group') return task.archived ? status.raw : null;
   if (status.kind === 'unknown') return status.raw;
-  if (status.kind === 'tracker') return STRINGS.tasks.statusInTracker(task.tracker?.name ?? '');
+  if (status.kind === 'tracker') return status.reading ? STRINGS.tasks.statusReading : STRINGS.tasks.statusNotRead;
   return STRINGS.tasks.noStatus;
 }
 
@@ -72,6 +90,7 @@ export function rowChips(task: SehTaskDto, openSessions = 0): string[] {
   const chips: string[] = [];
   if (task.worktree !== null) chips.push(STRINGS.tasks.worktreeChip);
   if (task.tracker !== null && task.tracker.key !== task.key) chips.push(task.tracker.key);
+  if (task.byKey) chips.push(STRINGS.tasks.byKeyChip);
   const status = statusChip(task);
   if (status !== null) chips.push(status);
   if (openSessions > 0) chips.push(STRINGS.tasks.sessions(openSessions));

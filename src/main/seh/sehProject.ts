@@ -1,15 +1,18 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { SehDocDto, SehDocKind, SehSnapshotDto, SehStatusDto, SehTaskDto, SehTrackerName } from '../../shared/sehTasks';
+import type { SehDocDto, SehDocKind, SehSnapshotDto, SehStatusDto, SehTaskDto, SehTaskTrackerDto, SehTrackerName, SehTrackerReadDto } from '../../shared/sehTasks';
 import { relativeUnder } from '../../shared/revealPath';
 import { parseWorktreePorcelain } from '../../shared/worktrees';
 import { runGit } from '../changes/gitChanges';
 
-// Reads a seh project (099): the config, the task files and the task worktrees. Read-only; no `.seh` script runs.
+// Reads a seh project (099): the config, the task files and the task worktrees. Read-only; no `.seh` script runs here.
+// What the tracker holds (101) comes from the given source.
 
 const CONFIG = 'harness.config.json';
 const LOCAL_CONFIG = 'harness.config.local.json';
 const STEPS = ['todo', 'in progress', 'implemented', 'in review', 'done'] as const;
+// The same steps in `agents.tracker.statuses`.
+const TRACKER_STEPS = ['todo', 'inProgress', 'codeReview', 'inReview', 'done'] as const;
 const TRACKER_STEP_KINDS = { spec: 'spec', prompt: 'prompt', log: 'log' } as const;
 
 const FOLDERS: Record<SehDocKind, { dir: string; suffix: string }> = {
@@ -118,37 +121,59 @@ function merge(base: unknown, over: unknown): unknown {
   return out;
 }
 
-interface SehConfig {
+export interface SehTrackerConfig {
+  name: SehTrackerName;
+  script: 'jira' | 'ado';
+  writes: SehTaskTrackerDto['writes'];
+  key: RegExp;
+  url(key: string): string | null;
+  // The tracker's status names in step order; '' for an unmapped step.
+  statuses: string[];
+  blocker: string;
+  // What consent is tied to: kind, address and user.
+  address: string[];
+}
+
+export interface SehConfig {
   groups: string[];
   prefix: string;
   designer: boolean;
-  tracker: { name: SehTrackerName; write: Json; key: RegExp; url(key: string): string | null } | null;
+  tracker: SehTrackerConfig | null;
 }
+
+export const writesAny = (writes: SehTaskTrackerDto['writes']): boolean => writes.spec || writes.prompt || writes.log || writes.status;
 
 function trackerOf(value: unknown): SehConfig['tracker'] {
   if (!isObject(value)) return null;
   const write = isObject(value.write) ? value.write : {};
+  const mapped = isObject(value.statuses) ? value.statuses : {};
+  const writes = { spec: write.spec === true, prompt: write.prompt === true, log: write.log === true, status: write.status === true };
+  const shared = { writes, statuses: TRACKER_STEPS.map((step) => str(mapped[step])), blocker: str(mapped.blocker) };
   const slashless = (v: unknown): string => str(v).replace(/\/+$/, '');
   if (value.kind === 'ado') {
     const org = slashless(value.organizationUrl);
     const project = str(value.project);
     return {
+      ...shared,
       name: 'Azure DevOps',
-      write,
+      script: 'ado',
+      address: ['ado', org, project, str(value.user)],
       key: /^\d+$/,
       url: (key) => (/^https?:\/\//.test(org) && project !== '' ? `${org}/${encodeURIComponent(project)}/_workitems/edit/${encodeURIComponent(key)}` : null),
     };
   }
   const base = slashless(value.url);
   return {
+    ...shared,
     name: 'Jira',
-    write,
+    script: 'jira',
+    address: ['jira', base, str(value.user)],
     key: /^[A-Z][A-Z0-9_]*-\d+$/,
     url: (key) => (/^https?:\/\//.test(base) ? `${base}/browse/${encodeURIComponent(key)}` : null),
   };
 }
 
-async function readConfig(root: string): Promise<SehConfig> {
+export async function readSehConfig(root: string): Promise<SehConfig> {
   const read = async (name: string): Promise<unknown> => {
     try {
       return JSON.parse(await readFile(path.join(root, name), 'utf8')) as unknown;
@@ -243,13 +268,34 @@ export function isTaskKey(task: SehTaskDto, name: string): boolean {
 }
 
 // A dependency blocks only when its status is readable: unknown entries and statuses kept elsewhere do not.
-function isUnmet(dependency: SehTaskDto | undefined): boolean {
-  if (dependency === undefined || dependency.archived) return false;
+function localState(dependency: SehTaskDto | undefined): 'done' | 'unmet' | 'unread' {
+  if (dependency === undefined) return 'unread';
+  if (dependency.archived) return 'done';
   const { status } = dependency;
-  return status.kind === 'unknown' || (status.kind === 'group' && status.group !== STEPS.length - 1);
+  if (status.kind === 'group') return status.group === STEPS.length - 1 ? 'done' : 'unmet';
+  return status.kind === 'unknown' ? 'unmet' : 'unread';
 }
 
-export async function readSehSnapshot(directory: string): Promise<SehSnapshotDto> {
+// What the app holds of a tracker item (101). Kept in memory by its owner.
+export interface TrackerSource {
+  // The keys opened by key in this seh directory.
+  keys: string[];
+  read(key: string): SehTrackerReadDto;
+  item(key: string): SehTrackerReadDto;
+}
+
+export const NOT_READ: SehTrackerReadDto = { reading: false, readAt: null, failure: null, content: null };
+const NO_SOURCE: TrackerSource = { keys: [], read: () => NOT_READ, item: () => NOT_READ };
+
+// The newer of the two reads of an item.
+function latest(tracker: SehTaskTrackerDto): SehTrackerReadDto['content'] {
+  const { read, item } = tracker;
+  return (item.readAt ?? '') > (read.readAt ?? '') ? (item.content ?? read.content) : (read.content ?? item.content);
+}
+
+export type TrackerSourceOf = (root: string, config: SehTrackerConfig) => Promise<TrackerSource>;
+
+export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourceOf): Promise<SehSnapshotDto> {
   const location = await locateSeh(directory);
   const root = location.root;
   if (root === null) return { state: 'none' };
@@ -257,7 +303,7 @@ export async function readSehSnapshot(directory: string): Promise<SehSnapshotDto
   let config: SehConfig | null = null;
   let configError: string | null = null;
   try {
-    config = await readConfig(root);
+    config = await readSehConfig(root);
   } catch (err) {
     configError = messageOf(err);
   }
@@ -285,6 +331,20 @@ export async function readSehSnapshot(directory: string): Promise<SehSnapshotDto
     };
   };
 
+  const tracker = config?.tracker ?? null;
+  const source = tracker === null || sourceOf === undefined ? NO_SOURCE : await sourceOf(root, tracker);
+  const trackerDto = (key: string): SehTaskTrackerDto | null =>
+    tracker === null ? null : { key, name: tracker.name, url: tracker.url(key), writes: tracker.writes, read: source.read(key), item: source.item(key) };
+  const trackerStatus = (item: SehTaskTrackerDto): SehStatusDto => {
+    const raw = latest(item)?.status ?? '';
+    if (raw === '') return { kind: 'tracker', reading: item.read.reading || item.item.reading };
+    // Two steps with one name: the earlier step.
+    const group = tracker?.statuses.indexOf(raw) ?? -1;
+    return group >= 0 ? { kind: 'group', group, raw } : { kind: 'unknown', raw, tracker: true };
+  };
+  // A task whose status is the tracker's, for `depends`.
+  const heldThere = new Set<SehTaskDto>();
+
   const tasks: SehTaskDto[] = [];
   const depends = new Map<SehTaskDto, string[]>();
   for (const key of names) {
@@ -302,10 +362,11 @@ export async function readSehSnapshot(directory: string): Promise<SehSnapshotDto
       }
     }
 
-    const tracker = config?.tracker ?? null;
     const held = spec === null ? '' : frontmatter(spec, 'tracker');
-    const itemKey = tracker === null ? null : held || (tracker.key.test(key) ? key : null);
-    const kept = (part: string): boolean => itemKey !== null && tracker?.write[part] === true;
+    // A key that does not have the tracker's form names no item: nothing is read for it.
+    const itemKey = tracker === null ? null : held ? (tracker.key.test(held) ? held : null) : tracker.key.test(key) ? key : null;
+    const item = itemKey === null ? null : trackerDto(itemKey);
+    const kept = (part: keyof SehTaskTrackerDto['writes']): boolean => item !== null && item.writes[part];
 
     const raw = spec === null ? '' : frontmatter(spec, 'status');
     let status: SehStatusDto;
@@ -313,7 +374,7 @@ export async function readSehSnapshot(directory: string): Promise<SehSnapshotDto
     if (specUnreadable) status = { kind: 'unreadable' };
     else if (group >= 0) status = { kind: 'group', group, raw };
     else if (raw !== '') status = { kind: 'unknown', raw };
-    else status = kept('status') ? { kind: 'tracker' } : { kind: 'none' };
+    else status = item !== null && kept('status') ? trackerStatus(item) : { kind: 'none' };
 
     const docs = {} as Record<SehDocKind, SehDocDto>;
     for (const kind of TASK_KINDS) {
@@ -325,23 +386,68 @@ export async function readSehSnapshot(directory: string): Promise<SehSnapshotDto
     }
     docs.tests = docOf(files.tests.get(key) ?? (itemKey === null ? undefined : files.tests.get(itemKey)), 'missing');
 
+    // A spec kept in the tracker is its text there once read; the local stub keeps `ui` and `depends`.
+    const remote = docs.spec.state === 'tracker' ? (item === null ? '' : (latest(item)?.spec ?? '')) : '';
+    const text = docs.spec.state === 'file' ? (spec ?? '') : remote;
+    const ui = [spec ?? '', remote].some((s) => frontmatter(s, 'ui') === 'true');
     const task: SehTaskDto = {
       key,
-      title: (spec === null ? '' : frontmatter(spec, 'title')) || null,
+      title: (spec === null ? '' : frontmatter(spec, 'title')) || (item === null ? '' : (latest(item)?.summary ?? '')) || null,
       status,
       archived: present.every((f) => f.archived),
       worktree: tree ? { branch: tree.worktree.branch } : null,
-      tracker: itemKey === null || tracker === null ? null : { key: itemKey, name: tracker.name, url: tracker.url(itemKey) },
+      tracker: item,
+      byKey: false,
       docs,
-      // A spec kept in the tracker is not readable here, so it blocks nothing.
-      needsDesign: docs.spec.state === 'file' && spec !== null && config?.designer === true && frontmatter(spec, 'ui') === 'true' && !UX_SECTION.test(spec),
+      needsDesign: text !== '' && config?.designer === true && ui && !UX_SECTION.test(text),
       unmetDepends: [],
+      unreadDepends: [],
+      trackerDepends: [],
     };
     tasks.push(task);
-    if (spec !== null) depends.set(task, frontmatterList(spec, 'depends'));
+    if (raw === '' && kept('status')) heldThere.add(task);
+    depends.set(task, [...new Set([...frontmatterList(spec ?? '', 'depends'), ...frontmatterList(remote, 'depends')])]);
   }
-  for (const [task, entries] of depends) task.unmetDepends = entries.filter((entry) => isUnmet(tasks.find((t) => isTaskKey(t, entry))));
+  // Keys opened by key: one entry each, unless a local task holds the key.
+  for (const key of source.keys) {
+    if (tracker === null || !tracker.key.test(key) || tasks.some((t) => isTaskKey(t, key))) continue;
+    const item = trackerDto(key) as SehTaskTrackerDto;
+    const content = latest(item);
+    const spec = (item.writes.spec ? item.read.content?.spec : null) ?? item.item.content?.spec ?? '';
+    const none: SehDocDto = { state: 'tracker', path: null, absolutePath: null };
+    const task: SehTaskDto = {
+      key,
+      title: content?.summary || null,
+      status: trackerStatus(item),
+      archived: false,
+      worktree: null,
+      tracker: item,
+      byKey: true,
+      docs: { spec: none, prompt: none, log: none, tests: { state: 'missing', path: null, absolutePath: null } },
+      needsDesign: config?.designer === true && frontmatter(spec, 'ui') === 'true' && !UX_SECTION.test(spec),
+      unmetDepends: [],
+      unreadDepends: [],
+      trackerDepends: [],
+    };
+    tasks.push(task);
+    heldThere.add(task);
+    depends.set(task, frontmatterList(spec, 'depends'));
+  }
+  for (const [task, entries] of depends) {
+    for (const entry of entries) {
+      const found = tasks.find((t) => isTaskKey(t, entry));
+      const key = found === undefined ? (tracker?.key.test(entry) ? entry : null) : heldThere.has(found) && !found.archived ? (found.tracker?.key ?? null) : null;
+      let state = localState(found);
+      if (key !== null) {
+        task.trackerDepends.push(key);
+        const status = source.read(key).content?.status ?? '';
+        state = status === '' || !tracker?.blocker ? 'unread' : status === tracker.blocker ? 'done' : 'unmet';
+      }
+      if (state === 'unmet') task.unmetDepends.push(entry);
+      else if (state === 'unread') task.unreadDepends.push(entry);
+    }
+  }
   tasks.sort((a, b) => b.key.localeCompare(a.key, 'en', { numeric: true }));
 
-  return { state: 'ok', root, prefix: config?.prefix ?? '', groups: config?.groups ?? [], tasks, configError, folderErrors, unreadable: own.readable === 0 };
+  return { state: 'ok', root, prefix: config?.prefix ?? '', groups: config?.groups ?? [], tasks, configError, folderErrors, tracker: null, unreadable: own.readable === 0 };
 }

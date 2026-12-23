@@ -1,5 +1,6 @@
 import type { SehSkill, SehTaskDto } from '../../shared/sehTasks';
 import { STRINGS } from '../projects/strings';
+import { trackerPart } from './trackerModel';
 
 // The seh actions of a task (100): which ones its status gives, why one is disabled, and the command each inserts. Pure.
 // The gates mirror seh's own; seh still enforces them.
@@ -32,8 +33,18 @@ export interface ActionPlace {
   starting: boolean;
 }
 
-export const noPrompt = (task: SehTaskDto): DisabledReason | null =>
-  task.docs.prompt.state === 'file' ? null : { kind: 'prompt', text: STRINGS.tasks.noPromptFile };
+// A prompt kept in the tracker counts unless it was read and is empty (101).
+export function hasPrompt(task: SehTaskDto): boolean {
+  const { state } = task.docs.prompt;
+  return state === 'file' || (state === 'tracker' && task.tracker?.writes.prompt === true && trackerPart(task, 'prompt') !== '');
+}
+
+export const noPrompt = (task: SehTaskDto): DisabledReason | null => (hasPrompt(task) ? null : { kind: 'prompt', text: STRINGS.tasks.noPromptFile });
+
+// A tracker item with a status seh does not map, or without a spec yet: seh finds the stage itself (101).
+function runOnly(task: SehTaskDto): boolean {
+  return (task.status.kind === 'unknown' && task.status.tracker === true) || (task.docs.spec.state === 'tracker' && trackerPart(task, 'spec') === '');
+}
 
 export function isFinished(task: SehTaskDto): boolean {
   return task.archived || (task.status.kind === 'group' && task.status.group === DONE_STEP);
@@ -45,7 +56,7 @@ function whyNone(task: SehTaskDto, configUnreadable: boolean): string | null {
   if (configUnreadable) return text.config;
   if (task.docs.spec.state === 'missing' && task.status.kind !== 'unreadable') return text.spec;
   if (task.status.kind === 'unreadable') return text.unreadable;
-  if (task.status.kind === 'unknown') return text.unknown(task.status.raw);
+  if (task.status.kind === 'unknown' && task.status.tracker !== true) return text.unknown(task.status.raw);
   return task.status.kind === 'none' ? text.none : null;
 }
 
@@ -54,7 +65,7 @@ export function taskActions(task: SehTaskDto, configUnreadable: boolean, place: 
   const none = whyNone(task, configUnreadable);
   if (none !== null) return { actions: [], none };
   // A status kept in the tracker is not known here: runit finds the stage itself.
-  const skills = task.status.kind === 'group' ? STEP_SKILLS[task.status.group] : (['runit'] as const);
+  const skills = task.status.kind === 'group' && !runOnly(task) ? STEP_SKILLS[task.status.group] : (['runit'] as const);
   const reasonFor = (skill: SehSkill): DisabledReason | null => {
     if (place.ended) return { kind: 'ended', text: STRINGS.tasks.sessionEnded };
     if (place.noWorkspace !== null) return { kind: 'workspace', text: place.noWorkspace };

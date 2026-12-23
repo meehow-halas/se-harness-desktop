@@ -2,13 +2,14 @@ import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { IPC, type FilePreviewDto } from '../../shared/api';
 import { relativeUnder } from '../../shared/revealPath';
-import type { SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
+import type { SehOpenKeyResult, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
 import { readPreview } from '../files/preview';
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope, shellKey } from '../shells/ipc';
 import type { ShellScope } from '../shells/shellService';
 import { DOC_PATH, locateSeh, readSehRepo, readSehSnapshot } from './sehProject';
 import { SehWatches } from './sehWatch';
+import type { TrackerService } from './trackerService';
 
 export interface SehTasksIpcDeps {
   // The scope's working directory (the same rule as Files). null: the scope has no directory.
@@ -18,12 +19,17 @@ export interface SehTasksIpcDeps {
   // The workspaces a new session can start in from this view, with their directories (100).
   workspacesOf(scope: ShellScope): { id: string; name: string; directory: string | null }[];
   send(event: SehTasksChangedEvent): void;
+  // Tracker reads (101); absent: nothing is read from a tracker.
+  tracker?: TrackerService;
 }
 
 // The seh Tasks pane (099): read-only. A document is read only from a task folder of the scope's seh project or of one
 // of its task worktrees.
 export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps): void {
-  const watches = new SehWatches((scopeKey) => deps.send({ scopeKey }));
+  const watches = new SehWatches((scopeKey) => {
+    void deps.tracker?.configChanged(scopeKey).catch(() => undefined);
+    deps.send({ scopeKey });
+  });
   const directoryOf = (scopeValue: unknown): { key: string; directory: string | null } => {
     const scope = parseShellScope(scopeValue);
     return { key: shellKey(scope), directory: deps.rootFor(scope) };
@@ -35,7 +41,8 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
   });
   ipc.handle(IPC.sehTasksList, async (_e, scopeValue: unknown): Promise<SehSnapshotDto> => {
     const { directory } = directoryOf(scopeValue);
-    return directory === null ? { state: 'none' } : readSehSnapshot(directory);
+    if (directory === null) return { state: 'none' };
+    return deps.tracker ? deps.tracker.snapshot(directory) : readSehSnapshot(directory);
   });
   ipc.handle(IPC.sehTasksContext, async (_e, scopeValue: unknown): Promise<SehTaskContextDto> => {
     const scope = parseShellScope(scopeValue);
@@ -82,4 +89,24 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
   ipc.handle(IPC.sehTasksUnwatch, (_e, scopeValue: unknown): void => {
     watches.unwatch(shellKey(parseShellScope(scopeValue)));
   });
+
+  // Each tracker request is about one view's directory; a view without one is ignored.
+  const tracked = <T>(channel: string, fallback: T, run: (tracker: TrackerService, directory: string, key: string, args: string[]) => Promise<T> | T): void => {
+    ipc.handle(channel, async (_e, scopeValue: unknown, ...args: unknown[]): Promise<T> => {
+      const { key, directory } = directoryOf(scopeValue);
+      if (!args.every((a): a is string => typeof a === 'string')) throw new Error('Expected strings');
+      return deps.tracker === undefined || directory === null ? fallback : run(deps.tracker, directory, key, args);
+    });
+  };
+  tracked(IPC.sehTrackerRefresh, undefined, (t, directory, key) => t.refresh(key, directory));
+  ipc.handle(IPC.sehTrackerClose, (_e, scopeValue: unknown): void => deps.tracker?.close(shellKey(parseShellScope(scopeValue))));
+  tracked(IPC.sehTrackerRead, undefined, (t, directory, key, [taskKey]) => t.open(key, directory, taskKey ?? ''));
+  tracked(IPC.sehTrackerAllow, undefined, (t, directory) => t.allow(directory));
+  tracked(IPC.sehTrackerWithdraw, undefined, (t, directory) => t.withdraw(directory));
+  tracked(IPC.sehTrackerShow, undefined, (t, directory, key, [taskKey, label]) => t.show(key, directory, taskKey ?? '', label ?? ''));
+  tracked<SehOpenKeyResult>(IPC.sehTrackerOpenKey, { ok: false, failure: { kind: 'other', line: null, program: null } }, (t, directory, key, [itemKey, label]) =>
+    t.openKey(key, directory, itemKey ?? '', label ?? ''),
+  );
+  tracked(IPC.sehTrackerRemoveKey, undefined, (t, directory, _key, [itemKey]) => t.removeKey(directory, itemKey ?? ''));
+  tracked(IPC.sehTrackerRestoreKey, undefined, (t, directory, _key, [itemKey]) => t.restoreKey(directory, itemKey ?? ''));
 }

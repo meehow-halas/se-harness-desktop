@@ -32,6 +32,9 @@ import { ShellService } from './shells/shellService';
 import { registerShellIpc } from './shells/ipc';
 import { registerFilesIpc } from './files/ipc';
 import { registerSehTasksIpc } from './seh/ipc';
+import { TrackerSettings } from './seh/trackerConsent';
+import { TrackerRunner } from './seh/trackerRunner';
+import { TrackerService } from './seh/trackerService';
 import { registerChangesIpc } from './changes/ipc';
 import { registerWorktreesIpc } from './worktrees/ipc';
 import { promptFromPayload } from './sessions/sessionName';
@@ -457,8 +460,20 @@ async function bootstrap(): Promise<void> {
   registerChangesIpc(ipcMain, { rootFor: (scope) => shells.cwdFor(scope) });
   registerWorktreesIpc(ipcMain, { rootFor: (scope) => shells.cwdFor(scope) });
   // Session names and links from seh tasks (100).
+  // Tracker content of the Tasks pane (101): read through the project's seh scripts, held in memory.
+  const trackerRunner = new TrackerRunner({ env: getSessionEnv });
+  app.on('will-quit', () => trackerRunner.dispose());
+  const tracker = new TrackerService({
+    settings: new TrackerSettings(new KeyValueStore(db, 'settings')),
+    runner: trackerRunner,
+    changed: (scopeKeys) => {
+      for (const scopeKey of scopeKeys) mainWindow?.webContents.send(IPC.sehTasksChanged, { scopeKey });
+    },
+  });
+  const sessionTaskLinks = new SessionTaskStore(db);
   const sessionTasks = new SessionTasks({
-    links: new SessionTaskStore(db),
+    links: sessionTaskLinks,
+    snapshot: (directory) => tracker.snapshot(directory),
     names: tileSessions,
     autoName: (sessionId, prompt) => sessions.autoNameFromPrompt(sessionId, prompt),
     directoryOf: (sessionId) => shells.cwdFor({ kind: 'session', id: sessionId }),
@@ -466,6 +481,7 @@ async function bootstrap(): Promise<void> {
     changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
   });
   registerSehTasksIpc(ipcMain, {
+    tracker,
     rootFor: (scope) => shells.cwdFor(scope),
     sessionsOf: (root) => sessionTasks.sessionsOf(root),
     workspacesOf: (scope) => {
@@ -763,6 +779,14 @@ async function bootstrap(): Promise<void> {
   });
   const omp = ompEstimator;
   statusRouter.subscribe('omp', 'agent_start', (d) => omp.onAgentStart(d.sessionId));
+  // A finished turn reads the session's tasks again (101).
+  const readTasksOf = (d: { sessionId: string }): void => {
+    const directory = shells.cwdFor({ kind: 'session', id: d.sessionId });
+    if (directory !== null) void tracker.turnEnded(directory, sessionTaskLinks.linksOf(d.sessionId)).catch((err: unknown) => console.warn('Could not read the tasks of a finished turn:', err));
+  };
+  statusRouter.subscribe('claude', 'Stop', readTasksOf);
+  statusRouter.subscribe(CURSOR_HOOK_HARNESS, 'stop', readTasksOf);
+  statusRouter.subscribe('omp', 'agent_end', readTasksOf);
   statusRouter.subscribe('omp', 'agent_end', (d) => void omp.onAgentEnd(d.sessionId, d.payload));
   statusRouter.subscribe('omp', 'subagent_usage', (d) => void omp.onSubagentUsage(d.sessionId, d.payload));
   // Price overrides (013 Q5, Q7): kept in settings, so they survive a restart and a reload of the shipped table.

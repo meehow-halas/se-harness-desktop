@@ -2173,3 +2173,44 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 .tasks-list .tasks-row[aria-level='2'] {
   padding-inline-start: var(--space-5);
 }
+
+/* Tracker content in the Tasks pane (101). */
+.tasks-tracker {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.tasks-tracker__banner {
+  margin-inline: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.tasks-tracker__line {
+  overflow-wrap: anywhere;
+}
+.tasks-tracker__doc {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.tasks-tracker__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+}
+.tasks-tracker__read {
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+.tasks-tracker__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1);
+}

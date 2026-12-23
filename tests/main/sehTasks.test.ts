@@ -91,8 +91,8 @@ describe('the task list', () => {
     write(root, 'harness.config.json', config({ tracker: { kind: 'jira', url: 'https://acme.atlassian.net/', write: { spec: true, status: true } } }));
     write(root, 'docs/features/040-bound.feature.md', '---\ntitle: Bound\ntracker: ABC-7\n---\n');
     const found = await task('040-bound');
-    expect(found.tracker).toEqual({ key: 'ABC-7', name: 'Jira', url: 'https://acme.atlassian.net/browse/ABC-7' });
-    expect(found.status).toEqual({ kind: 'tracker' });
+    expect(found.tracker).toMatchObject({ key: 'ABC-7', name: 'Jira', url: 'https://acme.atlassian.net/browse/ABC-7' });
+    expect(found.status).toEqual({ kind: 'tracker', reading: false });
     expect(found.docs.spec.state).toBe('tracker');
     expect(found.docs.prompt.state).toBe('missing');
   });
