@@ -803,6 +803,18 @@ button.node-menu {
   white-space: nowrap;
 }
 
+.palette__row--worktree .palette__context {
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette__row--active .chip {
+  --chip-fill: var(--color-chip-bg-on-row);
+  --chip-text: var(--color-fg);
+}
+
 .palette__chord,
 .shortcut-list kbd {
   font-family: var(--font-mono);

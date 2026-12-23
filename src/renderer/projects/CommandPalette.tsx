@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type UIEvent } from 'react';
-import { filterPalette, paletteOptionLabel, type PaletteItem } from './shortcutTargets';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type UIEvent } from 'react';
+import { filterPalette, paletteOptionLabel, preselectedId, type PaletteItem } from './shortcutTargets';
 import { SessionStatusBadge, StatusBadge, UnreadDot } from '../status/StatusBadge';
 import { Icon } from '../ui/Icon';
 import { Button } from '../ui/Button';
@@ -8,18 +8,24 @@ import { PaletteInput } from '../ui/Forms';
 // Command palette (018): one field, grouped results, Up / Down wrap, Enter runs, Esc closes and focus goes back to
 // where it was (the terminal included).
 // `status`: while the sessions load, skeleton rows; on failure a message with Retry. Actions stay usable in every state.
+// 095: the highlight follows a row (by id), so rows that arrive late never move it. An empty query highlights nothing
+// until the sessions are read, so Enter cannot create a session by accident.
 // 025: the empty query leads with Needs input and recent sessions, "Show all sessions" lists the rest in place, a run of
 // rows with one context shows it once as a sub-heading, and a shadow at the bottom shows that more rows follow.
 export function CommandPalette(props: {
   items: readonly PaletteItem[];
   status: 'loading' | 'ready' | 'error';
+  // The open session, skipped by the empty query's preselection (095).
+  openSessionId?: string | null;
+  // The worktree read (095). It shows only for a query: the Worktrees group is never listed without one.
+  worktreesStatus?: 'loading' | 'ready' | 'error';
   onRetry(): void;
   onRun(item: PaletteItem): void;
   onClose(): void;
 }) {
-  const { items, status, onRetry, onRun, onClose } = props;
+  const { items, status, openSessionId = null, worktreesStatus = 'ready', onRetry, onRun, onClose } = props;
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
+  const [pinned, setPinned] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [moreBelow, setMoreBelow] = useState(false);
@@ -51,19 +57,43 @@ export function CommandPalette(props: {
   const sections = useMemo(() => filterPalette(items, query, expanded), [items, query, expanded]);
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
 
-  // The first row is preselected again whenever the query changes; typing collapses "Show all sessions" (025).
+  // The highlighted row: the one pinned while it is listed, else the default of the query. The default is pinned once
+  // shown, so later rows do not move it.
+  const searching = query.trim() !== '';
+  const fallback = searching ? (flat[0]?.id ?? null) : status === 'ready' ? preselectedId(sections, openSessionId) : null;
+  const activeId = pinned !== null && flat.some((i) => i.id === pinned) ? pinned : fallback;
+  const active = flat.findIndex((i) => i.id === activeId);
   useEffect(() => {
-    setActive(0);
+    if (activeId !== null && activeId !== pinned) setPinned(activeId);
+  }, [activeId, pinned]);
+
+  // The highlighted row is in view on open and whenever it, or the rows above it, change.
+  const activeTrail = flat
+    .slice(0, active + 1)
+    .map((i) => i.id)
+    .join('\n');
+  useLayoutEffect(() => {
+    if (active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeTrail]);
+
+  // Typing preselects again and collapses "Show all sessions" (025).
+  function onQueryChange(value: string): void {
+    setQuery(value);
+    setPinned(null);
     setExpanded(false);
     setAnnouncement('');
-  }, [query]);
+  }
+
+  const worktreesLoading = searching && worktreesStatus === 'loading' && flat.length === 0;
+  const loading = status === 'loading' || worktreesLoading;
+  const failed = status === 'error' || (searching && worktreesStatus === 'error');
 
   // The bottom shadow is shown only while rows are below the visible part of the list (025).
   function updateMoreBelow(el: HTMLElement | null): void {
     if (el === null) return setMoreBelow(false);
     setMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 1);
   }
-  useEffect(() => updateMoreBelow(listRef.current), [sections, status]);
+  useEffect(() => updateMoreBelow(listRef.current), [sections, status, worktreesStatus]);
 
   function onScroll(e: UIEvent<HTMLDivElement>) {
     updateMoreBelow(e.currentTarget);
@@ -72,12 +102,13 @@ export function CommandPalette(props: {
   // "Show all sessions" keeps the palette open: the rest of the sessions replace the row, focus stays in the field, and
   // the first added row (the one that took the row's place) becomes active.
   function showAll(count: number) {
+    const at = flat.findIndex((i) => i.moreCount !== undefined);
+    setPinned(filterPalette(items, query, true).flatMap((s) => s.items)[at]?.id ?? null);
     setExpanded(true);
     setAnnouncement(`${count} more sessions shown`);
   }
 
   function activate(item: PaletteItem) {
-    if (item.disabled) return;
     if (item.moreCount !== undefined) return showAll(item.moreCount);
     onRun(item);
   }
@@ -87,7 +118,9 @@ export function CommandPalette(props: {
       e.preventDefault();
       if (flat.length === 0) return;
       const step = e.key === 'ArrowDown' ? 1 : -1;
-      setActive((a) => (((a + step) % flat.length) + flat.length) % flat.length);
+      // With nothing highlighted, Down starts from the first row and Up from the last.
+      const from = active >= 0 ? active : step === 1 ? -1 : 0;
+      setPinned(flat[(from + step + flat.length) % flat.length]?.id ?? null);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const item = flat[active];
@@ -106,21 +139,21 @@ export function CommandPalette(props: {
           placeholder="Search or run..."
           autoFocus
           value={query}
-          onChange={setQuery}
+          onChange={onQueryChange}
           onKeyDown={onKeyDown}
         />
         <span className="visually-hidden" role="status" aria-live="polite">
           {announcement}
         </span>
         <div ref={listRef} id={listId} role="listbox" aria-label="Results" className="palette__list" onScroll={onScroll}>
-          {status === 'loading' ? (
+          {loading ? (
             <div className="palette__skeleton" role="status" aria-label="Loading results">
               <span className="palette__skeleton-row" aria-hidden="true" />
               <span className="palette__skeleton-row" aria-hidden="true" />
               <span className="palette__skeleton-row" aria-hidden="true" />
             </div>
           ) : null}
-          {status === 'error' ? (
+          {failed ? (
             <p className="palette__empty" role="alert">
               Some results could not be loaded.{' '}
               <Button type="button" className="palette__retry" onPress={onRetry}>
@@ -128,7 +161,7 @@ export function CommandPalette(props: {
               </Button>
             </p>
           ) : null}
-          {flat.length === 0 && status !== 'loading' ? <p className="palette__empty">{`No results for "${query}".`}</p> : null}
+          {flat.length === 0 && !loading ? <p className="palette__empty">{`No results for "${query}".`}</p> : null}
           {sections.map((section) => (
             <div key={section.group} role="group" aria-label={section.group}>
               <div className="palette__group" aria-hidden="true">
@@ -140,7 +173,7 @@ export function CommandPalette(props: {
                 // A run of two or more rows with one context shows it once, as a sub-heading (025).
                 const prev = section.items[at - 1];
                 const next = section.items[at + 1];
-                const shared = item.context !== '' && (prev?.context === item.context || next?.context === item.context);
+                const shared = section.group !== 'Worktrees' && item.context !== '' && (prev?.context === item.context || next?.context === item.context);
                 const runStart = shared && prev?.context !== item.context;
                 const inRun = shared && item.moreCount === undefined;
                 return (
@@ -154,10 +187,12 @@ export function CommandPalette(props: {
                       id={`${listId}-${i}`}
                       role="option"
                       aria-selected={i === active}
-                      aria-isDisabled={item.disabled === true}
                       aria-label={optionName(item)}
-                      className={i === active ? 'palette__row palette__row--active' : 'palette__row'}
-                      onMouseMove={() => setActive(i)}
+                      className={['palette__row', i === active ? 'palette__row--active' : null, item.chips !== undefined ? 'palette__row--worktree' : null]
+                        .filter(Boolean)
+                        .join(' ')}
+                      title={item.chips !== undefined ? `${item.name} — ${item.context}` : undefined}
+                      onMouseMove={() => setPinned(item.id)}
                       onClick={() => activate(item)}
                     >
                       {item.group === 'Archived sessions' ? <Icon name="archive" className="palette__icon" /> : null}
@@ -169,6 +204,11 @@ export function CommandPalette(props: {
                       {item.endedView === undefined && item.status !== undefined ? <StatusBadge status={item.status} /> : null}
                       {item.unread === true ? <UnreadDot count={1} /> : null}
                       {item.finalStatus !== undefined ? <span className="badge">{item.finalStatus}</span> : null}
+                      {item.chips?.map((chip) => (
+                        <span key={chip} className="chip">
+                          {chip}
+                        </span>
+                      ))}
                       {item.chord ? <kbd className="palette__chord">{item.chord}</kbd> : null}
                     </div>
                   </div>
@@ -187,6 +227,7 @@ export function CommandPalette(props: {
 // the name even when the visible row omits it.
 function optionName(item: PaletteItem): string | undefined {
   if (item.moreCount !== undefined) return `${item.name}, ${item.moreCount} more`;
+  if (item.chips !== undefined) return [item.name, item.context, ...item.chips].join(', ');
   const named = paletteOptionLabel(item);
   if (named !== undefined) return named;
   return item.context !== '' ? `${item.name}, ${item.context}` : undefined;

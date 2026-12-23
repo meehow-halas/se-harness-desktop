@@ -26,7 +26,8 @@ afterEach(() => {
   container.remove();
 });
 
-const items: PaletteItem[] = [{ id: 'workspace:w', group: 'Workspaces', name: 'Backend', context: 'Shop' }];
+// An action: the empty query lists no workspace rows (095).
+const items: PaletteItem[] = [{ id: 'action:settings', group: 'Actions', name: 'Settings', context: '' }];
 
 // The sidebar button plus the palette, wired as ProjectsView does. `onRun` may move focus to a target (a frame).
 function Host(props: { onRun(item: PaletteItem): void }) {

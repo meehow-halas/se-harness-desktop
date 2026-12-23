@@ -1,7 +1,7 @@
 ---
 id: 095-command-palette-cleanup-and-worktree-switching
 title: Command palette cleanup and worktree switching
-status: todo
+status: done
 type: feature
 depends: []
 relates: [018-keyboard-shortcuts, 022-global-search-in-the-command-palette, 025-ux-quick-wins-palette-status-counts-empty-states, 061-feature-worktree-view-files-changes]

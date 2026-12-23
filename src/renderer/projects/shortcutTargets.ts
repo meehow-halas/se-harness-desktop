@@ -105,7 +105,16 @@ export function nextNeedsInput(input: {
   return { kind: 'message', text: 'No other session needs input' };
 }
 
-export type PaletteGroup = 'Needs input' | 'Recent sessions' | 'Sessions' | 'Workspaces' | 'Projects' | 'Actions' | 'Archived sessions';
+export type PaletteGroup =
+  | 'Needs input'
+  | 'This session'
+  | 'Recent sessions'
+  | 'Sessions'
+  | 'Worktrees'
+  | 'Workspaces'
+  | 'Projects'
+  | 'Actions'
+  | 'Archived sessions';
 
 export interface PaletteItem {
   id: string;
@@ -114,7 +123,11 @@ export interface PaletteItem {
   // project / workspace, muted under the name
   context: string;
   chord?: string;
-  disabled?: boolean;
+  // Actions on the open session (095): the empty query lists them under "This session".
+  forSession?: boolean;
+  // Worktree rows (095): the text the query matches in place of `name`, and the chips, which it never matches.
+  matchName?: string;
+  chips?: readonly string[];
   // Destructive items show only for a query, last in their group.
   destructive?: boolean;
   // Session rows (022): the 011 status (badge and matched words) and the unread mark ("unread" matches it).
@@ -137,14 +150,14 @@ export interface PaletteSection {
   items: PaletteItem[];
 }
 
-const GROUP_ORDER: readonly PaletteGroup[] = ['Needs input', 'Sessions', 'Workspaces', 'Projects', 'Actions'];
+const GROUP_ORDER: readonly PaletteGroup[] = ['Needs input', 'Sessions', 'Worktrees', 'Workspaces', 'Projects', 'Actions'];
 // Shown only for a query and always last, below Actions (022): the default palette stays on live work.
 const ARCHIVED: PaletteGroup = 'Archived sessions';
 
 // The text a query word may match (022): name, context, the 011 status label, "unread" for unread sessions, and the
 // final status of an archived session.
 function searchText(item: PaletteItem): string {
-  const parts = [item.name, item.context];
+  const parts = [item.matchName ?? item.name, item.context];
   if (item.status !== undefined) parts.push(statusDisplay(item.status).label);
   if (item.unread === true) parts.push('unread');
   if (item.finalStatus !== undefined) parts.push(item.finalStatus);
@@ -161,19 +174,19 @@ export function paletteOptionLabel(item: PaletteItem): string | undefined {
 }
 
 function score(item: PaletteItem, tokens: readonly string[]): number {
-  const name = item.name.toLowerCase();
+  const name = (item.matchName ?? item.name).toLowerCase();
   const first = tokens[0] ?? '';
   if (name.startsWith(first)) return 0;
   if (name.split(/[\s/]+/).some((word) => word.startsWith(first))) return 1;
   return 2;
 }
 
-// Empty query: Needs input, Sessions and non-destructive Actions as given. Typing: every word must occur in the name,
-// the context or the status words (022); groups with the best match first, Archived sessions always last; inside a group
-// name-start, then word-start, then other matches.
-// The empty query (025): Needs input, then at most RECENT_LIMIT live sessions (most recent first) under "Recent sessions"
-// with a "Show all sessions" row for the rest, then Workspaces, Projects and Actions. `expanded` replaces that row with
-// the rest under the heading "Sessions": live by recency, then ended newest first.
+// Typing: every word must occur in the name, the context or the status words (022); groups with the best match first,
+// Archived sessions always last; inside a group name-start, then word-start, then other matches.
+// The empty query (025, 095): Needs input, the open session's actions under "This session", then at most RECENT_LIMIT
+// live sessions (most recent first) under "Recent sessions" with a "Show all sessions" row for the rest, then Actions.
+// Workspaces, Projects and Worktrees need a query. `expanded` replaces that row with the rest under the heading
+// "Sessions": live by recency, then ended newest first.
 export const RECENT_LIMIT = 5;
 
 function emptyQuerySections(items: readonly PaletteItem[], expanded: boolean): PaletteSection[] {
@@ -187,9 +200,11 @@ function emptyQuerySections(items: readonly PaletteItem[], expanded: boolean): P
   const ordered = [...live, ...ended];
   const recent = ordered.slice(0, RECENT_LIMIT);
   const rest = ordered.slice(RECENT_LIMIT);
-  const others = (group: PaletteGroup): PaletteItem[] => visible.filter((i) => i.group === group);
   const sections: PaletteSection[] = [];
   if (needs.length > 0) sections.push({ group: 'Needs input', items: [...needs] });
+  const actions = visible.filter((i) => i.group === 'Actions');
+  const forSession = actions.filter((i) => i.forSession === true);
+  if (forSession.length > 0) sections.push({ group: 'This session', items: forSession });
   if (expanded) {
     const all = [...recent, ...rest];
     if (all.length > 0) sections.push({ group: 'Sessions', items: all.map((i) => ({ ...i, group: 'Sessions' as const })) });
@@ -198,11 +213,22 @@ function emptyQuerySections(items: readonly PaletteItem[], expanded: boolean): P
     const row = [...recent, ...showAll];
     if (row.length > 0) sections.push({ group: 'Recent sessions', items: row });
   }
-  for (const group of ['Workspaces', 'Projects', 'Actions'] as const) {
-    const inGroup = others(group);
-    if (inGroup.length > 0) sections.push({ group, items: inGroup });
-  }
+  const general = actions.filter((i) => i.forSession !== true);
+  if (general.length > 0) sections.push({ group: 'Actions', items: general });
   return sections;
+}
+
+// The row an empty query preselects (095): the first Needs input row, else the first recent session, both skipping the
+// open session; else the open session's row, else the first row.
+export function preselectedId(sections: readonly PaletteSection[], openSessionId: string | null): string | null {
+  const rows = sections.flatMap((s) => s.items);
+  const sessionRows = (group: PaletteGroup): PaletteItem[] =>
+    sections.filter((s) => s.group === group).flatMap((s) => s.items.filter((i) => i.sessionId !== undefined));
+  const pick =
+    [...sessionRows('Needs input'), ...sessionRows('Recent sessions'), ...sessionRows('Sessions')].find((i) => i.sessionId !== openSessionId) ??
+    rows.find((i) => i.sessionId !== undefined && i.sessionId === openSessionId) ??
+    rows[0];
+  return pick?.id ?? null;
 }
 
 export function filterPalette(items: readonly PaletteItem[], query: string, expanded = false): PaletteSection[] {

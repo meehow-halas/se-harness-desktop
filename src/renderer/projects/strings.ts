@@ -168,6 +168,12 @@ export const STRINGS = {
     exportBusy: 'Another export is already running',
     exportFailedRow: (name: string, reason: string): string => `Could not export the artifacts of "${name}". ${reason}`,
   },
+  // Command palette (095).
+  palette: {
+    newSessionDialog: 'New session...',
+    quit: 'Quit SE Harness',
+    shownBadge: 'shown',
+  },
   // The Worktrees pane (051): the git worktrees of the session's repository, read-only.
   worktrees: {
     title: 'Worktrees',
