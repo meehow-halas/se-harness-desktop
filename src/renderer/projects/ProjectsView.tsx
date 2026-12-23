@@ -26,6 +26,9 @@ import { ArtifactsPanel } from '../artifacts/ArtifactsPanel';
 import { ARTIFACT_DRAG_TYPE, parseDraggedRefs, referenceText } from '../../shared/artifacts';
 import { SessionChangesPane } from '../notes/SessionChangesPane';
 import { focusChangesList } from '../changes/listFocus';
+import { focusPaneWhenReady } from '../shells/paneFocus';
+import { isActivatable } from '../worktrees/worktreeRows';
+import { shortHead, type WorktreeEntryDto } from '../../shared/worktrees';
 import { useReviewNotes } from '../notes/useReviewNotes';
 import { requestViewSelectFocus, viewScopeKey } from '../worktrees/viewKey';
 import { WorktreesPanel } from '../worktrees/WorktreesPanel';
@@ -137,13 +140,6 @@ const DEFAULT_TREE_WIDTH = 260;
 // The palette action ids that have a chord (018): anything else shows no chord.
 const ACTION_CHORD_IDS: Record<string, ShortcutAction> = {
   newSession: 'newSession',
-  nextNeedsInput: 'nextNeedsInput',
-  nextSession: 'nextSession',
-  previousSession: 'previousSession',
-  backToCanvas: 'backToCanvas',
-  zoomIn: 'zoomIn',
-  zoomOut: 'zoomOut',
-  zoomReset: 'zoomReset',
   settings: 'settings',
   shortcutList: 'shortcutList',
 };
@@ -1302,6 +1298,28 @@ export function ProjectsView() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paletteOpen, paletteReload]);
+  // The worktrees of the open session's repository (095), read beside the tree so they never delay it. Offered only
+  // while the session view has a side pane.
+  const paletteWorktreeSession =
+    openNow !== null && openNow.status !== 'lost' && sessionLayoutNow !== null && detailsProject === null && !archivedOpen ? openNow.id : null;
+  const [paletteWorktrees, setPaletteWorktrees] = useState<{ sessionId: string; status: 'ready' | 'error'; entries: WorktreeEntryDto[] } | null>(null);
+  const paletteWorktreesRead = paletteWorktrees !== null && paletteWorktrees.sessionId === paletteWorktreeSession ? paletteWorktrees : null;
+  useEffect(() => {
+    if (!paletteOpen || paletteWorktreeSession === null) return;
+    const sessionId = paletteWorktreeSession;
+    let active = true;
+    const done = (status: 'ready' | 'error', entries: WorktreeEntryDto[]) => {
+      if (active) setPaletteWorktrees({ sessionId, status, entries });
+    };
+    window.seh.worktrees
+      .list({ kind: 'session', id: sessionId })
+      .then((snapshot) => done(snapshot.state === 'error' ? 'error' : 'ready', snapshot.state === 'ok' ? snapshot.entries : []))
+      .catch(() => done('error', []));
+    return () => {
+      active = false;
+      setPaletteWorktrees(null);
+    };
+  }, [paletteOpen, paletteReload, paletteWorktreeSession]);
   // A palette or shortcut list chord, menu item or Settings button counts as using the hint (018 "dismissed also by opening").
   function dismissHint(): void {
     if (!hintVisible) return;
@@ -1315,7 +1333,7 @@ export function ProjectsView() {
     // Opening either overlay counts as using the hint (018).
     setHintVisible(false);
     void window.seh.uiState.set(HINT_KEY, true).catch(() => undefined);
-    if (request === 'palette') setPaletteOpen(true);
+    if (request === 'palette') openPalette();
     else setShortcutsOpen(true);
   }, []);
   // The first-run hint (018): once per install, after the first start with a project.
@@ -1332,6 +1350,11 @@ export function ProjectsView() {
     if (!found) return false;
     showSession(found, selectedProject.id);
     return true;
+  }
+  // Every opening starts as loading, so the previous opening's read never preselects a row (095).
+  function openPalette(): void {
+    setPaletteTree({ status: 'loading', data: null, archived: [] });
+    setPaletteOpen(true);
   }
   function runAction(action: ShortcutAction): void {
     const ctx = appContext();
@@ -1414,7 +1437,7 @@ export function ProjectsView() {
     }
     togglePaneKind('shell');
   }
-  // Zoom keys belong to the canvas (Canvas.tsx listens itself); the palette and the menu re-send them as a key press.
+  // Zoom keys belong to the canvas (Canvas.tsx listens itself); the menu re-sends them as a key press.
   function sendZoomKey(key: '=' | '-' | '0'): void {
     const code = key === '=' ? 'Equal' : key === '-' ? 'Minus' : 'Digit0';
     window.dispatchEvent(new KeyboardEvent('keydown', { key, code, metaKey: platform === 'mac', ctrlKey: platform !== 'mac' }));
@@ -1423,7 +1446,8 @@ export function ProjectsView() {
     dismissHint();
     if (kind === 'palette') {
       setShortcutsOpen(false);
-      setPaletteOpen((open) => !open);
+      if (paletteOpen) setPaletteOpen(false);
+      else openPalette();
     } else {
       setPaletteOpen(false);
       setShortcutsOpen((open) => !open);
@@ -1511,38 +1535,71 @@ export function ProjectsView() {
       context: tree?.projects.find((p) => p.id === w.projectId)?.name ?? '',
     }));
     const projectItems: PaletteItem[] = projects.map((p) => ({ id: `project:${p.id}`, group: 'Projects', name: p.name, context: '' }));
-    const action = (id: string, name: string, disabled = false, context = ''): PaletteItem => {
+    // An action that cannot run now is not listed (095). `forSession`: it acts on the open session.
+    const action = (id: string, name: string, extra: Partial<PaletteItem> = {}): PaletteItem => {
       const chordAction = ACTION_CHORD_IDS[id];
-      return {
-        id: `action:${id}`,
-        group: 'Actions',
-        name,
-        context: disabled && context === '' ? 'Select a workspace first' : context,
-        chord: chordAction ? primaryChord(chordAction, platform) : undefined,
-        disabled,
-      };
+      return { id: `action:${id}`, group: 'Actions', name, context: '', chord: chordAction ? primaryChord(chordAction, platform) : undefined, ...extra };
     };
+    const inSession = openSession !== null;
+    const own = { forSession: inSession };
+    const canvasShown =
+      !inSession && !fullPaneShown && detailsProject === null && !archivedOpen && selectedProject !== null && workspacesFor === selectedProject?.id && workspaces.length > 0;
     const actions: PaletteItem[] = [
-      action('newSession', 'New session', current === undefined),
-      action('new-dialog', 'New session...', current === undefined),
-      action('nextNeedsInput', 'Next session needing input'),
-      action('nextSession', 'Next session', ctx.order.length === 0 && openSession === null),
-      action('previousSession', 'Previous session', ctx.order.length === 0 && openSession === null),
-      action('backToCanvas', 'Back to canvas', openSession === null),
-      action('archiveSession', 'Archive session', openSession === null),
-      ...(currentShellTarget() !== null ? [action('openShell', STRINGS.shell.open), action('openFiles', STRINGS.files.browse)] : []),
+      ...(current !== undefined ? [action('newSession', 'New session', own), action('new-dialog', STRINGS.palette.newSessionDialog, own)] : []),
+      ...(currentShellTarget() !== null ? [action('openShell', STRINGS.shell.open, own), action('openFiles', STRINGS.files.browse, own)] : []),
       // Artifacts need no directory (083): listed whenever a target exists.
-      ...(paletteScopeTarget() !== null ? [action('openArtifacts', STRINGS.artifacts.browse)] : []),
-      action('zoomIn', 'Zoom in', openSession !== null),
-      action('zoomOut', 'Zoom out', openSession !== null),
-      action('zoomReset', 'Reset zoom to 100%', openSession !== null),
-      action('fitAll', 'Fit all', openSession !== null),
-      action('showReviewNotes', 'Show review notes', openSession === null),
+      ...(paletteScopeTarget() !== null ? [action('openArtifacts', STRINGS.artifacts.browse, own)] : []),
+      ...(inSession ? [action('showReviewNotes', 'Show review notes', own), action('archiveSession', 'Archive session', { destructive: true })] : []),
+      ...(canvasShown ? [action('fitAll', 'Fit all')] : []),
       action('settings', 'Settings'),
       action('shortcutList', 'Keyboard shortcuts'),
-      action('quit', 'Quit SE Harness'),
+      // macOS quits from its menu bar.
+      ...(platform === 'mac' ? [] : [action('quit', STRINGS.palette.quit)]),
     ];
-    return [...sessionItems, ...workspaceItems, ...projectItems, ...actions];
+    return [...sessionItems, ...worktreeItems(), ...workspaceItems, ...projectItems, ...actions];
+  }
+
+  // The Worktrees group (095): the available worktrees, only when there is another one to switch to. A row is matched by
+  // its branch (or short head) and folder name.
+  function worktreeItems(): PaletteItem[] {
+    const read = paletteWorktreesRead;
+    if (read === null) return [];
+    const available = read.entries.filter(isActivatable);
+    if (available.length < 2) return [];
+    const chosen = viewWorktreeOf(read.sessionId);
+    return available.map((entry) => ({
+      id: `worktree:${entry.path}`,
+      group: 'Worktrees',
+      name: entry.branch ?? STRINGS.worktrees.detached(shortHead(entry.head)),
+      matchName: entry.branch ?? shortHead(entry.head),
+      context: entry.path.split('/').filter(Boolean).at(-1) ?? entry.path,
+      chips: [
+        ...((chosen === null ? entry.current : entry.path === chosen) ? [STRINGS.palette.shownBadge] : []),
+        ...(entry.current ? [STRINGS.worktrees.currentBadge] : []),
+      ],
+    }));
+  }
+
+  // A worktree picked in the palette (095): a view change only, as in 061. The pane stays on Terminal, Files or Changes;
+  // otherwise it shows Changes. Focus goes to the content and the worktree is announced.
+  function viewPaletteWorktree(path: string): void {
+    const entry = paletteWorktreesRead?.entries.find((e) => e.path === path);
+    if (entry === undefined || openSession === null || sessionLayoutNow === null || paletteWorktreesRead?.sessionId !== openSession.id) return;
+    const sessionId = openSession.id;
+    const choice = worktreeChoice(entry);
+    setViewWorktree(sessionId, choice);
+    setShellWorktree({ kind: 'session', id: sessionId }, choice);
+    const { shellShown, kind: shownKind } = sessionLayoutNow;
+    const kind: PaneKind = shellShown && (shownKind === 'shell' || shownKind === 'files' || shownKind === 'changes') ? shownKind : 'changes';
+    updateSessionLayout({ kind, shellShown: true });
+    setFocusRegion('pane');
+    // Cleared first: the same words twice are announced twice.
+    setAnnouncement('');
+    requestAnimationFrame(() => {
+      setAnnouncement(STRINGS.worktreeView.showing(entry.branch ?? shortHead(entry.head)));
+      if (kind === 'changes') focusChangesList();
+      else focusPaneWhenReady(kind === 'files' ? '.files-tree [role="treeitem"][tabindex="0"]' : '.xterm-helper-textarea');
+    });
   }
 
   function runPaletteItem(item: PaletteItem): void {
@@ -1565,6 +1622,10 @@ export function ProjectsView() {
     const sep = item.id.indexOf(':');
     const kind = item.id.slice(0, sep);
     const id = item.id.slice(sep + 1);
+    if (kind === 'worktree') {
+      viewPaletteWorktree(id);
+      return;
+    }
     const target = paletteTarget(item.id, paletteTree.data, paletteTree.archived);
     if (target?.kind === 'session') {
       // 035 req. 9: no centring here. Back to canvas pans only when the tile is not fully visible (panForReturn).
@@ -1588,10 +1649,7 @@ export function ProjectsView() {
       const ctx = appContext();
       const ws = ctx.projectWorkspaces.find((w) => w.id === ctx.currentId);
       if (ws) setSessionDialog({ kind: 'new', workspace: ws });
-    } else if (id === 'zoomIn') sendZoomKey('=');
-    else if (id === 'zoomOut') sendZoomKey('-');
-    else if (id === 'zoomReset') sendZoomKey('0');
-    else if (id === 'fitAll') window.dispatchEvent(new Event(FIT_ALL_EVENT));
+    } else if (id === 'fitAll') window.dispatchEvent(new Event(FIT_ALL_EVENT));
     else if (id === 'quit') void window.seh.app.requestQuit().catch(() => undefined);
     else if (id === 'shortcutList') toggleOverlay('shortcutList');
     else runAction(id as ShortcutAction);
@@ -2514,7 +2572,7 @@ export function ProjectsView() {
               onOpen={() => {
                 dismissHint();
                 setShortcutsOpen(false);
-                setPaletteOpen(true);
+                openPalette();
               }}
             />
             <Button type="button" className="icon-button compact" aria-label={STRINGS.newProject} title={STRINGS.newProject} onPress={() => setDialog({ kind: 'newProject' })}>
@@ -3223,6 +3281,8 @@ export function ProjectsView() {
         <CommandPalette
           items={buildPaletteItems()}
           status={paletteTree.status}
+          openSessionId={openSession?.id ?? null}
+          worktreesStatus={paletteWorktreeSession === null ? 'ready' : (paletteWorktreesRead?.status ?? 'loading')}
           onRetry={() => setPaletteReload((n) => n + 1)}
           onRun={runPaletteItem}
           onClose={() => setPaletteOpen(false)}

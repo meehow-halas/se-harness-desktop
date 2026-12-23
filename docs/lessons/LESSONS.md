@@ -2,7 +2,7 @@
 
 ## general
 
-- [general/verification](general/verification.md): reproduce full-run-only test failures by looping the file under file churn
+- [general/verification](general/verification.md): reproduce full-run-only test failures by looping the file under file churn; check renderer layout in a hidden Electron window
 
 ## typescript
 

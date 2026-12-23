@@ -17,7 +17,7 @@ const live = (n: number, recency: number, extra: Partial<PaletteItem> = {}): Pal
 const groupsOf = (items: readonly PaletteItem[], expanded = false) => filterPalette(items, '', expanded).map((s) => s.group);
 
 describe('empty-query palette groups (025)', () => {
-  it('orders the groups Needs input, Recent sessions, Workspaces, Projects, Actions', () => {
+  it('orders the groups Needs input, Recent sessions, Actions and lists no workspace or project (095)', () => {
     const items: PaletteItem[] = [
       { id: 'actions:new', group: 'Actions', name: 'New session', context: '' },
       { id: 'project:p', group: 'Projects', name: 'Shop', context: '' },
@@ -25,7 +25,7 @@ describe('empty-query palette groups (025)', () => {
       live(1, 1),
       { ...live(2, 2), id: 'needs:s2', group: 'Needs input' },
     ];
-    expect(groupsOf(items)).toEqual(['Needs input', 'Recent sessions', 'Workspaces', 'Projects', 'Actions']);
+    expect(groupsOf(items)).toEqual(['Needs input', 'Recent sessions', 'Actions']);
   });
 
   it('shows at most five live sessions, most recent first, and a Show all row for the rest', () => {
