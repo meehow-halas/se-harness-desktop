@@ -139,6 +139,15 @@ const api: SehApi = {
     context: (scope) => ipcRenderer.invoke(IPC.sehTasksContext, scope),
     readDoc: (scope, absolutePath) => ipcRenderer.invoke(IPC.sehTasksReadDoc, scope, absolutePath),
     watch: (scope) => ipcRenderer.invoke(IPC.sehTasksWatch, scope),
+    trackerRefresh: (scope) => ipcRenderer.invoke(IPC.sehTrackerRefresh, scope),
+    trackerClose: (scope) => ipcRenderer.invoke(IPC.sehTrackerClose, scope),
+    trackerRead: (scope, taskKey) => ipcRenderer.invoke(IPC.sehTrackerRead, scope, taskKey),
+    trackerAllow: (scope) => ipcRenderer.invoke(IPC.sehTrackerAllow, scope),
+    trackerWithdraw: (scope) => ipcRenderer.invoke(IPC.sehTrackerWithdraw, scope),
+    trackerShow: (scope, taskKey, label) => ipcRenderer.invoke(IPC.sehTrackerShow, scope, taskKey, label),
+    trackerOpenKey: (scope, key, label) => ipcRenderer.invoke(IPC.sehTrackerOpenKey, scope, key, label),
+    trackerRemoveKey: (scope, key) => ipcRenderer.invoke(IPC.sehTrackerRemoveKey, scope, key),
+    trackerRestoreKey: (scope, key) => ipcRenderer.invoke(IPC.sehTrackerRestoreKey, scope, key),
     unwatch: (scope) => ipcRenderer.invoke(IPC.sehTasksUnwatch, scope),
     onChanged: (listener) => {
       const wrapped = (_event: IpcRendererEvent, payload: SehTasksChangedEvent): void => listener(payload);

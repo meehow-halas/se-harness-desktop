@@ -124,6 +124,16 @@ export const IPC = {
   sehTasksWatch: 'seh-tasks:watch',
   sehTasksUnwatch: 'seh-tasks:unwatch',
   sehTasksChanged: 'seh-tasks:changed',
+  // Tracker reads of the Tasks pane (101).
+  sehTrackerRefresh: 'seh-tracker:refresh',
+  sehTrackerClose: 'seh-tracker:close',
+  sehTrackerRead: 'seh-tracker:read',
+  sehTrackerAllow: 'seh-tracker:allow',
+  sehTrackerWithdraw: 'seh-tracker:withdraw',
+  sehTrackerShow: 'seh-tracker:show',
+  sehTrackerOpenKey: 'seh-tracker:openKey',
+  sehTrackerRemoveKey: 'seh-tracker:removeKey',
+  sehTrackerRestoreKey: 'seh-tracker:restoreKey',
   // The session open in the viewport and window focus, reported by the window (011 Visible rule).
   sessionsVisibility: 'sessions:visibility',
   clipboardWrite: 'clipboard:write',

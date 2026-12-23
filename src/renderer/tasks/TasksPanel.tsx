@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import type { FileEntryDto, ShellScopeDto } from '../../shared/api';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
 import { shellScopeKey } from '../../shared/shellScope';
-import type { SehDocKind, SehSnapshotDto, SehTaskDto, SehTaskSessionDto, SehTrackerName } from '../../shared/sehTasks';
+import type { SehDocKind, SehSnapshotDto, SehTaskDto, SehTaskSessionDto, SehTrackerFailure } from '../../shared/sehTasks';
 import { FilePreviewer, type PreviewSource } from '../files/FilePreviewer';
 import { FilesSplit } from '../files/FilesSplit';
 import type { SourceState } from '../files/filesStale';
@@ -18,9 +18,28 @@ import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { TabPanelBox, Tabs } from '../ui/Tabs';
 import { TaskActions, type TaskRun } from './TaskActions';
-import { matches, rowChips, rowId, shownView, taskRows, type TaskRow } from './tasksModel';
+import { matches, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskRows, type TaskRow } from './tasksModel';
+import { canShowItem, failureLines, failureText, trackerPromptLine, type TrackerPart } from './trackerModel';
+import { FailureBanner, TrackerItemView, TrackerPartView } from './TrackerParts';
+import { hasPrompt } from './taskRules';
 import { setTasksViewState, tasksViewState, type TasksViewState } from './viewState';
 import type { SehTaskContextState, SehTasksState } from './useSehTasks';
+
+interface Pending {
+  // The pressed control, for "Not now".
+  returnTo: HTMLElement | null;
+  kind: 'show' | 'open';
+  run(): void;
+}
+
+interface Opening {
+  key: string;
+  pending: boolean;
+  failure: SehTrackerFailure | null;
+  from: { selected: string | null; search: string };
+  // The user went elsewhere meanwhile: a failure shows above the list.
+  moved?: boolean;
+}
 
 // The side pane's Tasks kind (099): the seh tasks of the view's project, read-only. The document is on the left, the
 // search and the list on the right, as in Files.
@@ -122,6 +141,57 @@ function TasksBody({
 
   const task = view.selected === null ? null : (snapshot.tasks.find((t) => t.key === view.selected) ?? null);
   const kind: SehDocKind = task === null ? 'spec' : shownView(view.view, task);
+  const remote = snapshot.tracker;
+  const allowed = remote?.consent === 'allowed';
+  // 101: the press waiting for consent, the tracker view shown in place of local files, and "Open <KEY>".
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [itemFor, setItemFor] = useState<{ key: string; label: string } | null>(null);
+  const [opening, setOpening] = useState<Opening | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const allowRef = useRef<HTMLButtonElement | null>(null);
+  const backRef = useRef<HTMLButtonElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const refreshRef = useRef<HTMLButtonElement | null>(null);
+  const withdrawMenu = useMenu();
+  // Where focus goes once the target is there: a row just listed, or a control that replaces the pressed one.
+  const focusNext = useRef<(() => boolean) | null>(null);
+  // Asking for a focus renders once, so it is tried even when nothing else changes.
+  const [, setFocusAsked] = useState(0);
+  // A selection the app made itself needs no read.
+  const skipRead = useRef<string | null>(null);
+  // What the user looks at now, for an answer that arrives later.
+  const where = useRef({ selected: view.selected, search: view.search });
+  where.current = { selected: view.selected, search: view.search };
+  const target: ShellScopeDto = { kind: scope.kind, id: scope.id };
+  const hasTracker = remote !== null;
+
+  useEffect(() => {
+    if (!hasTracker) return;
+    const open: ShellScopeDto = { kind: scope.kind, id: scope.id };
+    void window.seh.tasks.trackerRefresh(open).catch(() => undefined);
+    return () => void window.seh.tasks.trackerClose(open).catch(() => undefined);
+  }, [scope.kind, scope.id, hasTracker]);
+  useEffect(() => {
+    if (!allowed || view.selected === null) return;
+    if (skipRead.current === view.selected) {
+      skipRead.current = null;
+      return;
+    }
+    void window.seh.tasks.trackerRead({ kind: scope.kind, id: scope.id }, view.selected).catch(() => undefined);
+  }, [scope.kind, scope.id, view.selected, allowed]);
+  useLayoutEffect(() => {
+    if (focusNext.current?.() === true) focusNext.current = null;
+  });
+  const focusLater = (find: () => HTMLElement | null | undefined, onlyIfLost = false): void => {
+    focusNext.current = () => {
+      if (onlyIfLost && document.activeElement !== document.body) return false;
+      const el = find();
+      if (!el) return false;
+      el.focus();
+      return true;
+    };
+    setFocusAsked((n) => n + 1);
+  };
   const doc = task?.docs[kind] ?? null;
   const entry: FileEntryDto | null =
     doc !== null && doc.state === 'file' && doc.path !== null && doc.absolutePath !== null
@@ -153,7 +223,141 @@ function TasksBody({
   }, []);
 
   function select(next: SehTaskDto): void {
+    if (next.key !== view.selected) {
+      setItemFor(null);
+      setPending(null);
+      setOpening((prev) => (prev?.pending ? prev : null));
+    }
     patch({ selected: next.key });
+  }
+
+  // A press that needs the tracker: without consent "Allow reading" takes the focus and continues it.
+  function press(next: Pending): void {
+    if (allowed) {
+      next.run();
+      return;
+    }
+    setPending(next);
+    focusLater(() => allowRef.current);
+  }
+
+  async function allow(): Promise<void> {
+    const waiting = pending;
+    try {
+      await window.seh.tasks.trackerAllow(target);
+      // The panel may not have been registered when consent came in: it asks for its reads again (equal calls merge).
+      await window.seh.tasks.trackerRefresh(target);
+    } catch (err) {
+      // The banner and the waiting press stay.
+      toasts.show({ text: reasonOf(err), retry: null });
+      return;
+    }
+    await tasks.refresh();
+    setPending(null);
+    if (waiting === null) searchRef.current?.focus();
+    else waiting.run();
+  }
+
+  function notNow(): void {
+    const back = pending?.returnTo;
+    setPending(null);
+    back?.focus();
+  }
+
+  function stopReading(): void {
+    if (remote === null) return;
+    const name = remote.name;
+    setItemFor(null);
+    setOpening(null);
+    void window.seh.tasks.trackerWithdraw(target).then(() => tasks.refresh(), () => undefined);
+    toasts.show({ text: STRINGS.tasks.readingOff(name) });
+    refreshRef.current?.focus();
+  }
+
+  function showItem(of: SehTaskDto, label: string, opener: HTMLElement): void {
+    press({
+      returnTo: opener,
+      kind: 'show',
+      run: () => {
+        if (!of.byKey) {
+          setItemFor({ key: of.key, label });
+          focusLater(() => backRef.current);
+        }
+        void window.seh.tasks.trackerShow(target, of.key, label).catch(() => undefined);
+      },
+    });
+  }
+
+  const openPending = useRef(false);
+
+  function openKey(key: string, opener: HTMLElement | null): void {
+    if (remote === null || openPending.current) return;
+    const label = STRINGS.tasks.openKey(key, remote.name);
+    const stayed = (from: { selected: string | null; search: string }): boolean => where.current.selected === from.selected && where.current.search === from.search;
+    press({
+      returnTo: opener,
+      kind: 'open',
+      run: () => {
+        // A repeat that arrives before the pending state is rendered must not read twice.
+        if (openPending.current) return;
+        openPending.current = true;
+        const from = { ...where.current };
+        setOpening({ key, pending: true, failure: null, from });
+        void window.seh.tasks.trackerOpenKey(target, key, label).then(
+          async (result) => {
+            await tasks.refresh();
+            openPending.current = false;
+            const moved = !stayed(from);
+            if (!result.ok) {
+              setOpening({ key, pending: false, failure: result.failure, from, moved });
+              return;
+            }
+            setOpening(null);
+            if (moved) {
+              setAnnouncement(STRINGS.tasks.keyOpened(key));
+              return;
+            }
+            skipRead.current = result.taskKey;
+            patch({ search: '', closedInSearch: {}, selected: result.taskKey, opened: Object.fromEntries(['step:0', 'step:1', 'step:2', 'step:3', 'step:4', 'unmatched', 'archived'].map((g) => [g, true])) });
+            focusLater(() => {
+              const el = listRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(rowId(result.taskKey))}"]`);
+              el?.scrollIntoView?.({ block: 'nearest' });
+              if (el) setFocusId(rowId(result.taskKey));
+              return el;
+            });
+          },
+          () => {
+            openPending.current = false;
+            setOpening(null);
+          },
+        );
+      },
+    });
+  }
+
+  function removeByKey(of: SehTaskDto): void {
+    const at = rows.findIndex((r) => r.id === rowId(of.key));
+    // A removed row the search hides has no neighbours.
+    const next = at < 0 ? undefined : (rows.slice(at + 1).find((r) => r.type === 'task') ?? rows.slice(0, at).reverse().find((r) => r.type === 'task'));
+    patch({ selected: null });
+    setItemFor(null);
+    if (next) focusRow(next.id);
+    else searchRef.current?.focus();
+    void window.seh.tasks.trackerRemoveKey(target, of.key).then(() => tasks.refresh(), () => undefined);
+    toasts.show({
+      text: STRINGS.tasks.removedFromList(of.key),
+      sticky: true,
+      action: {
+        label: STRINGS.tasks.undo,
+        run: () => {
+          skipRead.current = of.key;
+          void window.seh.tasks.trackerRestoreKey(target, of.key).then(async () => {
+            await tasks.refresh();
+            patch({ selected: of.key });
+          });
+        },
+      },
+    });
   }
 
   const docOfPath = (absolutePath: string): { task: SehTaskDto; kind: SehDocKind } | null => {
@@ -226,12 +430,14 @@ function TasksBody({
       }),
   };
 
-  function promptOf(of: SehTaskDto): string | null {
-    return of.docs.prompt.state === 'file' ? of.docs.prompt.absolutePath : null;
-  }
   function insert(of: SehTaskDto): void {
-    const path = promptOf(of);
-    if (session && path !== null) onInsert?.([path]);
+    if (!session || !hasPrompt(of)) return;
+    if (of.docs.prompt.state === 'file' && of.docs.prompt.absolutePath !== null) {
+      onInsert?.([of.docs.prompt.absolutePath]);
+      return;
+    }
+    const line = trackerPromptLine(snapshot, of);
+    if (line !== null) onInsertText?.(line);
   }
 
   function focusRow(id: string): void {
@@ -257,6 +463,27 @@ function TasksBody({
     open();
   }
 
+  const openKeyText = openKeyOf(snapshot, view.search);
+
+  // Enter and Down in the search field (101): the key's task, or the "Open <KEY>" row.
+  function onSearchKey(e: KeyboardEvent<HTMLDivElement>): void {
+    if (e.key === 'ArrowDown' && openKeyText !== null) {
+      e.preventDefault();
+      focusRow(OPEN_ROW_ID);
+    } else if (e.key === 'Enter' && remote !== null) {
+      const text = view.search.trim();
+      const held = snapshot.tasks.find((t) => t.key === text || t.tracker?.key === text);
+      if (openKeyText !== null) openKey(openKeyText, searchRef.current);
+      else if (held) select(held);
+    }
+  }
+
+  function onSearch(search: string): void {
+    // The "Open <KEY>" row went away with its press waiting.
+    if (pending?.kind === 'open' && openKeyOf(snapshot, search) !== openKeyText) setPending(null);
+    patch(search.trim() === '' ? { search, closedInSearch: {} } : { search });
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>): void {
     const index = rows.findIndex((r) => r.id === focusable);
     const row = rows[index];
@@ -269,7 +496,12 @@ function TasksBody({
     else if (e.key === 'ArrowUp') to(index - 1);
     else if (e.key === 'Home') to(0);
     else if (e.key === 'End') to(rows.length - 1);
-    else if (row.type === 'group') {
+    else if (row.type === 'open') {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openKey(row.key, e.target as HTMLElement);
+      }
+    } else if (row.type === 'group') {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         setOpen(row.group, !row.open);
@@ -288,7 +520,7 @@ function TasksBody({
       e.preventDefault();
       select(row.task);
       // The disabled button says why; the key says it too.
-      if (session && promptOf(row.task) === null) toasts.show({ text: STRINGS.tasks.noPromptFile, retry: null });
+      if (session && !hasPrompt(row.task)) toasts.show({ text: STRINGS.tasks.noPromptFile, retry: null });
       else insert(row.task);
     } else if (session && ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) {
       e.preventDefault();
@@ -301,11 +533,13 @@ function TasksBody({
     setRefreshing(true);
     try {
       await tasks.refresh();
+      if (remote !== null) await window.seh.tasks.trackerRefresh(target);
     } finally {
       setRefreshing(false);
     }
   }
 
+  const failures = failureLines(snapshot);
   const menuTask = snapshot.tasks.find((t) => t.key === menuKey) ?? null;
   const noMatch = view.search.trim() !== '' && !snapshot.tasks.some((t) => matches(t, view.search));
 
@@ -340,13 +574,47 @@ function TasksBody({
         />
       );
     }
-    const tracker: SehTrackerName | null = of.docs[kind].state === 'tracker' ? (of.tracker?.name ?? null) : null;
-    return (
+    const item = of.docs[kind].state === 'tracker' ? of.tracker : null;
+    if (item === null || kind === 'tests' || remote === null) {
+      return (
+        <div className="tasks-doc__message">
+          <p>{STRINGS.tasks.missing(kind)}</p>
+        </div>
+      );
+    }
+    const part: TrackerPart = kind;
+    // What the app reads by itself, else what the user asked for.
+    const read = item.writes[part] ? item.read : item.item;
+    const retry = (opener: HTMLElement | null): void => {
+      press({
+        returnTo: opener,
+        kind: 'show',
+        run: () => {
+          focusLater(() => panelRef.current?.querySelector<HTMLElement>('.tasks-doc__views [role="tab"][aria-selected="true"]'), true);
+          if (item.writes[part]) void window.seh.tasks.trackerRead(target, of.key).catch(() => undefined);
+          else void window.seh.tasks.trackerShow(target, of.key, STRINGS.tasks.showItem(item.name)).catch(() => undefined);
+        },
+      });
+    };
+    const said = (text: string): ReactNode => (
       <div className="tasks-doc__message">
-        <p>{tracker === null ? STRINGS.tasks.missing(kind) : STRINGS.tasks.inTracker(kind, tracker)}</p>
-        {tracker === null ? null : link(of)}
+        <p>{text}</p>
+        {link(of)}
+        <Button type="button" className="compact" onPress={(e) => retry(e.target as HTMLElement)}>
+          {STRINGS.tasks.retry}
+        </Button>
       </div>
     );
+    if (!allowed) return said(STRINGS.tasks.notAllowedPart(kind, item.name));
+    const unread = item.writes[part] ? (
+      said(STRINGS.tasks.notReadYet(item.name))
+    ) : (
+      <div className="tasks-doc__message">
+        <p>{STRINGS.tasks.notReadYet(item.name)}</p>
+        {link(of)}
+      </div>
+    );
+    return <TrackerPartView key={`${of.key}:${part}`} read={read} tracker={item.name} itemKey={item.key} part={part} unread={unread} onRetry={() => retry(null)} />;
   };
 
   const views: SehDocKind[] =
@@ -354,7 +622,12 @@ function TasksBody({
 
   const docPane = (
     <div className="tasks-doc">
-      {task === null ? (
+      {opening?.failure && opening.moved !== true && remote !== null ? (
+        <div className="tasks-doc__head">
+          <strong>{opening.key}</strong>
+          <FailureBanner failure={opening.failure} tracker={remote.name} itemKey={opening.key} alert onRetry={() => openKey(opening.key, null)} />
+        </div>
+      ) : task === null ? (
         <p className="tasks-doc__message">{view.selected === null ? STRINGS.tasks.selectTask : STRINGS.tasks.removed}</p>
       ) : (
         <>
@@ -378,8 +651,27 @@ function TasksBody({
             starting={isStarting(snapshot.root, task.key)}
             onRun={(run) => onRun(snapshot.root, snapshot.prefix, run)}
             onInsertPrompt={() => insert(task)}
+            onShowItem={remote === null || !canShowItem(task) ? undefined : { label: STRINGS.tasks.showItem(remote.name), run: (opener) => showItem(task, STRINGS.tasks.showItem(remote.name), opener) }}
+            onRemove={task.byKey ? () => removeByKey(task) : undefined}
             onOpenSession={onOpenSession}
           />
+          {itemFor?.key === task.key && task.tracker !== null ? (
+            <TrackerItemView
+              item={task.tracker}
+              view={view.view}
+              onView={(next) => patch({ view: next })}
+              link={link(task)}
+              backRef={backRef}
+              onBack={() => {
+                setItemFor(null);
+                focusLater(() => panelRef.current?.querySelector<HTMLElement>('[data-action="show-item"]'));
+              }}
+              onRetry={() => {
+                focusLater(() => backRef.current, true);
+                void window.seh.tasks.trackerShow(target, task.key, itemFor.label).catch(() => undefined);
+              }}
+            />
+          ) : (
           <Tabs
             label={STRINGS.tasks.viewSwitch}
             items={views.map((id) => ({ id, label: STRINGS.tasks.views[id] }))}
@@ -391,6 +683,7 @@ function TasksBody({
               {body(task)}
             </TabPanelBox>
           </Tabs>
+          )}
         </>
       )}
     </div>
@@ -399,15 +692,18 @@ function TasksBody({
   const list = (
     <div className="files-panel__tree">
       <div className="tasks-toolbar">
-        <SearchField
-          id={`tasks-search-${key}`}
-          label={STRINGS.tasks.search}
-          className="tasks-toolbar__search"
-          placeholder={STRINGS.tasks.search}
-          value={view.search}
-          onChange={(search) => patch(search.trim() === '' ? { search, closedInSearch: {} } : { search })}
-        />
+        <div className="tasks-toolbar__search" onKeyDownCapture={onSearchKey}>
+          <SearchField
+            id={`tasks-search-${key}`}
+            label={STRINGS.tasks.search}
+            placeholder={STRINGS.tasks.search}
+            value={view.search}
+            inputRef={searchRef}
+            onChange={onSearch}
+          />
+        </div>
         <Button
+          ref={refreshRef}
           type="button"
           iconOnly
           aria-label={STRINGS.tasks.refresh}
@@ -419,7 +715,61 @@ function TasksBody({
         >
           <Icon name="refresh" />
         </Button>
+        {remote !== null && allowed ? (
+          <Button
+            type="button"
+            iconOnly
+            aria-label={STRINGS.tasks.trackerReading}
+            title={STRINGS.tasks.trackerReading}
+            className="icon-button compact"
+            aria-haspopup="menu"
+            aria-expanded={withdrawMenu.isOpen}
+            onPress={(e) => withdrawMenu.toggleFrom(e.target as HTMLElement)}
+          >
+            <Icon name="link" />
+          </Button>
+        ) : null}
       </div>
+      {remote !== null && !allowed && (remote.always || pending !== null) ? (
+        <Banner className="tasks-tracker__banner">
+          <p>
+            {remote.consent === 'changed' ? STRINGS.tasks.consentChanged : STRINGS.tasks.consent(remote.name)} {STRINGS.tasks.consentRuns} <code>{remote.command}</code> {STRINGS.tasks.consentIn(remote.directory)}
+          </p>
+          <Button type="button" className="compact" ref={allowRef} onPress={() => void allow()}>
+            {STRINGS.tasks.allow}
+          </Button>
+          {remote.always ? null : (
+            <Button type="button" className="compact" onPress={notNow}>
+              {STRINGS.tasks.notNow}
+            </Button>
+          )}
+        </Banner>
+      ) : null}
+      {failures.length === 0 && !(opening?.failure && opening.moved) ? null : (
+        <Banner tone="error" role={opening?.failure && opening.moved ? 'alert' : 'status'} className="tasks-tracker__banner">
+          {opening?.failure && opening.moved && remote !== null ? <p>{failureText(opening.failure, remote.name, opening.key)}</p> : null}
+          {failures.map((failure) => (
+            <p key={failure.id}>
+              {failure.text}
+              {failure.line === null ? null : <code className="tasks-tracker__line"> {failure.line}</code>}
+            </p>
+          ))}
+          <Button
+            type="button"
+            className="compact"
+            onPress={() => {
+              focusLater(() => searchRef.current, true);
+              if (opening?.failure && opening.moved) openKey(opening.key, null);
+              void window.seh.tasks.trackerRefresh(target).catch(() => undefined);
+            }}
+          >
+            {STRINGS.tasks.retry}
+          </Button>
+        </Banner>
+      )}
+      <span role="status" className="visually-hidden">
+        {announcement}
+      </span>
       {snapshot.configError === null ? null : (
         <Banner tone="error" role="alert">
           {STRINGS.tasks.cantReadConfig(snapshot.configError)}{' '}
@@ -451,6 +801,24 @@ function TasksBody({
       >
         {rows.map((row) => {
           const tabIndex = row.id === focusable ? 0 : -1;
+          if (row.type === 'open') {
+            const busy = opening?.pending === true && opening.key === row.key;
+            return (
+              <div
+                key={row.id}
+                role="treeitem"
+                data-row={row.id}
+                aria-level={1}
+                aria-disabled={busy}
+                tabIndex={tabIndex}
+                className="files-row tasks-row tasks-row--open"
+                onFocus={() => setFocusId(row.id)}
+                onClick={(e) => openKey(row.key, e.currentTarget)}
+              >
+                <span className="files-row__name">{busy ? STRINGS.tasks.openingKey(row.key) : STRINGS.tasks.openKey(row.key, remote?.name ?? '')}</span>
+              </div>
+            );
+          }
           if (row.type === 'group') {
             return (
               <div
@@ -475,7 +843,7 @@ function TasksBody({
               </div>
             );
           }
-          const chips = rowChips(row.task, context.context?.sessions.filter((s) => s.taskKey === row.task.key).length);
+          const chips = rowChips(row.task, context.context?.sessions.filter((s) => s.taskKey === row.task.key || s.taskKey === row.task.tracker?.key).length);
           const selected = row.task.key === view.selected;
           const label = row.task.title === null ? row.task.key : `${row.task.key} ${row.task.title}`;
           return (
@@ -526,8 +894,8 @@ function TasksBody({
               key: 'insert',
               menuKey: 'I',
               label: STRINGS.tasks.insert,
-              disabled: menuTask === null || promptOf(menuTask) === null,
-              hint: menuTask !== null && promptOf(menuTask) === null ? STRINGS.tasks.noPromptFile : undefined,
+              disabled: menuTask === null || !hasPrompt(menuTask),
+              hint: menuTask !== null && !hasPrompt(menuTask) ? STRINGS.tasks.noPromptFile : undefined,
               onSelect: () => {
                 if (menuTask !== null) insert(menuTask);
               },
@@ -535,6 +903,9 @@ function TasksBody({
           ]}
         />
       ) : null}
+      {remote === null ? null : (
+        <Menu menu={withdrawMenu} label={STRINGS.tasks.trackerReading} items={[{ key: 'stop', label: STRINGS.tasks.stopReading(remote.name), onSelect: stopReading }]} />
+      )}
       {fileNotes.footer}
     </div>
   );
