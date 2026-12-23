@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import type { FileEntryDto, ShellScopeDto } from '../../shared/api';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
 import { shellScopeKey } from '../../shared/shellScope';
-import type { SehDocKind, SehSnapshotDto, SehTaskDto, SehTrackerName } from '../../shared/sehTasks';
+import type { SehDocKind, SehSnapshotDto, SehTaskDto, SehTaskSessionDto, SehTrackerName } from '../../shared/sehTasks';
 import { FilePreviewer, type PreviewSource } from '../files/FilePreviewer';
 import { FilesSplit } from '../files/FilesSplit';
 import type { SourceState } from '../files/filesStale';
@@ -17,9 +17,10 @@ import { SearchField } from '../ui/Forms';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { TabPanelBox, Tabs } from '../ui/Tabs';
+import { TaskActions, type TaskRun } from './TaskActions';
 import { matches, rowChips, rowId, shownView, taskRows, type TaskRow } from './tasksModel';
 import { setTasksViewState, tasksViewState, type TasksViewState } from './viewState';
-import type { SehTasksState } from './useSehTasks';
+import type { SehTaskContextState, SehTasksState } from './useSehTasks';
 
 // The side pane's Tasks kind (099): the seh tasks of the view's project, read-only. The document is on the left, the
 // search and the list on the right, as in Files.
@@ -31,6 +32,14 @@ interface PanelProps {
   name: string;
   mode: 'session' | 'scope';
   tasks: SehTasksState;
+  // The task actions (100): what they need beside the files, and what they do.
+  context: SehTaskContextState;
+  // Session mode: the shown session has ended.
+  ended?: boolean;
+  // Whether a new session of this task is starting.
+  isStarting(root: string, taskKey: string): boolean;
+  onRun(root: string, prefix: string, run: TaskRun): void;
+  onOpenSession(session: SehTaskSessionDto): void;
   // Inserts absolute paths into the harness input; present only in session mode.
   onInsert?(absolutePaths: string[]): void;
   notes?: ReviewNotesApi;
@@ -52,7 +61,7 @@ export function TasksPanel(props: PanelProps) {
     );
   }
   if (snapshot.unreadable) {
-    const reason = snapshot.folderErrors.map((e) => `${e.path}: ${e.reason}`).join(' ');
+    const reason = snapshot.folderErrors.map((e) => STRINGS.tasks.folderError(e.path, e.reason)).join(' ');
     return <State text={reason} action={STRINGS.tasks.retry} onAction={() => void refresh()} alert />;
   }
   if (snapshot.tasks.length === 0 && snapshot.folderErrors.length === 0 && snapshot.configError === null) {
@@ -77,6 +86,11 @@ function TasksBody({
   name,
   mode,
   tasks,
+  context,
+  ended = false,
+  isStarting,
+  onRun,
+  onOpenSession,
   snapshot,
   onInsert,
   notes,
@@ -354,15 +368,18 @@ function TasksBody({
               </span>
             )}
             {link(task)}
-            {session ? (
-              <>
-                <Button type="button" compact isDisabled={promptOf(task) === null} onPress={() => insert(task)}>
-                  {STRINGS.tasks.insert}
-                </Button>
-                {promptOf(task) === null ? <span className="tasks-doc__hint">{STRINGS.tasks.noPromptFile}</span> : null}
-              </>
-            ) : null}
           </div>
+          <TaskActions
+            key={task.key}
+            task={task}
+            configUnreadable={snapshot.configError !== null}
+            context={context}
+            session={session ? { id: scope.id, ended } : null}
+            starting={isStarting(snapshot.root, task.key)}
+            onRun={(run) => onRun(snapshot.root, snapshot.prefix, run)}
+            onInsertPrompt={() => insert(task)}
+            onOpenSession={onOpenSession}
+          />
           <Tabs
             label={STRINGS.tasks.viewSwitch}
             items={views.map((id) => ({ id, label: STRINGS.tasks.views[id] }))}
@@ -413,7 +430,7 @@ function TasksBody({
       )}
       {snapshot.folderErrors.map((folder) => (
         <Banner key={folder.path} tone="error" role="alert">
-          {folder.path}: {folder.reason}{' '}
+          {STRINGS.tasks.folderError(folder.path, folder.reason)}{' '}
           <Button type="button" className="compact" onPress={() => void refresh()}>
             {STRINGS.tasks.retry}
           </Button>
@@ -458,7 +475,7 @@ function TasksBody({
               </div>
             );
           }
-          const chips = rowChips(row.task);
+          const chips = rowChips(row.task, context.context?.sessions.filter((s) => s.taskKey === row.task.key).length);
           const selected = row.task.key === view.selected;
           const label = row.task.title === null ? row.task.key : `${row.task.key} ${row.task.title}`;
           return (

@@ -7,11 +7,13 @@ import type {
   CostAggregateDto,
   ProjectDto,
   SessionDto,
+  SessionStartDto,
   StatusAggregateDto,
   StatusSummaryDto,
   WorkspaceDto,
 } from '../../shared/api';
 import type { OpenRequestDto } from '../../shared/notifications';
+import type { SehSkill, SehTaskSessionDto } from '../../shared/sehTasks';
 import { SessionStatusBadge } from '../status/StatusBadge';
 import { sessionStatusView } from '../status/sessionStatus';
 import { staleById, statusById } from '../status/snapshot';
@@ -24,7 +26,9 @@ import { shellButtonLabel, shellButtonTooltip } from '../shells/sidePaneHints';
 import { FilesPanel } from '../files/FilesPanel';
 import { ArtifactsPanel } from '../artifacts/ArtifactsPanel';
 import { TasksPanel } from '../tasks/TasksPanel';
-import { useSehTasks } from '../tasks/useSehTasks';
+import type { TaskRun } from '../tasks/TaskActions';
+import { commandInMessage, commandText } from '../tasks/taskRules';
+import { useSehTaskContext, useSehTasks } from '../tasks/useSehTasks';
 import { ARTIFACT_DRAG_TYPE, parseDraggedRefs, referenceText } from '../../shared/artifacts';
 import { SessionChangesPane } from '../notes/SessionChangesPane';
 import { focusChangesList } from '../changes/listFocus';
@@ -1733,6 +1737,8 @@ export function ProjectsView() {
   const sessionsLoad = sessionsState(sessionsRead, workspacesFor);
   const [sessionsError, setSessionsError] = useState('');
   const [sessionsReload, setSessionsReload] = useState(0);
+  const sehRevision = useMemo(() => ({ sessionsReload, workspaces }), [sessionsReload, workspaces]);
+  const sehContext = useSehTaskContext(sehScope, sehTasks.snapshot, sehRevision);
   // Resume (036): lost and exited sessions resume when opened; a killed one resumes by its Resume button or menu item.
   const resume = useSessionResume(openNow, (resumed) => {
     setSessionsReload((n) => n + 1);
@@ -2324,9 +2330,19 @@ export function ProjectsView() {
     }
     startingRef.current.add(ws.id);
     setStartingIds([...startingRef.current]);
+    try {
+      await startAndShow(ws, plan.input);
+    } finally {
+      startingRef.current.delete(ws.id);
+      setStartingIds([...startingRef.current]);
+    }
+  }
+
+  // Starts a session and opens its view; null after a refused start, which is shown with its reason.
+  async function startAndShow(ws: WorkspaceDto, input: SessionStartDto): Promise<SessionDto | null> {
     const source = takeoverSourceRef.current();
     try {
-      const session = await window.seh.sessions.start(plan.input);
+      const session = await window.seh.sessions.start(input);
       takeOver(source, session, ws);
       setSessionsReload((n) => n + 1);
       setSelection({ kind: 'workspace', id: ws.id, projectId: ws.projectId });
@@ -2334,19 +2350,106 @@ export function ProjectsView() {
       setDetailsProjectId(null);
       setOpenSession(session);
       setAnnouncement(`Terminal opened: ${session.name}`);
+      return session;
     } catch (err) {
-      const reason = reasonOf(err);
-      toasts.show({
-        text: `Could not start the session. ${reason}`,
-        retry: null,
-        sticky: true,
-        action: { label: 'Options…', run: () => setSessionDialog({ kind: 'new', workspace: ws }) },
-      });
-    } finally {
-      startingRef.current.delete(ws.id);
-      setStartingIds([...startingRef.current]);
+      showStartFailure(ws, reasonOf(err));
+      return null;
     }
   }
+
+  function showStartFailure(ws: WorkspaceDto, reason: string): void {
+    toasts.show({
+      text: STRINGS.sessionNotStarted(reason),
+      retry: null,
+      sticky: true,
+      action: { label: 'Options…', run: () => setSessionDialog({ kind: 'new', workspace: ws }) },
+    });
+  }
+
+  // Goes to a session of a task (100); the one on screen shows its harness.
+  async function openTaskSession({ id, workspaceId, projectId }: SehTaskSessionDto): Promise<void> {
+    if (openSession?.id === id) {
+      showHarnessOf(id);
+      return;
+    }
+    const session = await window.seh.sessions.list(workspaceId).then((list) => list.find((s) => s.id === id), () => undefined);
+    if (session === undefined) toasts.show({ text: STRINGS.sessionGone, retry: null });
+    else showSession(session, projectId);
+  }
+
+  // Shows and focuses the harness of the session on screen (100); does nothing when the user is somewhere else by then.
+  function showHarnessOf(sessionId: string): void {
+    if (openSession?.id !== sessionId || detailsProject !== null || archivedOpen) return;
+    if (document.activeElement?.closest('[role="dialog"]')) return;
+    focusHarness();
+    if (sessionLayoutNow?.shellShown === true && displayedMode(sessionLayoutNow, bodyPx) === 'replace') updateSessionLayout({ shellShown: false });
+  }
+  // Read through a ref: a command is inserted after a wait, when an earlier render's view may be gone.
+  const showHarnessRef = useRef(showHarnessOf);
+  showHarnessRef.current = showHarnessOf;
+
+  // New sessions of tasks that are starting (100), by seh root and task; the ref blocks a second press before the render.
+  const [startingTasks, setStartingTasks] = useState<readonly string[]>([]);
+  const startingTasksRef = useRef(new Set<string>());
+  const startingTaskKey = (sehRoot: string, taskKey: string): string => `${sehRoot}\n${taskKey}`;
+
+  // Puts a task command into a session's harness input, never with Enter (100). `starting`: a new session, once ready.
+  async function insertTaskCommand(sessionId: string, command: string, starting: boolean): Promise<void> {
+    const inserted = await window.seh.sessions.insertCommand(sessionId, command, starting).catch(() => false);
+    if (!inserted) {
+      const shown = commandInMessage(command);
+      toasts.add({ text: starting ? STRINGS.tasks.notReady(shown) : STRINGS.tasks.commandRefused(shown), sticky: true, pinned: true });
+      return;
+    }
+    showHarnessRef.current(sessionId);
+    // Cleared first: the same words twice are announced twice.
+    setAnnouncement('');
+    requestAnimationFrame(() => setAnnouncement(STRINGS.tasks.commandInserted));
+  }
+
+  // A task action (100): into the open session, or into a new one in the chosen workspace.
+  async function runTask(sehRoot: string, prefix: string, { task, skill, mode, workspaceId }: TaskRun): Promise<void> {
+    const command = commandText(prefix, skill, task.key, mode);
+    if (workspaceId === null) {
+      if (openSession !== null) await insertTaskCommand(openSession.id, command, false);
+      return;
+    }
+    const key = startingTaskKey(sehRoot, task.key);
+    if (startingTasksRef.current.has(key)) return;
+    startingTasksRef.current.add(key);
+    setStartingTasks([...startingTasksRef.current]);
+    try {
+      const session = await startForTask(workspaceId, { skill, key: task.key });
+      if (session !== null) await insertTaskCommand(session.id, command, true);
+    } finally {
+      startingTasksRef.current.delete(key);
+      setStartingTasks([...startingTasksRef.current]);
+    }
+  }
+
+  // The new session of a task action: started as "+" does, but a harness that cannot start is a message, not the dialog.
+  async function startForTask(workspaceId: string, task: { skill: SehSkill; key: string }): Promise<SessionDto | null> {
+    const known = [...workspaces, ...Object.values(readWorkspaces).flat()].find((w) => w.id === workspaceId);
+    const projectId = shellView?.scope.kind === 'project' ? shellView.scope.id : null;
+    const ws = known ?? (projectId === null ? undefined : (await window.seh.projects.listWorkspaces(projectId).catch(() => [])).find((w) => w.id === workspaceId));
+    if (ws === undefined) {
+      toasts.show({ text: STRINGS.sessionNotStarted(STRINGS.tasks.workspaceGone), retry: null, sticky: true });
+      return null;
+    }
+    const plan = quickStartFor(ws, profiles, viewportCells());
+    if (plan.kind === 'dialog') {
+      showStartFailure(ws, ws.directoryMissing ? STRINGS.directoryMissing : STRINGS.tasks.harnessMissing(profileName(ws.harnessProfileId)));
+      return null;
+    }
+    return startAndShow(ws, { ...plan.input, task });
+  }
+
+  const taskPanelProps = {
+    context: sehContext,
+    isStarting: (sehRoot: string, taskKey: string) => startingTasks.includes(startingTaskKey(sehRoot, taskKey)),
+    onRun: (sehRoot: string, prefix: string, run: TaskRun) => void runTask(sehRoot, prefix, run),
+    onOpenSession: (target: SehTaskSessionDto) => void openTaskSession(target),
+  };
 
   function onProjectMenu(project: ProjectDto, action: ProjectAction) {
     if (action === 'newWorkspace') setDialog({ kind: 'newWorkspace', project });
@@ -3059,6 +3162,8 @@ export function ProjectsView() {
                               name={openNow.name}
                               mode="session"
                               tasks={sehTasks}
+                              {...taskPanelProps}
+                              ended={openNow.status !== 'running'}
                               onInsert={insertIntoHarness}
                               notes={reviewNotes}
                               inputStatus={liveStatus[openNow.id]}
@@ -3173,7 +3278,7 @@ export function ProjectsView() {
               }}
             >
               {shellView.kind === 'tasks' && sehHere !== false ? (
-                <TasksPanel key={`tasks:${shellView.scope.kind}:${shellView.scope.id}`} scope={shellView.scope} name={shellView.name} mode="scope" tasks={sehTasks} />
+                <TasksPanel key={`tasks:${shellView.scope.kind}:${shellView.scope.id}`} scope={shellView.scope} name={shellView.name} mode="scope" tasks={sehTasks} {...taskPanelProps} />
               ) : shellView.kind === 'artifacts' ? (
                 <ArtifactsPanel key={`artifacts:${shellView.scope.kind}:${shellView.scope.id}`} scope={{ kind: shellView.scope.kind, id: shellView.scope.id }} mode="scope" />
               ) : shellView.kind === 'files' ? (

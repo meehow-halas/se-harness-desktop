@@ -27,6 +27,7 @@ import { electronClipboardPort, registerClipboardIpc } from './clipboard';
 import { AttachManager } from './sessions/attach';
 import { ThumbnailService, ThumbnailStore } from './sessions/thumbnails';
 import { registerSessionIpc } from './sessions/ipc';
+import { CommandInserter } from './sessions/insertCommand';
 import { ShellService } from './shells/shellService';
 import { registerShellIpc } from './shells/ipc';
 import { registerFilesIpc } from './files/ipc';
@@ -34,6 +35,7 @@ import { registerSehTasksIpc } from './seh/ipc';
 import { registerChangesIpc } from './changes/ipc';
 import { registerWorktreesIpc } from './worktrees/ipc';
 import { promptFromPayload } from './sessions/sessionName';
+import { SessionTasks, SessionTaskStore } from './seh/sessionTasks';
 import { registerArchiveIpc, registerSessionRestoreIpc, registerStoredOutputIpc } from './sessions/archiveIpc';
 import { archiveSession } from './sessions/archiveFlow';
 import {
@@ -251,6 +253,7 @@ async function bootstrap(): Promise<void> {
   // The orchestration commands (016) are created below; a status change before that has no wake queue to feed.
   let orchestration: OrchestrationCommands | null = null;
   let wake: WakeEngine | null = null;
+  let commandInserter: CommandInserter | null = null;
   // Badge, tray and notifications (012) are created below; they follow the summary.
   let refreshAttention: () => void = () => undefined;
   let notifier: Notifier | null = null;
@@ -453,8 +456,23 @@ async function bootstrap(): Promise<void> {
   registerShellIpc(ipcMain, shells, shellAttach);
   registerChangesIpc(ipcMain, { rootFor: (scope) => shells.cwdFor(scope) });
   registerWorktreesIpc(ipcMain, { rootFor: (scope) => shells.cwdFor(scope) });
+  // Session names and links from seh tasks (100).
+  const sessionTasks = new SessionTasks({
+    links: new SessionTaskStore(db),
+    names: tileSessions,
+    autoName: (sessionId, prompt) => sessions.autoNameFromPrompt(sessionId, prompt),
+    directoryOf: (sessionId) => shells.cwdFor({ kind: 'session', id: sessionId }),
+    // Same update path as Rename: the renderer re-reads the session list on sessionsChanged (tile, bar, badges).
+    changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
+  });
   registerSehTasksIpc(ipcMain, {
     rootFor: (scope) => shells.cwdFor(scope),
+    sessionsOf: (root) => sessionTasks.sessionsOf(root),
+    workspacesOf: (scope) => {
+      if (scope.kind === 'session') return [];
+      const listed = scope.kind === 'project' ? projects.listWorkspaces(scope.id) : [projects.getWorkspace(scope.id)].filter((w) => w !== null);
+      return listed.map(({ id, name }) => ({ id, name, directory: shells.cwdFor({ kind: 'workspace', id }) }));
+    },
     send: (event) => mainWindow?.webContents.send(IPC.sehTasksChanged, event),
   });
   registerFilesIpc(ipcMain, {
@@ -484,6 +502,12 @@ async function bootstrap(): Promise<void> {
     sendNow: async (id) => {
       if (!wake) throw new Error('Orchestration is not ready');
       await wake.sendNow(id);
+    },
+  }, {
+    opened: (id, skill, taskKey) => sessionTasks.opened(id, skill, taskKey),
+    insert: async (id, text, wait) => {
+      if (!commandInserter) throw new Error('Sessions are not ready');
+      return commandInserter.insert(id, text, wait);
     },
   });
   // Soft delete (014): scrollback stored first, then the tmux session removed, then the session is marked deleted.
@@ -586,6 +610,24 @@ async function bootstrap(): Promise<void> {
     const builtIn = session ? profiles.get(session.harnessProfileId)?.builtIn : null;
     return builtIn ? (wakePatterns.get(builtIn === 'cursor-agent' ? 'cursor' : builtIn) ?? null) : null;
   };
+  // Whether the session's input line is shown empty; null: no pattern for its harness (or no such session).
+  const inputEmptyNow = async (id: string): Promise<boolean | null> => {
+    const session = sessions.get(id);
+    const classifier = patternFor(id);
+    if (!session || !classifier?.pattern) return null;
+    const pane = await tmux.capture(session.tmuxName, false, true);
+    return inputLineEmpty(visiblePaneText(pane, classifier.keepDim), classifier.pattern);
+  };
+  // Commands of the task actions (100): inserted into the harness input, never sent.
+  commandInserter = new CommandInserter({
+    tmux,
+    session: (id) => {
+      const session = sessions.get(id);
+      return session?.status === 'running' ? { tmuxName: session.tmuxName } : null;
+    },
+    statusOf: (id) => statusStore.get(id)?.status ?? null,
+    inputLineEmpty: inputEmptyNow,
+  });
   wake = new WakeEngine({
     pending: (id) => commands.pending(id),
     take: (id) => commands.take(id),
@@ -593,13 +635,7 @@ async function bootstrap(): Promise<void> {
     orchestratorOf: (id) => links.orchestratorOf(id),
     statusOf: (id) => statusStore.get(id)?.status ?? null,
     isRunning: (id) => sessions.get(id)?.status === 'running',
-    inputLineEmpty: async (id) => {
-      const session = sessions.get(id);
-      if (!session) return false;
-      const classifier = patternFor(id);
-      const pane = await tmux.capture(session.tmuxName, false, true);
-      return inputLineEmpty(visiblePaneText(pane, classifier?.keepDim ?? false), classifier?.pattern ?? null);
-    },
+    inputLineEmpty: async (id) => (await inputEmptyNow(id)) ?? false,
     takePendingPrompt: (id) => links.takePendingPrompt(id),
     restorePendingPrompt: (id, prompt) => links.restorePendingPrompt(id, prompt),
     paste: async (id, text) => {
@@ -689,15 +725,16 @@ async function bootstrap(): Promise<void> {
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   });
   statusRouter.subscribe('claude', 'UserPromptSubmit', (d) => claudeTurns.onPromptSubmit(d.sessionId));
-  // Auto-name from the first qualifying prompt (021). Claude Code, Cursor and omp (before_agent_start) send the prompt text.
+  // Auto-name from the first qualifying prompt (021), or from a seh command or task prompt path (100). Claude Code, Cursor and
+  // omp (before_agent_start, and input for a slash command) send the prompt text.
   const nameFromPrompt = (d: { sessionId: string; payload: unknown }): void => {
     const prompt = promptFromPayload(d.payload);
-    // Same update path as Rename: the renderer re-reads the session list on sessionsChanged (tile, bar, badges).
-    if (prompt !== null && sessions.autoNameFromPrompt(d.sessionId, prompt)) mainWindow?.webContents.send(IPC.sessionsChanged);
+    if (prompt !== null) void sessionTasks.onPrompt(d.sessionId, prompt);
   };
   statusRouter.subscribe('claude', 'UserPromptSubmit', nameFromPrompt);
   statusRouter.subscribe(CURSOR_HOOK_HARNESS, 'beforeSubmitPrompt', nameFromPrompt);
   statusRouter.subscribe('omp', 'before_agent_start', nameFromPrompt);
+  statusRouter.subscribe('omp', 'input', nameFromPrompt);
   statusRouter.subscribe('claude', 'Stop', (d) => claudeTurns.onStop(d.sessionId));
   statusRouter.subscribe('claude', 'statusline', (d) => claudeTurns.onStatusline(d.sessionId, d.payload));
   // omp usage (013): agent_end carries the numbers omp reported; the terminal estimate is the fallback.

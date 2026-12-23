@@ -120,6 +120,8 @@ function merge(base: unknown, over: unknown): unknown {
 
 interface SehConfig {
   groups: string[];
+  prefix: string;
+  designer: boolean;
   tracker: { name: SehTrackerName; write: Json; key: RegExp; url(key: string): string | null } | null;
 }
 
@@ -158,7 +160,13 @@ async function readConfig(root: string): Promise<SehConfig> {
   const merged = merge(await read(CONFIG), await read(LOCAL_CONFIG));
   const agents = isObject(merged) && isObject(merged.agents) ? merged.agents : {};
   const statuses = isObject(agents.statuses) ? agents.statuses : {};
-  return { groups: STEPS.map((step) => str(statuses[step])), tracker: trackerOf(agents.tracker) };
+  const seh = isObject(merged) && isObject(merged.seh) ? merged.seh : {};
+  return {
+    groups: STEPS.map((step) => str(statuses[step])),
+    prefix: str(seh.generatedPrefix),
+    designer: isObject(agents.designer) && agents.designer.enabled === true,
+    tracker: trackerOf(agents.tracker),
+  };
 }
 
 const FRONTMATTER = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/;
@@ -168,9 +176,29 @@ export function frontmatter(text: string, key: string): string {
   const line = block && new RegExp(`^${key}:[ \\t]*(.*)$`, 'm').exec(block[1]);
   if (!line) return '';
   const raw = line[1].trim();
-  const quoted = /^(["'])(.*?)\1/.exec(raw);
-  return quoted ? quoted[2] : raw.replace(/(^|\s+)#.*$/, '');
+  const single = /^'((?:[^']|'')*)'/.exec(raw);
+  if (single) return single[1].replace(/''/g, "'");
+  const double = /^"((?:[^"\\]|\\.)*)"/.exec(raw);
+  if (double) return double[1].replace(/\\(["\\])/g, '$1');
+  return raw.replace(/(^|\s+)#.*$/, '');
 }
+
+// A list value of the frontmatter: `[a, b]`, also over several lines, or `- a` lines.
+export function frontmatterList(text: string, key: string): string[] {
+  const block = FRONTMATTER.exec(text);
+  const value = block && new RegExp(`^${key}:((?:.*)(?:\\r?\\n(?![A-Za-z_][\\w-]*:).*)*)`, 'm').exec(block[1]);
+  if (!value) return [];
+  return value[1]
+    .split(/\r?\n/)
+    .map((line) => line.replace(/(^|\s+)#.*$/, '').replace(/^\s*-\s+/, ''))
+    .join(',')
+    .split(/[[\],]/)
+    .map((entry) => entry.trim().replace(/^(["'])(.*)\1$/, '$2'))
+    // An indented mapping under the key is not a list entry.
+    .filter((entry) => entry !== '' && !/^[\w-]+:(\s|$)/.test(entry));
+}
+
+const UX_SECTION = /^#{1,6}[ \t]+UX\/UI decisions[ \t]*#*[ \t]*\r?$/im;
 
 const hasBody = (text: string): boolean => text.replace(FRONTMATTER, '').trim() !== '';
 
@@ -207,6 +235,18 @@ async function readFiles(root: string, errors: { path: string; reason: string }[
     }
   }
   return { files, readable };
+}
+
+// A task is named by its basename or by the key of its tracker item.
+export function isTaskKey(task: SehTaskDto, name: string): boolean {
+  return task.key === name || task.tracker?.key === name;
+}
+
+// A dependency blocks only when its status is readable: unknown entries and statuses kept elsewhere do not.
+function isUnmet(dependency: SehTaskDto | undefined): boolean {
+  if (dependency === undefined || dependency.archived) return false;
+  const { status } = dependency;
+  return status.kind === 'unknown' || (status.kind === 'group' && status.group !== STEPS.length - 1);
 }
 
 export async function readSehSnapshot(directory: string): Promise<SehSnapshotDto> {
@@ -246,6 +286,7 @@ export async function readSehSnapshot(directory: string): Promise<SehSnapshotDto
   };
 
   const tasks: SehTaskDto[] = [];
+  const depends = new Map<SehTaskDto, string[]>();
   for (const key of names) {
     const tree = trees.get(key);
     const files = tree?.files ?? own.files;
@@ -284,7 +325,7 @@ export async function readSehSnapshot(directory: string): Promise<SehSnapshotDto
     }
     docs.tests = docOf(files.tests.get(key) ?? (itemKey === null ? undefined : files.tests.get(itemKey)), 'missing');
 
-    tasks.push({
+    const task: SehTaskDto = {
       key,
       title: (spec === null ? '' : frontmatter(spec, 'title')) || null,
       status,
@@ -292,9 +333,15 @@ export async function readSehSnapshot(directory: string): Promise<SehSnapshotDto
       worktree: tree ? { branch: tree.worktree.branch } : null,
       tracker: itemKey === null || tracker === null ? null : { key: itemKey, name: tracker.name, url: tracker.url(itemKey) },
       docs,
-    });
+      // A spec kept in the tracker is not readable here, so it blocks nothing.
+      needsDesign: docs.spec.state === 'file' && spec !== null && config?.designer === true && frontmatter(spec, 'ui') === 'true' && !UX_SECTION.test(spec),
+      unmetDepends: [],
+    };
+    tasks.push(task);
+    if (spec !== null) depends.set(task, frontmatterList(spec, 'depends'));
   }
+  for (const [task, entries] of depends) task.unmetDepends = entries.filter((entry) => isUnmet(tasks.find((t) => isTaskKey(t, entry))));
   tasks.sort((a, b) => b.key.localeCompare(a.key, 'en', { numeric: true }));
 
-  return { state: 'ok', groups: config?.groups ?? [], tasks, configError, folderErrors, unreadable: own.readable === 0 };
+  return { state: 'ok', root, prefix: config?.prefix ?? '', groups: config?.groups ?? [], tasks, configError, folderErrors, unreadable: own.readable === 0 };
 }

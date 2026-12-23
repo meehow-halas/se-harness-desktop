@@ -184,6 +184,46 @@ button.primary:disabled {
   box-shadow: none;
 }
 
+/* Disabled but focusable, so its reason can be reached (100). */
+button.is-disabled,
+button.is-disabled:is(:hover, :active) {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+button.is-disabled:not(.primary):is(:hover, :active) {
+  background: var(--color-hover);
+}
+
+button.primary.is-disabled,
+button.primary.is-disabled:is(:hover, :active) {
+  background: var(--color-hover);
+  color: var(--color-muted);
+}
+
+/* A main button and its attached chevron (100). */
+.split-button {
+  display: inline-flex;
+  /* The seam between the two halves of one control, not spacing between buttons. */
+  gap: 1px;
+}
+
+button.split-button__main {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+button.split-button__more {
+  padding: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.split-button > button:focus-visible {
+  z-index: 1;
+}
+
 button.ghost {
   background: transparent;
   box-shadow: none;

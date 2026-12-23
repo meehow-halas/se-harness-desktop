@@ -16,7 +16,8 @@ export const CLAUDE_HOOK_EVENTS = [
   'StopFailure',
 ] as const;
 
-// before_agent_start carries the user's prompt text (021 auto name); the adapter maps it to no status.
+// before_agent_start carries the user's prompt text (021 auto name), input a typed slash command before omp expands it (100);
+// the adapter maps both to no status.
 export const OMP_HOOK_EVENTS = [
   'agent_start',
   'agent_end',
@@ -24,6 +25,7 @@ export const OMP_HOOK_EVENTS = [
   'tool_approval_resolved',
   'session_shutdown',
   'before_agent_start',
+  'input',
 ] as const;
 
 // `"$SEHD_HOOK" claude <event>`: the hook's JSON arrives on stdin; the helper always exits 0 (008).

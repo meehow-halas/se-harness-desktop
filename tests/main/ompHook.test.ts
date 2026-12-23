@@ -198,6 +198,20 @@ describe('omp status hook module (009)', () => {
     expect(recorded.spawned).toHaveLength(1);
   });
 
+  it('sends a typed slash command from the input event, and not the text omp expands it to (100)', () => {
+    const pi = registeredPi();
+    sehStatusHook(pi);
+    const parent = { sessionManager: { getSessionFile: () => '/no/such/dir/session.jsonl' } };
+    pi.handlers.get('input')?.({ text: '/_runit 002-login\nMode: critical' }, parent);
+    pi.handlers.get('before_agent_start')?.({ reason: 'prompt', prompt: 'Load the skill `_runit`' }, parent);
+    pi.handlers.get('input')?.({ text: 'thanks' }, parent);
+    pi.handlers.get('before_agent_start')?.({ reason: 'prompt', prompt: 'thanks' }, parent);
+    expect(recorded.spawned.map((s) => [s.args[1], s.stdin[0]])).toEqual([
+      ['input', JSON.stringify({ prompt: '/_runit 002-login\nMode: critical' })],
+      ['before_agent_start', JSON.stringify({ prompt: 'thanks' })],
+    ]);
+  });
+
   it('sends willContinue as null when omp does not give it', () => {
     const pi = registeredPi();
     sehStatusHook(pi);

@@ -10,9 +10,9 @@ import { insertText } from '../../src/renderer/files/filesModel';
 import { ProjectsView } from '../../src/renderer/projects/ProjectsView';
 import { layoutKey, type PaneKind } from '../../src/renderer/shells/sessionLayout';
 import { ToastProvider } from '../../src/renderer/ui/Toasts';
-import { IPC, type ProjectDto, type SessionDto, type WorkspaceDto } from '../../src/shared/api';
+import { IPC, type ProjectDto, type SessionDto, type SessionStartDto, type WorkspaceDto } from '../../src/shared/api';
 import { reviewNotesKey } from '../../src/shared/reviewNotes';
-import type { SehTasksChangedEvent } from '../../src/shared/sehTasks';
+import type { SehTasksChangedEvent, SehTaskSessionDto } from '../../src/shared/sehTasks';
 import { config, sehRepo, spec, tempDir, write } from '../fixtures/sehProject';
 
 // 099 in the real ProjectsView, over the real main-process handlers and a real project folder.
@@ -21,6 +21,8 @@ import { config, sehRepo, spec, tempDir, write } from '../fixtures/sehProject';
 const shop = { id: 'p1', name: 'Shop', harnessProfileId: 'h1', directory: '/x' } as unknown as ProjectDto;
 const backend = { id: 'w1', projectId: 'p1', name: 'Backend', harnessProfileId: 'h1', directory: null, x: 0, y: 0, width: 784, height: 224, directoryMissing: false } as WorkspaceDto;
 const session = { id: 's1', workspaceId: 'w1', harnessProfileId: 'h1', name: 'owner-task', status: 'running', exitCode: null, createdAt: '2026-12-01T00:00:00.000Z', endedAt: null } as SessionDto;
+
+const fresh = { ...session, id: 'new1', name: 'Run 002 Login screen' } as SessionDto;
 
 let dir: string;
 let repo: string;
@@ -31,17 +33,49 @@ let layout: { mode: string; modeOwn: boolean; kind: PaneKind; shellWidthPct: num
 let pasted: string[];
 let opened: string[];
 let storedNotes: unknown;
+// 100: the open session's status, the workspaces of the project, the tasks' sessions, and what the actions did.
+let openStatus: SessionDto['status'];
+let spaces: WorkspaceDto[];
+let taskSessions: SehTaskSessionDto[];
+let contextGate: Promise<void>;
+let inserted: [string, string, boolean][];
+let insertAnswer: () => Promise<boolean>;
+let started: SessionStartDto[];
+let startAnswer: () => Promise<SessionDto>;
+let harnessFocused: number;
+let sessionsChanged: () => void;
 
 function stubSeh(): unknown {
   const listeners = new Set<(event: SehTasksChangedEvent) => void>();
   const main = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
   const ipc: IpcHandleTarget = { handle: (channel, listener) => void main.set(channel, listener) };
-  registerSehTasksIpc(ipc, { rootFor: () => cwd, send: (event) => listeners.forEach((l) => l(event)) });
+  registerSehTasksIpc(ipc, {
+    rootFor: () => cwd,
+    sessionsOf: () => taskSessions,
+    workspacesOf: (scope) => (scope.kind === 'session' ? [] : spaces.map((w) => ({ id: w.id, name: w.name, directory: cwd }))),
+    send: (event) => listeners.forEach((l) => l(event)),
+  });
   const call = (channel: string) => async (...args: unknown[]) => main.get(channel)?.(undefined, ...args);
   const handlers: Record<string, Record<string, unknown>> = {
-    projects: { list: async () => [shop], listWorkspaces: async () => [backend], archivedList: async () => [], archiveList: async () => [] },
-    sessions: { list: async () => [session], hookStatuses: async () => [], thumbnails: async () => ({}) },
-    harness: { list: async () => [{ id: 'h1', name: 'Claude' }] },
+    projects: { list: async () => [shop], listWorkspaces: async () => spaces, archivedList: async () => [], archiveList: async () => [] },
+    sessions: {
+      list: async (workspaceId: string) => (workspaceId === 'w1' ? [{ ...session, status: openStatus }, ...started.map((_, i) => ({ ...fresh, id: `new${i + 1}` }))] : []),
+      hookStatuses: async () => [],
+      thumbnails: async () => ({}),
+      insertCommand: async (id: string, text: string, wait: boolean) => {
+        inserted.push([id, text, wait]);
+        return insertAnswer();
+      },
+      start: async (input: SessionStartDto) => {
+        started.push(input);
+        return startAnswer();
+      },
+      onChanged: (listener: () => void) => {
+        sessionsChanged = listener;
+        return () => undefined;
+      },
+    },
+    harness: { list: async () => [{ id: 'h1', name: 'Claude', available: true }] },
     status: { summary: async () => ({ workspaces: {}, projects: {}, unread: [] }), setVisibility: async () => undefined },
     costs: { summary: async (id: string) => ({ projectId: id, project: null, workspaces: {}, sessions: {} }) },
     uiState: { get: async (key: string, fallback?: unknown) => (key === 'projects.selected' ? { kind: 'project', id: 'p1' } : key === reviewNotesKey('s1') ? storedNotes : fallback), set: async () => undefined },
@@ -52,6 +86,7 @@ function stubSeh(): unknown {
     tasks: {
       has: call(IPC.sehTasksHas),
       list: call(IPC.sehTasksList),
+      context: (scope: unknown) => contextGate.then(() => call(IPC.sehTasksContext)(scope)),
       readDoc: call(IPC.sehTasksReadDoc),
       watch: call(IPC.sehTasksWatch),
       unwatch: call(IPC.sehTasksUnwatch),
@@ -81,7 +116,7 @@ vi.mock('../../src/renderer/terminal/TerminalView', async (importOriginal) => {
   return {
     ...(await importOriginal<object>()),
     TerminalView: react.forwardRef((_props: unknown, ref) => {
-      react.useImperativeHandle(ref, () => ({ focus: () => undefined, paste: (text: string) => pasted.push(text) }));
+      react.useImperativeHandle(ref, () => ({ focus: () => (harnessFocused += 1), paste: (text: string) => pasted.push(text) }));
       return react.createElement('div');
     }),
   };
@@ -104,6 +139,15 @@ beforeEach(() => {
   pasted = [];
   opened = [];
   storedNotes = undefined;
+  openStatus = 'running';
+  spaces = [backend];
+  taskSessions = [];
+  contextGate = Promise.resolve();
+  inserted = [];
+  insertAnswer = async () => true;
+  started = [];
+  startAnswer = async () => fresh;
+  harnessFocused = 0;
   vi.stubGlobal('IntersectionObserver', NoopObserver);
   vi.stubGlobal('ResizeObserver', NoopObserver);
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false }));
@@ -207,7 +251,7 @@ describe('the Tasks tab (099)', () => {
     expect(container.textContent).toContain('Select a task to see its documents');
     await click(row('010-search'));
     await until(() => expect(container.querySelector('.files-preview')?.textContent).toContain('Body of Search box'));
-    expect(button('Insert prompt')?.disabled).toBe(true);
+    expect(button('Insert prompt')?.getAttribute('aria-disabled')).toBe('true');
     expect(container.textContent).toContain('No prompt file');
     await click(row('002-login'));
     await click(button('Insert prompt'));
@@ -359,4 +403,275 @@ describe('the Tasks tab (099)', () => {
     await settle();
     expect(document.activeElement).toBe(row('002-login'));
   });
+});
+
+describe('the task actions (100)', () => {
+  const labels = (): string[] => [...container.querySelectorAll('.tasks-actions__row button')].map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '');
+  const lines = (): string[] => [...container.querySelectorAll('.tasks-actions__reason, .tasks-actions__none')].map((l) => l.textContent ?? '');
+  const more = (action: string): HTMLButtonElement | null => container.querySelector(`button[aria-label="More ${action} options"]`);
+  const off = (el: Element | null | undefined): boolean => el?.getAttribute('aria-disabled') === 'true';
+  const items = (): HTMLElement[] => [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  const item = (text: string): HTMLElement | undefined => items().find((m) => m.textContent?.includes(text));
+  const announced = (): string => [...document.body.querySelectorAll('[aria-live]')].map((n) => n.textContent).join(' ');
+  const toasts = (): string[] => [...document.body.querySelectorAll('.toast__text')].map((n) => n.textContent ?? '');
+  const UX = '\n## UX/UI decisions\n\n- One.\n';
+
+  async function choose(key: string): Promise<void> {
+    await until(() => expect(row(key)).toBeDefined());
+    await click(row(key));
+    await until(() => expect(container.querySelector('.tasks-doc__title, .tasks-doc')).not.toBeNull());
+  }
+  async function inSession(key: string): Promise<void> {
+    await openSession();
+    await chord();
+    await choose(key);
+  }
+  async function inProject(key: string): Promise<void> {
+    await openApp();
+    await chord();
+    await choose(key);
+    await until(() => expect(off(container.querySelector('.split-button__main'))).toBe(false));
+  }
+
+  it('gives each status its actions, from the project status strings', async () => {
+    write(repo, 'docs/features/020-coded.feature.md', spec('Coded', 'Gotowe kodowo'));
+    write(repo, 'docs/features/021-review.feature.md', spec('Reviewed', 'W przeglądzie'));
+    write(repo, 'docs/features/022-odd.feature.md', spec('Odd', 'Parked'));
+    write(repo, 'docs/features/023-bare.feature.md', '---\ntitle: Bare\n---\n\nText\n');
+    write(repo, 'docs/prompt/024-lone.prompt.md', 'Only a prompt.');
+    await inSession('002-login');
+    const open = ['Run it', 'More Run it options', 'Do it', 'More Do it options', 'Insert prompt'];
+    const check = ['Check it', 'More Check it options', 'Insert prompt'];
+    const seen: Record<string, [string[], string[]]> = {};
+    for (const key of ['002-login', '010-search', '020-coded', '021-review', '022-odd', '023-bare', '024-lone']) {
+      await choose(key);
+      seen[key] = [labels(), lines()];
+    }
+    expect(seen).toEqual({
+      '002-login': [open, []],
+      '010-search': [open, ['Do it, Insert prompt: No prompt file']],
+      '020-coded': [check, ['Insert prompt: No prompt file']],
+      '021-review': [check, ['Insert prompt: No prompt file']],
+      '022-odd': [['Insert prompt'], ['No actions: unknown status "Parked"', 'No prompt file']],
+      '023-bare': [['Insert prompt'], ['No actions: no status', 'No prompt file']],
+      '024-lone': [['Insert prompt'], ['No actions: no spec file']],
+    });
+    await click(row('Zrobione'));
+    await choose('001-setup');
+    expect([labels(), lines()]).toEqual([['Insert prompt'], ['No prompt file']]);
+  }, 30_000);
+
+  it('disables by dependency, design and prompt, one reason per action, and a disabled button only explains itself', async () => {
+    write(repo, 'docs/features/030-ui.feature.md', spec('Needs design', 'Nowe', 'ui: true\n'));
+    write(repo, 'docs/features/031-designed.feature.md', spec('Designed', 'Nowe', 'ui: true\n') + UX);
+    write(repo, 'docs/features/032-blocked.feature.md', spec('Blocked', 'Nowe', 'ui: true\ndepends: [010-search, 001-setup, 002-login]\n'));
+    write(repo, 'harness.config.json', config({ designer: { enabled: true } }));
+    await inSession('030-ui');
+    expect(lines()).toEqual(['Do it: Needs design first', 'Insert prompt: No prompt file']);
+    expect([off(button('Run it')), off(button('Do it')), off(more('Do it'))]).toEqual([false, true, true]);
+    await choose('031-designed');
+    expect(lines()).toEqual(['Do it, Insert prompt: No prompt file']);
+    await choose('032-blocked');
+    expect(lines()).toEqual(['Run it, Do it: Needs 010-search, 002-login to be done', 'Insert prompt: No prompt file']);
+    const run = button('Run it');
+    expect(run?.disabled).toBe(false);
+    expect(document.getElementById(run?.getAttribute('aria-describedby') ?? '')?.textContent).toContain('Needs 010-search');
+    await click(run);
+    await click(more('Run it'));
+    expect(items()).toEqual([]);
+    expect(inserted).toEqual([]);
+  }, 30_000);
+
+  it('inserts into the open session with the project prefix and the chosen mode, focuses the harness and says so', async () => {
+    write(repo, 'harness.config.json', JSON.stringify({ seh: { generatedPrefix: 'x-' }, ...JSON.parse(config()) }));
+    layout = { ...layout, mode: 'replace' };
+    await inSession('002-login');
+    const before = harnessFocused;
+    await click(button('Do it'));
+    await until(() => expect(announced()).toContain('Command inserted. Press Enter to run it.'));
+    expect(harnessFocused).toBeGreaterThan(before);
+    // Replace mode: the pane covered the harness.
+    expect(container.querySelector('.tasks-panel')).toBeNull();
+    await chord();
+    await choose('002-login');
+    await click(more('Run it'));
+    await click(item('with critical questions'));
+    await chord();
+    await choose('002-login');
+    await click(more('Run it'));
+    expect(item('Run it autonomously')?.className).toContain('danger');
+    expect(document.body.querySelector('[role="separator"]')).not.toBeNull();
+    await click(item('autonomously'));
+    expect(inserted).toEqual([
+      ['s1', '/x-doit 002-login', false],
+      ['s1', '/x-runit 002-login\nMode: critical', false],
+      ['s1', '/x-runit 002-login\nMode: autonomous', false],
+    ]);
+    expect(started).toEqual([]);
+  }, 30_000);
+
+  it('opens the menu with Down and gives focus back to the chevron on Escape', async () => {
+    await inSession('002-login');
+    const chevron = more('Run it') as HTMLButtonElement;
+    act(() => chevron.focus());
+    await press(chevron, { key: 'ArrowDown' });
+    expect(items().map((m) => m.textContent)).toEqual(['Run it with critical questions', 'Run it autonomously']);
+    await press(document.activeElement as Element, { key: 'Escape' });
+    expect(items()).toEqual([]);
+    await until(() => expect(document.activeElement).toBe(more('Run it')));
+    expect(inserted).toEqual([]);
+  });
+
+  it('keeps a message with the whole command when the harness takes no paste, beside later messages', async () => {
+    insertAnswer = async () => false;
+    await inSession('002-login');
+    await click(more('Run it'));
+    await click(item('with critical questions'));
+    const text = 'The command was not inserted, the harness does not accept pasted text yet: /runit 002-login, Mode: critical';
+    await until(() => expect(toasts()).toEqual([text]));
+    await choose('010-search');
+    await press(row('010-search') as Element, { key: 'Enter' });
+    expect(toasts()).toContain('No prompt file');
+    expect(toasts()).toContain(text);
+  });
+
+  it('is off in an ended session, where "Insert prompt" stays as it was', async () => {
+    openStatus = 'exited';
+    await inSession('002-login');
+    await until(() => expect(lines()).toEqual(['Run it, Do it: Session has ended']));
+  });
+
+  it('starts one new session from the project view, also on a double click, and inserts when it is ready', async () => {
+    taskSessions = [{ taskKey: '002-login', id: 's1', name: 'owner-task', workspaceId: 'w1', workspaceName: 'Backend', projectId: 'p1' }];
+    let ready: (value: boolean) => void = () => undefined;
+    insertAnswer = () => new Promise((resolve) => (ready = resolve));
+    let start: () => void = () => undefined;
+    startAnswer = () => new Promise((resolve) => (start = () => resolve(fresh)));
+    await inProject('002-login');
+    expect(labels()).toEqual(['Run it', 'More Run it options', 'Do it', 'More Do it options', 'Sessions: 1']);
+    const main = button('Run it');
+    await act(async () => {
+      main?.click();
+      main?.click();
+    });
+    await settle();
+    expect(started).toHaveLength(1);
+    expect(started[0]).toMatchObject({ workspaceId: 'w1', harnessProfileId: 'h1', task: { skill: 'runit', key: '002-login' } });
+    expect(started[0].name ?? null).toBeNull();
+    expect(lines()).toEqual(['Starting a session…']);
+    expect(off(button('Do it'))).toBe(true);
+    await act(async () => start());
+    await until(() => expect(inserted).toEqual([['new1', '/runit 002-login', true]]));
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    await act(async () => ready(true));
+    await until(() => expect(announced()).toContain('Command inserted. Press Enter to run it.'));
+    expect(harnessFocused).toBeGreaterThan(0);
+  }, 30_000);
+
+  it('does not take focus back when the user has left the new session, and names a command that never went in', async () => {
+    let ready: (value: boolean) => void = () => undefined;
+    insertAnswer = () => new Promise((resolve) => (ready = resolve));
+    await inProject('002-login');
+    await click(more('Do it'));
+    await click(item('autonomously'));
+    await until(() => expect(inserted).toHaveLength(1));
+    // To another session.
+    await click(container.querySelector('button[aria-label="Search"]'));
+    const field = container.querySelector<HTMLInputElement>('input[role="combobox"]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, 'owner-task');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await settle();
+    await press(field, { key: 'Enter' });
+    await settle();
+    const before = harnessFocused;
+    await act(async () => ready(false));
+    await until(() => expect(toasts()).toEqual(['The harness did not become ready. Not inserted: /doit 002-login, Mode: autonomous']));
+    expect(harnessFocused).toBe(before);
+  }, 30_000);
+
+  it('shows why a session could not start, and inserts nothing', async () => {
+    startAnswer = async () => Promise.reject(new Error('Too many sessions'));
+    await inProject('002-login');
+    await click(button('Run it'));
+    await until(() => expect(toasts().join()).toContain('Too many sessions'));
+    expect(inserted).toEqual([]);
+    expect(off(button('Run it'))).toBe(false);
+  });
+
+  it('asks for the workspace when there are several; Escape starts nothing and returns to the button used', async () => {
+    spaces = [backend, { ...backend, id: 'w2', name: 'Frontend' }];
+    await inProject('002-login');
+    act(() => button('Run it')?.focus());
+    await click(button('Run it'));
+    expect(document.body.textContent).toContain('New session in');
+    expect(items().map((m) => m.textContent)).toEqual(['Backend', 'Frontend']);
+    await press(document.activeElement as Element, { key: 'Escape' });
+    await until(() => expect(document.activeElement).toBe(button('Run it')));
+    act(() => more('Run it')?.focus());
+    await click(more('Run it'));
+    await click(item('with critical questions'));
+    await until(() => expect(items().map((m) => m.textContent)).toEqual(['Backend', 'Frontend']));
+    await press(document.activeElement as Element, { key: 'Escape' });
+    await until(() => expect(document.activeElement).toBe(more('Run it')));
+    expect(started).toEqual([]);
+    await click(more('Run it'));
+    await click(item('with critical questions'));
+    await until(() => expect(item('Frontend')).toBeDefined());
+    await click(item('Frontend'));
+    await until(() => expect(inserted).toEqual([['new1', '/runit 002-login\nMode: critical', true]]));
+    expect(started[0].workspaceId).toBe('w2');
+  }, 30_000);
+
+  it('says when no workspace belongs to the project', async () => {
+    spaces = [];
+    await openApp();
+    await chord();
+    await choose('002-login');
+    await until(() => expect(lines()).toEqual(['No workspace belongs to this seh project']));
+    expect(off(button('Run it'))).toBe(true);
+  });
+
+  it('says that the workspaces are being read, and that they could not be', async () => {
+    let fail: () => void = () => undefined;
+    contextGate = new Promise((_, reject) => (fail = () => reject(new Error('gone'))));
+    await openApp();
+    await chord();
+    await choose('002-login');
+    expect(lines()).toEqual(['Reading the workspaces…']);
+    expect(off(button('Run it'))).toBe(true);
+    const reason = (): string | null | undefined => document.getElementById(button('Run it')?.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(reason()).toBe('Reading the workspaces…');
+    await act(async () => fail());
+    await until(() => expect(lines()).toEqual(["Can't read the workspaces of this seh project"]));
+    expect(reason()).toBe("Can't read the workspaces of this seh project");
+    contextGate = Promise.resolve();
+    await act(async () => sessionsChanged());
+    await until(() => expect(off(button('Run it'))).toBe(false));
+    expect(lines()).toEqual([]);
+  });
+
+  it('counts the sessions of a task live, and goes to them', async () => {
+    await inSession('002-login');
+    expect(labels().some((l) => l.startsWith('Sessions'))).toBe(false);
+    const one: SehTaskSessionDto = { taskKey: '002-login', id: 's1', name: 'owner-task', workspaceId: 'w1', workspaceName: 'Backend', projectId: 'p1' };
+    taskSessions = [one];
+    await act(async () => sessionsChanged());
+    await until(() => expect(button('Sessions: 1')).toBeDefined());
+    expect(row('002-login')?.textContent).toContain('Sessions: 1');
+    expect(row('002-login')?.querySelector('button')).toBeNull();
+    expect(row('010-search')?.textContent).not.toContain('Sessions');
+    const before = harnessFocused;
+    await click(button('Sessions: 1'));
+    expect(harnessFocused).toBeGreaterThan(before);
+    started = [{} as SessionStartDto];
+    taskSessions = [one, { ...one, id: 'new1', name: 'Check 002 Login screen' }];
+    await act(async () => sessionsChanged());
+    await until(() => expect(button('Sessions: 2')).toBeDefined());
+    await click(button('Sessions: 2'));
+    expect(items().map((m) => m.textContent)).toEqual(['owner-taskBackend · current', 'Check 002 Login screenBackend']);
+    await click(item('Check 002'));
+    await until(() => expect(container.textContent).toContain('Run 002 Login screen'));
+  }, 30_000);
 });

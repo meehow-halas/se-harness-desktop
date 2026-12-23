@@ -2,7 +2,7 @@ import type { Db } from '../db/database';
 
 export type SessionStatus = 'running' | 'exited';
 export type ExitReason = 'killed' | 'lost';
-// Where the name came from (021). Only 'default' is replaced automatically.
+// Where the name came from (021). Only 'default' is replaced automatically; a seh command also replaces 'auto' (100).
 export type NameSource = 'default' | 'auto' | 'user';
 
 export interface Session {
@@ -137,6 +137,15 @@ export class SessionStore {
   setAutoName(id: string, name: string): boolean {
     const result = this.db
       .prepare(`UPDATE sessions SET name = ?, name_source = 'auto' WHERE id = ? AND name_source = 'default'`)
+      .run(name, id);
+    return result.changes === 1;
+  }
+
+  // The name from a seh command (100): replaces a 'default' or 'auto' name, so the last command wins. False when the name
+  // is the user's.
+  setCommandName(id: string, name: string): boolean {
+    const result = this.db
+      .prepare(`UPDATE sessions SET name = ?, name_source = 'auto' WHERE id = ? AND name_source IN ('default', 'auto')`)
       .run(name, id);
     return result.changes === 1;
   }

@@ -73,15 +73,34 @@ Limit per orchestrator: Settings > Sessions > Agent orchestration, default 10 (s
 
 ## Tasks tab
 
-The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself). Multi-project seh workspaces (`seh.workspace.json`) are not supported. Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. The tab is read-only: it changes no file, status or setting.
+The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself). Multi-project seh workspaces (`seh.workspace.json`) are not supported. Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. The tab changes no file, status or setting: its actions only put a command into a harness input.
 
 - Tasks come from `docs/features`, `docs/prompt` and `docs/feature-log`, grouped by the status strings in `agents.statuses` (with `harness.config.local.json` applied). `done` and **Archived** (`docs/archive`) start collapsed. Search matches the key and the title.
 - A task with its own seh worktree is read from the worktree and marked **worktree**.
 - A selected task shows **Spec**, **Prompt**, **Log** and, when `docs/tests/<key>.test.md` exists, **Tests**. Review notes work as in Files.
+- **Run it**, **Do it** and **Check it** put `/_runit`, `/_doit` or `/_checkit` with the task key into the harness input; you press Enter. See [Task actions](#task-actions).
 - **Insert prompt** (open session only) puts the path of the prompt file into the harness input, without sending it.
 - A task bound to Jira or Azure DevOps shows a link to the item. Text or status kept only there is marked so; the app does not call the tracker.
 
 In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a task inserts its prompt, Shift+F10 opens the row menu.
+
+### Task actions
+
+| Status | Actions |
+|--------|---------|
+| `todo`, `in progress` | **Run it**, **Do it** |
+| `implemented`, `in review` | **Check it** |
+| status kept in the tracker | **Run it** |
+| `done`, archived | none |
+
+- The main button runs the skill in its default mode. The arrow next to it offers **with critical questions** and **autonomously**, which add a `Mode:` line under the command.
+- In an open session the command goes into that session. In a workspace or project pane it opens a new session and is inserted once the harness is ready (up to 60 seconds). With several workspaces in the same seh project you choose one.
+- A disabled action says why under the row: an unfinished `depends` entry, a missing design section (`ui: true` with the Designer on), no prompt file, or an ended session. seh checks its own rules again when the command runs.
+- The app uses `seh.generatedPrefix` for the skill names.
+- A session is named after the task when the command is submitted, for example **Run 100 Login screen**; a new session opened from an action has the name at once. The last command wins. A name you gave is never replaced. Submitting the inserted prompt path names a session that still has its default name.
+- **Sessions: N** counts the open sessions that worked on the task and goes to them.
+- The command is inserted only when the harness accepts pasted text; otherwise a message shows the command so you can type it. tmux 3.4 cannot report this, so there the app inserts only into Claude Code, Cursor and omp sessions that have started.
+- omp loads skills only from the directory it starts in. In a workspace set to a subdirectory of the project the command is inserted and names the session, but omp does not find the skill; Claude Code does.
 
 ## Where things live
 

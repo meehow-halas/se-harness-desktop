@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ShellScopeDto } from '../../shared/api';
 import { shellScopeKey } from '../../shared/shellScope';
-import type { SehSnapshotDto } from '../../shared/sehTasks';
+import type { SehSnapshotDto, SehTaskContextDto } from '../../shared/sehTasks';
 import { reasonOf } from '../projects/reasonOf';
 
 // The seh project of one view's scope (099), kept current: the config and task files are watched by the main process,
@@ -58,4 +58,36 @@ export function useSehTasks(scope: ShellScopeDto | null): SehTasksState {
   const current = read !== null && read.key === key ? read : null;
   const refresh = useCallback(() => loadRef.current(), []);
   return { snapshot: current?.snapshot ?? null, error: current?.error ?? null, refresh };
+}
+
+export interface SehTaskContextState {
+  context: SehTaskContextDto | null;
+  failed: boolean;
+}
+
+// The open sessions of the project's tasks and the workspaces a new one can start in (100). Read again with every new
+// snapshot and whenever `revision` changes (a session or workspace changed). `context` is null until it is read; a
+// failed read keeps the last answer.
+export function useSehTaskContext(scope: ShellScopeDto | null, snapshot: SehSnapshotDto | null, revision: unknown): SehTaskContextState {
+  const key = scope === null ? null : shellScopeKey({ kind: scope.kind, id: scope.id });
+  const [read, setRead] = useState<{ key: string; context: SehTaskContextDto | null; failed: boolean } | null>(null);
+  const kind = scope?.kind;
+  const id = scope?.id;
+  const inSeh = snapshot?.state === 'ok';
+  useEffect(() => {
+    if (kind === undefined || id === undefined || key === null || !inSeh) return;
+    let cancelled = false;
+    window.seh.tasks.context({ kind, id }).then(
+      (context) => {
+        if (!cancelled) setRead({ key, context, failed: false });
+      },
+      () => {
+        if (!cancelled) setRead((last) => ({ key, context: last?.key === key ? last.context : null, failed: true }));
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [key, kind, id, inSeh, snapshot, revision]);
+  return read !== null && read.key === key ? read : { context: null, failed: false };
 }

@@ -2129,8 +2129,25 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   white-space: nowrap;
 }
 .tasks-doc__branch,
-.tasks-doc__hint {
+.tasks-actions__none,
+.tasks-actions__reason {
   color: var(--color-muted);
+}
+.tasks-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-1);
+}
+.tasks-actions__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.tasks-actions__reason {
+  margin: 0;
+  font: var(--text-caption);
 }
 .tasks-doc__views {
   display: flex;

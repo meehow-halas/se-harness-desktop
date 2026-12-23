@@ -257,4 +257,20 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX artifacts_by_scope ON artifacts(scope_kind, scope_id);
     `,
   },
+  {
+    version: 16,
+    name: 'session tasks',
+    // Which seh tasks a session worked on (100): it was opened from the task's action, or submitted a seh command or the
+    // prompt path of the task. `seh_root` is the directory of the project's harness.config.json, `task_key` the basename.
+    up: `
+      CREATE TABLE session_tasks (
+        session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        seh_root   TEXT NOT NULL,
+        task_key   TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (session_id, seh_root, task_key)
+      );
+      CREATE INDEX session_tasks_by_root ON session_tasks(seh_root);
+    `,
+  },
 ];

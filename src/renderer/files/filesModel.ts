@@ -1,5 +1,6 @@
 import type { FileEntryDto } from '../../shared/api';
 import { ARTIFACT_DRAG_TYPE } from '../../shared/artifacts';
+import { quotePathForShell } from '../../shared/shellQuote';
 
 // The Files tree's state, pure (031). The renderer keeps one of these per scope; the main process lists the disk.
 
@@ -72,12 +73,7 @@ export function sortEntries(entries: readonly FileEntryDto[]): FileEntryDto[] {
 
 // Path text inserted into the harness (031): absolute paths, each shell-quoted when it has a space or a shell special
 // character, separated by single spaces, one trailing space. No `@`, no Enter.
-const SAFE_PATH = /^[A-Za-z0-9_\/.,:+@%-]+$/;
-
-export function quotePathForShell(absolutePath: string): string {
-  if (SAFE_PATH.test(absolutePath)) return absolutePath;
-  return `'${absolutePath.replace(/'/g, `'\\''`)}'`;
-}
+export { quotePathForShell };
 
 export function insertText(absolutePaths: readonly string[]): string {
   return absolutePaths.map(quotePathForShell).join(' ') + ' ';

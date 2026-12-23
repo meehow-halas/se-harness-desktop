@@ -1,7 +1,7 @@
 import type { ChangeActionResultDto, ChangeDiffDto, ChangesSnapshotDto } from './changes';
 import type { WorktreesSnapshotDto } from './worktrees';
 import type { ArtifactsApi } from './artifacts';
-import type { SehTasksApi } from './sehTasks';
+import type { SehSkill, SehTasksApi } from './sehTasks';
 import type { MenuStateDto } from './shortcuts';
 // Shared between main, preload and renderer. Channel names and the bridge shape live here only.
 
@@ -84,6 +84,7 @@ export const IPC = {
   projectArchivedList: 'projects:archived-list',
   sessionStoredOutput: 'sessions:stored-output',
   sessionRename: 'sessions:rename',
+  sessionInsertCommand: 'sessions:insertCommand',
   sessionSendNow: 'sessions:send-now',
   sessionVisible: 'sessions:visible',
   sessionThumbnails: 'sessions:thumbnails',
@@ -118,6 +119,7 @@ export const IPC = {
   // The seh Tasks pane (099), read-only; `sehTasksChanged` carries { scopeKey }.
   sehTasksHas: 'seh-tasks:has',
   sehTasksList: 'seh-tasks:list',
+  sehTasksContext: 'seh-tasks:context',
   sehTasksReadDoc: 'seh-tasks:readDoc',
   sehTasksWatch: 'seh-tasks:watch',
   sehTasksUnwatch: 'seh-tasks:unwatch',
@@ -489,6 +491,8 @@ export interface SessionStartDto {
   harnessProfileId?: string | null;
   // Empty or missing: the workspace's directory (or the project's).
   directory?: string | null;
+  // Opened from a seh task's action (100): the session is named after the task and counted as one of its sessions.
+  task?: { skill: SehSkill; key: string };
   cols: number;
   rows: number;
 }
@@ -549,6 +553,10 @@ export interface SessionsApi {
   // Soft delete (014): stores the scrollback, ends the process, removes the tmux session. Not restorable.
   archive(sessionId: string): Promise<void>;
   rename(sessionId: string, name: string): Promise<SessionDto>;
+  // Puts a command into the harness input as one bracketed paste, never with Enter (100). `wait`: for a session that is
+  // still starting, only once its harness is ready for input. False: not inserted (no bracketed paste, not ready in time,
+  // or the session ended).
+  insertCommand(sessionId: string, text: string, wait: boolean): Promise<boolean>;
   // Pastes the orchestrator's queued wake events now (016 D6). Rejects with the reason when the pane refuses.
   sendNow(sessionId: string): Promise<void>;
   open(sessionId: string, cols: number, rows: number): Promise<void>;

@@ -3,6 +3,7 @@ import { IPC } from '../../src/shared/api';
 import { AttachManager, type AttachTarget, type PtyLike, type PtySpawnOptions } from '../../src/main/sessions/attach';
 import {
   registerSessionIpc,
+  type SessionTaskPort,
   toSessionDto,
   type OrchestrationIpcPort,
   type SessionIpcTarget,
@@ -115,7 +116,15 @@ function harness(sessions: Record<string, Session>, attachTargets: Record<string
       return Promise.resolve();
     },
   };
-  registerSessionIpc(target, lookup, attach, thumbs, orchestration);
+  const opened: unknown[] = [];
+  const taskPort: SessionTaskPort = {
+    opened: (id, skill, key) => {
+      opened.push([id, skill, key]);
+      return key === 'unreadable' ? Promise.reject(new Error('no project')) : Promise.resolve();
+    },
+    insert: () => Promise.resolve(true),
+  };
+  registerSessionIpc(target, lookup, attach, thumbs, orchestration, taskPort);
   const invoke = (channel: string, ...args: unknown[]): Promise<unknown> => {
     const handler = handlers.get(channel);
     if (!handler) throw new Error(`no handler for ${channel}`);
@@ -126,7 +135,7 @@ function harness(sessions: Record<string, Session>, attachTargets: Record<string
     if (!listener) throw new Error(`no listener for ${channel}`);
     listener({}, ...args);
   };
-  return { invoke, send, spawned, attach, calls, sentNow };
+  return { invoke, send, spawned, attach, calls, sentNow, opened };
 }
 
 const session = (id: string, overrides: Partial<Session> = {}): Session => ({
@@ -251,6 +260,16 @@ describe('session IPC: list, start, end, rename', () => {
       { workspaceId: 'w1', name: undefined, cols: 120, rows: 40 },
       { workspaceId: 'w2', name: 'Review', cols: 80, rows: 24 },
     ]);
+  });
+
+  it('names a session opened from a task action, refuses a bad task before starting, and keeps a start whose task cannot be read (100)', async () => {
+    const h = harness({}, {});
+    const size = { cols: 80, rows: 24 };
+    const started = (await h.invoke(IPC.sessionStart, { workspaceId: 'w1', ...size, task: { skill: 'doit', key: '002-login' } })) as { id: string };
+    expect(h.opened).toEqual([[started.id, 'doit', '002-login']]);
+    await expect(h.invoke(IPC.sessionStart, { workspaceId: 'w1', ...size, task: { skill: 'shipit', key: '002-login' } })).rejects.toThrow();
+    expect(h.calls.starts).toHaveLength(1);
+    await expect(h.invoke(IPC.sessionStart, { workspaceId: 'w1', ...size, task: { skill: 'runit', key: 'unreadable' } })).resolves.toMatchObject({ id: started.id });
   });
 
   it('refuses a start with bad sizes or a missing workspace and starts nothing', async () => {

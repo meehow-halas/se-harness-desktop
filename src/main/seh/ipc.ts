@@ -2,7 +2,7 @@ import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { IPC, type FilePreviewDto } from '../../shared/api';
 import { relativeUnder } from '../../shared/revealPath';
-import type { SehSnapshotDto, SehTasksChangedEvent } from '../../shared/sehTasks';
+import type { SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
 import { readPreview } from '../files/preview';
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope, shellKey } from '../shells/ipc';
@@ -13,6 +13,10 @@ import { SehWatches } from './sehWatch';
 export interface SehTasksIpcDeps {
   // The scope's working directory (the same rule as Files). null: the scope has no directory.
   rootFor(scope: ShellScope): string | null;
+  // The open sessions of the tasks of the seh project at `root` (100).
+  sessionsOf(root: string): SehTaskSessionDto[];
+  // The workspaces a new session can start in from this view, with their directories (100).
+  workspacesOf(scope: ShellScope): { id: string; name: string; directory: string | null }[];
   send(event: SehTasksChangedEvent): void;
 }
 
@@ -32,6 +36,24 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
   ipc.handle(IPC.sehTasksList, async (_e, scopeValue: unknown): Promise<SehSnapshotDto> => {
     const { directory } = directoryOf(scopeValue);
     return directory === null ? { state: 'none' } : readSehSnapshot(directory);
+  });
+  ipc.handle(IPC.sehTasksContext, async (_e, scopeValue: unknown): Promise<SehTaskContextDto> => {
+    const scope = parseShellScope(scopeValue);
+    const directory = deps.rootFor(scope);
+    const root = directory === null ? null : (await locateSeh(directory)).root;
+    if (root === null) return { sessions: [], workspaces: [] };
+    // Several workspaces usually share one directory: it is looked up once.
+    const roots = new Map<string, Promise<string | null>>();
+    const rootOf = (dir: string): Promise<string | null> => {
+      const known = roots.get(dir) ?? locateSeh(dir).then((location) => location.root);
+      roots.set(dir, known);
+      return known;
+    };
+    const workspaces: SehTaskContextDto['workspaces'] = [];
+    for (const { id, name, directory: dir } of deps.workspacesOf(scope)) {
+      if (dir !== null && (await rootOf(dir)) === root) workspaces.push({ id, name });
+    }
+    return { sessions: deps.sessionsOf(root), workspaces };
   });
   ipc.handle(IPC.sehTasksReadDoc, async (_e, scopeValue: unknown, absValue: unknown): Promise<FilePreviewDto> => {
     const { directory } = directoryOf(scopeValue);

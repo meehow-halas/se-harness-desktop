@@ -5,6 +5,8 @@ import type { SessionService } from './sessionService';
 import type { Session } from './sessionStore';
 import type { LivePane, ThumbnailService } from './thumbnails';
 import { searchHistory } from './historySearch';
+import { isRecord } from '../orchestration/json';
+import { isSehSkill, type SehSkill } from '../../shared/sehTasks';
 
 export interface SessionIpcTarget extends IpcHandleTarget {
   on(channel: string, listener: (event: unknown, ...args: unknown[]) => void): void;
@@ -74,6 +76,20 @@ export interface OrchestrationIpcPort {
   sendNow(orchestratorId: string): Promise<void>;
 }
 
+// Sessions opened from a seh task's action (100): the name and the link to the task.
+export interface SessionTaskPort {
+  opened(sessionId: string, skill: SehSkill, taskKey: string): Promise<void>;
+  // Puts a command into the harness input, never with Enter; false when it was not inserted.
+  insert(sessionId: string, text: string, wait: boolean): Promise<boolean>;
+}
+
+function taskOf(value: unknown): { skill: SehSkill; key: string } | null {
+  if (value === undefined || value === null) return null;
+  const { skill, key } = isRecord(value) ? value : {};
+  if (!isSehSkill(skill) || typeof key !== 'string' || key === '') throw new Error('task must name a skill and a task key');
+  return { skill, key };
+}
+
 // Output and exit events leave through the AttachManager's `emit` (set where it is constructed in main.ts).
 export function registerSessionIpc(
   ipc: SessionIpcTarget,
@@ -81,6 +97,7 @@ export function registerSessionIpc(
   attach: AttachManager,
   thumbs: ThumbnailCapture,
   orchestration: OrchestrationIpcPort,
+  tasks: SessionTaskPort,
 ): void {
   // Every open and close takes a new generation. An open whose tmux lookup finishes after a newer open or a close is
   // stale: it must not attach, or it would leave a PTY client that nobody owns.
@@ -111,6 +128,7 @@ export function registerSessionIpc(
       throw new Error('directory must be a string');
     }
     if (!isSize(dto.cols) || !isSize(dto.rows)) throw new Error('cols and rows must be whole numbers between 1 and 1000');
+    const task = taskOf(dto.task);
     const started = await sessions.start({
       workspaceId: dto.workspaceId,
       name: typeof dto.name === 'string' ? dto.name : undefined,
@@ -119,7 +137,10 @@ export function registerSessionIpc(
       cols: dto.cols,
       rows: dto.rows,
     });
-    return toSessionDto(started);
+    if (task === null) return toSessionDto(started);
+    // The session runs already: a name that could not be read from the task is not a failed start.
+    await tasks.opened(started.id, task.skill, task.key).catch((err: unknown) => console.warn(`Could not name ${started.id} from its task:`, err));
+    return toSessionDto(sessions.get(started.id) ?? started);
   });
 
   ipc.handle(IPC.sessionResume, async (_e, id, cols, rows) => {
@@ -168,6 +189,12 @@ export function registerSessionIpc(
     if (!isSessionId(id)) throw new Error('A session id is required');
     if (typeof name !== 'string') throw new Error('A session name is required');
     return toSessionDto(sessions.rename(id, name));
+  });
+
+  ipc.handle(IPC.sessionInsertCommand, (_e, id, text, wait) => {
+    if (!isSessionId(id)) throw new Error('A session id is required');
+    if (typeof text !== 'string' || text === '') throw new Error('A command is required');
+    return tasks.insert(id, text, wait === true);
   });
 
   ipc.on(IPC.sessionVisible, (_e, ids) => {

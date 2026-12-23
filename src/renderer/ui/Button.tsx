@@ -22,6 +22,8 @@ interface BaseProps extends Omit<AriaButtonProps, 'className' | 'children' | 'on
   [dataAttr: `data-${string}`]: string | undefined;
   variant?: Variant;
   compact?: boolean;
+  // Looks and answers as disabled (aria-disabled) but stays focusable and does nothing; `aria-describedby` gives the reason.
+  softDisabled?: boolean;
   className?: string;
   children?: AriaButtonProps['children'];
 }
@@ -45,8 +47,8 @@ function reflect(el: HTMLElement, name: string, value: unknown): void {
   else el.setAttribute(name, String(value));
 }
 
-export function Button({ ref, variant = 'default', compact = false, iconOnly = false, className, title, 'aria-busy': ariaBusy, ...rest }: ButtonProps) {
-  const classes = [iconOnly ? 'icon-button' : null, compact ? 'compact' : null, VARIANT_CLASS[variant] ?? null, className ?? null]
+export function Button({ ref, variant = 'default', compact = false, softDisabled = false, iconOnly = false, className, title, 'aria-busy': ariaBusy, ...rest }: ButtonProps) {
+  const classes = [iconOnly ? 'icon-button' : null, compact ? 'compact' : null, VARIANT_CLASS[variant] ?? null, softDisabled ? 'is-disabled' : null, className ?? null]
     .filter(Boolean)
     .join(' ');
   // React Aria does not forward aria-busy to the DOM, so the element gets it here after each render.
@@ -65,11 +67,13 @@ export function Button({ ref, variant = 'default', compact = false, iconOnly = f
     reflect(el, 'aria-expanded', ariaExpanded);
     reflect(el, 'aria-selected', ariaSelected);
     reflect(el, 'aria-level', ariaLevel);
-  }, [role, ariaExpanded, ariaSelected, ariaLevel]);
+    reflect(el, 'aria-disabled', softDisabled ? true : undefined);
+  }, [role, ariaExpanded, ariaSelected, ariaLevel, softDisabled]);
   // The iconOnly/aria-label pairing is checked by the ButtonProps union above; the rest is the React Aria Button's own props.
   const button = (
     <AriaButton
       {...(forwarded as AriaButtonProps)}
+      {...(softDisabled ? { onPress: undefined } : {})}
       ref={(el: HTMLButtonElement | null) => {
         element.current = el;
         assignRef(ref, el);

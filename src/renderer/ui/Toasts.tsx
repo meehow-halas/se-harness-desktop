@@ -23,6 +23,8 @@ export interface ToastContent {
   action?: ToastAction;
   // Sticky: no timeout; the user closes it with Dismiss.
   sticky?: boolean;
+  // With `sticky`: a later toast does not take its place either.
+  pinned?: boolean;
   // Label of the Retry button (the default is the app's retry text).
   retryLabel?: string;
   // Extra button (for example the lifecycle notice's Dismiss).
@@ -47,13 +49,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [queue] = useState(() => new ToastQueue<ToastContent>({ maxVisibleToasts: 3 }));
   const api = useMemo<ToastApi>(() => {
     const timeoutFor = (content: ToastContent, options?: { timeoutMs?: number }) => (content.sticky || content.retry ? undefined : (options?.timeoutMs ?? TOAST_MS));
+    // Every shown toast that a later `show` may replace.
+    const replaceable = new Set<string>();
+    const push = (content: ToastContent, options?: { timeoutMs?: number }): string => {
+      const key: string = queue.add(content, { timeout: timeoutFor(content, options), onClose: () => replaceable.delete(key) } satisfies ToastOptions);
+      if (content.pinned !== true) replaceable.add(key);
+      return key;
+    };
     return {
       show(content, options) {
-        queue.clear();
-        queue.add(content, { timeout: timeoutFor(content, options) } satisfies ToastOptions);
+        for (const key of [...replaceable]) queue.close(key);
+        push(content, options);
       },
       add(content, options) {
-        return queue.add(content, { timeout: timeoutFor(content, options) } satisfies ToastOptions);
+        return push(content, options);
       },
       close(key) {
         queue.close(key);
