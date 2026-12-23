@@ -677,3 +677,122 @@ describe('the task actions (100)', () => {
     await until(() => expect(container.textContent).toContain('Run 002 Login screen'));
   }, 30_000);
 });
+
+describe('seh tasks in the command palette (102)', () => {
+  const combobox = (): HTMLInputElement => container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  const openPalette = (): Promise<void> => click(container.querySelector('button[aria-label="Search"]'));
+  async function type(text: string): Promise<void> {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(combobox(), text);
+      combobox().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await settle();
+  }
+  const found = (): string[] => [...container.querySelectorAll('.palette [role="group"][aria-label="Tasks"] [role="option"]')].map((o) => o.getAttribute('aria-label') ?? '');
+  const enter = (): Promise<void> => press(combobox(), { key: 'Enter' });
+
+  it('lists open tasks for a typed query only, with title, key and status in the name, never done or archived', async () => {
+    await openSession();
+    await openPalette();
+    expect(found()).toEqual([]);
+    await type('0');
+    await until(() => expect(found()).toEqual(['Search box, 010-search, W toku', 'Login screen, 002-login, Nowe']));
+    await type('login');
+    expect(found()).toEqual(['Login screen, 002-login, Nowe']);
+    const option = container.querySelector('.palette [role="group"][aria-label="Tasks"] [role="option"]');
+    expect(option?.getAttribute('title')).toBe('002-login — Login screen — Nowe');
+    for (const text of ['setup', 'old', 'nowe']) {
+      await type(text);
+      expect(found()).toEqual([]);
+    }
+  });
+
+  it('opens the tab on the task from a closed group and a search that hides it, and the next Enter inserts', async () => {
+    await openSession();
+    await chord();
+    await until(() => expect(row('010-search')).toBeDefined());
+    await click(row('Nowe'));
+    expect(row('002-login')).toBeUndefined();
+    const search = container.querySelector<HTMLInputElement>('.tasks-toolbar__search input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, 'box');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await openPalette();
+    await type('login');
+    await until(() => expect(found()).toHaveLength(1));
+    await enter();
+    await until(() => expect(document.activeElement).toBe(row('002-login')));
+    expect(row('002-login')?.getAttribute('aria-selected')).toBe('true');
+    expect(container.querySelector<HTMLInputElement>('.tasks-toolbar__search input')?.value).toBe('');
+    await press(document.activeElement as Element, { key: 'Enter' });
+    expect(pasted).toEqual([insertText([path.join(repo, 'docs/prompt/002-login.prompt.md')])]);
+  });
+
+  it('finds tasks with the tab never opened, and opens it on the pick', async () => {
+    await openSession();
+    expect(container.querySelector('.side-pane')).toBeNull();
+    await openPalette();
+    await type('search box');
+    await until(() => expect(found()).toHaveLength(1));
+    await enter();
+    await until(() => expect(document.activeElement).toBe(row('010-search')));
+    expect(selectedTab()).toBe('Tasks');
+  });
+
+  it('from the canvas, opens the tasks of the project', async () => {
+    await openApp();
+    await openPalette();
+    await type('login');
+    await until(() => expect(found()).toHaveLength(1));
+    await enter();
+    await until(() => expect(document.activeElement).toBe(row('002-login')));
+  });
+
+  it('says a picked task is gone, with focus in the pane, also when it was the last one', async () => {
+    await openSession();
+    await openPalette();
+    await type('login');
+    await until(() => expect(found()).toHaveLength(1));
+    fs.rmSync(path.join(repo, 'docs'), { recursive: true });
+    await enter();
+    await until(() => expect(container.querySelector('.tasks-doc')?.textContent).toContain('This task was removed.'));
+    expect([...container.querySelectorAll('.tasks-panel [role="status"]')].some((n) => n.textContent === 'This task was removed.')).toBe(true);
+    await until(() => expect(document.activeElement?.closest('.tasks-panel')).not.toBeNull());
+  });
+
+  it('lists none and offers Retry while the config is unreadable, and Retry reads the tasks again', async () => {
+    const good = fs.readFileSync(path.join(repo, 'harness.config.json'), 'utf8');
+    write(repo, 'harness.config.json', '{');
+    await openSession();
+    await openPalette();
+    expect(container.querySelector('.palette [role="alert"]')).toBeNull();
+    await type('login');
+    await until(() => expect(container.querySelector('.palette [role="alert"]')?.textContent).toContain('Some results could not be loaded'));
+    expect(found()).toEqual([]);
+    expect(container.querySelector('.palette')?.textContent).toContain('No results for "login".');
+    write(repo, 'harness.config.json', good);
+    await click(container.querySelector('.palette__retry'));
+    await until(() => expect(found()).toHaveLength(1));
+    expect(container.querySelector('.palette [role="alert"]')).toBeNull();
+  });
+
+  it('lists the other tasks, with the error, when one task folder cannot be read', async () => {
+    fs.rmSync(path.join(repo, 'docs/archive/features'), { recursive: true });
+    write(repo, 'docs/archive/features', 'not a folder');
+    await openSession();
+    await openPalette();
+    await type('login');
+    await until(() => expect(found()).toHaveLength(1));
+    expect(container.querySelector('.palette [role="alert"]')?.textContent).toContain('Retry');
+  });
+
+  it('has no group and no error outside a seh directory', async () => {
+    cwd = dir;
+    await openSession();
+    await openPalette();
+    await type('login');
+    expect(found()).toEqual([]);
+    expect(container.querySelector('.palette [role="alert"]')).toBeNull();
+  });
+});

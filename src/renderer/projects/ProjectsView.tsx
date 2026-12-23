@@ -25,7 +25,9 @@ import { SidePane } from '../shells/SidePane';
 import { shellButtonLabel, shellButtonTooltip } from '../shells/sidePaneHints';
 import { FilesPanel } from '../files/FilesPanel';
 import { ArtifactsPanel } from '../artifacts/ArtifactsPanel';
-import { TasksPanel } from '../tasks/TasksPanel';
+import { TasksPanel, type TaskReveal } from '../tasks/TasksPanel';
+import { paletteTaskItems } from '../tasks/paletteTasks';
+import { rowId } from '../tasks/tasksModel';
 import type { TaskRun } from '../tasks/TaskActions';
 import { commandInMessage, commandText } from '../tasks/taskRules';
 import { useSehTaskContext, useSehTasks } from '../tasks/useSehTasks';
@@ -505,6 +507,8 @@ export function ProjectsView() {
   const sehScope: ShellScopeDto | null =
     openSession !== null ? { kind: 'session', id: openSession.id } : fullPaneShown && shellView !== null ? shellView.scope : null;
   const sehTasks = useSehTasks(sehScope);
+  // The task the palette asked the Tasks tab to show (102), until the tab has done it.
+  const [taskReveal, setTaskReveal] = useState<TaskReveal | null>(null);
   // null while it is not known yet.
   const sehHere = sehTasks.snapshot === null ? null : sehTasks.snapshot.state === 'ok';
   // The harness drop outline shows only while an app drag from session Files hovers it (031 D15).
@@ -868,7 +872,7 @@ export function ProjectsView() {
     setShellVanished((prev) => ({ ...prev, [key]: true }));
   }
 
-  function openShell(scope: ShellScopeDto, name: string, kind: PaneKind = 'shell') {
+  function openShell(scope: ShellScopeDto, name: string, kind: PaneKind = 'shell', tasksFocus?: string) {
     // Artifacts live in the database, so the scope needs no directory (075).
     if (kind !== 'artifacts' && !shellOk(scope)) return;
     if (scope.kind === 'session') {
@@ -878,13 +882,13 @@ export function ProjectsView() {
         pendingShowRef.current = scope.id;
         pendingKindRef.current = kind;
       }
-      focusPaneContent(kind);
+      focusPaneContent(kind, tasksFocus);
       setAnnouncement(STRINGS.files.opened(paneName(kind), name));
       return;
     }
     setShellView({ scope, name, kind });
     setAnnouncement(STRINGS.files.opened(kind === 'tasks' ? paneName(kind) : STRINGS.shell.title, name));
-    if (kind === 'tasks') focusPaneContent(kind);
+    if (kind === 'tasks') focusPaneContent(kind, tasksFocus);
   }
 
   // Files "Open in terminal" (046): the scope's shell is shown in `directory`. A running shell gets a `cd` typed into it
@@ -962,11 +966,11 @@ export function ProjectsView() {
   }
 
   // Moves focus into the shown pane's content: the shell terminal, or the first row of the Files tree.
-  function focusPaneContent(kind: PaneKind): void {
+  function focusPaneContent(kind: PaneKind, tasksFocus = TASKS_FOCUS): void {
     setFocusRegion('pane');
     requestAnimationFrame(() => {
       if (kind === 'tasks') {
-        focusPaneWhenReady(TASKS_FOCUS);
+        focusPaneWhenReady(tasksFocus);
       } else if (kind === 'files' || kind === 'artifacts') {
         document.querySelector<HTMLElement>('.files-tree [role="treeitem"][tabindex="0"], .artifacts-panel .files-panel__head button')?.focus();
       } else if (kind === 'worktrees') {
@@ -1580,6 +1584,21 @@ export function ProjectsView() {
     if (selectedProject) return { scope: { kind: 'project', id: selectedProject.id }, name: selectedProject.name };
     return null;
   }
+  // Where the palette's tasks come from (102): as above, but a session without a side pane has none.
+  function paletteTasksTarget(): { scope: ShellScopeDto; name: string } | null {
+    return openSession !== null && paletteWorktreeSession === null ? null : paletteScopeTarget();
+  }
+  // A task picked in the palette (102): the Tasks tab opens on it, with focus on its row.
+  function showPaletteTask(taskKey: string): void {
+    const target = paletteTasksTarget();
+    if (target === null) return;
+    if (target.scope.kind !== 'session') {
+      setDetailsProjectId(null);
+      setHistoryOpen(false);
+    }
+    setTaskReveal({ scopeKey: shellScopeKey(target.scope), taskKey });
+    openShell(target.scope, target.name, 'tasks', `.tasks-list [data-row="${CSS.escape(rowId(taskKey))}"][tabindex="0"]`);
+  }
   function currentShellTarget(): { scope: ShellScopeDto; name: string } | null {
     const candidate = paletteScopeTarget();
     return candidate !== null && shellOk(candidate.scope) ? candidate : null;
@@ -1628,7 +1647,7 @@ export function ProjectsView() {
       // macOS quits from its menu bar.
       ...(platform === 'mac' ? [] : [action('quit', STRINGS.palette.quit)]),
     ];
-    return [...sessionItems, ...worktreeItems(), ...workspaceItems, ...projectItems, ...actions];
+    return [...sessionItems, ...worktreeItems(), ...workspaceItems, ...projectItems, ...actions, ...(paletteTasksRead?.items ?? [])];
   }
 
   // The Worktrees group (095): the available worktrees, only when there is another one to switch to. A row is matched by
@@ -1699,6 +1718,10 @@ export function ProjectsView() {
     const sep = item.id.indexOf(':');
     const kind = item.id.slice(0, sep);
     const id = item.id.slice(sep + 1);
+    if (kind === 'task') {
+      showPaletteTask(id);
+      return;
+    }
     if (kind === 'worktree') {
       viewPaletteWorktree(id);
       return;
@@ -1976,6 +1999,34 @@ export function ProjectsView() {
       cancelled = true;
     };
   }, [paletteTargetKey]);
+  // The seh tasks of the palette's scope (102), read beside the tree so they never delay it: a read of files only, no
+  // tracker call and no seh script.
+  const paletteTaskTarget = paletteOpen ? paletteTasksTarget() : null;
+  const paletteTaskKey = paletteTaskTarget === null ? null : shellScopeKey(paletteTaskTarget.scope);
+  const [paletteTasks, setPaletteTasks] = useState<{ key: string; status: 'ready' | 'error'; items: PaletteItem[] } | null>(null);
+  const paletteTasksRead = paletteTasks !== null && paletteTasks.key === paletteTaskKey ? paletteTasks : null;
+  useEffect(() => {
+    if (paletteTaskTarget === null || paletteTaskKey === null) return;
+    const key = paletteTaskKey;
+    let active = true;
+    const done = (status: 'ready' | 'error', items: PaletteItem[]) => {
+      if (active) setPaletteTasks({ key, status, items });
+    };
+    window.seh.tasks
+      .list(paletteTaskTarget.scope)
+      .then((snapshot) => {
+        if (snapshot.state !== 'ok') return done('ready', []);
+        const failed = snapshot.configError !== null || snapshot.folderErrors.length > 0;
+        done(failed ? 'error' : 'ready', paletteTaskItems(snapshot));
+      })
+      .catch(() => done('error', []));
+    return () => {
+      active = false;
+      setPaletteTasks(null);
+    };
+    // The scope is told apart by its key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paletteTaskKey, paletteReload]);
 
   // The menu's disabled items follow the window (018): an open session, the canvas, a current workspace.
   const openSessionId = openSession?.id ?? null;
@@ -2445,6 +2496,8 @@ export function ProjectsView() {
   }
 
   const taskPanelProps = {
+    reveal: taskReveal,
+    onRevealed: () => setTaskReveal(null),
     context: sehContext,
     isStarting: (sehRoot: string, taskKey: string) => startingTasks.includes(startingTaskKey(sehRoot, taskKey)),
     onRun: (sehRoot: string, prefix: string, run: TaskRun) => void runTask(sehRoot, prefix, run),
@@ -3494,6 +3547,7 @@ export function ProjectsView() {
           status={paletteTree.status}
           openSessionId={openSession?.id ?? null}
           worktreesStatus={paletteWorktreeSession === null ? 'ready' : (paletteWorktreesRead?.status ?? 'loading')}
+          tasksStatus={paletteTaskTarget === null ? 'ready' : (paletteTasksRead?.status ?? 'loading')}
           onRetry={() => setPaletteReload((n) => n + 1)}
           onRun={runPaletteItem}
           onClose={() => setPaletteOpen(false)}
