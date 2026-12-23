@@ -1945,21 +1945,25 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 .worktree-select .select__trigger { width: 100%; min-height: var(--control-h-sm); padding: 0 var(--control-pad-sm); font: var(--text-caption); gap: var(--space-1); }
 .worktree-select .select__chevron { width: var(--icon-sm); height: var(--icon-sm); }
 
-/* Focus region indicator (079 D1–D5): a 2px accent line on the top edge of the active region in Split, the pane bar or
-   the harness area. Absolutely positioned, so it takes no space; present on one region, absent on the other. Purely
-   visual: not focusable, not announced. */
+/* Focus region indicator (079 D1–D5, 096): 2px accent lines on the top and bottom edges of the active region in Split,
+   the harness area or the side pane (top line in its pane bar, bottom line across the whole pane). Absolutely
+   positioned, so they take no space; present on one region, absent on the other. Purely visual: not focusable, not
+   announced. */
 .open-view__body[data-focus-region] > .open-view__session,
+.open-view__body[data-focus-region] > .side-pane,
 .open-view__body[data-focus-region] .side-pane__bar--tabs {
   position: relative;
 }
 
 .open-view__body[data-focus-region] > .open-view__session::before,
-.open-view__body[data-focus-region] .side-pane__bar--tabs::before {
+.open-view__body[data-focus-region] > .open-view__session::after,
+.open-view__body[data-focus-region] .side-pane__bar--tabs::before,
+.open-view__body[data-focus-region] > .side-pane::after {
   content: '';
   position: absolute;
-  top: 0;
   right: 0;
   left: 0;
+  /* Over the pane content, scrolled content and its stuck headers included. */
   z-index: 2;
   height: 2px;
   background: var(--color-accent);
@@ -1968,14 +1972,28 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   transition: opacity 100ms linear;
 }
 
+.open-view__body[data-focus-region] > .open-view__session::before,
+.open-view__body[data-focus-region] .side-pane__bar--tabs::before {
+  top: 0;
+}
+
+.open-view__body[data-focus-region] > .open-view__session::after,
+.open-view__body[data-focus-region] > .side-pane::after {
+  bottom: 0;
+}
+
 .open-view__body[data-focus-region='harness'] > .open-view__session::before,
-.open-view__body[data-focus-region='pane'] .side-pane__bar--tabs::before {
+.open-view__body[data-focus-region='harness'] > .open-view__session::after,
+.open-view__body[data-focus-region='pane'] .side-pane__bar--tabs::before,
+.open-view__body[data-focus-region='pane'] > .side-pane::after {
   opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .open-view__body[data-focus-region] > .open-view__session::before,
-  .open-view__body[data-focus-region] .side-pane__bar--tabs::before {
+  .open-view__body[data-focus-region] > .open-view__session::after,
+  .open-view__body[data-focus-region] .side-pane__bar--tabs::before,
+  .open-view__body[data-focus-region] > .side-pane::after {
     transition: none;
   }
 }

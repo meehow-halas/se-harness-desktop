@@ -121,3 +121,18 @@ describe('select chevron', () => {
     expect(declarations('controls.css', '.select__chevron').color).toBe('var(--color-muted)');
   });
 });
+
+describe('focus region lines (096)', () => {
+  const body = ".open-view__body[data-focus-region]";
+  it.each([
+    ['harness', `${body} > .open-view__session::after`, ".open-view__body[data-focus-region='harness'] > .open-view__session::after"],
+    ['pane', `${body} > .side-pane::after`, ".open-view__body[data-focus-region='pane'] > .side-pane::after"],
+  ])('%s has a non-blocking bottom line that shows only for its own region', (_region, line, active) => {
+    // The reduced-motion block is parsed too, and its `transition: none` comes last.
+    expect(declarations('sessions.css', line)).toMatchObject({
+      position: 'absolute', bottom: '0', height: '2px', background: 'var(--color-accent)', opacity: '0', 'pointer-events': 'none', transition: 'none',
+    });
+    expect(declarations('sessions.css', line).top).toBeUndefined();
+    expect(declarations('sessions.css', active).opacity).toBe('1');
+  });
+});
