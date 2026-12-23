@@ -7,7 +7,8 @@ import { dirname, join, resolve } from 'node:path';
 
 // tool_approval_resolved (060): omp emits it when an approval is answered; without it the status stays needs_input until agent_end.
 const OMP_EVENTS = ['agent_start', 'agent_end', 'tool_approval_requested', 'tool_approval_resolved', 'session_shutdown'] as const;
-// Registered below with its own handler: before_agent_start (021) sends the prompt text, the events above send no text.
+// Registered below with their own handlers: before_agent_start (021) and input (100) send the prompt text, the events above
+// send no text.
 
 function send(event: string, data: Record<string, unknown>): void {
   const hook = process.env.SEHD_HOOK;
@@ -167,12 +168,23 @@ export default function sehStatusHook(pi: { on: (event: string, handler: (e: unk
     const one = usageOf(fieldsOf(e).message);
     if (one) usage.push(one);
   });
+  // A typed line that starts with "/" (100): omp expands a slash command before before_agent_start, so the typed text is sent
+  // from its input event, and the expanded text of that prompt is not sent.
+  let slashTyped = false;
+  pi.on('input', (e: unknown, ctx?: unknown) => {
+    const { text } = fieldsOf(e);
+    if (isSubagent(ctx)) return;
+    slashTyped = typeof text === 'string' && text.trimStart().startsWith('/');
+    if (slashTyped) send('input', { prompt: text });
+  });
   // The user's prompt (021 auto name): omp's before_agent_start for a typed prompt (reason 'prompt'). Only the prompt text is
   // sent; a subagent's prompt does not name the session.
   pi.on('before_agent_start', (e: unknown, ctx?: unknown) => {
     const event = fieldsOf(e);
     if (event.reason !== 'prompt' || typeof event.prompt !== 'string' || isSubagent(ctx)) return;
-    send('before_agent_start', { prompt: event.prompt });
+    const typed = slashTyped;
+    slashTyped = false;
+    if (!typed) send('before_agent_start', { prompt: event.prompt });
   });
   for (const event of OMP_EVENTS) {
     pi.on(event, (e: unknown, ctx?: unknown) => {

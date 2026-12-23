@@ -1,7 +1,7 @@
 ---
 id: 100-feature-run-seh-skills-from-the-tasks-tab
 title: Run seh skills from the Tasks tab
-status: todo
+status: done
 type: feature
 depends: [099-feature-tasks-tab-for-seh-projects]
 relates: [021-session-auto-name-from-first-prompt, 073-bug-session-auto-name-never-tag-markup]

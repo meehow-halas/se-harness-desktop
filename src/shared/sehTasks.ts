@@ -1,6 +1,14 @@
 import type { FilePreviewDto, ShellScopeDto } from './api';
 
-// The read-only seh Tasks pane (099). The main process reads the project's config and task files; nothing is written.
+// The seh Tasks pane (099, 100). The main process reads the project's config and task files; no project file is written.
+
+// The seh skills a task's actions run (100).
+export const SEH_SKILLS = ['runit', 'doit', 'checkit'] as const;
+export type SehSkill = (typeof SEH_SKILLS)[number];
+
+export function isSehSkill(value: unknown): value is SehSkill {
+  return SEH_SKILLS.some((skill) => skill === value);
+}
 
 export type SehDocKind = 'spec' | 'prompt' | 'log' | 'tests';
 export type SehTrackerName = 'Jira' | 'Azure DevOps';
@@ -32,12 +40,21 @@ export interface SehTaskDto {
   // The bound tracker item. `url` is null when the config gives none.
   tracker: { key: string; name: SehTrackerName; url: string | null } | null;
   docs: Record<SehDocKind, SehDocDto>;
+  // seh's own gates, mirrored so an action can be disabled with its reason (100); seh still enforces them.
+  // The spec has `ui: true`, the Designer is enabled and there is no UX/UI decisions section.
+  needsDesign: boolean;
+  // The `depends` entries whose status is readable and not done.
+  unmetDepends: string[];
 }
 
 export type SehSnapshotDto =
   | { state: 'none' }
   | {
       state: 'ok';
+      // The directory of the config.
+      root: string;
+      // `seh.generatedPrefix`: the prefix of the skill names.
+      prefix: string;
       // The configured status strings in step order; empty when the config is unreadable (flat list).
       groups: string[];
       // Active and archived tasks, newest key first.
@@ -53,10 +70,28 @@ export interface SehTasksChangedEvent {
   scopeKey: string;
 }
 
+// An open session that worked on a task (100).
+export interface SehTaskSessionDto {
+  taskKey: string;
+  id: string;
+  name: string;
+  workspaceId: string;
+  workspaceName: string;
+  projectId: string;
+}
+
+// What the task actions need beside the files (100).
+export interface SehTaskContextDto {
+  sessions: SehTaskSessionDto[];
+  // Project view: its workspaces that belong to the same seh project. Workspace view: the workspace. Session view: none.
+  workspaces: { id: string; name: string }[];
+}
+
 export interface SehTasksApi {
   // Whether the scope's directory belongs to a seh project.
   has(scope: ShellScopeDto): Promise<boolean>;
   list(scope: ShellScopeDto): Promise<SehSnapshotDto>;
+  context(scope: ShellScopeDto): Promise<SehTaskContextDto>;
   readDoc(scope: ShellScopeDto, absolutePath: string): Promise<FilePreviewDto>;
   watch(scope: ShellScopeDto): Promise<void>;
   unwatch(scope: ShellScopeDto): Promise<void>;

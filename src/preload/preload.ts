@@ -136,6 +136,7 @@ const api: SehApi = {
   tasks: {
     has: (scope) => ipcRenderer.invoke(IPC.sehTasksHas, scope),
     list: (scope) => ipcRenderer.invoke(IPC.sehTasksList, scope),
+    context: (scope) => ipcRenderer.invoke(IPC.sehTasksContext, scope),
     readDoc: (scope, absolutePath) => ipcRenderer.invoke(IPC.sehTasksReadDoc, scope, absolutePath),
     watch: (scope) => ipcRenderer.invoke(IPC.sehTasksWatch, scope),
     unwatch: (scope) => ipcRenderer.invoke(IPC.sehTasksUnwatch, scope),
@@ -218,6 +219,7 @@ const api: SehApi = {
     restart: (sessionId: string, cols: number, rows: number) => ipcRenderer.invoke(IPC.sessionRestart, sessionId, cols, rows),
     archive: (sessionId: string) => ipcRenderer.invoke(IPC.sessionArchive, sessionId),
     rename: (sessionId: string, name: string) => ipcRenderer.invoke(IPC.sessionRename, sessionId, name),
+    insertCommand: (sessionId: string, text: string, wait: boolean) => ipcRenderer.invoke(IPC.sessionInsertCommand, sessionId, text, wait),
     sendNow: (sessionId: string) => ipcRenderer.invoke(IPC.sessionSendNow, sessionId),
     open: (sessionId: string, cols: number, rows: number) => ipcRenderer.invoke(IPC.sessionOpen, sessionId, cols, rows),
     input: (sessionId: string, data: string) => ipcRenderer.send(IPC.sessionInput, sessionId, data),

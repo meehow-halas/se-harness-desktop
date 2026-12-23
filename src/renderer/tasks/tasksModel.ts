@@ -68,12 +68,13 @@ function statusChip(task: SehTaskDto): string | null {
   return STRINGS.tasks.noStatus;
 }
 
-export function rowChips(task: SehTaskDto): string[] {
+export function rowChips(task: SehTaskDto, openSessions = 0): string[] {
   const chips: string[] = [];
   if (task.worktree !== null) chips.push(STRINGS.tasks.worktreeChip);
   if (task.tracker !== null && task.tracker.key !== task.key) chips.push(task.tracker.key);
   const status = statusChip(task);
   if (status !== null) chips.push(status);
+  if (openSessions > 0) chips.push(STRINGS.tasks.sessions(openSessions));
   return chips;
 }
 

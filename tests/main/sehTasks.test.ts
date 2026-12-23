@@ -130,7 +130,7 @@ describe('reading a document', () => {
   function readDoc(file: string): Promise<FilePreviewDto> {
     const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
     const ipc: IpcHandleTarget = { handle: (channel, listener) => void handlers.set(channel, listener) };
-    registerSehTasksIpc(ipc, { rootFor: () => path.join(root, 'frontend'), send: () => undefined });
+    registerSehTasksIpc(ipc, { rootFor: () => path.join(root, 'frontend'), sessionsOf: () => [], workspacesOf: () => [], send: () => undefined });
     return Promise.resolve(handlers.get(IPC.sehTasksReadDoc)?.(undefined, { kind: 'session', id: 's1' }, file) as Promise<FilePreviewDto>);
   }
 
@@ -184,4 +184,59 @@ describe('watching', () => {
     );
     expect(changed).toHaveBeenCalledWith('k');
   }, 20_000);
+});
+
+describe('what the task actions need (100)', () => {
+  it('lists the unmet dependencies: readable and not done, by basename or tracker key', async () => {
+    write(root, 'harness.config.json', config({ tracker: { kind: 'jira', url: 'https://acme.example', write: { status: true } } }));
+    write(root, 'docs/features/011-bound.feature.md', spec('Bound', 'Nowe', 'tracker: ABC-1\n'));
+    write(root, 'docs/features/012-remote.feature.md', '---\ntitle: Remote\ntracker: ABC-2\n---\n\nText\n');
+    write(root, 'docs/features/013-odd.feature.md', spec('Odd', 'Parked'));
+    write(root, 'docs/features/050-inline.feature.md', spec('Inline', 'Nowe', 'depends: [001-setup, 000-old, "010-search", ABC-1, 012-remote, 013-odd, 999-unknown] # why\nrelates: [002-login]\n'));
+    write(root, 'docs/features/051-lines.feature.md', spec('Lines', 'Nowe', 'depends:\n  - 002-login\n  - 001-setup\nui: true\n'));
+    write(root, 'docs/features/052-wrapped.feature.md', spec('Wrapped', 'Nowe', 'depends: [\n  002-login,\n  001-setup\n]\n'));
+    expect((await task('050-inline')).unmetDepends).toEqual(['010-search', 'ABC-1', '013-odd']);
+    expect((await task('051-lines')).unmetDepends).toEqual(['002-login']);
+    expect((await task('052-wrapped')).unmetDepends).toEqual(['002-login']);
+    expect((await task('002-login')).unmetDepends).toEqual([]);
+  });
+
+  it('needs a design only with ui, an enabled Designer and no UX/UI section', async () => {
+    write(root, 'docs/features/060-ui.feature.md', spec('Ui', 'Nowe', 'ui: true\n'));
+    write(root, 'docs/features/061-designed.feature.md', `${spec('Designed', 'Nowe', 'ui: true\n')}\n## UX/UI decisions\n\n- One.\n`);
+    write(root, 'docs/features/062-plain.feature.md', spec('Plain', 'Nowe', 'ui: false\n'));
+    expect((await task('060-ui')).needsDesign).toBe(false);
+    write(root, 'harness.config.json', config({ designer: { enabled: true } }));
+    expect((await Promise.all(['060-ui', '061-designed', '062-plain'].map((k) => task(k)))).map((t) => t.needsDesign)).toEqual([true, false, false]);
+  });
+
+  it('gives the root and the configured skill prefix, and titles without YAML quotes', async () => {
+    write(root, 'harness.config.json', JSON.stringify({ seh: { generatedPrefix: 'x-' }, agents: { statuses: STATUSES } }));
+    expect(await read(path.join(root, 'frontend'))).toMatchObject({ root, prefix: 'x-' });
+    write(root, 'docs/features/070-q.feature.md', spec("'It''s: done' # note", 'Nowe'));
+    write(root, 'docs/features/071-q.feature.md', spec('"Say \\"hi\\""', 'Nowe'));
+    expect([(await task('070-q')).title, (await task('071-q')).title]).toEqual(["It's: done", 'Say "hi"']);
+  });
+
+  it('offers the workspaces of the same seh project only, subdirectories included', async () => {
+    const other = path.join(dir, 'other');
+    write(other, 'harness.config.json', config());
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
+    const listed = [{ taskKey: '002-login', id: 's1', name: 'Run', workspaceId: 'w1', workspaceName: 'Backend', projectId: 'p1' }];
+    registerSehTasksIpc({ handle: (channel, listener) => void handlers.set(channel, listener) }, {
+      rootFor: () => root,
+      sessionsOf: (of) => (of === root ? listed : []),
+      workspacesOf: () => [
+        { id: 'w1', name: 'Same', directory: root },
+        { id: 'w2', name: 'Sub', directory: path.join(root, 'frontend') },
+        { id: 'w3', name: 'Other', directory: other },
+        { id: 'w4', name: 'None', directory: null },
+      ],
+      send: () => undefined,
+    });
+    expect(await handlers.get(IPC.sehTasksContext)?.({}, { kind: 'project', id: 'p1' })).toEqual({
+      sessions: listed,
+      workspaces: [{ id: 'w1', name: 'Same' }, { id: 'w2', name: 'Sub' }],
+    });
+  });
 });

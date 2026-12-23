@@ -80,9 +80,9 @@ export function useMenu() {
       if (anchor) close(true);
       else open({ box: button.getBoundingClientRect(), align: 'end', returnTo, toggle: button });
     },
-    // The ContextMenu key or Shift+F10 on the object.
-    openAtElement(element: HTMLElement) {
-      open({ box: element.getBoundingClientRect(), align: 'start', returnTo: element, toggle: null });
+    // The ContextMenu key or Shift+F10 on the object; or a follow-up menu that gives focus back to `returnTo`.
+    openAtElement(element: HTMLElement, returnTo: HTMLElement = element) {
+      open({ box: element.getBoundingClientRect(), align: 'start', returnTo, toggle: null });
     },
     // A right-click on the object.
     openAtPoint(x: number, y: number, returnTo: HTMLElement | null) {

@@ -10,6 +10,7 @@
 
 ### Added
 
+- 100-feature-run-seh-skills-from-the-tasks-tab (2026-12-23): Tasks tab actions Run it / Do it / Check it (with critical and autonomous modes) insert seh commands into a session; sessions are named after the task and listed per task.
 - 099-feature-tasks-tab-for-seh-projects (2026-12-23): Side pane Tasks tab for seh projects: task list by status, spec/prompt/log/tests preview, insert prompt, Cmd+Shift+X / Ctrl+Shift+X and a Browse tasks palette action.
 
 ### Changed
