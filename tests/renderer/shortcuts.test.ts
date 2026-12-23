@@ -34,6 +34,10 @@ describe('matchShortcut (018 table)', () => {
     ['mac Cmd+3 is no app chord (jump to session was removed)', press('Digit3', { metaKey: true }), 'mac', null],
     ['mac Cmd+J toggles the Terminal pane', press('KeyJ', { metaKey: true }), 'mac', { action: 'toggleShell' }],
     ['mac Cmd+Shift+T still toggles the Terminal pane', press('KeyT', { metaKey: true, shiftKey: true }), 'mac', { action: 'toggleShell' }],
+    ['mac Cmd+T toggles the Terminal pane', press('KeyT', { metaKey: true }), 'mac', { action: 'toggleShell' }],
+    ['linux Ctrl+T is no app chord (harness and shell keep it)', press('KeyT', { ctrlKey: true }), 'linux', null],
+    ['linux Meta+T is no app chord', press('KeyT', { metaKey: true }), 'linux', null],
+    ['linux Ctrl+Shift+T still toggles the Terminal pane', press('KeyT', { ctrlKey: true, shiftKey: true }), 'linux', { action: 'toggleShell' }],
     ['mac Ctrl+J is no app chord (the terminal line feed)', press('KeyJ', { ctrlKey: true }), 'mac', null],
     ['linux Ctrl+J is no app chord (the terminal line feed)', press('KeyJ', { ctrlKey: true }), 'linux', null],
     ['linux Meta+J is no app chord (Cmd+J is macOS only)', press('KeyJ', { metaKey: true }), 'linux', null],
@@ -116,7 +120,7 @@ describe('shortcut list and menu (one map)', () => {
   });
 
   it('lists ⌘J first for the Terminal switch on mac, Linux keeps Ctrl+Shift+T only', () => {
-    expect(chordsFor('toggleShell', 'mac')).toEqual(['⌘J', '⇧⌘T']);
+    expect(chordsFor('toggleShell', 'mac')).toEqual(['⌘J', '⌘T', '⇧⌘T']);
     expect(chordsFor('toggleShell', 'linux')).toEqual(['Ctrl+Shift+T']);
     expect(chordsFor('files', 'linux')).toEqual(['Ctrl+Shift+E']);
   });

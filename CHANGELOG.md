@@ -10,6 +10,7 @@
 
 ### Changed
 
+- 098-feature-cmd-t-terminal-shortcut (2026-12-23): On macOS, Cmd+T now shows, focuses or hides the Terminal, like Cmd+J and Cmd+Shift+T; Linux is unchanged.
 - 097-single-key-context-menu-actions (2026-12-23): Frequent context menu actions run on a single letter key shown as a keycap (R renames a session); other letters do nothing in menus with keys.
 - 096-feature-focus-region-bottom-line (2026-12-23): In Split the focus region line also shows on the bottom edge of the active section (harness or side pane).
 - 095-command-palette-cleanup-and-worktree-switching (2026-12-23): Command palette trimmed (no navigation or zoom actions, no disabled rows, Quit not listed on macOS), new empty-query order, and a Worktrees group that switches the open session's viewed worktree.
