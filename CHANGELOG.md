@@ -10,6 +10,7 @@
 
 ### Added
 
+- `npm run install:app` builds the app from a checkout and installs it on macOS or Linux (2026-12-23).
 - 102-feature-search-seh-tasks-in-the-command-palette (2026-12-23): Command palette finds seh tasks by number, key, title or tracker key and opens them in the Tasks tab.
 - 101-feature-tracker-only-task-content-in-the-tasks-tab (2026-12-23): Tasks tab reads tracker-only task content through the project's seh scripts after consent: statuses, documents, Show item, open by key.
 - 100-feature-run-seh-skills-from-the-tasks-tab (2026-12-23): Tasks tab actions Run it / Do it / Check it (with critical and autonomous modes) insert seh commands into a session; sessions are named after the task and listed per task.

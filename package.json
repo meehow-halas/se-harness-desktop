@@ -17,6 +17,7 @@
     "dist:mac": "npm run build && electron-builder --mac --arm64 --dir",
     "dist:mac:dmg": "npm run build && electron-builder --mac --arm64",
     "dist:linux": "npm run build && electron-builder --linux deb",
+    "install:app": "node scripts/install-app.mjs",
     "check:deb": "node scripts/check-deb.mjs",
     "check:electron-dist": "node scripts/check-electron-dist.mjs",
     "check:packaged": "node scripts/check-packaged.mjs",

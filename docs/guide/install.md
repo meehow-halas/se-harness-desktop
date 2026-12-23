@@ -4,6 +4,27 @@ Internal builds. macOS builds are ad-hoc signed (no Developer ID, no notarizatio
 
 Download installers from the [GitHub Releases page](https://github.com/meehow-halas/se-harness-desktop/releases). Pick the release for the version you were given. Test builds are marked prerelease. Asset names on the page use dots instead of spaces, for example `SE.Harness-<version>-arm64.dmg`.
 
+## From a source checkout
+
+Needs Node.js 22 and tmux (see [Development](development.md#prerequisites)). One command detects the OS, builds the app and installs it:
+
+```bash
+npm ci
+```
+
+```bash
+npm run install:app
+```
+
+| OS | What it does |
+|----|--------------|
+| macOS (arm64) | Builds the app and copies it to `/Applications/SE Harness.app`, replacing an installed one. Quit SE Harness first; the command refuses while it runs from `/Applications` or from `release/`. |
+| Linux (x64, arm64) | Builds the deb for this machine and installs it with `sudo apt-get install`, so it asks for your password. |
+
+The command is `install:app`, not `install`: `npm install` is npm's own command for dependencies.
+
+The sections below install a downloaded release instead.
+
 ## macOS (Apple Silicon)
 
 1. Download `SE.Harness-<version>-arm64.dmg` and drag the app to `/Applications`.

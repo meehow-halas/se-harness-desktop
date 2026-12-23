@@ -62,7 +62,8 @@ Packaging uses electron-builder (`build` block in `package.json`). Output goes t
 |--------|--------------|
 | `npm run dist:mac` | Build, then macOS arm64 `--dir` (unpacked app, no installer). |
 | `npm run dist:mac:dmg` | Build, then macOS arm64 DMG. |
-| `npm run dist:linux` | Build, then Linux x64 AppImage and deb. |
+| `npm run dist:linux` | Build, then a Linux deb for the host architecture. |
+| `npm run install:app` | Build for this OS and install it ([Install](install.md#from-a-source-checkout)). |
 
 Extra arguments go after `--`, for example `npm run dist:linux -- --publish never` (as CI does).
 

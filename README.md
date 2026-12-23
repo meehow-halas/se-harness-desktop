@@ -13,6 +13,16 @@ Download the latest stable release: [GitHub Releases — latest](https://github.
 
 macOS builds are ad-hoc signed (not notarized). Full steps: [Install guide](docs/guide/install.md).
 
+Or build from a checkout and install, on macOS or Linux:
+
+```bash
+npm ci
+```
+
+```bash
+npm run install:app
+```
+
 ## Quick start
 
 1. Launch the app and add a project (a folder).
