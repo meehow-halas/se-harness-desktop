@@ -434,6 +434,7 @@ function ArtifactsPanelBody({
     : [
         {
           key: 'copy',
+          menuKey: 'C' as const,
           label: STRINGS.artifacts.copyReference,
           onSelect: () => void copyReference(),
           // Without artifact support the item stays focusable and points at the banner that gives the reason.
@@ -444,6 +445,7 @@ function ArtifactsPanelBody({
           : [
               {
                 key: 'export',
+                menuKey: 'E' as const,
                 label: menuRefs.length > 1 ? STRINGS.artifacts.exportItems(menuRefs.length) : menuRefs[0]?.endsWith('/') ? STRINGS.artifacts.exportFolder : STRINGS.artifacts.exportFile,
                 onSelect: () => void exportRefs(menuRefs, exportOrigin()),
                 ...(hasFile(menuRefs) ? {} : emptyReason),

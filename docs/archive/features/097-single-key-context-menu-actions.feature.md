@@ -1,7 +1,7 @@
 ---
 id: 097-single-key-context-menu-actions
 title: Single-key actions in context menus
-status: todo
+status: done
 type: feature
 depends: []
 relates: [017-visual-redesign-and-theme-switch, 018-keyboard-shortcuts, 043-feature-sidebar-session-menu-parity, 048-feature-archive-session-restore-and-permanent-delete, 061-feature-worktree-view-files-changes, 083-feature-browse-artifacts-from-project-and-workspace-menus-and-palette]

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Menu as AriaMenu, MenuItem as AriaMenuItem, Popover, Separator } from 'react-aria-components';
 
@@ -6,6 +6,8 @@ import { Menu as AriaMenu, MenuItem as AriaMenuItem, Popover, Separator } from '
 // keyboard (focus goes to the first enabled item), from the context-menu key or a right-click (anchored at a point).
 // The popover is portalled to the body, so no pane or frame clips it; one menu is open at a time; Esc and an outside
 // click close it and return focus to the object that opened it.
+
+export type MenuKey = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'U' | 'V' | 'W' | 'X' | 'Y' | 'Z';
 
 export interface MenuItem {
   key: string;
@@ -18,6 +20,9 @@ export interface MenuItem {
   hint?: string;
   // A key chord, muted, at the end of the label's line.
   shortcut?: string;
+  // While the menu is open this key alone runs the item (097). Unlike `shortcut`, which only
+  // shows a global chord.
+  menuKey?: MenuKey;
   onSelect(): void;
   // Destructive: error colour.
   danger?: boolean;
@@ -88,12 +93,55 @@ export function useMenu() {
 
 export type MenuState = ReturnType<typeof useMenu>;
 
+// The press that ran an item goes no further: a held key would type into what the action opened (097).
+function swallowHeld(code: string): void {
+  const stop = (): void => {
+    window.removeEventListener('keydown', down, true);
+    window.removeEventListener('keyup', up, true);
+    window.removeEventListener('blur', stop);
+  };
+  const down = (e: globalThis.KeyboardEvent): void => {
+    if (e.code !== code) return;
+    // A fresh press means the release was missed.
+    if (!e.repeat) return stop();
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const up = (e: globalThis.KeyboardEvent): void => {
+    if (e.code === code) stop();
+  };
+  window.addEventListener('keydown', down, true);
+  window.addEventListener('keyup', up, true);
+  window.addEventListener('blur', stop);
+}
+
 export function Menu({ menu, label, items, header }: { menu: MenuState; label: string; items: readonly MenuItem[]; header?: ReactNode }) {
   const { anchor, close } = menu;
   const anchorRef = useRef<HTMLSpanElement>(null);
   if (anchor === null) return null;
   const { box } = anchor;
   const ownerRef = anchor.toggle;
+  const withKeys = items.some((item) => item.menuKey !== undefined);
+
+  const run = (item: MenuItem): void => {
+    // Focus returns to the object before the choice runs, so a dialog it opens restores it on close.
+    if (!item.keepOpen) close(true);
+    item.onSelect();
+  };
+
+  // Runs before React Aria's type-to-focus, which menus with keys do not have.
+  const onKey = (e: KeyboardEvent<HTMLDivElement>): void => {
+    if (!withKeys || e.ctrlKey || e.metaKey || e.altKey) return;
+    const item = items.find((candidate) => candidate.menuKey !== undefined && e.code === `Key${candidate.menuKey}`);
+    // Arrows, Home, End, Enter, Space, Esc and Tab pass through.
+    if (!item && (e.key.length !== 1 || e.key === ' ')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!item || item.disabled || e.repeat) return;
+    swallowHeld(e.code);
+    // A click on the item is the mouse's own path, so focus and closing are exactly those of a mouse choice.
+    e.currentTarget.querySelector<HTMLElement>(`[aria-keyshortcuts="${item.menuKey}"]`)?.click();
+  };
 
   // The anchor is a zero-size box at the point or over the button: the popover positions itself against it.
   const anchorEl = createPortal(
@@ -121,43 +169,51 @@ export function Menu({ menu, label, items, header }: { menu: MenuState; label: s
         }}
       >
         {header}
-        <AriaMenu
-          aria-label={label}
-          className="menu__items"
-          autoFocus="first"
-          onAction={(key) => {
-            const item = items.find((candidate) => candidate.key === key);
-            if (!item || item.disabled) return;
-            // Focus returns to the object before the choice runs, so a dialog it opens restores it on close.
-            if (!item.keepOpen) close(true);
-            item.onSelect();
-          }}
-        >
-          {items.map((item) => (
-            <Fragment key={item.key}>
-              {item.separatorBefore ? <Separator className="menu__separator" /> : null}
-              <AriaMenuItem
-                id={item.key}
-                textValue={item.label}
-                aria-label={item.ariaLabel}
-                isDisabled={item.disabled && !item.softDisabled}
-                aria-describedby={item.describedBy}
-                ref={item.softDisabled ? (el: HTMLDivElement | null) => el?.setAttribute('aria-disabled', 'true') : undefined}
-                aria-description={item.hint}
-                {...(item.hint ? { title: item.hint } : {})}
-                className={({ isFocused, isDisabled }) =>
-                  ['menu__item', item.danger ? 'menu__item--danger' : null, item.shortcut ? 'menu__item--shortcut' : null, isFocused ? 'is-focused' : null, isDisabled || item.softDisabled ? 'is-disabled' : null]
-                    .filter(Boolean)
-                    .join(' ')
-                }
-              >
-                <span title={item.hint}>{item.label}</span>
-                {item.detail ? <span className="menu__detail">{item.detail}</span> : null}
-                {item.shortcut ? <span className="menu__detail">{item.shortcut}</span> : null}
-              </AriaMenuItem>
-            </Fragment>
-          ))}
-        </AriaMenu>
+        <div className="menu__capture" onKeyDownCapture={onKey}>
+          <AriaMenu
+            aria-label={label}
+            className={withKeys ? 'menu__items menu__items--keys' : 'menu__items'}
+            autoFocus="first"
+            onAction={(key) => {
+              const item = items.find((candidate) => candidate.key === key);
+              if (item && !item.disabled) run(item);
+            }}
+          >
+            {items.map((item) => (
+              <Fragment key={item.key}>
+                {item.separatorBefore ? <Separator className="menu__separator" /> : null}
+                <AriaMenuItem
+                  id={item.key}
+                  textValue={item.label}
+                  aria-label={item.ariaLabel}
+                  isDisabled={item.disabled && !item.softDisabled}
+                  aria-describedby={item.describedBy}
+                  // React Aria drops these two as props.
+                  ref={(el: HTMLDivElement | null) => {
+                    if (item.softDisabled) el?.setAttribute('aria-disabled', 'true');
+                    if (item.menuKey !== undefined) el?.setAttribute('aria-keyshortcuts', item.menuKey);
+                  }}
+                  aria-description={item.hint}
+                  {...(item.hint ? { title: item.hint } : {})}
+                  className={({ isFocused, isDisabled }) =>
+                    ['menu__item', item.danger ? 'menu__item--danger' : null, item.shortcut ? 'menu__item--shortcut' : null, isFocused ? 'is-focused' : null, isDisabled || item.softDisabled ? 'is-disabled' : null]
+                      .filter(Boolean)
+                      .join(' ')
+                  }
+                >
+                  <span title={item.hint}>{item.label}</span>
+                  {item.detail ? <span className="menu__detail">{item.detail}</span> : null}
+                  {item.shortcut ? <span className="menu__detail menu__chord">{item.shortcut}</span> : null}
+                  {item.menuKey !== undefined ? (
+                    <kbd className="menu__key" aria-hidden="true">
+                      {item.menuKey}
+                    </kbd>
+                  ) : null}
+                </AriaMenuItem>
+              </Fragment>
+            ))}
+          </AriaMenu>
+        </div>
       </Popover>
     </>
   );

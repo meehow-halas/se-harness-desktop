@@ -46,10 +46,10 @@ export function WorktreesPanel({
     const hint = missing ? STRINGS.worktreeView.rowMissingReason : undefined;
     const items: MenuItem[] = [];
     if (onOpenView !== undefined) {
-      items.push({ key: 'files', label: STRINGS.worktreeView.rowFiles, disabled: missing, hint, detail: hint, onSelect: () => onOpenView('files', entry) });
-      items.push({ key: 'changes', label: STRINGS.worktreeView.rowChanges, disabled: missing, hint, detail: hint, onSelect: () => onOpenView('changes', entry) });
+      items.push({ key: 'files', menuKey: 'F', label: STRINGS.worktreeView.rowFiles, disabled: missing, hint, detail: hint, onSelect: () => onOpenView('files', entry) });
+      items.push({ key: 'changes', menuKey: 'C', label: STRINGS.worktreeView.rowChanges, disabled: missing, hint, detail: hint, onSelect: () => onOpenView('changes', entry) });
     }
-    items.push({ key: 'terminal', label: STRINGS.worktreeView.openInTerminal, disabled: missing, hint, detail: hint, onSelect: () => onOpenInTerminal(entry.path) });
+    items.push({ key: 'terminal', menuKey: 'T', label: STRINGS.worktreeView.openInTerminal, disabled: missing, hint, detail: hint, onSelect: () => onOpenInTerminal(entry.path) });
     return items;
   }
 

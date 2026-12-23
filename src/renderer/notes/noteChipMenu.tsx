@@ -14,7 +14,7 @@ export function useNoteChipMenu(onEdit: (ids: string[]) => void, onDelete: (ids:
   const menu = useMenu();
   const [ids, setIds] = useState<string[]>([]);
   const items: MenuItem[] = [
-    { key: 'edit', label: STRINGS.review.chipEdit, onSelect: () => onEdit(ids) },
+    { key: 'edit', menuKey: 'E', label: STRINGS.review.chipEdit, onSelect: () => onEdit(ids) },
     {
       key: 'delete',
       label: STRINGS.review.chipDelete,

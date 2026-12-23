@@ -8,6 +8,7 @@ import { STRINGS } from '../../src/renderer/projects/strings';
 import type { FileEntryDto, ShellScopeDto } from '../../src/shared/api';
 import { fileRef, sourceLinesRef } from '../../src/shared/filesReviewNotes';
 import { EMPTY_NOTES_STATE, type NoteRef, type ReviewNote } from '../../src/shared/reviewNotes';
+import { itemText } from './menuItemText';
 
 const SCOPE: ShellScopeDto = { kind: 'session', id: 'sess-1' };
 const TEXT_ENTRY = { name: 'plan.txt', path: 'notes/plan.txt', absolutePath: '/work/harness-folder/notes/plan.txt' } as FileEntryDto;
@@ -99,7 +100,7 @@ describe('Files preview markers and jump (059)', () => {
       marker?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 50 }));
     });
     const items = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-    expect(items.map((el) => el.textContent?.trim())).toEqual([STRINGS.review.chipEdit, STRINGS.review.chipDelete]);
+    expect(items.map((el) => itemText(el).trim())).toEqual([STRINGS.review.chipEdit, STRINGS.review.chipDelete]);
     await act(async () => {
       items[1].click();
     });

@@ -12,6 +12,7 @@ import { STRINGS } from '../../src/renderer/projects/strings';
 import type { ChangeEntryDto, ChangesSnapshotDto, DiffLineDto } from '../../src/shared/changes';
 import type { ShellScopeDto } from '../../src/shared/api';
 import type { NoteRef, ReviewNote } from '../../src/shared/reviewNotes';
+import { itemKeys, itemText } from './menuItemText';
 
 // DOM tests (058): markers and their focus, the jump from a reference, stale re-check when the list expands, and the
 // freeze of diffs while text is selected. The git and file calls are mocked; the notes store is a spy.
@@ -724,14 +725,15 @@ describe('note chip menu and footer (060)', () => {
   }
 
   function menuItem(label: string): HTMLElement | undefined {
-    return Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((el) => el.textContent?.trim() === label);
+    return Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((el) => itemText(el).trim() === label);
   }
 
   it('right-click on a chip opens a menu with Edit and Delete only', async () => {
     await render(notesApi([note('n1', 'Why no error handling?')]));
     await expandFile();
     rightClick(button('Note 1: Why no error handling?'));
-    const labels = Array.from(document.body.querySelectorAll('[role="menuitem"]')).map((el) => el.textContent?.trim());
+    const labels = Array.from(document.body.querySelectorAll('[role="menuitem"]')).map((el) => itemText(el).trim());
+    expect(itemKeys()).toEqual([['Edit', 'E'], ['Delete', null]]);
     expect(labels).toEqual([STRINGS.review.chipEdit, STRINGS.review.chipDelete]);
   });
 

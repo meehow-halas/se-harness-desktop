@@ -10,6 +10,7 @@
 
 ### Changed
 
+- 097-single-key-context-menu-actions (2026-12-23): Frequent context menu actions run on a single letter key shown as a keycap (R renames a session); other letters do nothing in menus with keys.
 - 096-feature-focus-region-bottom-line (2026-12-23): In Split the focus region line also shows on the bottom edge of the active section (harness or side pane).
 - 095-command-palette-cleanup-and-worktree-switching (2026-12-23): Command palette trimmed (no navigation or zoom actions, no disabled rows, Quit not listed on macOS), new empty-query order, and a Worktrees group that switches the open session's viewed worktree.
 - 094-feature-tool-activity-setting-for-claude-code-sessions (2026-12-22): Tool activity setting also for Claude Code sessions (own value, viewMode), Claude Code always fullscreen, new Settings tab Sessions.

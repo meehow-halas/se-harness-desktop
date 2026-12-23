@@ -9,6 +9,7 @@ import { STRINGS } from '../../src/renderer/projects/strings';
 import { layoutKey } from '../../src/renderer/shells/sessionLayout';
 import type { ChangeEntryDto, ChangesSnapshotDto, DiffLineDto } from '../../src/shared/changes';
 import type { ArchiveListGroupDto, ProjectDto, SessionDto, ShellScopeDto, WorkspaceDto } from '../../src/shared/api';
+import { itemText } from './menuItemText';
 
 // DOM test (092): the arrow keys of the Changes tab act on the changes, and choosing Changes puts focus on the first
 // file row.
@@ -368,6 +369,8 @@ describe('Changes: focus and arrow keys (092)', () => {
     await start();
     await chooseChanges();
     await press(button(STRINGS.changes.optionsLabel));
+    const keys = [...document.querySelectorAll('[role="menuitem"]')].map((i) => [i.querySelector('span')?.textContent, i.querySelector('.menu__key')?.textContent ?? null]);
+    expect(keys.filter(([, key]) => key !== null)).toEqual([[STRINGS.changes.commit, 'C'], [STRINGS.changes.push, 'P']]);
     const commit = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent?.startsWith(STRINGS.changes.commit));
     await press(commit);
     const field = container.querySelector<HTMLTextAreaElement>('.changes-panel__form textarea');
@@ -428,7 +431,7 @@ describe('Changes: focus and arrow keys (092)', () => {
     await act(async () => {
       trigger?.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
     });
-    const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent === STRINGS.changes.title);
+    const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => itemText(i) === STRINGS.changes.title);
     await keydown(item ?? null, { key: 'Enter' });
     await wait();
     expect(selectedTab()).toBe(STRINGS.changes.title);

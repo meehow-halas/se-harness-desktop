@@ -24,6 +24,23 @@ Open the list with **Cmd+/** (Linux: **Ctrl+Shift+/**), or **Help > Keyboard Sho
 
 On Linux, use Ctrl in place of Cmd, and Ctrl+Shift where the table shows Shift. The app's list is authoritative.
 
+## Menu keys
+
+With a menu open, one letter runs its item at once; the letter is shown in a box beside the item. Shift and Caps Lock make no difference. A letter with Cmd, Ctrl or Alt is not a menu key. In these menus other letters do nothing; the arrows, Home, End, Enter and Esc work as usual.
+
+| Menu | Keys |
+|---|---|
+| Session | R Rename, F Search history, S Open shell, A Archive session |
+| Project | N New workspace, E Edit, S Open shell, F Browse files |
+| Workspace | N New session, E Edit, S Open shell, F Browse files |
+| File tree | T Open in terminal, I Insert path into session |
+| Changes options | C Commit, P Push |
+| Worktree row | F Files, C Changes, T Open in terminal |
+| Artifacts tree | C Copy reference, E Export |
+| Review note chip, harness profile, price row | E Edit |
+
+A disabled item's key does nothing. A key for an action that asks for confirmation opens the confirmation and does not confirm it. Delete, Delete project, Delete workspace, Remove and End session have no key.
+
 ## Sidebar tree
 
 - Tab moves through every visible row (project, workspace, session) in order; the chevrons and "..." are not Tab stops. Up/Down move across rows; Shift+F10, the Menu key or a right click opens a row's menu.
@@ -57,3 +74,13 @@ Back to the [guide index](index.md).
 - src/renderer/sessions/HistorySearchPanel.tsx
 - src/main/sessions/historySearch.ts
 - src/renderer/terminal/chords.ts
+- src/renderer/ui/Menu.tsx
+- src/renderer/sessions/sessionMenu.ts
+- src/renderer/projects/objectMenus.ts
+- src/renderer/changes/ChangesPanel.tsx
+- src/renderer/artifacts/ArtifactsPanel.tsx
+- src/renderer/worktrees/WorktreesPanel.tsx
+- src/renderer/files/FilesPanel.tsx
+- src/renderer/notes/noteChipMenu.tsx
+- src/renderer/settings/HarnessesView.tsx
+- src/renderer/settings/PricesView.tsx

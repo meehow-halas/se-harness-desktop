@@ -8,6 +8,7 @@ import { STRINGS } from '../../src/renderer/projects/strings';
 import type { ShellScopeDto } from '../../src/shared/api';
 import type { WorktreeEntryDto } from '../../src/shared/worktrees';
 import { requestViewSelectFocus, takeViewSelectFocus } from '../../src/renderer/worktrees/viewKey';
+import { itemKeys, itemText } from './menuItemText';
 
 // DOM test (061): a Worktrees row's Files and Changes actions pass the row to the owner, and a missing row's actions are
 // disabled with their reason in the accessible description.
@@ -81,7 +82,7 @@ function menuItems(): HTMLElement[] {
 }
 
 function pressItem(label: string): Promise<void> {
-  const item = menuItems().find((i) => i.textContent === label);
+  const item = menuItems().find((i) => itemText(i) === label);
   return act(async () => {
     item?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   });
@@ -100,7 +101,8 @@ describe('Worktrees row (061)', () => {
     const onOpenView = vi.fn();
     await render(onOpenView);
     await openMenuOf('feature/x');
-    expect(menuItems().map((i) => i.textContent)).toEqual([
+    expect(itemKeys().map(([, key]) => key)).toEqual(['F', 'C', 'T']);
+    expect(menuItems().map(itemText)).toEqual([
       STRINGS.worktreeView.rowFiles,
       STRINGS.worktreeView.rowChanges,
       STRINGS.worktreeView.openInTerminal,

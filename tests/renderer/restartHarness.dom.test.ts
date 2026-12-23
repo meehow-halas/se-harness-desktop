@@ -24,6 +24,7 @@ let settleRestart: { resolve(s: SessionDto): void; reject(e: Error): void };
 let restart: Mock<() => Promise<SessionDto>>;
 let resume: Mock<() => Promise<SessionDto>>;
 let attaches: number;
+let stored: Record<string, unknown> = {};
 
 function stubSeh(): unknown {
   const handlers: Record<string, Record<string, unknown>> = {
@@ -45,7 +46,7 @@ function stubSeh(): unknown {
     harness: { list: async () => [{ id: 'h1', name: 'Claude' }] },
     status: { summary: async () => ({ workspaces: {}, projects: {}, unread: [] }), setVisibility: async () => undefined },
     costs: { summary: async (id: string) => ({ projectId: id, project: null, workspaces: {}, sessions: {} }) },
-    uiState: { get: async (key: string, fallback?: unknown) => (key === 'projects.selected' ? { kind: 'project', id: 'p1' } : fallback), set: async () => undefined },
+    uiState: { get: async (key: string, fallback?: unknown) => (key === 'projects.selected' ? { kind: 'project', id: 'p1' } : (stored[key] ?? fallback)), set: async () => undefined },
     settings: { get: async (_key: string, fallback?: unknown) => fallback, set: async () => undefined },
     app: { accessibilityEnabled: async () => false, takeOpenRequest: async () => null, startupReport: async () => null },
   };
@@ -75,6 +76,7 @@ class NoopObserver {
 beforeEach(() => {
   rows = [live];
   attaches = 0;
+  stored = {};
   restart = vi.fn(() => new Promise<SessionDto>((resolve, reject) => (settleRestart = { resolve, reject })));
   resume = vi.fn(async () => {
     throw new Error("Error invoking remote method 'sessions:resume': Error: Claude is not found on this machine.");
@@ -276,5 +278,45 @@ describe('restart harness in the window (087)', () => {
     await press([...container.querySelectorAll('button')].find((b) => b.textContent === 'Resume'));
     expect(alerts()).not.toContain(text);
     expect(alerts()).toContain('Could not resume this session: Claude is not found on this machine. Use Resume to try again.');
+  });
+});
+
+// 097: a menu key in the session menus, through the whole window.
+describe('session menu keys in the window (097)', () => {
+  async function key(letter: string): Promise<KeyboardEvent> {
+    const event = new KeyboardEvent('keydown', { key: letter, code: `Key${letter.toUpperCase()}`, bubbles: true, cancelable: true });
+    await act(async () => {
+      document.activeElement?.dispatchEvent(event);
+    });
+    await settle();
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: `Key${letter.toUpperCase()}` }));
+    return event;
+  }
+
+  async function menuOfOtherRow(): Promise<void> {
+    rows = [live, { ...live, id: 's2', name: 'other' }];
+    stored = { 'projects.expanded': ['p1'], 'projects.expandedWorkspaces': ['w1'] };
+    await render();
+    await openView();
+    const row = [...container.querySelectorAll<HTMLElement>('[role="treeitem"]')].find((r) => r.textContent === 'other');
+    await act(async () => {
+      row?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    });
+    await settle();
+  }
+
+  it('R renames the row session, not the open one, and types nothing into the field', async () => {
+    await menuOfOtherRow();
+    const event = await key('r');
+    expect(event.defaultPrevented).toBe(true);
+    expect(dialog()?.querySelector('input')?.value).toBe('other');
+  });
+
+  it('A asks before archiving and does not confirm', async () => {
+    await menuOfOtherRow();
+    await key('a');
+    expect(dialog()?.textContent).toContain('other');
+    expect(dialog()?.textContent).toMatch(/archive/i);
+    expect(menuItems()).toEqual([]);
   });
 });

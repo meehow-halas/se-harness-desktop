@@ -5,6 +5,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FilesPanel } from '../../src/renderer/files/FilesPanel';
 import type { FileEntryDto } from '../../src/shared/api';
+import { itemKeys, itemText } from './menuItemText';
 
 // DOM test (046): the item menu of a Files row in both modes, with the files bridge replaced by a fake.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -74,7 +75,7 @@ async function rightClick(path: string): Promise<string[]> {
   await act(async () => {
     rowFor(path).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
   });
-  return Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).map((item) => item.textContent ?? '');
+  return Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(itemText);
 }
 
 describe('Files row item menu (046)', () => {
@@ -94,6 +95,7 @@ describe('Files row item menu (046)', () => {
       }),
     );
     expect(await rightClick('src')).toEqual(['Open in terminal', 'Insert path into session']);
+    expect(itemKeys()).toEqual([['Open in terminal', 'T'], ['Insert path into session', 'I']]);
   });
 
   it('opens the same menu from Shift+F10 on the focused row in workspace Files', async () => {
@@ -104,7 +106,8 @@ describe('Files row item menu (046)', () => {
     await act(async () => {
       rowFor('README.md').dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }));
     });
-    expect(Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).map((item) => item.textContent)).toEqual(['Open in terminal']);
+    expect(Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(itemText)).toEqual(['Open in terminal']);
+    expect(itemKeys()).toEqual([['Open in terminal', 'T']]);
   });
 
   it('calls back with the directory itself for a directory row and the parent for a file row', async () => {

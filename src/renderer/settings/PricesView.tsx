@@ -200,7 +200,7 @@ export function PricesView() {
                   <RowMenu
                     label={`Actions for ${o.model}`}
                     items={[
-                      { key: 'edit', label: 'Edit', ariaLabel: `Edit price for ${o.model}`, onSelect: () => void openDialog(o.provider, o.model) },
+                      { key: 'edit', menuKey: 'E', label: 'Edit', ariaLabel: `Edit price for ${o.model}`, onSelect: () => void openDialog(o.provider, o.model) },
                       {
                         key: 'remove',
                         label: 'Remove…',

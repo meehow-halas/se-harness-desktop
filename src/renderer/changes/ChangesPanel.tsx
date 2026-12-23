@@ -968,6 +968,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const menuItems: MenuItem[] = [
     {
       key: 'commit',
+      menuKey: 'C',
       label: STRINGS.changes.commit,
       disabled: commitReady?.enabled !== true,
       hint: actionHint(commitReady),
@@ -975,6 +976,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     },
     {
       key: 'push',
+      menuKey: 'P',
       label: STRINGS.changes.push,
       disabled: pushReady?.enabled !== true,
       hint: actionHint(pushReady),

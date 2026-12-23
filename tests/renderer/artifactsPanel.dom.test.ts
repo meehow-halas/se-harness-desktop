@@ -6,6 +6,7 @@ import { ArtifactsPanel } from '../../src/renderer/artifacts/ArtifactsPanel';
 import { ToastProvider } from '../../src/renderer/ui/Toasts';
 import { setArtifactsFolders, setArtifactsPreview } from '../../src/renderer/worktrees/viewState';
 import { ARTIFACT_DRAG_TYPE, type ArtifactNodeDto, type ArtifactTreeDto } from '../../src/shared/artifacts';
+import { itemKeys, itemText } from './menuItemText';
 
 // DOM test (075): the Artifacts pane with the artifacts bridge replaced by a fake.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -147,7 +148,8 @@ describe('Artifacts pane (075)', () => {
       row('artifact:/notes/a b.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
     });
     const items = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-    expect(items.map((i) => i.textContent)).toEqual(['Copy reference', 'Export as .md…']);
+    expect(items.map(itemText)).toEqual(['Copy reference', 'Export as .md…']);
+    expect(itemKeys()).toEqual([['Copy reference', 'C'], ['Export as .md…', 'E']]);
     await act(async () => items[0].click());
     await settle();
     expect(written).toEqual(["'artifact:/notes/a b.md' "]);
@@ -263,7 +265,7 @@ describe('Artifacts pane (075)', () => {
     const first = row('artifact:/plan.md');
     await act(async () => first.focus());
     await key(first, 'F10', { shiftKey: true });
-    expect(Array.from(document.querySelectorAll('[role="menuitem"]')).some((i) => i.textContent === 'Copy reference')).toBe(true);
+    expect(Array.from(document.querySelectorAll('[role="menuitem"]')).some((i) => itemText(i) === 'Copy reference')).toBe(true);
   });
 
   it('does not select the row or change the preview when its context switch is used', async () => {
@@ -348,13 +350,13 @@ describe('Agent context notice (076)', () => {
 });
 
 describe('Artifacts pane export (078)', () => {
-  const menuLabels = (): string[] => Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).map((i) => i.textContent ?? '');
+  const menuLabels = (): string[] => Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(itemText);
   const openMenu = async (el: HTMLElement): Promise<void> => {
     await act(async () => {
       el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
     });
   };
-  const item = (label: string): HTMLElement => Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent === label) as HTMLElement;
+  const item = (label: string): HTMLElement => Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => itemText(i) === label) as HTMLElement;
   const toolbar = (): HTMLElement => Array.from(container.querySelectorAll<HTMLElement>('.files-panel__head button')).find((b) => /Export all visible|Exporting/.test(b.textContent ?? '')) as HTMLElement;
 
   it('labels the entry by what is selected: file, folder, several nodes', async () => {
