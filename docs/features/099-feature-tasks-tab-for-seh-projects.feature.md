@@ -3,8 +3,8 @@ id: 099-feature-tasks-tab-for-seh-projects
 title: Tasks tab for seh projects
 status: todo
 type: feature
-depends: []
-relates: [031-browse-project-workspace-and-session-files-in-the-side-pane, 032-preview-files-in-the-side-pane, 059-feature-session-review-notes-files, 061-feature-worktree-view-files-changes, 079-feature-focus-aware-side-pane-shortcuts, 083-feature-browse-artifacts-from-project-and-workspace-menus-and-palette, 095-command-palette-cleanup-and-worktree-switching]
+depends: [095-command-palette-cleanup-and-worktree-switching]
+relates: [031-browse-project-workspace-and-session-files-in-the-side-pane, 032-preview-files-in-the-side-pane, 059-feature-session-review-notes-files, 061-feature-worktree-view-files-changes, 079-feature-focus-aware-side-pane-shortcuts, 083-feature-browse-artifacts-from-project-and-workspace-menus-and-palette]
 tracker:
 ui: true
 ---
@@ -30,6 +30,11 @@ It is the first of three tasks. Running seh skills from the tab (with modes and 
 - Cmd+Shift+X on macOS, Ctrl+Shift+X on Linux, with the same behaviour as the Files and Artifacts chords: in a session view (show, move focus, hide, per the focus region), in a project or workspace pane, and on the canvas with a project or workspace selected.
 - Outside a seh directory the chord opens nothing and a short message says why.
 - The chord is in the shortcut list, the macOS menu, the tab tooltip and `docs/guide/keyboard-shortcuts.md`.
+
+**Command palette**
+- The command palette has a "Browse tasks" action, like "Browse files" and "Browse artifacts": its target is the open session, else the current workspace, else the selected project, and it is listed only when that target is in a seh directory.
+- It shows Tasks there with focus as the chord gives it, and never hides the pane. The palette row shows no chord, like "Browse files" and "Browse artifacts".
+- With an open session it is in the "This session" group (095), after "Browse artifacts", for an empty query too; without one it is in "Actions".
 
 **Task list**
 - One entry per task found in `docs/features`, `docs/prompt` and `docs/feature-log` (same basename), with key, title and status.
@@ -72,6 +77,8 @@ It is the first of three tasks. Running seh skills from the tab (with modes and 
 - A bound task shows its key and link; with `status` or `spec` stored in the tracker it says so.
 - Loading, no tasks, and unreadable files or config each have their own state.
 - Using the tab leaves the repository unchanged.
+- The palette lists "Browse tasks" when its target is in a seh directory (a subdirectory of a seh project too) and not otherwise; in an open session it is under "This session".
+- Running it opens Tasks on that target with focus as the chord gives it; with Tasks already shown it stays shown.
 - UX: Tasks is the last tab, and the other tabs keep their order.
 - UX: the document is left of the list, and the splitter works by pointer and arrow keys.
 - UX: `done` and "Archived" start collapsed; each group header shows its count; search opens groups that hold a match and clearing restores them.
@@ -101,7 +108,7 @@ It is the first of three tasks. Running seh skills from the tab (with modes and 
 
 ## UX/UI decisions
 
-- Tab: "Tasks", last in the strip (session: after Artifacts; project/workspace: Terminal, Files, Artifacts, Tasks). Existing tabs do not move. Hide button "Hide tasks". No new context-menu or palette entry.
+- Tab: "Tasks", last in the strip (session: after Artifacts; project/workspace: Terminal, Files, Artifacts, Tasks). Existing tabs do not move. Hide button "Hide tasks". No new context-menu entry; the command palette has "Browse tasks".
 - Layout: the Files/Artifacts split with the same splitter and saved width: document on the left, search and task list on the right.
 - List: one collapsible group per status in the spec order, header with status string and count. Empty groups are hidden. "No matching status" group after done. "Archived" last. `done` and "Archived" start collapsed; the open/closed choice, selected task, document view, search text and scroll are kept per view while the app runs.
 - Row: key, then title on the same line, truncated with a tooltip holding both; a task with no readable local title shows the key alone. Chips only when needed: "worktree", the tracker item key (omitted when it equals the task key), and in the unmatched group the raw status or "no status". Matched groups do not repeat the status. "Archived" rows carry a chip with their status, "no status" or "status in <Jira|Azure DevOps>". Order: numeric-aware order of the key, descending.
