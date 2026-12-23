@@ -11,6 +11,7 @@ import { mayOpenComposer } from '../notes/editorGuard';
 import type { ReviewNotesApi } from '../notes/useReviewNotes';
 import { countLines, jumpBox, MarkLayer, measureMarks, NO_REFS, offsetWithin, selectedBlocks, type Box, type Mark } from '../files/previewMarks';
 import { renderMarkdown } from '../files/markdownPreview';
+import { highlightMarkdownSource } from '../files/markdownSource';
 
 // The artifact preview with review notes (077). The two views of the Files previewer, Formatted Markdown and Source, with
 // the same DOM contract (data-view, data-src-start, the line gutter), so the Files marks and jump geometry apply. The
@@ -310,7 +311,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     setView(next);
   }
 
-  const html = useMemo(() => renderMarkdown(shown), [shown]);
+  const html = useMemo(() => (view === 'formatted' ? renderMarkdown(shown) : highlightMarkdownSource(shown)), [shown, view]);
   const lines = shown === '' ? 0 : shown.split('\n').length;
   const numbers = Array.from({ length: lines }, (_, i) => i + 1).join('\n');
   const noteCount = allNotes === undefined ? 0 : fileNoteCount(allNotes, artifactRef).count;
@@ -362,7 +363,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
         ) : (
           <div className="files-preview__content files-preview__code" tabIndex={0} role="region" aria-label={STRINGS.artifacts.previewLabel}>
             <div className="files-preview__gutter" aria-hidden="true">{numbers}</div>
-            <pre className="files-preview__text">{shown}</pre>
+            <pre className="files-preview__text" dangerouslySetInnerHTML={{ __html: html }} />
             {overlay}
           </div>
         )}

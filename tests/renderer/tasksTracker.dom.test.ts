@@ -211,6 +211,20 @@ describe('tracker content in the Tasks tab (101)', () => {
     expect(document.activeElement).toBe(button('Show Jira item'));
   });
 
+  it('colours the source view of tracker content and keeps its text and its HTML as text (103)', async () => {
+    const body = '---\nid: seven\n---\n\n# Seven <img src=x onerror="boom()">\n\n<script>boom()</script> done';
+    await open(ALL_ON, () => item(repo, 'GG-5', { summary: 'Five', status: 'Backlog', spec: body }));
+    await click(row('005-remote'));
+    await click(button('Allow reading'));
+    await until(() => expect(button('Source')).toBeDefined());
+    await click(button('Source'));
+    const pre = container.querySelector('.files-preview__text');
+    expect(pre?.textContent).toBe(body);
+    expect(pre?.querySelector('.hljs-section')?.textContent).toContain('# Seven');
+    expect(pre?.querySelector('.hljs-attr')?.textContent).toBe('id:');
+    expect(pre?.querySelector('img, script')).toBeNull();
+  });
+
   it('keeps local content out of a failed tracker view and says why', async () => {
     await open(ALL_OFF, () => write(repo, 'stub/GG-1.fail', 'BLOCKED: Jira request failed — check the Jira URL and retry\n'));
     await click(row('001-local'));

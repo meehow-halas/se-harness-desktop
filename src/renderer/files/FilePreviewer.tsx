@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { FileEntryDto, FilePreviewDto, ShellScopeDto } from '../../shared/api';
 import { matchShortcut, platformOf } from '../../shared/shortcuts';
 import { fileNoteCount, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
@@ -15,6 +15,7 @@ import type { ReviewNotesApi } from '../notes/useReviewNotes';
 import { csvTableModel } from './csvTable';
 import { highlightCode } from './codeHighlight';
 import { renderMarkdown } from './markdownPreview';
+import { highlightMarkdownSource } from './markdownSource';
 import { prettyJson } from './jsonView';
 import { textPreviewKindFor } from './previewKind';
 import { viewScopeKey } from '../worktrees/viewKey';
@@ -701,7 +702,7 @@ function PreviewContent({
         {markdownView === 'formatted' ? (
           <div className="files-preview__content files-preview__markdown" tabIndex={0}><div className="files-preview__markdown-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />{overlay}</div>
         ) : (
-          <TextLines text={text} tabLabel={name} overlay={overlay} />
+          <CodeLines text={text} fileName={name} highlight={highlightMarkdownSource} overlay={overlay} />
         )}
       </div>
     );
@@ -795,14 +796,15 @@ function TextLines({ text, tabLabel, overlay }: { text: string; tabLabel: string
   );
 }
 
-// Source code with token colours from highlightCode. The highlighter escapes its input.
-function CodeLines({ text, fileName, overlay }: { text: string; fileName: string; overlay?: ReactNode }) {
+// Source text with token colours. The highlighter escapes its input and keeps the text.
+function CodeLines({ text, fileName, highlight = highlightCode, overlay }: { text: string; fileName: string; highlight?: (text: string, fileName: string) => string; overlay?: ReactNode }) {
+  const html = useMemo(() => highlight(text, fileName), [highlight, text, fileName]);
   const count = text === '' ? 0 : text.split('\n').length;
   const numbers = Array.from({ length: count }, (_, i) => i + 1).join('\n');
   return (
     <div className="files-preview__content files-preview__code" tabIndex={0} role="region" aria-label={STRINGS.files.previewRegion(fileName)}>
       <div className="files-preview__gutter" aria-hidden="true">{numbers}</div>
-      <pre className="files-preview__text" dangerouslySetInnerHTML={{ __html: highlightCode(text, fileName) }} />
+      <pre className="files-preview__text" dangerouslySetInnerHTML={{ __html: html }} />
       {overlay}
     </div>
   );

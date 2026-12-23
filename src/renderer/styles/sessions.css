@@ -1448,30 +1448,39 @@ button.archive-restore {
   outline-offset: -4px;
 }
 
-/* Files previewer (032): code view and syntax colours. Colours come from the --syntax-* tokens only (D7). */
-.files-preview__code .hljs-keyword,
-.files-preview__code .hljs-selector-tag,
-.files-preview__code .hljs-meta .hljs-keyword { color: var(--syntax-keyword); }
-.files-preview__code .hljs-string,
-.files-preview__code .hljs-regexp,
-.files-preview__code .hljs-template-tag { color: var(--syntax-string); }
-.files-preview__code .hljs-comment,
-.files-preview__code .hljs-quote,
-.files-preview__code .hljs-meta { color: var(--syntax-comment); }
-.files-preview__code .hljs-number,
-.files-preview__code .hljs-literal { color: var(--syntax-number); }
-.files-preview__code .hljs-title,
-.files-preview__code .hljs-function,
-.files-preview__code .hljs-section { color: var(--syntax-function); }
-.files-preview__code .hljs-type,
-.files-preview__code .hljs-class,
-.files-preview__code .hljs-name { color: var(--syntax-type); }
-.files-preview__code .hljs-built_in,
-.files-preview__code .hljs-attr,
-.files-preview__code .hljs-symbol { color: var(--syntax-builtin); }
-.files-preview__code .hljs-variable,
-.files-preview__code .hljs-tag,
-.files-preview__code .hljs-attribute { color: var(--syntax-variable); }
+/* Files previewer (032): syntax colours, one map for the source views and for formatted Markdown (103). Colours come from
+   the --syntax-* tokens only (D7). */
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-keyword,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-selector-tag,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-meta .hljs-keyword { color: var(--syntax-keyword); }
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-string,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-regexp,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-template-tag { color: var(--syntax-string); }
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-comment,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-quote,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-meta { color: var(--syntax-comment); }
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-number,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-literal { color: var(--syntax-number); }
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-title,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-function,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-section { color: var(--syntax-function); }
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-type,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-class,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-name { color: var(--syntax-type); }
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-built_in,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-attr,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-symbol { color: var(--syntax-builtin); }
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-variable,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-tag,
+:is(.files-preview__text, .files-preview__markdown-body) .hljs-attribute { color: var(--syntax-variable); }
+/* Markdown source (103), its front matter excluded: that keeps the YAML colours above. Same classes, same specificity, so
+   these stay after the shared map. Weight and slant only, never a size: the line numbers depend on the line height. */
+.md-source .hljs-section { color: var(--syntax-keyword); font-weight: var(--weight-strong); }
+.md-source .hljs-bullet { color: var(--syntax-type); }
+.md-source .hljs-code { color: var(--syntax-builtin); }
+.md-source .hljs-link { color: var(--color-accent); }
+.md-source .hljs-strong { font-weight: var(--weight-bold); }
+.md-source .hljs-emphasis { font-style: italic; }
 
 /* Files area split (032): previewer left, tree right, a draggable separator between them. */
 .files-split {
@@ -1661,9 +1670,20 @@ button.archive-restore {
   text-decoration: underline;
   cursor: default;
 }
+.files-preview__markdown :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--syntax-keyword);
+}
+.files-preview__markdown blockquote {
+  margin: var(--space-3) 0;
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--color-border-strong);
+  color: var(--syntax-comment);
+}
+/* A code block sets its own colour, so one inside a quote does not take the quote's. */
 .files-preview__markdown pre {
   padding: 8px;
   overflow: auto;
+  color: var(--color-fg);
   background: var(--color-canvas);
   font: var(--text-preview);
 }

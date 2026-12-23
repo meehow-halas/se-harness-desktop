@@ -52,4 +52,31 @@ describe('renderMarkdown (032 sanitised)', () => {
     expect(link?.textContent).toBe('docs');
     expect(link?.getAttribute('title')).toBe('https://example.com/docs');
   });
+
+  it('marks YAML tokens in the front matter block and keeps its text', () => {
+    const front = render('---\nid: 062\ntitle: "<b>x</b>"\n# note\n---\nbody\n').querySelector('pre.md-frontmatter');
+    expect([...(front?.querySelectorAll('.hljs-attr') ?? [])].map((el) => el.textContent)).toEqual(['id:', 'title:']);
+    expect(front?.querySelector('.hljs-string')?.textContent).toBe('"<b>x</b>"');
+    expect(front?.querySelector('.hljs-comment')?.textContent).toBe('# note');
+    expect(front?.textContent).toBe('id: 062\ntitle: "<b>x</b>"\n# note');
+  });
+
+  it.each([['ts', 'const a = 1;', 'const'], ['python', 'def f(): pass', 'def']])('colours a %s fence by its language', (language, code, keyword) => {
+    const block = render(`\`\`\`${language}\n${code}\n\`\`\`\n`).querySelector('pre code');
+    expect(block?.querySelector('.hljs-keyword')?.textContent).toBe(keyword);
+    expect(block?.textContent).toBe(`${code}\n`);
+  });
+
+  it.each(['', 'nosuchlang', 'constructor'])('shows a fence with the language "%s" as plain text', (language) => {
+    const block = render(`\`\`\`${language}\nconst a = "x";\n\`\`\`\n`).querySelector('pre code');
+    expect(block?.children).toHaveLength(0);
+    expect(block?.textContent).toBe('const a = "x";\n');
+  });
+
+  it.each(['', 'nosuchlang', 'html', 'ts'])('keeps HTML in a "%s" fence as text', (language) => {
+    const code = '<img src=x onerror="boom()"><script>boom()</script>';
+    const block = render(`\`\`\`${language}\n${code}\n\`\`\`\n`).querySelector('pre code');
+    expect(block?.querySelector('img, script')).toBeNull();
+    expect(block?.textContent).toBe(`${code}\n`);
+  });
 });

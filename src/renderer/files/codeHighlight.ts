@@ -14,10 +14,16 @@ export function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// Colours `text` as `language` (a highlight.js name or alias). An unknown language gives plain escaped text, never a guess.
+export function highlightAs(text: string, language: string): string {
+  if (!hljs.getLanguage(language)) return escapeHtml(text);
+  return hljs.highlight(text, { language, ignoreIllegals: true }).value;
+}
+
+// Markdown (`md`) is not in the map on purpose: the Changes diff highlights line by line through this function, and one
+// line does not say whether it is inside front matter or a fence. Markdown source has its own highlighter.
 export function highlightCode(text: string, fileName: string): string {
   const dot = fileName.lastIndexOf('.');
   const ext = dot > 0 ? fileName.slice(dot + 1).toLowerCase() : '';
-  const language = LANGUAGE_BY_EXTENSION[ext];
-  if (language === undefined || !hljs.getLanguage(language)) return escapeHtml(text);
-  return hljs.highlight(text, { language, ignoreIllegals: true }).value;
+  return highlightAs(text, LANGUAGE_BY_EXTENSION[ext] ?? '');
 }

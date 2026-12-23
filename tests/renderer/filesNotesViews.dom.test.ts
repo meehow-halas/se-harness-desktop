@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FilePreviewer } from '../../src/renderer/files/FilePreviewer';
 import type { ComposerState, ReviewNotesApi } from '../../src/renderer/notes/useReviewNotes';
 import { STRINGS } from '../../src/renderer/projects/strings';
+import { isMacPlatform } from '../../src/renderer/terminal/chords';
 import type { FileEntryDto, ShellScopeDto } from '../../src/shared/api';
 import { fileRef, sourceLinesRef } from '../../src/shared/filesReviewNotes';
 import { EMPTY_NOTES_STATE, type ReviewNote } from '../../src/shared/reviewNotes';
+import { textPoint } from '../fixtures/domText';
 
 // DOM tests (059 review fixes): a view switch with the note field open keeps the typed text and the remembered code and
 // clears only the selection; the header count includes line-marked notes next to unmarked ones.
@@ -112,6 +114,43 @@ describe('Files preview views with notes (059)', () => {
     expect(window.getSelection()?.rangeCount ?? 0).toBe(0);
     expect(api.current?.draft).toBe('typed while selecting');
     expect(api.current?.composer?.refs).toEqual([remembered]);
+  });
+
+  // The same text as Markdown source (coloured) and as a plain .txt file: the same selection, the same lines (103).
+  it.each(['plan.md', 'plan.markdown', 'plan.txt'])('a selection across several lines and spans of %s gives its line range', async (name) => {
+    // jsdom has no layout; the note field asks where the selection is.
+    const originalBox = Range.prototype.getBoundingClientRect;
+    Range.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) });
+    const text = '---\nid: one\ntitle: Two\n---\n\n# Plan\n\n- **bold** `code`\nend\n';
+    useSeh(text);
+    const entry: FileEntryDto = { name, path: name, absolutePath: `/work/views/${name}`, kind: 'file', ignored: false };
+    await act(async () => {
+      root.render(createElement(Owner, { entry, initial: [] }));
+    });
+    await settle();
+    const coloured = name !== 'plan.txt';
+    if (coloured) {
+      await act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="${STRINGS.files.viewSource}"]`)?.click());
+      await settle();
+    }
+    const pre = host.querySelector<HTMLElement>('.files-preview__text');
+    if (pre === null) throw new Error('no source view');
+    expect(pre.textContent).toBe(text);
+    expect(pre.querySelector('.hljs-section') !== null).toBe(coloured);
+    expect(pre.querySelector('.hljs-attr') !== null).toBe(coloured);
+    expect(host.querySelector('.files-preview__gutter')?.textContent).toBe('1\n2\n3\n4\n5\n6\n7\n8\n9\n10');
+    host.querySelector<HTMLElement>('.files-preview__content')?.focus();
+    const range = document.createRange();
+    range.setStart(...textPoint(pre, text.indexOf('Two') + 1));
+    range.setEnd(...textPoint(pre, text.indexOf('code') + 2));
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    await act(async () => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL', ...(isMacPlatform() ? { metaKey: true } : { ctrlKey: true, shiftKey: true }), bubbles: true, cancelable: true }));
+    });
+    await settle();
+    expect(api.current?.composer?.refs[0]).toMatchObject({ kind: 'lines', startLine: 3, endLine: 8 });
+    Range.prototype.getBoundingClientRect = originalBox;
   });
 
   it('the header count includes line-marked notes next to unmarked ones and each line-marked note has its marker', async () => {
