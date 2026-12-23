@@ -21,7 +21,7 @@ The agent runs the `sehd` helper, which is available inside sessions (Unverified
 
 ## Limits
 
-- **Max child sessions per orchestrator** (Settings > General > Agent orchestration). Default 10, maximum 10. Applies to new sessions only.
+- **Max child sessions per orchestrator** (Settings > Sessions > Agent orchestration). Default 10, maximum 10. Applies to new sessions only.
 
 ## Wake on turn end
 
@@ -39,5 +39,5 @@ Back to the [guide index](index.md).
 - src/main/orchestration/turns.ts
 - src/main/orchestration/agentLinks.ts
 - src/shared/orchestration.ts
-- src/renderer/settings/GeneralView.tsx
+- src/renderer/settings/SessionsView.tsx
 - src/renderer/sessions/orchestrationView.ts

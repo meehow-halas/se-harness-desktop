@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { claudeStatus, harnessStatus, ompStatus } from '../../src/main/status/adapters';
 import { SessionStatusStore, type StatusChange } from '../../src/main/status/store';
-import { claudeSettingsJson, CLAUDE_HOOK_EVENTS, harnessHookArgs } from '../../src/main/status/harnessArgs';
+import { claudeSettingsJson, CLAUDE_HOOK_EVENTS, harnessEnv, harnessHookArgs } from '../../src/main/status/harnessArgs';
 import { parseClaudeAdapterConfig } from '../../src/main/status/adapterConfig';
 
 describe('Claude Code event mapping (009)', () => {
@@ -77,6 +77,31 @@ describe('harness hook injection (009)', () => {
       expect(settings.hooks[event]?.[0]?.hooks[0]?.command).toBe(`"$SEHD_HOOK" claude ${event}`);
     }
     expect(claudeSettingsJson()).toBe(args[1]);
+  });
+
+  it.each([
+    ['concise', 'default'],
+    ['hidden', 'focus'],
+    ['detailed', undefined],
+  ] as const)('the Claude Code Tool activity value %s gives viewMode %s and changes nothing else (094)', (activity, viewMode) => {
+    const line = { helperPath: '/app/line.sh', userCommand: '' };
+    const base = JSON.parse(harnessHookArgs('claude-code', '/x.ts', line, 'dark')[1] ?? '') as Record<string, unknown>;
+    const got = JSON.parse(harnessHookArgs('claude-code', '/x.ts', line, 'dark', activity)[1] ?? '') as Record<string, unknown>;
+    const { viewMode: actual, ...rest } = got;
+    expect(actual).toBe(viewMode);
+    expect('viewMode' in got).toBe(viewMode !== undefined);
+    expect(rest).toEqual(base);
+  });
+
+  it('gives omp and cursor the same arguments for every Claude Code value (094)', () => {
+    for (const builtIn of ['omp', 'cursor-agent']) {
+      expect(harnessHookArgs(builtIn, '/x.ts', undefined, 'dark', 'hidden')).toEqual(harnessHookArgs(builtIn, '/x.ts'));
+    }
+  });
+
+  it('sets the fullscreen variable for Claude Code sessions only (094)', () => {
+    expect(harnessEnv('claude-code')).toEqual({ CLAUDE_CODE_NO_FLICKER: '1' });
+    for (const builtIn of ['omp', 'cursor-agent', null]) expect(harnessEnv(builtIn)).toEqual({});
   });
 
   it('loads the omp hook module with --hook and gives cursor --trust and other kinds nothing', () => {

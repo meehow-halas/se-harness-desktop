@@ -6,7 +6,7 @@ Archiving is a soft delete. Archived items keep their output and cost history.
 
 1. Open the session's menu and choose **Archive session…** (on the session screen: Cmd+Shift+W on macOS, Ctrl+Shift+W on Linux).
 2. Read the dialog and confirm. If the session is running, the process is stopped first.
-3. The session moves to the archive. Its output stays readable in **project details** (**Archive** tab).
+3. The session moves to the archive. Its output stays readable in **project details** (**Archive** tab). For a Claude Code session the stored output holds only what was on the terminal before Claude Code started and its last screen, not the whole conversation (see [Harnesses](harnesses.md#claude-code-runs-fullscreen)).
 
 ## Restore or delete an archived session
 

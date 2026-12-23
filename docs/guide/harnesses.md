@@ -38,9 +38,13 @@ In **Settings > Harnesses** you can:
 
 The app does not write to your harness config files (for example `~/.claude` or `~/.omp`). Status hooks are passed to each session at start.
 
-## Tool activity (omp)
+## Tool activity
 
-**Settings > General > Tool activity** controls what omp sessions started or resumed by the app print. The app passes the keys in a per-session `--config` file in its own data folder.
+**Settings > Sessions > Tool activity** controls what sessions started or resumed by the app print. omp and Claude Code each have their own value; changing one does not change the other. A running session keeps its view. Cursor Agent sessions do not change.
+
+### omp
+
+The app passes the keys in a per-session `--config` file in its own data folder.
 
 | Value | Tool activity keys the app sets | In the session |
 |---|---|---|
@@ -48,9 +52,30 @@ The app does not write to your harness config files (for example `~/.claude` or 
 | Concise (default) | `display.toolActivity: concise`, `hideThinkingBlock: true` | One row per tool call. **Ctrl+O** shows or hides the tool details. |
 | Hidden | `display.toolActivity: hidden`, `hideThinkingBlock: true` | No tool rows. **Ctrl+O** does not show them. |
 
-In Concise and Hidden, **Ctrl+T** shows thinking, and these two keys override your own values in the app's sessions only. Claude Code and Cursor Agent sessions do not change. If the file cannot be written, the session starts without it.
+In Concise and Hidden, **Ctrl+T** shows thinking, and these two keys override your own values in the app's sessions only. If the file cannot be written, the session starts without it.
 
 When you press **Ctrl+T**, omp itself saves your choice (`hideThinkingBlock`) in your omp config (`~/.omp/agent/config.yml`), so it also applies to omp outside the app and to Detailed sessions.
+
+### Claude Code
+
+The app passes `viewMode` in the per-session `--settings` argument.
+
+| Value | What the app sets | In the session |
+|---|---|---|
+| Detailed | no `viewMode` | Your own view settings apply, including a saved `/focus`. |
+| Concise (default) | `viewMode: "default"` | Normal view with shortened tool output, also if you saved `/focus` or `verbose`. |
+| Hidden | `viewMode: "focus"` | Focus view: each prompt, a one-line summary of tool calls with edit counts, and the final response. |
+
+**Ctrl+O** opens the full transcript and back with every value.
+
+### Claude Code runs fullscreen
+
+Every Claude Code session the app starts or resumes uses Claude Code's fullscreen renderer (`CLAUDE_CODE_NO_FLICKER=1`), also if you saved `tui: "default"`: the input stays at the bottom, the mouse works and memory use stays flat. Claude Code draws its own screen, so:
+
+- The mouse wheel scrolls inside Claude Code.
+- The terminal keeps no scrollback of the conversation. **Search history** and the [session archive](session-archive.md) hold only what was on the terminal before Claude Code started and its last screen. To read the conversation, use **Ctrl+O** or resume the session.
+
+Claude Code's own screen reader mode and `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` keep the classic renderer.
 
 Back to the [guide index](index.md).
 

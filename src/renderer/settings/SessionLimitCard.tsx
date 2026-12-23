@@ -12,7 +12,7 @@ type State =
   | { kind: 'error' }
   | { kind: 'ready'; saved: number; text: string; error: string | null; saveError: string | null };
 
-// Settings > General "Session limit" card (045). The global value; saved on Enter or blur.
+// Settings > Sessions "Session limit" card (045). The global value; saved on Enter or blur.
 export function SessionLimitCard() {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);

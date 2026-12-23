@@ -50,7 +50,7 @@ Git or `worktree` disabled in `agents.git`: no sessions on any host. Keys run on
 5. A child in `needs_input` sends no wake. Answer it in that child session.
 6. If sehd refuses the first start (for example the child limit), the parent prints the manual commands and stops.
 
-Limit per orchestrator: Settings > General > Agent orchestration, default 10 (see [Orchestration](orchestration.md)).
+Limit per orchestrator: Settings > Sessions > Agent orchestration, default 10 (see [Orchestration](orchestration.md)).
 
 ### Dependencies
 

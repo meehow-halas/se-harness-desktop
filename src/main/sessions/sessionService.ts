@@ -6,6 +6,7 @@ import type { TmuxGuard } from '../harness/service';
 import { compareVersions, OMP_SESSION_ID_VERSION } from '../harness/versions';
 import type { Project, Workspace } from '../projects/projectStore';
 import { buildSessionCommand, effectiveValues } from './command';
+import { harnessEnv } from '../status/harnessArgs';
 import type { EventLog } from './eventLog';
 import { hookCommands } from './eventLog';
 import { deriveAutoName } from './sessionName';
@@ -209,7 +210,7 @@ export class SessionService {
     const passed = this.passedEnv();
     // 036: Claude Code and omp get an app-chosen session id, so the conversation can be resumed later.
     const agentSessionId = takesNewSessionId(profile) ? this.newAgentId() : null;
-    const env = { ...passed, ...profile.env, ...(input.env ?? {}) };
+    const env = { ...passed, ...profile.env, ...(input.env ?? {}), ...harnessEnv(profile.builtIn) };
     const id = this.newId();
     const hookArgs =
       (await this.deps.status?.harnessArgs?.(profile.builtIn, { command: profile.resolvedPath, args: profile.args, env, cwd, sessionId: id, workspaceId: workspace.id })) ?? [];
@@ -444,7 +445,7 @@ export class SessionService {
 
     const passed = this.passedEnv();
     // Only the profile env: the env of the original start (input.env) is not stored, and resume does not replay it.
-    const env = { ...passed, ...profile.env };
+    const env = { ...passed, ...profile.env, ...harnessEnv(profile.builtIn) };
     const hookArgs =
       (await this.deps.status?.harnessArgs?.(profile.builtIn, { command: profile.resolvedPath, args: profile.args, env, cwd, sessionId: id, workspaceId: workspace.id })) ?? [];
     const command = buildSessionCommand({

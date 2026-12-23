@@ -3,6 +3,7 @@ import { matchShortcut, platformOf } from '../shared/shortcuts';
 import { isMacPlatform } from './terminal/chords';
 import { requestOverlay } from './projects/overlayRequest';
 import { GeneralView } from './settings/GeneralView';
+import { SessionsView } from './settings/SessionsView';
 import { QuitDialog } from './app/QuitDialog';
 import { CloseHintDialog } from './app/CloseHintDialog';
 import { LifecycleBanners } from './app/LifecycleBanners';
@@ -14,12 +15,14 @@ import { NotificationSettings } from './settings/NotificationSettings';
 import { Icon } from './ui/Icon';
 
 // Two screens: the projects workspace (default) and Settings (#settings). Settings sections: General (first, also at
-// #settings), Notifications (#settings/notifications), Harnesses (#settings/harnesses) and Prices (#settings/prices).
+// #settings), Sessions (#settings/sessions), Notifications (#settings/notifications), Harnesses (#settings/harnesses)
+// and Prices (#settings/prices).
 type Screen = 'projects' | 'settings';
-type Section = 'general' | 'notifications' | 'harnesses' | 'prices';
+type Section = 'general' | 'sessions' | 'notifications' | 'harnesses' | 'prices';
 
 const SECTIONS: { key: Section; href: string; label: string }[] = [
   { key: 'general', href: '#settings', label: 'General' },
+  { key: 'sessions', href: '#settings/sessions', label: 'Sessions' },
   { key: 'notifications', href: '#settings/notifications', label: 'Notifications' },
   { key: 'harnesses', href: '#settings/harnesses', label: 'Harnesses' },
   { key: 'prices', href: '#settings/prices', label: 'Prices' },
@@ -31,6 +34,7 @@ function currentScreen(): Screen {
 }
 
 function currentSection(): Section {
+  if (window.location.hash === '#settings/sessions') return 'sessions';
   if (window.location.hash === '#settings/notifications') return 'notifications';
   if (window.location.hash === '#settings/harnesses') return 'harnesses';
   if (window.location.hash === '#settings/prices') return 'prices';
@@ -113,6 +117,8 @@ export function App() {
         <main className={section === 'prices' ? 'settings-content settings-content--wide' : 'settings-content'}>
           {section === 'general' ? (
             <GeneralView />
+          ) : section === 'sessions' ? (
+            <SessionsView />
           ) : section === 'notifications' ? (
             <NotificationSettings />
           ) : section === 'harnesses' ? (

@@ -89,7 +89,7 @@ import { offerCursorHooks } from './status/cursorHooksFile';
 import { parseClaudeAdapterConfig } from './status/adapterConfig';
 import { AppTheme } from './appTheme';
 import { THEME_COLOURS, THEME_KEY, tmuxScrollbarStyle, tmuxWindowStyle } from '../shared/theme';
-import { TOOL_ACTIVITY_KEY, parseToolActivity } from '../shared/toolActivity';
+import { CLAUDE_TOOL_ACTIVITY_KEY, TOOL_ACTIVITY_KEY, parseToolActivity } from '../shared/toolActivity';
 import { CLAUDE_HOOK_EVENTS, OMP_HOOK_EVENTS, harnessHookArgs, ompHookModulePath } from './status/harnessArgs';
 import { ompConfigOverlayArgs } from './status/ompOverlay';
 import { TmuxServer } from './sessions/tmuxServer';
@@ -364,6 +364,8 @@ async function bootstrap(): Promise<void> {
             ? { helperPath: claudeStatuslinePath(app.isPackaged, app.getAppPath(), process.resourcesPath), userCommand: readUserStatuslineCommand(app.getPath('home')) }
             : undefined,
           theme.resolved(),
+          // 094: read here, so at each start and resume, like the omp value below.
+          parseToolActivity(ipcSettings.get(CLAUDE_TOOL_ACTIVITY_KEY, null)),
         ),
         // 037 (Q6): omp's own git segment is hidden with a --config overlay; the pane gets the session env on top of
         // the app's, so the read does too. 088: the tool activity setting is read here, so at each start and resume.

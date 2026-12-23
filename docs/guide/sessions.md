@@ -23,6 +23,8 @@ If you do not name a session, the app names it from the first line of your first
 
 Other tile actions: **Search history**, **Rename…**, **Send now** (used with orchestration; see [Orchestration](orchestration.md)). Unverified: exact behaviour of **Send now**.
 
+For Claude Code sessions, which run fullscreen, **Search history** does not find the conversation: see [Harnesses](harnesses.md#claude-code-runs-fullscreen). **Settings > Sessions** holds how much sessions print, the max child sessions per orchestrator, the session limit and the screen reader mode (see [Settings](settings.md#sessions)).
+
 ## Quit the app
 
 When sessions are running, quitting asks what to do:

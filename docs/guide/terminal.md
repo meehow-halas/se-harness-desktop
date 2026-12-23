@@ -12,6 +12,10 @@ When a shell starts, it opens in the first folder that is set, in this order:
 
 If that folder no longer exists, the Terminal shows an error and does not start.
 
+## Screen reader mode
+
+**Settings > Sessions > Terminal > Screen reader mode for terminals** turns it on if your system does not report assistive technology.
+
 ## Open in terminal
 
 The Files item menu has **Open in terminal** (see [Files](files.md#item-menu)). It shows the same scope's Terminal in the row's folder and puts keyboard focus in it.

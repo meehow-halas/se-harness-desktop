@@ -10,6 +10,7 @@
 
 ### Changed
 
+- 094-feature-tool-activity-setting-for-claude-code-sessions (2026-12-22): Tool activity setting also for Claude Code sessions (own value, viewMode), Claude Code always fullscreen, new Settings tab Sessions.
 - 091-feature-new-session-takes-over-side-pane-layout (2026-12-22): A new session created from an open session view takes over its side pane layout and, in the same directory, its Files, Artifacts and Changes expansion.
 - 092-bug-changes-arrow-keys-switch-tabs (2026-12-22): Fix: in the Changes tab, Left/Right and Shift+Left/Right act on the changes, and choosing Changes puts focus on the first file.
 - 093-bug-wake-events-after-session-resume (2026-12-22): Fix: a resumed or restarted orchestrator gets wake events again, and a resumed child reports every later end.
