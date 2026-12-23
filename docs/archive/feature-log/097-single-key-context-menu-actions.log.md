@@ -16,3 +16,4 @@
 | 2026-12-23 | reviewer | review started | Review round 1, autonomous run. |
 | 2026-12-23 | reviewer | review | review: accepted<br>Requirements and AC met; typecheck and 2757 tests (264 files) pass; close-out check passed (C1, C2 all applied, no open items).<br>⚠️ Item/key table is the Architect's recommendation (Q2), not yet approved by the user. |
 | 2026-12-23 | reviewer | version | version: 0.25.0 → 0.25.0 (minor) — new behaviour; 0.25.0 untagged and already a minor bump, its CHANGELOG entry extended |
+| 2026-12-23 | architect | user decision | Q2: user approved the recommended item/key table ("zatwierdzam klawisze zaproponowane przez architekta"). |
