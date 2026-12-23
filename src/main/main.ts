@@ -36,6 +36,7 @@ import { TrackerSettings } from './seh/trackerConsent';
 import { TrackerRunner } from './seh/trackerRunner';
 import { TrackerService } from './seh/trackerService';
 import { registerChangesIpc } from './changes/ipc';
+import { forgetSessionUiState } from './sessions/sessionUiState';
 import { registerWorktreesIpc } from './worktrees/ipc';
 import { promptFromPayload } from './sessions/sessionName';
 import { SessionTasks, SessionTaskStore } from './seh/sessionTasks';
@@ -51,7 +52,6 @@ import { registerProjectArchiveIpc } from './projects/archiveProjectIpc';
 import { SessionOutputStore } from './sessions/outputStore';
 import { SessionService } from './sessions/sessionService';
 import { IPC, type AutoArchivedEvent } from '../shared/api';
-import { reviewNotesKey } from '../shared/reviewNotes';
 import { SessionStore, type Session } from './sessions/sessionStore';
 import { StatusRouter } from './status/router';
 import { SqliteTokenStore } from './status/tokenStore';
@@ -86,7 +86,7 @@ import { AgentLinks } from './orchestration/agentLinks';
 import { ARTIFACT_COMMANDS, ArtifactCommands } from './artifacts/commands';
 import { ArtifactStore } from './artifacts/store';
 import { registerArtifactsIpc } from './artifacts/ipc';
-import { forgetContextSnapshot, startContextArgs } from './artifacts/contextTracker';
+import { startContextArgs } from './artifacts/contextTracker';
 import { MAX_CHILDREN_KEY, OrchestrationCommands, clampMaxChildren } from './orchestration/commands';
 import { TurnStore, claudeLastReply, ompLastReply } from './orchestration/turns';
 import { type InputClassifier, WakeEngine, inputLineEmpty, parseInputClassifier, pasteInto, visiblePaneText } from './orchestration/wake';
@@ -567,8 +567,7 @@ async function bootstrap(): Promise<void> {
     now: () => new Date().toISOString(),
     forgetSession: (id) => summary?.forget(id),
     forgetNotes: (id) => {
-      uiState.delete(reviewNotesKey(id));
-      forgetContextSnapshot(uiState, id);
+      forgetSessionUiState(uiState, id);
     },
     changed: () => {
       mainWindow?.webContents.send(IPC.sessionsChanged);
@@ -583,8 +582,7 @@ async function bootstrap(): Promise<void> {
     endShell: (scope) => shells.end(scope),
     changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
     forgetSession: (id) => {
-      uiState.delete(reviewNotesKey(id));
-      forgetContextSnapshot(uiState, id);
+      forgetSessionUiState(uiState, id);
     },
   });
   // The `sehd` commands (016) over the status socket: the caller is the token's session.

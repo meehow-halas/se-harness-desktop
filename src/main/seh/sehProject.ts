@@ -137,6 +137,8 @@ export interface SehTrackerConfig {
 export interface SehConfig {
   groups: string[];
   prefix: string;
+  // `agents.baseBranch`; '' when unset (git disabled for seh).
+  baseBranch: string;
   designer: boolean;
   tracker: SehTrackerConfig | null;
 }
@@ -189,9 +191,22 @@ export async function readSehConfig(root: string): Promise<SehConfig> {
   return {
     groups: STEPS.map((step) => str(statuses[step])),
     prefix: str(seh.generatedPrefix),
+    baseBranch: str(agents.baseBranch),
     designer: isObject(agents.designer) && agents.designer.enabled === true,
     tracker: trackerOf(agents.tracker),
   };
+}
+
+// The configured base branch of the seh project a directory belongs to (104); null without a project, a readable config
+// or a value.
+export async function readBaseBranch(directory: string): Promise<string | null> {
+  const { root } = await locateSeh(directory);
+  if (root === null) return null;
+  try {
+    return (await readSehConfig(root)).baseBranch || null;
+  } catch {
+    return null;
+  }
 }
 
 const FRONTMATTER = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/;

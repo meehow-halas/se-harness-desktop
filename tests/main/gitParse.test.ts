@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseNumstatZ, parseStatusV2 } from '../../src/main/changes/gitParse';
-import { classifyDiffLine, parseUnifiedDiff, expandAllPaths, commitState, commitReadyState, commitPushReadyState, pushState, commitPushState, EXPAND_ALL_CAP, type ChangeEntryDto, type ChangesSnapshotDto } from '../../src/shared/changes';
+import { parseNameStatusZ, parseNumstatZ, parseStatusV2 } from '../../src/main/changes/gitParse';
+import { classifyDiffLine, parseUnifiedDiff, expandAllPaths, commitState, commitReadyState, commitPushReadyState, pushState, commitPushState, EXPAND_ALL_CAP, EMPTY_SNAPSHOT, type ChangeEntryDto, type ChangesSnapshotDto } from '../../src/shared/changes';
 
 const z = (...records: string[]) => records.map((r) => `${r}\0`).join('');
 const H = '1234567890abcdef1234567890abcdef12345678';
@@ -34,13 +34,28 @@ describe('parseStatusV2', () => {
 
   it('reports a detached HEAD and no upstream as null', () => {
     const parsed = parseStatusV2(z(`# branch.oid ${H}`, '# branch.head (detached)'));
-    expect(parsed).toEqual({ branch: null, upstream: null, entries: [] });
+    expect(parsed).toEqual({ branch: null, upstream: null, ahead: null, entries: [] });
   });
 
   it('uses the index letter when the worktree column is clean (staged only)', () => {
     const parsed = parseStatusV2(z(`1 M. N... 100644 100644 100644 ${H} ${H} staged.ts`));
     expect(parsed.entries[0].letter).toBe('M');
     expect(parsed.entries[0].path).toBe('staged.ts');
+  });
+});
+
+describe('parseNameStatusZ', () => {
+  it('reads each kind, a rename with both paths, a copy as added, and an unmerged path once', () => {
+    const entries = parseNameStatusZ(z('M', 'a b.ts', 'R090', 'old.ts', 'new.ts', 'C100', 'src.ts', 'copy.ts', 'D', 'gone.ts', 'U', 'both.ts', 'M', 'both.ts', 'T', 'link'));
+    expect(entries.map((e) => [e.path, e.origPath, e.letter, e.conflicted])).toEqual([
+      ['a b.ts', null, 'M', false],
+      ['new.ts', 'old.ts', 'R', false],
+      ['copy.ts', null, 'A', false],
+      ['gone.ts', null, 'D', false],
+      ['both.ts', null, 'C', true],
+      ['link', null, 'M', false],
+    ]);
+    expect(parseNameStatusZ('')).toEqual([]);
   });
 });
 
@@ -91,33 +106,35 @@ describe('expand all cap', () => {
 
 describe('action enabled state', () => {
   const change: ChangeEntryDto = { path: 'a', origPath: null, letter: 'M', untracked: false, conflicted: false, added: 1, removed: 0 };
-  const base: ChangesSnapshotDto = { state: 'ok', message: null, branch: 'main', upstream: 'origin/main', hasRemote: true, operation: null, entries: [change] };
+  const base: ChangesSnapshotDto = { ...EMPTY_SNAPSHOT, branch: 'main', upstream: 'origin/main', hasRemote: true, entries: [change], uncommitted: 1, unpushed: true, hasCommits: true };
 
   it('commit needs changes and a non-empty message, and gives the first reason', () => {
     expect(commitState(base, 'msg', false)).toEqual({ enabled: true, reason: null });
     expect(commitState(base, '   ', false).reason).toBe('empty-message');
-    expect(commitState({ ...base, entries: [] }, 'msg', false).reason).toBe('no-changes');
-    expect(commitState({ ...base, entries: [] }, '', false).reason).toBe('no-changes');
+    expect(commitState({ ...base, uncommitted: 0 }, 'msg', false).reason).toBe('no-changes');
+    expect(commitState({ ...base, uncommitted: 0 }, '', false).reason).toBe('no-changes');
     expect(commitState(base, 'msg', true).reason).toBe('running');
     expect(commitState({ ...base, operation: 'merge' }, 'msg', false).reason).toBe('operation');
-    expect(commitState({ ...base, entries: [{ ...change, conflicted: true, letter: 'C' }] }, 'msg', false).reason).toBe('conflicts');
+    expect(commitState({ ...base, conflicted: true }, 'msg', false).reason).toBe('conflicts');
   });
 
   it('the commit button is ready with changes, without a message; the form needs one', () => {
     expect(commitReadyState(base, false)).toEqual({ enabled: true, reason: null });
-    expect(commitReadyState({ ...base, entries: [] }, false).reason).toBe('no-changes');
+    expect(commitReadyState({ ...base, uncommitted: 0 }, false).reason).toBe('no-changes');
     expect(commitReadyState(base, true).reason).toBe('running');
   });
 
-  it('push needs an upstream and a remote; commit+push needs both and a committable change', () => {
+  it('push needs an upstream, a remote and unpushed commits, not uncommitted changes (104); commit+push needs both and a committable change', () => {
     expect(pushState(base, false).enabled).toBe(true);
-    expect(pushState({ ...base, entries: [] }, false).reason).toBe('no-changes');
+    expect(pushState({ ...base, uncommitted: 0, entries: [] }, false).enabled).toBe(true);
+    expect(pushState({ ...base, unpushed: false }, false).reason).toBe('nothing-to-push');
+    expect(pushState({ ...base, conflicted: true }, false).reason).toBe('conflicts');
     expect(pushState({ ...base, upstream: null }, false).reason).toBe('no-upstream');
     expect(pushState({ ...base, hasRemote: false }, false).reason).toBe('no-remote');
     expect(commitPushState(base, 'msg', false).enabled).toBe(true);
     expect(commitPushReadyState(base, false).enabled).toBe(true);
     expect(commitPushReadyState({ ...base, upstream: null }, false).reason).toBe('no-upstream');
-    expect(commitPushReadyState({ ...base, entries: [] }, false).reason).toBe('no-changes');
+    expect(commitPushReadyState({ ...base, uncommitted: 0 }, false).reason).toBe('no-changes');
     expect(commitPushState({ ...base, upstream: null }, 'msg', false).reason).toBe('no-upstream');
     expect(commitPushState(base, '', false).reason).toBe('empty-message');
   });

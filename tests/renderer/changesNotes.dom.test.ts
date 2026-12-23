@@ -10,6 +10,7 @@ import { relativeUnder } from '../../src/shared/revealPath';
 import type { ComposerState, ReviewNotesApi } from '../../src/renderer/notes/useReviewNotes';
 import { STRINGS } from '../../src/renderer/projects/strings';
 import type { ChangeEntryDto, ChangesSnapshotDto, DiffLineDto } from '../../src/shared/changes';
+import { EMPTY_SNAPSHOT } from '../../src/shared/changes';
 import type { ShellScopeDto } from '../../src/shared/api';
 import type { NoteRef, ReviewNote } from '../../src/shared/reviewNotes';
 import { itemKeys, itemText } from './menuItemText';
@@ -26,7 +27,7 @@ let scope: ShellScopeDto = { kind: 'session', id: 'c1' };
 
 const entry: ChangeEntryDto = { path: FILE, origPath: null, letter: 'M', untracked: false, conflicted: false, added: 1, removed: 0 };
 const snapshot: ChangesSnapshotDto = {
-  state: 'ok',
+  ...EMPTY_SNAPSHOT, state: 'ok',
   message: null,
   branch: 'feature/x',
   upstream: null,

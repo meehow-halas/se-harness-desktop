@@ -2,7 +2,7 @@
 // input as numbered text. Pure functions only: the text builder, the sanitiser, stale matching, the insertion gate, the
 // list state and its persistence. The renderer wires them to the UI; tests cover them directly.
 
-import type { DiffLineDto } from './changes';
+import { baseInUse, branchName, type ComparisonDto, type DiffLineDto } from './changes';
 
 export type QuoteType = 'add' | 'remove' | 'context';
 
@@ -37,6 +37,35 @@ export interface NoteRef {
   // Set when stale matching found the code changed (or the file is gone).
   codeChanged: boolean;
   kind?: RefKind;
+  // The comparison the line numbers belong to (104), when they are not the working tree's or HEAD's. Absent otherwise,
+  // and in notes stored before 104.
+  compare?: RefComparison;
+}
+
+// Old-side lines of All changes (the full ref name of the base), or any line of a commit.
+export type RefComparison = { base: string } | { commit: string; short: string };
+
+// The comparison a reference made in this view has to remember; undefined when its line numbers are the working tree's
+// or HEAD's.
+export function refComparison(comparison: ComparisonDto, defaultBase: string | null, side: NoteRef['side']): RefComparison | undefined {
+  if (comparison.view === 'commit' && comparison.commit !== null) return { commit: comparison.commit.id, short: comparison.commit.short };
+  const base = baseInUse(comparison, defaultBase);
+  return comparison.view === 'all' && side === 'old' && base !== null ? { base } : undefined;
+}
+
+// Whether the reference's line numbers are those of the diffs in this view.
+export function refInComparison(ref: NoteRef, comparison: ComparisonDto, defaultBase: string | null): boolean {
+  const here = refComparison(comparison, defaultBase, ref.side);
+  const own = ref.compare;
+  if (own === undefined) return comparison.view === 'uncommitted' || (comparison.view === 'all' && ref.side === 'new');
+  if (here === undefined) return false;
+  if ('commit' in own) return 'commit' in here && own.commit === here.commit;
+  return 'base' in here && own.base === here.base;
+}
+
+function comparisonSuffix(compare: RefComparison | undefined): string {
+  if (compare === undefined) return '';
+  return 'commit' in compare ? ` (commit ${compare.short})` : ` (vs ${branchName(compare.base)})`;
 }
 
 export interface ReviewNote {
@@ -91,7 +120,7 @@ export function refLabel(ref: NoteRef): string {
   }
   const range = ref.startLine === ref.endLine ? `:${ref.startLine}` : `:${ref.startLine}-${ref.endLine}`;
   const block = kind === 'markdown' ? ' (block)' : '';
-  return `${ref.path}${range}${block}${suffix}`;
+  return `${ref.path}${range}${block}${comparisonSuffix(ref.compare)}${suffix}`;
 }
 
 // Quote lines as sent: "> " + code, removed lines as "> - " + code. Long selections keep the head and the tail.
@@ -144,7 +173,8 @@ export function checkStale(ref: NoteRef, fileLines: string[] | null): StaleResul
   // artifact reference of either view is matched by its quote, which holds the source lines of its range (077).
   const kind = ref.kind ?? 'lines';
   if (kind !== 'lines' && !(kind === 'markdown' && isArtifactRef(ref))) return { kind: 'same' };
-  if (ref.side !== 'new' || ref.startLine === null) return { kind: 'same' };
+  // The lines of another comparison are not the file's (104).
+  if (ref.side !== 'new' || ref.startLine === null || ref.compare !== undefined) return { kind: 'same' };
   const expected = currentSideLines(ref.quote);
   if (expected.length === 0) return { kind: 'same' };
   if (fileLines === null) return { kind: 'changed' };
@@ -321,9 +351,15 @@ function isRefKind(value: unknown): value is RefKind {
   return REF_KINDS.some((k) => k === value);
 }
 
+function parseRefComparison(value: unknown): RefComparison | undefined {
+  if (!isRecord(value)) return undefined;
+  if (typeof value.commit === 'string' && typeof value.short === 'string') return { commit: value.commit, short: value.short };
+  return typeof value.base === 'string' ? { base: value.base } : undefined;
+}
+
 function parseRef(value: unknown): NoteRef | null {
   if (!isRecord(value)) return null;
-  const { path, absolutePath, startLine, endLine, side, quote, codeChanged, kind } = value;
+  const { path, absolutePath, startLine, endLine, side, quote, codeChanged, kind, compare } = value;
   if (typeof path !== 'string' || typeof absolutePath !== 'string') return null;
   if (startLine !== null && typeof startLine !== 'number') return null;
   if (endLine !== null && typeof endLine !== 'number') return null;
@@ -334,6 +370,7 @@ function parseRef(value: unknown): NoteRef | null {
   const parsedKind: RefKind | undefined = kind === undefined ? undefined : isRefKind(kind) ? kind : 'file';
   const parsedQuote = parseQuote(quote);
   if (parsedQuote === null) return null;
+  const parsedCompare = parseRefComparison(compare);
   return {
     path,
     absolutePath,
@@ -343,6 +380,7 @@ function parseRef(value: unknown): NoteRef | null {
     quote: parsedQuote,
     codeChanged,
     ...(parsedKind === undefined ? {} : { kind: parsedKind }),
+    ...(parsedCompare === undefined ? {} : { compare: parsedCompare }),
   };
 }
 
@@ -394,12 +432,13 @@ export interface LineMarkers {
 
 // Where the markers of one file sit in its diff lines. A reference uses the numbering of its side. A code-changed
 // note has no line marker; a whole-file reference has none either (only the file count, see fileNoteCount).
-export function lineMarkers(lines: DiffLineDto[], notes: ReviewNote[], absolutePath: string): LineMarkers {
+// `inView`: whether a reference's line numbers are those of these lines (104).
+export function lineMarkers(lines: DiffLineDto[], notes: ReviewNote[], absolutePath: string, inView: (ref: NoteRef) => boolean = () => true): LineMarkers {
   const byIndex = new Map<number, string[]>();
   const strip = new Set<number>();
   for (const note of notes) {
     for (const ref of note.refs) {
-      if (ref.absolutePath !== absolutePath || ref.startLine === null || ref.endLine === null || ref.codeChanged) continue;
+      if (ref.absolutePath !== absolutePath || ref.startLine === null || ref.endLine === null || ref.codeChanged || !inView(ref)) continue;
       // Only line references have a line marker; Markdown blocks, CSV rows and the other views are counted, not marked.
       if ((ref.kind ?? 'lines') !== 'lines') continue;
       const key = ref.side === 'new' ? 'newLine' : 'oldLine';

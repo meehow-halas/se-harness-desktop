@@ -1,20 +1,25 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { ChangeDiffDto, ChangeEntryDto, ChangesSnapshotDto, ChangeActionResultDto, DiffLineDto } from '../../shared/changes';
-import { changePathAbsolute } from '../../shared/changes';
+import { changePathAbsolute, EMPTY_SNAPSHOT, sameComparison, UNCOMMITTED, type ComparisonDto } from '../../shared/changes';
 import { commitPushReadyState, commitPushState, commitReadyState, commitState, expandAllPaths, pushState, type ActionState } from '../../shared/changes';
 import type { ShellScopeDto } from '../../shared/api';
 import { highlightCode } from '../files/codeHighlight';
 import { STRINGS } from '../projects/strings';
+import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu, type MenuItem } from '../ui/Menu';
 import { TextAreaField } from '../ui/Forms';
+import { ChangesToolbar } from './ChangesToolbar';
+import { ComparePicker } from './ComparePicker';
+import { comparisonText, emptyText, goneText } from './compareText';
+import { goneNotice, readComparison, saveComparison, setGoneNotice } from './comparisonStore';
 import { createRefreshGate, type RefreshGate } from './refreshGate';
 import { takeListFocus } from './listFocus';
 
 import { matchShortcut, platformOf } from '../../shared/shortcuts';
 import { isMacPlatform } from '../terminal/chords';
-import { applyStale, asInputStatus, checkStale, fileNoteCount, insertGate, isArtifactRef, isForeignNote, lineMarkers, refFromLines, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
+import { applyStale, asInputStatus, checkStale, fileNoteCount, insertGate, isArtifactRef, isForeignNote, lineMarkers, refComparison, refFromLines, refInComparison, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
 import { insertTextFor, ReviewNotesBar } from '../notes/ReviewNotesBar';
 import { NoteComposer } from '../notes/NoteComposer';
 import { useNoteChipMenu } from '../notes/noteChipMenu';
@@ -25,7 +30,8 @@ import { changesExpanded, setChangesExpanded } from '../worktrees/viewState';
 import { ChosenWorktreeNote, WorktreeSelect } from '../worktrees/WorktreeSelect';
 import { shortHead, type WorktreeEntryDto } from '../../shared/worktrees';
 
-// The Changes pane (050): git changed files of the session's repository as an accordion, with a diff per item.
+// The Changes pane (050): git changed files of the session's repository as an accordion, with a diff per item, in the
+// comparison the user chose (104).
 // Footer: Commit, Commit + Push and Push open a confirmation form (target branch and path, locked line, submit, cancel); the
 // form takes its focus on Cancel (061 D11).
 // Options menu: Collapse all / Expand all, also Shift+Left / Shift+Right anywhere in the pane. The list refreshes while
@@ -215,7 +221,18 @@ export function ChangesPanel(props: ChangesPanelProps) {
 }
 
 function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNotice = false, onWorktreeVanished, name, onReveal, onOpenArtifact, notes, inputStatus, onInsertText }: ChangesPanelProps) {
-  const [snap, setSnap] = useState<ChangesSnapshotDto | null>(null);
+  // The chosen comparison (104); null until the stored one is read. The ref is what a running read is checked against.
+  const [comparison, setComparison] = useState<ComparisonDto | null>(null);
+  const comparisonRef = useRef<ComparisonDto | null>(null);
+  // The last read and the comparison it is for.
+  const [held, setHeld] = useState<{ of: ComparisonDto; snap: ChangesSnapshotDto } | null>(null);
+  // The last read whatever its list compares: the repository's state, for the header, the menu and the actions.
+  const last = held?.snap ?? null;
+  // The read of the shown comparison: null while it is loading.
+  const snap = held !== null && held.of === comparison ? held.snap : null;
+  const [notice, setNotice] = useState(() => goneNotice(viewScopeKey(scope, worktree)));
+  // A choice was made and its result is not announced yet.
+  const announceChoice = useRef(false);
   // The open composer is held by the notes owner, so it comes back after a switch of pane kind.
   const composing = notes.composer;
   const setComposing = notes.setComposer;
@@ -253,6 +270,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const baseId = useId();
   const headers = useRef<Array<HTMLButtonElement | null>>([]);
   const optionsTrigger = useRef<HTMLButtonElement | null>(null);
+  const compareTrigger = useRef<HTMLButtonElement | null>(null);
   const expandedRef = useRef(expanded);
   const diffsRef = useRef(diffs);
   const busyRef = useRef<ActionKind | null>(null);
@@ -296,20 +314,75 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     wasFrozen.current = frozen;
   }, [composing, selectionActive]);
 
+  // The stored comparison is read once per mount; a choice made meanwhile wins.
+  const storedRead = useRef<Promise<void> | null>(null);
+  function readStored(): Promise<void> {
+    storedRead.current ??= readComparison(scope.id, worktree).then((stored) => {
+      if (comparisonRef.current === null) applyComparison(stored);
+    });
+    return storedRead.current;
+  }
+  useEffect(() => {
+    void readStored();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Shows another comparison: no list and no diff of the previous one stays. The expanded paths stay for the new list.
+  function applyComparison(next: ComparisonDto): void {
+    comparisonRef.current = next;
+    setComparison(next);
+    diffsRef.current = {};
+    setDiffs({});
+    setChangedWhileFrozen(new Set());
+    setCapNote(null);
+    countRef.current = null;
+    // An open note field stays where it is: its line is not in the new list.
+    const c = composingRef.current;
+    if (c !== null) setComposingRef.current({ ...c, anchor: null, headerIndex: -1 });
+  }
+
+  function showNotice(text: string | null): void {
+    setGoneNotice(scopeKey, text);
+    setNotice(text);
+  }
+
+  function choose(next: ComparisonDto): void {
+    showNotice(null);
+    if (comparisonRef.current !== null && sameComparison(comparisonRef.current, next)) return;
+    announceChoice.current = true;
+    applyComparison(next);
+    void saveComparison(scope.id, worktree, next);
+    gateRef.current?.now();
+  }
+
   // One refresh: the list, then the expanded diffs that changed. Runs are serialized by the gate.
   const refreshRun = useMemo(
     () => async () => {
       const target = scopeRef.current;
+      await readStored();
+      let shown = comparisonRef.current ?? UNCOMMITTED;
       let next: ChangesSnapshotDto;
       try {
-        next = await window.seh.changes.status(target, worktree);
+        next = await window.seh.changes.status(target, worktree, shown);
       } catch (err) {
-        next = { ...emptySnap(), state: 'error', message: err instanceof Error ? err.message : String(err) };
+        next = { ...EMPTY_SNAPSHOT, state: 'error', message: err instanceof Error ? err.message : String(err) };
       }
-      setSnap(next);
+      // Another comparison was chosen meanwhile (its own run follows), or the pane is gone.
+      if (comparisonRef.current !== shown || gateRef.current === null) return;
+      if (next.gone !== null) {
+        showNotice(goneText(next.gone, shown, next.defaultBase));
+        shown = next.gone.next;
+        applyComparison(shown);
+        void saveComparison(target.id, worktree, shown);
+      }
+      setHeld({ of: shown, snap: next });
       if (next.state !== 'ok') return;
       const count = next.entries.length;
-      if (countRef.current !== null && countRef.current !== count) setAnnounce(STRINGS.changes.count(count));
+      if (announceChoice.current) {
+        const result = next.issue === null ? STRINGS.changes.count(count) : emptyText(next, shown);
+        setAnnounce(STRINGS.changes.compare.showing(comparisonText(shown, next.defaultBase), result));
+      } else if (countRef.current !== null && countRef.current !== count) setAnnounce(STRINGS.changes.count(count));
+      announceChoice.current = false;
       countRef.current = count;
       const present = new Set(next.entries.map((e) => e.path));
       const kept = new Set([...expandedRef.current].filter((p) => present.has(p)));
@@ -320,6 +393,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       for (const entry of next.entries) {
         if (!expandedRef.current.has(entry.path)) continue;
         await loadDiff(entry, target, true);
+        if (comparisonRef.current !== shown) return;
       }
       await checkOpenNotes(next.top);
     },
@@ -358,9 +432,13 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
 
   // Loads one file's diff. A refresh only replaces the shown diff when its content changed (no flicker).
   async function loadDiff(entry: ChangeEntryDto, target: ShellScopeDto, quiet: boolean): Promise<void> {
+    const wanted = comparisonRef.current;
+    if (wanted === null) return;
     if (!quiet) setDiffs((d) => ({ ...d, [entry.path]: { status: 'loading' } }));
     try {
-      const diff = await window.seh.changes.diff(target, entry.path, entry.origPath, entry.untracked, worktree);
+      const diff = await window.seh.changes.diff(target, entry.path, entry.origPath, entry.untracked, worktree, wanted);
+      // A diff of the previous comparison never shows under the new one (104).
+      if (comparisonRef.current !== wanted) return;
       if (quiet && sameDiff(diffsRef.current[entry.path], diff)) return;
       // While a selection or a note field holds the diffs, a changed file only shows "Changed, refresh" (058).
       if (quiet && frozenRef.current && diffsRef.current[entry.path]?.status === 'ready') {
@@ -369,6 +447,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       }
       setDiffs((d) => ({ ...d, [entry.path]: { status: 'ready', diff } }));
     } catch (err) {
+      if (comparisonRef.current !== wanted) return;
       setDiffs((d) => ({ ...d, [entry.path]: { status: 'error', message: err instanceof Error ? err.message : String(err) } }));
     }
   }
@@ -438,7 +517,9 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       const lo = Math.min(...indexes);
       const hi = Math.max(...indexes);
       const absolute = absoluteOf(path, snap?.top ?? null);
-      refs.push(refFromLines(path, absolute, shown.diff.lines.slice(lo, hi + 1)));
+      const ref = refFromLines(path, absolute, shown.diff.lines.slice(lo, hi + 1));
+      const compare = comparison === null || ref.startLine === null ? undefined : refComparison(comparison, snap?.defaultBase ?? null, ref.side);
+      refs.push(compare === undefined ? ref : { ...ref, compare });
     }
     return refs;
   }
@@ -598,12 +679,17 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     return top ? changePathAbsolute(top, path) : path;
   }
 
+  // Whether a reference's line numbers are those of the shown diffs (104).
+  function inView(ref: NoteRef): boolean {
+    return comparison !== null && refInComparison(ref, comparison, snap?.defaultBase ?? null);
+  }
+
   // The markers of one file, from its shown diff and the notes (line numbers from the diff).
   function markersFor(entry: ChangeEntryDto, state: DiffState | undefined): { markers: MarkerView[]; strip: Set<number>; hot: Set<number> } {
     const absolute = absoluteOf(entry.path, snap?.top ?? null);
     if (state === undefined || state.status !== 'ready' || state.diff.kind !== 'text') return { markers: [], strip: new Set(), hot: new Set() };
     const all = notes.state.notes;
-    const plan = lineMarkers(state.diff.lines, all, absolute);
+    const plan = lineMarkers(state.diff.lines, all, absolute, inView);
     const numbers = new Map(all.map((n, i) => [n.id, i + 1]));
     const markers = plan.markers.map(({ index, noteIds }) => {
       const nums = noteIds.map((id) => numbers.get(id) ?? 0);
@@ -612,7 +698,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       const text = first === undefined ? '' : Array.from(first.text.split('\n')[0]).slice(0, 60).join('');
       return { index, ids: noteIds, nums, label: STRINGS.review.markerLabel(nums, text) };
     });
-    const hot = lineMarkers(state.diff.lines, all.filter((n) => hoverIds.includes(n.id)), absolute).strip;
+    const hot = lineMarkers(state.diff.lines, all.filter((n) => hoverIds.includes(n.id)), absolute, inView).strip;
     return { markers, strip: plan.strip, hot };
   }
 
@@ -683,9 +769,15 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     }
     const top = snap?.top ?? null;
     const entry = snap?.entries.find((e) => absoluteOf(e.path, top) === ref.absolutePath);
-    if (entry !== undefined && entry.letter !== 'D') {
+    const here = inView(ref);
+    // A commit does not have the working tree's lines: such a reference opens in Files, at its line (104).
+    const inFiles = comparison?.view === 'commit' && ref.compare === undefined && ref.side === 'new' && ref.startLine !== null;
+    // A deleted file has a diff to go to only for a reference made in this very comparison.
+    const hasDiff = entry !== undefined && (entry.letter !== 'D' || (here && ref.compare !== undefined));
+    if (entry !== undefined && hasDiff && !inFiles) {
       if (!expandedRef.current.has(entry.path)) setOpen(entry.path, true);
-      if (ref.startLine !== null) scrollToLine(entry.path, ref, 0);
+      // A reference of another comparison opens the file's diff here and goes to no line: the numbers are not this diff's.
+      if (ref.startLine !== null && here) scrollToLine(entry.path, ref, 0);
       return;
     }
     if (!(await fileExists(ref.absolutePath))) {
@@ -693,7 +785,9 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       setAnnounce(STRINGS.review.fileNotFound);
       return;
     }
-    onReveal(ref.absolutePath, ref);
+    // HEAD's removed lines are not the file's: outside their view the file opens without a line (104).
+    const hasLine = here || ref.side === 'new';
+    onReveal(ref.absolutePath, hasLine ? ref : { ...ref, startLine: null, endLine: null });
   }
 
   function onJumpNote(note: ReviewNote, anchor: HTMLElement | null): void {
@@ -719,7 +813,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       let touched = false;
       const refs: NoteRef[] = [];
       for (const ref of note.refs) {
-        if (ref.startLine === null || ref.side !== 'new') {
+        if (ref.startLine === null || ref.side !== 'new' || ref.compare !== undefined) {
           refs.push(ref);
           continue;
         }
@@ -855,7 +949,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
 
   // Runs one action. The buttons are disabled while it runs; a success clears the message, a failure keeps it.
   async function runAction(kind: ActionKind): Promise<boolean> {
-    if (busyRef.current !== null || snap === null) return false;
+    if (busyRef.current !== null || last === null) return false;
     busyRef.current = kind;
     setBusy(kind);
     setActionError(null);
@@ -896,22 +990,21 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   }
 
   const running = busy !== null;
-  const commitReady = snap !== null ? commitReadyState(snap, running) : null;
-  const pushReady = snap !== null ? pushState(snap, running) : null;
+  // The actions depend on the repository's state, not on what the list compares (104).
+  const commitReady = last !== null ? commitReadyState(last, running) : null;
+  const pushReady = last !== null ? pushState(last, running) : null;
   const formState: ActionState | null =
-    snap === null || form === null
+    last === null || form === null
       ? null
       : form === 'commit'
-        ? commitState(snap, message, running)
+        ? commitState(last, message, running)
         : form === 'push'
-          ? pushState(snap, running)
-          : commitPushState(snap, message, running);
+          ? pushState(last, running)
+          : commitPushState(last, message, running);
   const formLabel = form === 'push' ? STRINGS.changes.push : form === 'commit' ? STRINGS.changes.commit : STRINGS.changes.commitPush;
   const reasonsId = `${baseId}-reasons`;
-  const reasonsLine = [commitReady, pushReady, formState]
-    .map((s) => (s !== null && !s.enabled && s.reason !== null ? STRINGS.changes.reason[s.reason] : null))
-    .filter((t): t is string => t !== null)
-    .join('. ');
+  // Why the open form cannot be submitted.
+  const reasonsLine = formState === null ? '' : (reasonText(formState) ?? '');
 
   function submitForm(): void {
     if (form === null || formState === null || !formState.enabled) return;
@@ -964,7 +1057,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
 
   // Options menu: the git actions (disabled with the reason as hint), then the view actions.
   const actionHint = (state: ActionState | null): string | undefined => (state === null || state.enabled ? undefined : reasonText(state));
-  const commitPushReady = snap !== null ? commitPushReadyState(snap, running) : null;
+  const commitPushReady = last !== null ? commitPushReadyState(last, running) : null;
   const menuItems: MenuItem[] = [
     {
       key: 'commit',
@@ -1000,6 +1093,12 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     { key: 'collapse', label: STRINGS.changes.collapseAll, shortcut: STRINGS.changes.shiftLeft, disabled: !hasChanges, onSelect: collapseAll },
   ];
 
+  const shownComparison = comparison ?? UNCOMMITTED;
+  const compareValue = comparisonText(shownComparison, last?.defaultBase ?? null);
+  // Without a repository or git none of the row's controls works.
+  const noGit = last !== null && (last.state === 'no-repo' || last.state === 'no-git');
+  const offerAll = ok && snap.issue === null && shownComparison.view === 'uncommitted' && (snap.commitCount ?? 0) > 0;
+
   return (
     <div ref={panelRef} className="changes-panel" aria-label={STRINGS.changes.region(name)}>
       <header className="changes-panel__head">
@@ -1011,25 +1110,39 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
           vanishedNotice={vanishedNotice}
           onVanished={() => onWorktreeVanished?.()}
         />
-        <span className="changes-panel__count">{ok ? STRINGS.changes.count(total) : ''}</span>
-        <Button
-          iconOnly
-          aria-label={STRINGS.changes.optionsLabel}
-          ref={(el) => {
-            optionsTrigger.current = el;
-            setAttrs(el, { 'aria-haspopup': 'menu', 'aria-expanded': String(menuState.isOpen) });
-          }}
-          className="ghost compact"
-          onPress={() => {
-            if (optionsTrigger.current) menuState.toggleFrom(optionsTrigger.current);
-          }}
-        >
-          <Icon name="more" />
-        </Button>
-        <Menu menu={menuState} label={STRINGS.changes.optionsLabel} items={menuItems} />
-        <span id={reasonsId} className="visually-hidden">{reasonsLine}</span>
+        {noGit ? null : (
+          <ChangesToolbar
+            entries={ok && snap.issue === null ? snap.entries : null}
+            trigger={
+              <ComparePicker scope={scope} worktree={worktree} comparison={shownComparison} value={compareValue} snap={last} counted={held?.of.base === shownComparison.base} triggerRef={compareTrigger} onChoose={choose} />
+            }
+            options={
+              <Button
+                iconOnly
+                aria-label={STRINGS.changes.optionsLabel}
+                ref={(el) => {
+                  optionsTrigger.current = el;
+                  setAttrs(el, { 'aria-haspopup': 'menu', 'aria-expanded': String(menuState.isOpen) });
+                }}
+                className="ghost compact changes-toolbar__options"
+                onPress={() => {
+                  if (optionsTrigger.current) menuState.toggleFrom(optionsTrigger.current);
+                }}
+              >
+                <Icon name="more" />
+              </Button>
+            }
+          />
+        )}
       </header>
+      <Menu menu={menuState} label={STRINGS.changes.optionsLabel} items={menuItems} />
+      <span id={reasonsId} className="visually-hidden">{reasonsLine}</span>
       <ChosenWorktreeNote worktree={worktree} entry={viewEntry} onBack={() => onWorktreeChange?.(null)} />
+      {notice !== null ? (
+        <Banner role="alert" className="changes-panel__notice">
+          <p>{notice}</p>
+        </Banner>
+      ) : null}
       <div role="status" aria-live="polite" className="visually-hidden">
         {announce}
       </div>
@@ -1044,9 +1157,25 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
           </Button>
         </div>
       ) : null}
-      {ok && total === 0 ? <p className="changes-panel__state">{STRINGS.changes.noChanges}</p> : null}
+      {ok && total === 0 ? (
+        <div className="changes-panel__state">
+          <p>{emptyText(snap, shownComparison)}</p>
+          {offerAll ? (
+            <Button
+              compact
+              onPress={() => {
+                // The button goes away with the empty list.
+                compareTrigger.current?.focus();
+                choose({ view: 'all', base: shownComparison.base, commit: null });
+              }}
+            >
+              {STRINGS.changes.compare.showAll}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {capNote !== null ? <p className="changes-panel__note">{capNote}</p> : null}
-      {ok && form !== null ? (
+      {last?.state === 'ok' && form !== null ? (
         <div className="changes-panel__formwrap">
         <div className="changes-panel__form" role="group" aria-label={formLabel} onKeyDown={onFormKey}>
           {viewEntry !== null ? (
@@ -1055,6 +1184,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
               {viewEntry.locked ? <span className="changes-panel__locked"> {STRINGS.worktreeView.locked}</span> : null}
             </p>
           ) : null}
+          {form !== 'push' && shownComparison.view !== 'uncommitted' ? <p className="changes-panel__target">{STRINGS.changes.willCommit(last.uncommitted)}</p> : null}
           {form === 'push' ? null : (
             <TextAreaField
               id={`${baseId}-message`}
@@ -1181,7 +1311,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
           })}
         </ul>
       ) : null}
-      {ok && actionError !== null ? (
+      {last?.state === 'ok' && actionError !== null ? (
         <p className="changes-panel__error" role="alert">
           {STRINGS.changes.actionFailed(actionError)}
         </p>
@@ -1225,8 +1355,4 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       <Menu menu={jumpMenu} label={STRINGS.review.jumpMenu} items={jumpRefs.map((r, i) => ({ key: String(i), label: refLabel(r), onSelect: () => void jumpTo(r) }))} />
     </div>
   );
-}
-
-function emptySnap(): ChangesSnapshotDto {
-  return { state: 'ok', message: null, branch: null, upstream: null, hasRemote: false, operation: null, top: null, entries: [] };
 }

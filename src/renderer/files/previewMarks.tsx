@@ -136,7 +136,8 @@ export function jumpBox(root: HTMLElement, ref: NoteRef): Box | null {
     const range = root.dataset.view === 'json-raw' ? jsonQuoteLines(root, ref) : null;
     return range === null ? null : geo.lineBox(range.start, range.end);
   }
-  if (ref.startLine === null || ref.endLine === null) return null;
+  // A reference with its own comparison opens the file without a place (104): its lines are not this file's.
+  if (ref.startLine === null || ref.endLine === null || ref.compare !== undefined) return null;
   const view = root.dataset.view ?? '';
   if (LINE_VIEWS.has(view) && (ref.kind ?? 'lines') === 'lines') return geo.lineBox(ref.startLine, ref.endLine);
   if (view === 'markdown-formatted' && ref.kind === 'markdown') {

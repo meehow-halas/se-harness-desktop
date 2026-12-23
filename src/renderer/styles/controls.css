@@ -246,6 +246,121 @@
   cursor: default;
 }
 
+/* A picker (104): one popover, a short menu or a searchable list in the same place. One width for both levels. The list
+   scrolls, its back button and search field stay. The width fits the pane at its narrowest (320px), the list about nine
+   rows: like the other popovers' sizes, they are not steps of the spacing scale. */
+.picker {
+  width: 300px;
+  min-width: 0;
+  max-height: none;
+  overflow: hidden;
+  display: flex;
+}
+
+.picker__dialog {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  max-height: inherit;
+  overflow: auto;
+}
+
+/* The popover clips: the ring stays inside the panel. */
+.picker__dialog:focus-visible {
+  outline-offset: -2px;
+}
+
+.menu__item.picker__item {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+}
+
+.picker__check {
+  flex: 0 0 var(--icon-md);
+  height: var(--icon-md);
+}
+
+.picker__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.picker__detail {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.picker__chevron {
+  flex: none;
+  color: var(--color-muted);
+}
+
+.picker__level {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+}
+
+.picker__back {
+  align-self: flex-start;
+}
+
+/* The popover clips: the focus ring stays inside the button and the field. */
+.picker__back[data-focus-visible],
+.picker__search input:not([type='checkbox']):not([type='radio']):focus-visible {
+  outline-offset: -2px;
+}
+
+.picker__search {
+  margin: 0;
+}
+
+.picker__state {
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--color-muted);
+}
+
+.picker__state p {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.picker__list {
+  max-height: 280px;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Rows out of view are not laid out: a branch can hold thousands of commits. */
+.picker__row {
+  flex: none;
+  content-visibility: auto;
+  contain-intrinsic-height: auto var(--control-h-md);
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+}
+
+.picker__row .picker__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picker__end {
+  flex: none;
+  font-family: var(--font-mono);
+}
+
 /* Checkbox: a native input inside a label; the box is drawn by the wrapper (026 requirement 1). */
 .checkbox {
   display: inline-flex;

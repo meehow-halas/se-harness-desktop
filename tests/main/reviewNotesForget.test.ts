@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type Db } from '../../src/main/db/database';
 import { KeyValueStore } from '../../src/main/db/keyValueStore';
 import { runMigrations } from '../../src/main/db/migrate';
+import { forgetSessionUiState } from '../../src/main/sessions/sessionUiState';
 import { registerSessionRestoreIpc } from '../../src/main/sessions/archiveIpc';
 import { IPC } from '../../src/shared/api';
+import { comparisonsKey } from '../../src/shared/changes';
 import { reviewNotesKey } from '../../src/shared/reviewNotes';
 
 // 058: a permanently deleted session takes its review notes with it; an archived session that is still live refuses
@@ -31,7 +33,7 @@ beforeEach(() => {
   handlers = {};
   registerSessionRestoreIpc(
     { handle: (channel, listener) => { handlers[channel] = listener; } },
-    { db, forgetSession: (id) => uiState.delete(reviewNotesKey(id)) },
+    { db, forgetSession: (id) => forgetSessionUiState(uiState, id) },
   );
 });
 
@@ -65,5 +67,15 @@ describe('review notes of a deleted session (058)', () => {
     storeNotes(['live']);
     await expect(handlers[IPC.sessionDeleteHard](null, 'live')).rejects.toThrow();
     expect(uiState.get(reviewNotesKey('live'))).toEqual([{ id: 'n', text: 't', refs: [] }]);
+  });
+
+  it('removes the Changes comparisons of every worktree with the session, and keeps the others (104)', async () => {
+    storeNotes(['gone', 'kept']);
+    const stored = { '': { view: 'all', base: null, commit: null }, '/wt/a': { view: 'uncommitted', base: 'refs/heads/dev', commit: null } };
+    uiState.set(comparisonsKey('gone'), stored);
+    uiState.set(comparisonsKey('kept'), stored);
+    await handlers[IPC.sessionDeleteHard](null, 'gone');
+    expect(uiState.get(comparisonsKey('gone'))).toBeUndefined();
+    expect(uiState.get(comparisonsKey('kept'))).toEqual(stored);
   });
 });

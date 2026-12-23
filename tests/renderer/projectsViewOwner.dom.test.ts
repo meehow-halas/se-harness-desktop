@@ -8,6 +8,7 @@ import { isMacPlatform } from '../../src/renderer/terminal/chords';
 import { STRINGS } from '../../src/renderer/projects/strings';
 import { layoutKey } from '../../src/renderer/shells/sessionLayout';
 import type { ArchiveListGroupDto, ChangeEntryDto, ChangesSnapshotDto, DiffLineDto } from '../../src/shared/changes';
+import { EMPTY_SNAPSHOT } from '../../src/shared/changes';
 import type { ProjectDto, SessionDto, ShellScopeDto, WorkspaceDto } from '../../src/shared/api';
 
 // DOM test (058/060): the review notes, their draft and the open composer are owned by ProjectsView, above the side
@@ -21,7 +22,7 @@ const shop = { id: 'p1', name: 'Shop', harnessProfileId: 'h1', directory: null }
 const backend = { id: 'w1', projectId: 'p1', name: 'Backend', harnessProfileId: 'h1', directory: null, x: 0, y: 0, width: 784, height: 224, directoryMissing: false } as WorkspaceDto;
 const session = { id: 's1', workspaceId: 'w1', harnessProfileId: 'h1', name: 'owner-task', status: 'running', exitCode: null, createdAt: '2026-12-01T00:00:00.000Z', endedAt: null } as SessionDto;
 const entry: ChangeEntryDto = { path: FILE, origPath: null, letter: 'M', untracked: false, conflicted: false, added: 1, removed: 0 };
-const snapshot: ChangesSnapshotDto = { state: 'ok', message: null, branch: 'feature/x', upstream: null, hasRemote: false, operation: null, top: TOP, entries: [entry] };
+const snapshot: ChangesSnapshotDto = { ...EMPTY_SNAPSHOT, state: 'ok', message: null, branch: 'feature/x', upstream: null, hasRemote: false, operation: null, top: TOP, entries: [entry], uncommitted: 1 };
 const lines: DiffLineDto[] = [
   { type: 'hunk', text: '@@ -1,2 +1,3 @@', oldLine: null, newLine: null },
   { type: 'context', text: 'import x;', oldLine: 1, newLine: 1 },

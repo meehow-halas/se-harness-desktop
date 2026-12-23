@@ -23,12 +23,14 @@ describe('markGroups (059 Files markers)', () => {
     expect(groups[0].ranges).toEqual([{ start: 4, end: 6 }, { start: 4, end: 4 }]);
   });
 
-  it('whole-file, other-file and code-changed references make no marker', () => {
+  it('whole-file, other-file, code-changed and commit references make no marker', () => {
     const changed = sourceLinesRef({ path: 'd.txt', absolutePath: ABS, startLine: 3, endLine: 3, text: 'x' });
     const notes = [
       note('w', 'whole', [fileRef({ path: 'd.txt', absolutePath: ABS })]),
       note('o', 'other', [sourceLinesRef({ path: 'e.txt', absolutePath: '/work/harness-folder/e.txt', startLine: 2, endLine: 2, text: 'x' })]),
       note('c', 'changed', [{ ...changed, codeChanged: true }]),
+      // 104: the lines of a commit are not the lines of this file.
+      note('h', 'commit', [{ ...changed, compare: { commit: 'a'.repeat(40), short: 'aaaaaaa' } }]),
     ];
     expect(markGroups(notes, ABS, ['lines'])).toEqual([]);
   });

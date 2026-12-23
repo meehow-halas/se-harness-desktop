@@ -2,6 +2,7 @@
 import { createElement, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EMPTY_SNAPSHOT } from '../../src/shared/changes';
 import { ProjectsView } from '../../src/renderer/projects/ProjectsView';
 import { ToastProvider } from '../../src/renderer/ui/Toasts';
 import { layoutKey, type PaneKind } from '../../src/renderer/shells/sessionLayout';
@@ -55,7 +56,7 @@ function stubSeh(): unknown {
     changes: {
       status: async (...args: unknown[]) => {
         changesCalls.push(args);
-        return { state: 'ok', message: null, branch: 'main', upstream: null, hasRemote: false, operation: null, top: '/repos/clones/app', entries: [{ path: 'a.ts', origPath: null, letter: 'M', untracked: false, conflicted: false, added: 1, removed: 0 }] };
+        return { ...EMPTY_SNAPSHOT, state: 'ok', message: null, branch: 'main', upstream: null, hasRemote: false, operation: null, top: '/repos/clones/app', entries: [{ path: 'a.ts', origPath: null, letter: 'M', untracked: false, conflicted: false, added: 1, removed: 0 }] };
       },
     },
     files: { list: async () => [], relativeTo: async () => null },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseUnifiedDiff, type DiffLineDto } from '../../src/shared/changes';
+import { parseUnifiedDiff, UNCOMMITTED, type ComparisonDto, type DiffLineDto } from '../../src/shared/changes';
+import { refComparison, refInComparison, refLabel as labelOf } from '../../src/shared/reviewNotes';
 import {
   addNote,
   applyStale,
@@ -365,5 +366,48 @@ describe('markers on commented lines', () => {
       ['a', 5],
       ['b', 2],
     ]);
+  });
+});
+
+describe('references of another comparison (104)', () => {
+  const TRUNK = 'refs/remotes/origin/trunk';
+  const all = (base: string | null = null): ComparisonDto => ({ view: 'all', base, commit: null });
+  const commit = (id: string): ComparisonDto => ({ view: 'commit', base: null, commit: { id, short: id.slice(0, 7), subject: 's' } });
+  const A = 'a'.repeat(40);
+
+  it('only old lines of All changes and lines of a commit remember their comparison', () => {
+    expect(refComparison(UNCOMMITTED, TRUNK, 'old')).toBeUndefined();
+    expect(refComparison(all(), TRUNK, 'new')).toBeUndefined();
+    expect(refComparison(all(), TRUNK, 'old')).toEqual({ base: TRUNK });
+    expect(refComparison(all('refs/heads/stack'), TRUNK, 'old')).toEqual({ base: 'refs/heads/stack' });
+    expect(refComparison(commit(A), TRUNK, 'new')).toEqual({ commit: A, short: 'aaaaaaa' });
+  });
+
+  it('names it before the code-changed mark', () => {
+    expect(labelOf(ref({ startLine: 3, endLine: 4, compare: { base: 'refs/heads/feature/x' } }))).toBe(`${ref().path}:3-4 (vs feature/x)`);
+    expect(labelOf(ref({ startLine: 3, endLine: 3, compare: { commit: A, short: 'aaaaaaa' }, codeChanged: true }))).toBe(`${ref().path}:3 (commit aaaaaaa) (code changed since this comment)`);
+  });
+
+  it('belongs to its own comparison; a plain one to the working tree and HEAD', () => {
+    const views = [UNCOMMITTED, all(), all('refs/heads/stack'), commit(A), commit('b'.repeat(40))];
+    const seen = (r: NoteRef): boolean[] => views.map((view) => refInComparison(r, view, TRUNK));
+    expect(seen(ref({ side: 'new' }))).toEqual([true, true, true, false, false]);
+    expect(seen(ref({ side: 'old' }))).toEqual([true, false, false, false, false]);
+    expect(seen(ref({ side: 'old', compare: { base: TRUNK } }))).toEqual([false, true, false, false, false]);
+    expect(seen(ref({ side: 'new', compare: { commit: A, short: 'aaaaaaa' } }))).toEqual([false, false, false, true, false]);
+  });
+
+  it('is not checked against the file on disk', () => {
+    const quoted = ref({ startLine: 1, endLine: 1, quote: [{ type: 'add', text: 'x' }] });
+    expect(checkStale(quoted, ['y'])).toEqual({ kind: 'changed' });
+    expect(checkStale({ ...quoted, compare: { commit: A, short: 'aaaaaaa' } }, ['y'])).toEqual({ kind: 'same' });
+    expect(checkStale({ ...quoted, compare: { commit: A, short: 'aaaaaaa' } }, null)).toEqual({ kind: 'same' });
+  });
+
+  it('survives the store; an unknown value is left out', () => {
+    const notes = [note('n', 't', [ref({ compare: { base: TRUNK } }), ref({ compare: { commit: A, short: 'aaaaaaa' } })])];
+    expect(parseStoredNotes(JSON.parse(JSON.stringify(notes)))).toEqual(notes);
+    const [odd] = parseStoredNotes([{ id: 'o', text: '', refs: [{ ...ref(), compare: { other: 1 } }] }]);
+    expect(odd.refs[0].compare).toBeUndefined();
   });
 });
