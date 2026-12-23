@@ -10,6 +10,7 @@
 
 ### Changed
 
+- 096-feature-focus-region-bottom-line (2026-12-23): In Split the focus region line also shows on the bottom edge of the active section (harness or side pane).
 - 095-command-palette-cleanup-and-worktree-switching (2026-12-23): Command palette trimmed (no navigation or zoom actions, no disabled rows, Quit not listed on macOS), new empty-query order, and a Worktrees group that switches the open session's viewed worktree.
 - 094-feature-tool-activity-setting-for-claude-code-sessions (2026-12-22): Tool activity setting also for Claude Code sessions (own value, viewMode), Claude Code always fullscreen, new Settings tab Sessions.
 - 091-feature-new-session-takes-over-side-pane-layout (2026-12-22): A new session created from an open session view takes over its side pane layout and, in the same directory, its Files, Artifacts and Changes expansion.

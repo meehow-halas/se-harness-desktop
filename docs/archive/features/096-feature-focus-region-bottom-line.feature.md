@@ -1,7 +1,7 @@
 ---
 id: 096-feature-focus-region-bottom-line
 title: Focus region line on the bottom edge of the active section
-status: todo
+status: done
 type: feature
 depends: []
 relates: [079-feature-focus-aware-side-pane-shortcuts]
