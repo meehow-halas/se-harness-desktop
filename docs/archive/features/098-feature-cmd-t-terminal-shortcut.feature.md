@@ -1,7 +1,7 @@
 ---
 id: 098-feature-cmd-t-terminal-shortcut
 title: Cmd+T opens the terminal on macOS
-status: todo
+status: done
 type: feature
 depends: []
 relates: [018-keyboard-shortcuts, 029-open-a-shell-from-a-session-workspace-or-project, 031-browse-project-workspace-and-session-files-in-the-side-pane, 032-preview-files-in-the-side-pane, 079-feature-focus-aware-side-pane-shortcuts]
