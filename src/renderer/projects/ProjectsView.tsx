@@ -2817,7 +2817,7 @@ export function ProjectsView() {
           detailsProject || openSession ? null : (
             <PendingWorkspaces error={workspacesError} onRetry={() => setWorkspacesReload((n) => n + 1)} />
           )
-        ) : workspaces.length === 0 ? (
+        ) : workspaces.length === 0 && !fullPaneShown ? (
           <div className="empty-state centred-card">
             <p>{STRINGS.noWorkspaces}</p>
             <Button type="button" className="primary" onPress={() => setDialog({ kind: 'newWorkspace', project: selectedProject })}>
