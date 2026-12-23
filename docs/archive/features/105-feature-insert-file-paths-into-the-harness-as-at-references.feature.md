@@ -1,7 +1,7 @@
 ---
 id: 105-feature-insert-file-paths-into-the-harness-as-at-references
 title: Insert file paths into the harness as @ references
-status: todo
+status: done
 type: feature
 depends: []
 relates: [031-browse-project-workspace-and-session-files-in-the-side-pane, 041-feature-harness-input-os-file-drop-and-paste, 100-feature-run-seh-skills-from-the-tasks-tab]

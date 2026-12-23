@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerSehTasksIpc } from '../../src/main/seh/ipc';
 import type { IpcHandleTarget } from '../../src/main/ipc';
-import { insertText } from '../../src/renderer/files/filesModel';
+import { insertedPathText } from '../../src/main/sessions/insertedPaths';
 import { ProjectsView } from '../../src/renderer/projects/ProjectsView';
 import { memoryStore, trackerService } from '../fixtures/sehTracker';
 import { layoutKey, type PaneKind } from '../../src/renderer/shells/sessionLayout';
@@ -68,6 +68,8 @@ function stubSeh(): unknown {
         inserted.push([id, text, wait]);
         return insertAnswer();
       },
+      // The harness works in the project folder (105).
+      insertedPathText: (_id: string, paths: string[]) => insertedPathText('claude-code', repo, paths),
       start: async (input: SessionStartDto) => {
         started.push(input);
         return startAnswer();
@@ -257,7 +259,7 @@ describe('the Tasks tab (099)', () => {
     expect(container.textContent).toContain('No prompt file');
     await click(row('002-login'));
     await click(button('Insert prompt'));
-    expect(pasted).toEqual([insertText([path.join(repo, 'docs/prompt/002-login.prompt.md')])]);
+    await vi.waitFor(() => expect(pasted).toEqual(['@docs/prompt/002-login.prompt.md ']));
     expect(pasted[0].endsWith(' ')).toBe(true);
   });
 
@@ -362,7 +364,7 @@ describe('the Tasks tab (099)', () => {
     await press(row('002-login') as Element, { key: 'F10', shiftKey: true });
     const item = [...document.body.querySelectorAll('[role="menuitem"]')].find((m) => m.textContent?.includes('Insert prompt'));
     await click(item);
-    expect(pasted).toEqual([insertText([path.join(repo, 'docs/prompt/002-login.prompt.md')])]);
+    await vi.waitFor(() => expect(pasted).toEqual(['@docs/prompt/002-login.prompt.md ']));
   });
 
   it('shows the tracker link and what is kept there', async () => {
@@ -726,7 +728,7 @@ describe('seh tasks in the command palette (102)', () => {
     expect(row('002-login')?.getAttribute('aria-selected')).toBe('true');
     expect(container.querySelector<HTMLInputElement>('.tasks-toolbar__search input')?.value).toBe('');
     await press(document.activeElement as Element, { key: 'Enter' });
-    expect(pasted).toEqual([insertText([path.join(repo, 'docs/prompt/002-login.prompt.md')])]);
+    await vi.waitFor(() => expect(pasted).toEqual(['@docs/prompt/002-login.prompt.md ']));
   });
 
   it('finds tasks with the tab never opened, and opens it on the pick', async () => {

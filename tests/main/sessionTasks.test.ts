@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type Db } from '../../src/main/db/database';
 import { runMigrations } from '../../src/main/db/migrate';
 import { SessionTasks, SessionTaskStore, taskSessionName } from '../../src/main/seh/sessionTasks';
+import { insertedPathText } from '../../src/main/sessions/insertedPaths';
 import { deriveAutoName } from '../../src/main/sessions/sessionName';
 import { SessionStore } from '../../src/main/sessions/sessionStore';
 import { quotePathForShell } from '../../src/shared/shellQuote';
@@ -199,6 +200,66 @@ describe('session names from prompt paths (100)', () => {
     expect(nameOf('s1')).toBe(deriveAutoName(prompt(repo, 'docs/prompt/404-gone.prompt.md')));
     expect(nameOf('s2')).toBe('Claude s2');
     expect(tasks.sessionsOf(repo)).toEqual([]);
+  });
+});
+
+describe('session names from inserted references (105)', () => {
+  const file = 'docs/prompt/002-login.prompt.md';
+  let plain: string;
+  let worktree: string;
+  // The text "Insert prompt" puts into the input of a harness that works in `cwd`.
+  const inserted = (cwd: string | null, prompt: string): Promise<string> => insertedPathText('claude-code', cwd, [prompt]);
+
+  beforeEach(() => {
+    plain = sehRepo(path.join(dir, 'plain')).replace(/\/+$/, '');
+    write(plain, 'harness.config.json', CONFIG);
+    worktree = path.join(plain, '.git/seh-worktrees/002-login');
+    git(plain, 'worktree', 'add', '-q', '-b', '002-login', worktree);
+    // The session's directory is not where the harness works.
+    directory = path.join(plain, 'docs');
+  });
+
+  it('links the relative, absolute and quoted forms, for the project and the task worktree', async () => {
+    const cases: [string, string | null, string][] = [
+      ['relative', plain, path.join(plain, file)],
+      ['relative-wt', worktree, path.join(worktree, file)],
+      ['wt-from-root', plain, path.join(worktree, file)],
+      ['absolute', null, path.join(plain, file)],
+      ['absolute-wt', null, path.join(worktree, file)],
+    ];
+    const texts: string[] = [];
+    for (const [id, cwd, prompt] of cases) {
+      addSession(id);
+      texts.push(await inserted(cwd, prompt));
+      await tasks.onPrompt(id, `${texts.at(-1)}go`, cwd);
+      expect([id, nameOf(id)]).toEqual([id, '002 Login screen']);
+    }
+    expect(texts.map((t) => t.slice(0, 2))).toEqual(['@d', '@d', '@.', '@/', '@/']);
+    expect(tasks.sessionsOf(fs.realpathSync(plain)).concat(tasks.sessionsOf(plain)).map((s) => s.id)).toEqual(expect.arrayContaining(cases.map(([id]) => id)));
+    // A directory with a space: both the absolute and the relative form are quoted.
+    directory = repo;
+    addSession('quoted');
+    addSession('quoted-relative');
+    const quoted = await inserted(null, path.join(repo, file));
+    const above = await inserted(dir, path.join(repo, file));
+    expect([quoted.slice(0, 3), above.slice(0, 3)]).toEqual(['@"/', '@"a']);
+    await tasks.onPrompt('quoted', quoted, null);
+    await tasks.onPrompt('quoted-relative', above, dir);
+    expect([nameOf('quoted'), nameOf('quoted-relative')]).toEqual(['002 Login screen', '002 Login screen']);
+  });
+
+  it('links nothing for a relative reference from a directory where it names no task prompt, or without one', async () => {
+    write(dir, 'other/docs/prompt/002-login.prompt.md', 'elsewhere');
+    addSession('s1');
+    for (const cwd of [path.join(dir, 'other'), path.join(plain, 'docs'), null]) await tasks.onPrompt('s1', `@${file} go`, cwd);
+    expect(tasks.sessionsOf(plain)).toEqual([]);
+    expect(nameOf('s1')).not.toContain('Login screen');
+  });
+
+  it('links a prompt file dropped with the plain-path key as before', async () => {
+    addSession('s1');
+    await tasks.onPrompt('s1', `${quotePathForShell(path.join(plain, file))} `, '/elsewhere');
+    expect(nameOf('s1')).toBe('002 Login screen');
   });
 });
 

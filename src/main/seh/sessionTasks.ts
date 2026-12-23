@@ -2,6 +2,7 @@ import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { isSehSkill, type SehSkill, type SehSnapshotDto, type SehTaskDto, type SehTaskSessionDto } from '../../shared/sehTasks';
 import { relativeUnder } from '../../shared/revealPath';
+import { leadingReference, resolveReference } from '../../shared/fileReference';
 import { leadingShellPath } from '../../shared/shellQuote';
 import type { Db } from '../db/database';
 import { cutName, firstPromptLine, TASK_NAME_MAX_LENGTH } from '../sessions/sessionName';
@@ -37,7 +38,8 @@ function candidate(prompt: string): { command: { name: string; key: string } } |
   if (line === null) return null;
   const inserted = TRACKER_LINE.exec(line);
   if (inserted !== null) return { line: inserted[1] };
-  const file = leadingShellPath(line);
+  // The forms sehd inserts: an `@` reference (105) or a plain absolute path.
+  const file = leadingReference(line) ?? leadingShellPath(line);
   if (file !== null && file.endsWith('.prompt.md')) return { file };
   const command = COMMAND.exec(line);
   return command === null ? null : { command: { name: command[1], key: command[2] } };
@@ -54,10 +56,16 @@ async function realFile(file: string): Promise<string | null> {
 type ReadSnapshot = (directory: string) => Promise<SehSnapshotDto>;
 
 // The known task a submitted prompt is about: a runit, doit or checkit command on its first line, or the prompt path of a
-// task in the seh directory or in that task's worktree. null for anything else.
-export async function taskOfPrompt(directory: string, prompt: string, read: ReadSnapshot = readSehSnapshot): Promise<PromptTask | null> {
+// task in the seh directory or in that task's worktree. null for anything else. `directory` is the session's; `cwd` is where
+// the harness worked when it took the prompt, the base of a relative reference (null: not reported).
+export async function taskOfPrompt(directory: string, prompt: string, cwd: string | null, read: ReadSnapshot = readSehSnapshot): Promise<PromptTask | null> {
   const found = candidate(prompt);
   if (found === null) return null;
+  let named: string | null = null;
+  if ('file' in found) {
+    named = resolveReference(found.file, cwd);
+    if (named === null) return null;
+  }
   if ('command' in found && !/(runit|doit|checkit)$/.test(found.command.name)) return null;
   const snapshot = await read(directory);
   if (snapshot.state !== 'ok') return null;
@@ -72,7 +80,7 @@ export async function taskOfPrompt(directory: string, prompt: string, read: Read
     const task = tasks.find((t) => isTaskKey(t, key));
     return isSehSkill(skill) && task !== undefined ? { root, task, skill } : null;
   }
-  const file = await realFile(found.file);
+  const file = named === null ? null : await realFile(named);
   if (file === null) return null;
   const places = [{ root, key: null as string | null }, ...(await readSehRepo(root)).worktrees.map((w) => ({ root: w.root, key: w.name }))];
   for (const place of places) {
@@ -136,13 +144,13 @@ export class SessionTasks {
   constructor(private readonly deps: SessionTasksDeps) {}
 
   // A prompt was submitted in a session: a seh command or prompt path of a known task names it and links it to the task;
-  // any other prompt names it as before (021).
-  onPrompt(sessionId: string, prompt: string): Promise<void> {
+  // any other prompt names it as before (021). `cwd`: the directory the harness reported with this prompt.
+  onPrompt(sessionId: string, prompt: string, cwd: string | null = null): Promise<void> {
     if (!this.queues.has(sessionId) && candidate(prompt) === null) {
       if (this.deps.autoName(sessionId, prompt)) this.deps.changed();
       return Promise.resolve();
     }
-    return this.enqueue(sessionId, () => this.handle(sessionId, prompt));
+    return this.enqueue(sessionId, () => this.handle(sessionId, prompt, cwd));
   }
 
   // A session was opened from a task's action: it has the task's name before anything is submitted.
@@ -159,9 +167,9 @@ export class SessionTasks {
     });
   }
 
-  private async handle(sessionId: string, prompt: string): Promise<void> {
+  private async handle(sessionId: string, prompt: string, cwd: string | null): Promise<void> {
     const directory = this.deps.directoryOf(sessionId);
-    const found = directory === null ? null : await taskOfPrompt(directory, prompt, this.deps.snapshot).catch(() => null);
+    const found = directory === null ? null : await taskOfPrompt(directory, prompt, cwd, this.deps.snapshot).catch(() => null);
     const changed = found === null ? this.deps.autoName(sessionId, prompt) : this.apply(sessionId, found);
     if (changed) this.deps.changed();
   }

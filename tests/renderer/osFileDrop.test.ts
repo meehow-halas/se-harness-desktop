@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptsHarnessDrop, FILES_DRAG_TYPE, filePasteText, osFilePaths } from '../../src/renderer/files/filesModel';
-
-describe('filePasteText', () => {
-  it('gives the drop format for the files on the clipboard (no Enter)', () => {
-    expect(filePasteText(['/work/a.ts', '/work/My Docs/b.md'])).toBe("/work/a.ts '/work/My Docs/b.md' ");
-  });
-
-  it('gives null when the clipboard holds no file, so the text route runs', () => {
-    expect(filePasteText([])).toBeNull();
-  });
-});
+import { acceptsHarnessDrop, FILES_DRAG_TYPE, osFilePaths } from '../../src/renderer/files/filesModel';
 
 // 041: which drags the harness pane accepts, and how OS files become paths.
 

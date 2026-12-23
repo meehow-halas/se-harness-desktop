@@ -87,6 +87,7 @@ export const IPC = {
   sessionStoredOutput: 'sessions:stored-output',
   sessionRename: 'sessions:rename',
   sessionInsertCommand: 'sessions:insertCommand',
+  sessionInsertedPathText: 'sessions:inserted-path-text',
   sessionSendNow: 'sessions:send-now',
   sessionVisible: 'sessions:visible',
   sessionThumbnails: 'sessions:thumbnails',
@@ -574,6 +575,9 @@ export interface SessionsApi {
   // still starting, only once its harness is ready for input. False: not inserted (no bracketed paste, not ready in time,
   // or the session ended).
   insertCommand(sessionId: string, text: string, wait: boolean): Promise<boolean>;
+  // The text to insert into the harness input for these absolute paths (105): `@` references for Claude Code and omp, based
+  // on the directory the harness works in now; shell-quoted paths for other harnesses. Inserts nothing itself.
+  insertedPathText(sessionId: string, absolutePaths: string[]): Promise<string>;
   // Pastes the orchestrator's queued wake events now (016 D6). Rejects with the reason when the pane refuses.
   sendNow(sessionId: string): Promise<void>;
   open(sessionId: string, cols: number, rows: number): Promise<void>;

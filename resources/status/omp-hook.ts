@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 // tool_approval_resolved (060): omp emits it when an approval is answered; without it the status stays needs_input until agent_end.
 const OMP_EVENTS = ['agent_start', 'agent_end', 'tool_approval_requested', 'tool_approval_resolved', 'session_shutdown'] as const;
 // Registered below with their own handlers: before_agent_start (021) and input (100) send the prompt text, the events above
-// send no text.
+// send no text. session_start (037) sends only the directory (105).
 
 function send(event: string, data: Record<string, unknown>): void {
   const hook = process.env.SEHD_HOOK;
@@ -48,6 +48,13 @@ function isSubagent(ctx: unknown): boolean {
   const manager = fieldsOf(ctx).sessionManager as { getSessionFile?: () => unknown } | undefined;
   const file = manager?.getSessionFile?.();
   return typeof file === 'string' && existsSync(`${dirname(file)}.jsonl`);
+}
+
+// The directory omp works in (105): sehd bases the file references it inserts on it. A subagent may work elsewhere, so
+// its directory is never sent.
+function directoryOf(ctx: unknown): { cwd?: string } {
+  const { cwd } = fieldsOf(ctx);
+  return typeof cwd === 'string' && !isSubagent(ctx) ? { cwd } : {};
 }
 
 // 037: the branch line. Read from the HEAD file of this checkout's git directory (no git process, node built-ins only).
@@ -153,6 +160,7 @@ export default function sehStatusHook(pi: { on: (event: string, handler: (e: unk
   // 037: one watcher per session, started on session_start; never in a subagent (it shares this process).
   pi.on('session_start', (_e: unknown, ctx?: unknown) => {
     if (isSubagent(ctx)) return;
+    send('session_start', directoryOf(ctx));
     stopBranchWatch?.();
     stopBranchWatch = null;
     const ui = statusUiOf(ctx);
@@ -175,7 +183,7 @@ export default function sehStatusHook(pi: { on: (event: string, handler: (e: unk
     const { text } = fieldsOf(e);
     if (isSubagent(ctx)) return;
     slashTyped = typeof text === 'string' && text.trimStart().startsWith('/');
-    if (slashTyped) send('input', { prompt: text });
+    if (slashTyped) send('input', { prompt: text, ...directoryOf(ctx) });
   });
   // The user's prompt (021 auto name): omp's before_agent_start for a typed prompt (reason 'prompt'). Only the prompt text is
   // sent; a subagent's prompt does not name the session.
@@ -184,7 +192,7 @@ export default function sehStatusHook(pi: { on: (event: string, handler: (e: unk
     if (event.reason !== 'prompt' || typeof event.prompt !== 'string' || isSubagent(ctx)) return;
     const typed = slashTyped;
     slashTyped = false;
-    if (!typed) send('before_agent_start', { prompt: event.prompt });
+    if (!typed) send('before_agent_start', { prompt: event.prompt, ...directoryOf(ctx) });
   });
   for (const event of OMP_EVENTS) {
     pi.on(event, (e: unknown, ctx?: unknown) => {
@@ -201,9 +209,9 @@ export default function sehStatusHook(pi: { on: (event: string, handler: (e: unk
         stopBranchWatch?.();
         stopBranchWatch = null;
       }
-      // Only agent_end carries data (willContinue for the status mapping, usage for 013); the rest send an empty object.
+      // agent_end adds willContinue (status mapping) and usage (013) to the directory every event carries.
       const data = event === 'agent_end' ? { willContinue: fieldsOf(e).willContinue ?? null, usage } : {};
-      send(event, data);
+      send(event, { ...data, ...directoryOf(ctx) });
       if (event === 'agent_end') usage = [];
     });
   }

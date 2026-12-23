@@ -79,7 +79,7 @@ The side pane of a session, workspace or project has a **Tasks** tab when `harne
 - A task with its own seh worktree is read from the worktree and marked **worktree**.
 - A selected task shows **Spec**, **Prompt**, **Log** and, when `docs/tests/<key>.test.md` exists, **Tests**. Review notes work as in Files.
 - **Run it**, **Do it** and **Check it** put `/_runit`, `/_doit` or `/_checkit` with the task key into the harness input; you press Enter. See [Task actions](#task-actions).
-- **Insert prompt** (open session only) puts the path of the prompt file into the harness input, without sending it.
+- **Insert prompt** (open session only) puts a reference to the prompt file into the harness input, without sending it: `@docs/prompt/<key>.prompt.md` in Claude Code and omp, which attach the file when you send it. See [How a file is inserted](files.md#how-a-file-is-inserted).
 - A task bound to Jira or Azure DevOps shows a link to the item. Text or status kept only there is marked so; the app does not call the tracker.
 
 In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a task inserts its prompt, Shift+F10 opens the row menu.
@@ -97,7 +97,7 @@ In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a
 - In an open session the command goes into that session. In a workspace or project pane it opens a new session and is inserted once the harness is ready (up to 60 seconds). With several workspaces in the same seh project you choose one.
 - A disabled action says why under the row: an unfinished `depends` entry, a missing design section (`ui: true` with the Designer on), no prompt file, or an ended session. seh checks its own rules again when the command runs.
 - The app uses `seh.generatedPrefix` for the skill names.
-- A session is named after the task when the command is submitted, for example **Run 100 Login screen**; a new session opened from an action has the name at once. The last command wins. A name you gave is never replaced. Submitting the inserted prompt path names a session that still has its default name.
+- A session is named after the task when the command is submitted, for example **Run 100 Login screen**; a new session opened from an action has the name at once. The last command wins. A name you gave is never replaced. Submitting the inserted prompt reference names a session that still has its default name; a plain path to the prompt file does too.
 - **Sessions: N** counts the open sessions that worked on the task and goes to them.
 - The command is inserted only when the harness accepts pasted text; otherwise a message shows the command so you can type it. tmux 3.4 cannot report this, so there the app inserts only into Claude Code, Cursor and omp sessions that have started.
 - omp loads skills only from the directory it starts in. In a workspace set to a subdirectory of the project the command is inserted and names the session, but omp does not find the skill; Claude Code does.

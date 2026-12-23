@@ -8,7 +8,7 @@ import '@xterm/xterm/css/xterm.css';
 import { chordFor, copyHintText, enterSequenceFor, isMacPlatform } from './chords';
 import { matchShortcut, platformOf } from '../../shared/shortcuts';
 import { decodeOsc52 } from './osc52';
-import { filePasteText } from '../files/filesModel';
+import { harnessPathText } from '../files/harnessPaths';
 import { followTheme, terminalLook, terminalTheme } from './terminalTheme';
 import { Banner } from '../ui/Banner';
 import { SkeletonRows } from '../ui/Skeleton';
@@ -265,11 +265,15 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       }
       // A failed file-list read falls back to text: a text-only clipboard must still paste (041 D6, D7).
       clipboard.readFilePaths().then(
-        (paths) => {
+        async (paths) => {
           if (!active) return;
-          const filesText = filePasteText(paths);
-          if (filesText !== null) term.paste(filesText);
-          else pasteClipboardText();
+          if (paths.length === 0) {
+            pasteClipboardText();
+            return;
+          }
+          const text = await harnessPathText(sessionId, paths);
+          // The view may have closed or moved to another session meanwhile (105).
+          if (active) term.paste(text);
         },
         () => {
           if (active) pasteClipboardText();
