@@ -19,6 +19,7 @@ Open the list with **Cmd+/** (Linux: **Ctrl+Shift+/**), or **Help > Keyboard Sho
 | Search in terminal | Cmd+F |
 | Focus session bar | Cmd+Shift+B |
 | Switch between session and shell | Cmd+J, Cmd+T or Cmd+Shift+T (Linux: Ctrl+Shift+T only) |
+| Switch between session and tasks (seh projects) | Cmd+Shift+X (Linux: Ctrl+Shift+X) |
 | Switch focus between session and side pane | Cmd+` (macOS) / Ctrl+` (Linux) |
 | Zoom in / Zoom out / Reset zoom to 100% | Cmd+= / Cmd+- / Cmd+0 |
 | Copy / Paste (terminal) | Cmd+C / Cmd+V |
@@ -54,6 +55,7 @@ A disabled item's key does nothing. A key for an action that asks for confirmati
 - With an empty field the palette lists **Needs input**, **This session** (actions for the open session), **Recent sessions** and **Actions**. Without an open session there is no **This session** group. Workspaces and projects appear once you type.
 - Typed results are grouped: **Needs input**, **Sessions**, **Worktrees**, **Workspaces**, **Projects**, **Actions**, and **Archived sessions** (always last). The group with the best match comes first.
 - Search matches names, context and status words.
+- **Browse tasks** is listed when its target is in a seh project; see [Working with SE Harness](se-harness.md#tasks-tab).
 - Only actions that can run now are listed. **Archive session** appears only when you type. **Quit SE Harness** is not listed on macOS; use the menu bar there.
 - Next / previous session, next session needing input, zoom and Back to canvas are not in the palette: use their shortcuts.
 - **Worktrees**: in an open session whose repository has two or more worktrees, type a branch or folder name and press Enter. Files, Changes and the side-pane Terminal then show that worktree; the session and its running shell stay as they are. **shown** marks the worktree Files and Changes show, **current** the session's own one. From a hidden pane, Worktrees or Artifacts, the pane opens on Changes.

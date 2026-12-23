@@ -22,6 +22,7 @@ export type ShortcutAction =
   | 'changes'
   | 'worktrees'
   | 'artifacts'
+  | 'tasks'
   | 'switchFocus'
   // 060: a palette action without a chord: shows the review notes footer.
   | 'showReviewNotes'
@@ -75,6 +76,8 @@ export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
   { action: 'worktrees', code: 'KeyG', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   // 075: Cmd+Shift+A on macOS, Ctrl+Shift+A on Linux. The side pane's Artifacts kind.
   { action: 'artifacts', code: 'KeyA', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
+  // 099: Cmd+Shift+X on macOS, Ctrl+Shift+X on Linux. The side pane's Tasks kind (seh projects).
+  { action: 'tasks', code: 'KeyX', mod: { mac: 'meta', linux: 'ctrl' }, shift: CMD_OR_CTRL_SHIFT },
   // 033: Cmd+` on macOS, Ctrl+` on Linux. Moves focus between the harness and the side pane.
   { action: 'switchFocus', code: 'Backquote', mod: { mac: 'meta', linux: 'ctrl' }, shift: { mac: 'no', linux: 'no' } },
   // 038 R7: Cmd+D on macOS (Ctrl+D is EOF for the harness). Full view ⇄ split view.
@@ -242,6 +245,7 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
         row('Switch between session and changes', chordsFor('changes', platform)),
         row('Switch between session and worktrees', chordsFor('worktrees', platform)),
         row('Switch between session and artifacts', chordsFor('artifacts', platform)),
+        row('Switch between session and tasks', chordsFor('tasks', platform)),
         row('Switch focus between session and side pane', chordsFor('switchFocus', platform)),
         row('Toggle side-pane mode', chordsFor('toggleSidePaneMode', platform)),
         row('Copy', [copy]),
@@ -280,7 +284,7 @@ export function menuCommandFor(action: ShortcutAction): string {
 export function parseMenuCommand(command: string): { action: ShortcutAction } | null {
   const known: readonly ShortcutAction[] = [
     'shortcutList', 'palette', 'newSession', 'backToCanvas', 'archiveSession', 'nextSession', 'previousSession',
-    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'files', 'changes', 'worktrees', 'artifacts', 'switchFocus', 'toggleSidePaneMode', 'zoomIn', 'zoomOut', 'zoomReset',
+    'nextNeedsInput', 'settings', 'search', 'focusBar', 'toggleShell', 'files', 'changes', 'worktrees', 'artifacts', 'tasks', 'switchFocus', 'toggleSidePaneMode', 'zoomIn', 'zoomOut', 'zoomReset',
   ];
   const action = known.find((k) => k === command);
   return action === undefined ? null : { action };
@@ -314,6 +318,7 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
     case 'toggleShell':
     case 'files':
     case 'artifacts':
+    case 'tasks':
       return state.sessionOpen || state.paneOpen === true || state.canvasShell === true;
     case 'changes':
     case 'worktrees':

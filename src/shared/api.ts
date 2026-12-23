@@ -1,6 +1,7 @@
 import type { ChangeActionResultDto, ChangeDiffDto, ChangesSnapshotDto } from './changes';
 import type { WorktreesSnapshotDto } from './worktrees';
 import type { ArtifactsApi } from './artifacts';
+import type { SehTasksApi } from './sehTasks';
 import type { MenuStateDto } from './shortcuts';
 // Shared between main, preload and renderer. Channel names and the bridge shape live here only.
 
@@ -114,6 +115,13 @@ export const IPC = {
   artifactsExport: 'artifacts:export',
   artifactsExportOwner: 'artifacts:exportOwner',
   artifactsExportCounts: 'artifacts:exportCounts',
+  // The seh Tasks pane (099), read-only; `sehTasksChanged` carries { scopeKey }.
+  sehTasksHas: 'seh-tasks:has',
+  sehTasksList: 'seh-tasks:list',
+  sehTasksReadDoc: 'seh-tasks:readDoc',
+  sehTasksWatch: 'seh-tasks:watch',
+  sehTasksUnwatch: 'seh-tasks:unwatch',
+  sehTasksChanged: 'seh-tasks:changed',
   // The session open in the viewport and window focus, reported by the window (011 Visible rule).
   sessionsVisibility: 'sessions:visibility',
   clipboardWrite: 'clipboard:write',
@@ -306,6 +314,7 @@ export interface SehApi {
   openShells: OpenShellsApi;
   files: FilesApi;
   artifacts: ArtifactsApi;
+  tasks: SehTasksApi;
   changes: ChangesApi;
   worktrees: WorktreesApi;
 }

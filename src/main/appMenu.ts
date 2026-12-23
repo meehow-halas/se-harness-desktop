@@ -62,6 +62,7 @@ export function appMenuTemplate(send: (command: string) => void, state: MenuStat
         item('Browse Changes', 'changes'),
         item('Browse Worktrees', 'worktrees'),
         item('Browse Artifacts', 'artifacts'),
+        item('Browse Tasks', 'tasks'),
         item('Switch Focus Between Session and Side Pane', 'switchFocus'),
         item('Toggle Side Pane Mode', 'toggleSidePaneMode'),
       ],

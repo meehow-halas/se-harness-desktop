@@ -1,3 +1,4 @@
+import type { SehTasksChangedEvent } from '../shared/sehTasks';
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { QuitChoice, QuitRequest } from '../shared/lifecycle';
 import {
@@ -131,6 +132,18 @@ const api: SehApi = {
   },
   worktrees: {
     list: (scope: ShellScopeDto) => ipcRenderer.invoke(IPC.worktreesList, scope),
+  },
+  tasks: {
+    has: (scope) => ipcRenderer.invoke(IPC.sehTasksHas, scope),
+    list: (scope) => ipcRenderer.invoke(IPC.sehTasksList, scope),
+    readDoc: (scope, absolutePath) => ipcRenderer.invoke(IPC.sehTasksReadDoc, scope, absolutePath),
+    watch: (scope) => ipcRenderer.invoke(IPC.sehTasksWatch, scope),
+    unwatch: (scope) => ipcRenderer.invoke(IPC.sehTasksUnwatch, scope),
+    onChanged: (listener) => {
+      const wrapped = (_event: IpcRendererEvent, payload: SehTasksChangedEvent): void => listener(payload);
+      ipcRenderer.on(IPC.sehTasksChanged, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sehTasksChanged, wrapped);
+    },
   },
   artifacts: {
     tree: (scope) => ipcRenderer.invoke(IPC.artifactsTree, scope),

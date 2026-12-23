@@ -8,6 +8,10 @@
 
 ## [0.25.0] - 2026-12-22
 
+### Added
+
+- 099-feature-tasks-tab-for-seh-projects (2026-12-23): Side pane Tasks tab for seh projects: task list by status, spec/prompt/log/tests preview, insert prompt, Cmd+Shift+X / Ctrl+Shift+X and a Browse tasks palette action.
+
 ### Changed
 
 - 098-feature-cmd-t-terminal-shortcut (2026-12-23): On macOS, Cmd+T now shows, focuses or hides the Terminal, like Cmd+J and Cmd+Shift+T; Linux is unchanged.
