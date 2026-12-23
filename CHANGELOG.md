@@ -26,6 +26,7 @@
 ### Fixed
 
 - Thumbnails: a tile no longer keeps a stale (or blank) thumbnail when the pane prints more output in the same second as the capture.
+- bug-empty-card-over-side-pane (2026-12-23): The "No workspaces in this project" card no longer lies over an open project pane (Terminal, Files, Artifacts).
 
 ## [0.23.0] - 2026-12-21
 
