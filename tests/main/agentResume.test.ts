@@ -224,6 +224,26 @@ describe('resume', () => {
     expect(resumed.killRequested).toBe(false);
   });
 
+  // 094: fullscreen for every Claude Code start and resume, over a profile's own value; other harnesses get nothing.
+  it.each([
+    ['claude-code', '1'],
+    ['omp', '0'],
+  ])('a %s session starts and resumes with CLAUDE_CODE_NO_FLICKER=%s', async (builtIn, expected) => {
+    const envFile = path.join(dir, 'flicker');
+    writeStub([
+      `printf '%s' "$CLAUDE_CODE_NO_FLICKER" > "${envFile}.tmp"; mv "${envFile}.tmp" "${envFile}"`,
+      ': > "$STUB_ARGV"',
+      'exit 0',
+    ]);
+    fs.rmSync(envFile, { force: true });
+    const { svc } = makeService({ builtIn, detectedVersion: '19.4.2', env: { STUB_ARGV: argvFile, CLAUDE_CODE_NO_FLICKER: '0' } });
+    const s = await startEnded(svc);
+    expect(await waitFor(async () => fs.existsSync(envFile) && fs.readFileSync(envFile, 'utf8'))).toBe(expected);
+    fs.rmSync(envFile, { force: true });
+    await svc.resume(s.id, { cols: 100, rows: 30 });
+    expect(await waitFor(async () => fs.existsSync(envFile) && fs.readFileSync(envFile, 'utf8'))).toBe(expected);
+  });
+
   it('runs in the session directory when it has one', async () => {
     const other = fs.mkdtempSync(path.join(dir, 'sess-'));
     const { svc } = makeService();

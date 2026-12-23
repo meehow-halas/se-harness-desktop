@@ -1,7 +1,7 @@
 ---
 id: 094-feature-tool-activity-setting-for-claude-code-sessions
 title: Tool activity setting for Claude Code sessions, always in fullscreen
-status: todo
+status: done
 type: feature
 depends: []
 relates: [088-feature-tool-activity-setting-for-omp-sessions, 009-claude-code-and-omp-status-adapters, 036-resume-coding-agent-sessions-after-reboot, 037-live-git-branch-status-line-in-omp-and-claude-code-sessions, 014-session-archive]
@@ -89,7 +89,7 @@ Out of scope: Cursor sessions, per-session or per-profile values, a switch for f
   - omp, Hidden: "No tool rows; thinking is hidden. Ctrl+O does not show tool rows; Ctrl+T shows thinking." / "Sets: `display.toolActivity: hidden`, `hideThinkingBlock: true`."
   - Claude Code, Detailed: "Your own view settings apply, including a saved `/focus`." / "Sets: no `viewMode`."
   - Claude Code, Concise (default): "Normal view with shortened tool output, also if you saved `/focus` or `verbose`. Ctrl+O opens the full transcript and back." / "Sets: `viewMode: \"default\"`."
-  - Claude Code, Hidden: "Focus view: your last prompt, a one-line summary of tool calls with edit counts, and the final response. Ctrl+O opens the full transcript and back." / "Sets: `viewMode: \"focus\"`."
+  - Claude Code, Hidden: "Focus view: each prompt, a one-line summary of tool calls with edit counts, and the final response. Ctrl+O opens the full transcript and back." / "Sets: `viewMode: \"focus\"`."
   - Under the Claude Code list: "Claude Code sessions run fullscreen with every value: the app sets `CLAUDE_CODE_NO_FLICKER=1`. Claude Code's own screen reader mode (not the Terminal card's setting) and `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` keep the classic renderer."
   - End of card: "This setting does not affect Cursor Agent sessions."
 - **Live check wins.** The Claude Code behaviour and shortcut sentences come from Claude Code's documentation, not from the app. The live check records what it observed in the task's feature log. Where that differs, the card shows the observed text and this section is updated to it.

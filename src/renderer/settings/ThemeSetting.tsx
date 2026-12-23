@@ -8,11 +8,12 @@ export const THEME_SAVE_ERROR = 'Could not save this setting. Try again.';
 
 const LABEL: Record<ThemeChoice, string> = { system: 'System', light: 'Light', dark: 'Dark' };
 
-export function ThemeReadError({ reason, onRetry }: { reason: string; onRetry(): void }) {
+// `retryLabel` names the button where one card can show more than one of these (094).
+export function ThemeReadError({ reason, onRetry, retryLabel }: { reason: string; onRetry(): void; retryLabel?: string }) {
   return (
     <Banner tone="error" role="alert">
       <p>{`Could not read this setting. ${reason}`}</p>
-      <Button type="button" onPress={onRetry}>
+      <Button type="button" onPress={onRetry} aria-label={retryLabel}>
         Retry
       </Button>
     </Banner>

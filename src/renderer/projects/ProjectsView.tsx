@@ -553,7 +553,7 @@ export function ProjectsView() {
   const [dragPct, setDragPct] = useState<number | null>(null);
   // Opening a session unmounts the canvas; a focus request left from before must not be replayed on return (020).
   useClearFocusRequestOnOpen(openSession?.id ?? null, setFocusRequest);
-  // Screen reader mode (006 D11): the OS report or the Settings > General toggle. Off if neither can be read.
+  // Screen reader mode (006 D11): the OS report or the Settings > Sessions toggle. Off if neither can be read.
   const [screenReaderMode, setScreenReaderMode] = useState(false);
   useEffect(() => {
     let cancelled = false;
