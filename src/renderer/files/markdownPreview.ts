@@ -3,8 +3,10 @@
 
 import DOMPurify from 'dompurify';
 import MarkdownIt from 'markdown-it';
+import { highlightAs } from './codeHighlight';
 
-const markdown = new MarkdownIt({ html: false, linkify: false, typographer: false });
+// A fence with a known language gets token classes; no language or an unknown one stays plain text. The source view reads its blocks from the same parser.
+export const markdown = new MarkdownIt({ html: false, linkify: false, typographer: false, highlight: highlightAs });
 
 markdown.renderer.rules.image = (tokens, index) => {
   const alt = tokens[index].content;
@@ -32,15 +34,20 @@ markdown.renderer.renderToken = (tokens, index, options) => {
 // for the Markdown parse, so the line numbers of the rest (review notes) do not move.
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?=\r?\n|$)/;
 
+// The leading YAML block with its `---` lines ('' when there is none) and the text after it.
+export function splitFrontMatter(source: string): { block: string; rest: string } {
+  const block = FRONTMATTER.exec(source)?.[0] ?? '';
+  return { block, rest: source.slice(block.length) };
+}
+
 export function renderMarkdown(source: string): string {
-  const match = FRONTMATTER.exec(source);
+  const { block, rest } = splitFrontMatter(source);
   let head = '';
   let body = source;
-  if (match !== null) {
-    const block = match[0];
+  if (block !== '') {
     const inner = block.slice(block.indexOf('\n') + 1, block.lastIndexOf('\n'));
-    head = `<pre class="md-frontmatter">${markdown.utils.escapeHtml(inner.replace(/\r/g, ''))}</pre>`;
-    body = '\n'.repeat(block.split('\n').length - 1) + source.slice(block.length);
+    head = `<pre class="md-frontmatter">${highlightAs(inner.replace(/\r/g, ''), 'yaml')}</pre>`;
+    body = '\n'.repeat(block.split('\n').length - 1) + rest;
   }
   return DOMPurify.sanitize(head + markdown.render(body), {
     FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'img', 'form', 'input', 'svg', 'math'],

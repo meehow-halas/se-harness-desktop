@@ -10,6 +10,7 @@ import type { ComposerState, ReviewNotesApi } from '../../src/renderer/notes/use
 import { EMPTY_NOTES_STATE, type NotesState } from '../../src/shared/reviewNotes';
 import { artifactBlockRef } from '../../src/shared/artifactNotes';
 import type { ArtifactTreeDto } from '../../src/shared/artifacts';
+import { textPoint } from '../fixtures/domText';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -113,13 +114,32 @@ describe('artifact review notes in the preview (077)', () => {
     await act(async () => {
       (host.querySelector('button[aria-label="Source"]') as HTMLElement).click();
     });
-    const pre = host.querySelector('.files-preview__text')?.firstChild as Node;
+    const pre = host.querySelector('.files-preview__text') as HTMLElement;
     region().focus();
-    selectBetween(pre, TEXT.indexOf('first') + 2, pre, TEXT.indexOf('continues') + 3);
+    selectBetween(...textPoint(pre, TEXT.indexOf('first') + 2), ...textPoint(pre, TEXT.indexOf('continues') + 3));
     await press();
     const ref = (setComposer.mock.calls[0][0] as ComposerState).refs[0];
     expect(ref).toMatchObject({ kind: 'lines', startLine: 3, endLine: 4 });
     expect(ref.quote.map((q) => q.text)).toEqual(['first paragraph', 'continues here']);
+  });
+
+  it('Source view: coloured, with the text unchanged, and a selection across coloured spans gives its lines (103)', async () => {
+    const source = '---\nid: one\ntitle: Two\n---\n\n# Plan\n\n- **bold** `code`\nend\n';
+    const { api, setComposer } = notesApi();
+    await mount(source, api);
+    await act(async () => {
+      (host.querySelector('button[aria-label="Source"]') as HTMLElement).click();
+    });
+    const pre = host.querySelector('.files-preview__text') as HTMLElement;
+    expect(pre.textContent).toBe(source);
+    expect(pre.querySelector('.hljs-section')?.textContent).toContain('# Plan');
+    expect(pre.querySelector('.hljs-attr')?.textContent).toBe('id:');
+    region().focus();
+    selectBetween(...textPoint(pre, source.indexOf('Two') + 1), ...textPoint(pre, source.indexOf('code') + 2));
+    await press();
+    const ref = (setComposer.mock.calls[0][0] as ComposerState).refs[0];
+    expect(ref).toMatchObject({ kind: 'lines', startLine: 3, endLine: 8 });
+    expect(ref.quote.map((q) => q.text)).toEqual(source.split('\n').slice(2, 8));
   });
 
   it('no selection with focus in the region gives a whole-artifact note', async () => {

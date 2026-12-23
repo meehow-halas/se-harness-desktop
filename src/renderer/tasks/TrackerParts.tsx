@@ -1,6 +1,7 @@
-import { useState, type ReactNode, type Ref } from 'react';
+import { useMemo, useState, type ReactNode, type Ref } from 'react';
 import type { SehDocKind, SehTaskTrackerDto, SehTrackerFailure, SehTrackerReadDto } from '../../shared/sehTasks';
 import { renderMarkdown } from '../files/markdownPreview';
+import { highlightMarkdownSource } from '../files/markdownSource';
 import { STRINGS } from '../projects/strings';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
@@ -8,7 +9,8 @@ import { SkeletonRows } from '../ui/Skeleton';
 import { TabPanelBox, Tabs } from '../ui/Tabs';
 import { failureText, readTime, TRACKER_PARTS, type TrackerPart } from './trackerModel';
 
-// Tracker content in the Tasks pane (101). Tracker text is untrusted: it goes through the Markdown preview's renderer.
+// Tracker content in the Tasks pane (101). Tracker text is untrusted: it goes through the Markdown preview's renderer, or
+// the source highlighter, which escapes it.
 
 export function FailureBanner({ failure, tracker, itemKey, alert, onRetry }: { failure: SehTrackerFailure; tracker: string; itemKey: string; alert: boolean; onRetry(): void }) {
   return (
@@ -24,6 +26,7 @@ export function FailureBanner({ failure, tracker, itemKey, alert, onRetry }: { f
 
 export function TrackerDocument({ text, readAt, tracker }: { text: string; readAt: string | null; tracker: string }) {
   const [formatted, setFormatted] = useState(true);
+  const html = useMemo(() => (formatted ? renderMarkdown(text) : highlightMarkdownSource(text)), [formatted, text]);
   const view = (value: boolean, label: string) => (
     <Button type="button" className="files-preview__switch-btn" aria-pressed={formatted === value ? 'true' : 'false'} data-pressed-state={String(formatted === value)} onPress={() => setFormatted(value)}>
       {label}
@@ -40,11 +43,11 @@ export function TrackerDocument({ text, readAt, tracker }: { text: string; readA
       </div>
       {formatted ? (
         <div className="files-preview__content files-preview__markdown" tabIndex={0}>
-          <div className="files-preview__markdown-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />
+          <div className="files-preview__markdown-body" dangerouslySetInnerHTML={{ __html: html }} />
         </div>
       ) : (
         <div className="files-preview__content" tabIndex={0}>
-          <pre className="files-preview__text">{text}</pre>
+          <pre className="files-preview__text" dangerouslySetInnerHTML={{ __html: html }} />
         </div>
       )}
     </div>

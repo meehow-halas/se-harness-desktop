@@ -8,6 +8,7 @@ import { STRINGS } from '../../src/renderer/projects/strings';
 import type { FileEntryDto, ShellScopeDto } from '../../src/shared/api';
 import { sourceLinesRef } from '../../src/shared/filesReviewNotes';
 import { EMPTY_NOTES_STATE, type ReviewNote } from '../../src/shared/reviewNotes';
+import { textPoint } from '../fixtures/domText';
 
 // DOM test (059 phase 3): the jump from the shared list. A deleted file and an outside path never open; several places
 // open the menu of places.
@@ -443,11 +444,11 @@ describe('Files marker hover highlight (060)', () => {
       });
     }
     // A text selection is active (the case the report names).
-    const pre = container.querySelector<HTMLElement>('.files-preview__text')?.firstChild;
+    const pre = container.querySelector<HTMLElement>('.files-preview__text');
     if (pre !== undefined && pre !== null) {
       const sel = document.createRange();
-      sel.setStart(pre, 0);
-      sel.setEnd(pre, 3);
+      sel.setStart(...textPoint(pre, 0));
+      sel.setEnd(...textPoint(pre, 3));
       window.getSelection()?.removeAllRanges();
       window.getSelection()?.addRange(sel);
     }
