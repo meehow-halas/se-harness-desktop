@@ -12,6 +12,7 @@ export type WorkspaceAction = 'newSession' | 'shell' | 'files' | 'artifacts' | '
 function shellItem(run: () => void, shellDisabled: boolean, platform?: ShortcutPlatform): MenuItem {
   return {
     key: 'shell',
+    menuKey: 'S',
     label: STRINGS.shell.open,
     disabled: shellDisabled,
     hint: shellDisabled ? STRINGS.shell.noDirectory : undefined,
@@ -24,6 +25,7 @@ function shellItem(run: () => void, shellDisabled: boolean, platform?: ShortcutP
 function filesItem(run: () => void, filesDisabled: boolean, platform?: ShortcutPlatform): MenuItem {
   return {
     key: 'files',
+    menuKey: 'F',
     label: STRINGS.files.browse,
     disabled: filesDisabled,
     hint: filesDisabled ? STRINGS.files.noDirectory : undefined,
@@ -45,8 +47,8 @@ function artifactsItem(run: () => void, platform?: ShortcutPlatform): MenuItem {
 
 export function projectMenuItems(run: (action: ProjectAction) => void, shellDisabled = false, platform?: ShortcutPlatform): MenuItem[] {
   return [
-    { key: 'newWorkspace', label: 'New workspace', onSelect: () => run('newWorkspace') },
-    { key: 'edit', label: 'Edit…', onSelect: () => run('edit') },
+    { key: 'newWorkspace', menuKey: 'N', label: 'New workspace', onSelect: () => run('newWorkspace') },
+    { key: 'edit', menuKey: 'E', label: 'Edit…', onSelect: () => run('edit') },
     { key: 'details', label: 'Project details', onSelect: () => run('details') },
     shellItem(() => run('shell'), shellDisabled, platform),
     filesItem(() => run('files'), shellDisabled, platform),
@@ -59,11 +61,11 @@ export function projectMenuItems(run: (action: ProjectAction) => void, shellDisa
 
 export function workspaceMenuItems(run: (action: WorkspaceAction) => void, shellDisabled = false, platform?: ShortcutPlatform): MenuItem[] {
   return [
-    { key: 'newSession', label: 'New session…', onSelect: () => run('newSession') },
+    { key: 'newSession', menuKey: 'N', label: 'New session…', onSelect: () => run('newSession') },
     shellItem(() => run('shell'), shellDisabled, platform),
     filesItem(() => run('files'), shellDisabled, platform),
     artifactsItem(() => run('artifacts'), platform),
-    { key: 'edit', label: 'Edit…', onSelect: () => run('edit') },
+    { key: 'edit', menuKey: 'E', label: 'Edit…', onSelect: () => run('edit') },
     { key: 'position', label: 'Position and size…', onSelect: () => run('position') },
     { key: 'delete', label: 'Delete workspace…', danger: true, separatorBefore: true, onSelect: () => run('delete') },
   ];

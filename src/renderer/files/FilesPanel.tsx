@@ -588,8 +588,8 @@ function FilesPanelBody({
   }
 
   const menuItems: MenuItem[] = [
-    { key: 'terminal', label: STRINGS.files.openInTerminal, onSelect: openTerminalFocused },
-    ...(session ? [{ key: 'insert', label: STRINGS.files.insert, onSelect: insertFocused }] : []),
+    { key: 'terminal', menuKey: 'T', label: STRINGS.files.openInTerminal, onSelect: openTerminalFocused },
+    ...(session ? [{ key: 'insert', menuKey: 'I' as const, label: STRINGS.files.insert, onSelect: insertFocused }] : []),
   ];
   const focusable = (path: string) => focusPath === path || (focusPath === null && path === entryRows[0]?.entry.path);
 

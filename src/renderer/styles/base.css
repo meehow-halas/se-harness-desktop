@@ -576,6 +576,59 @@ legend {
   font: var(--text-caption);
 }
 
+/* 097: the wrapper that takes the menu keys adds no box. */
+.menu__capture {
+  display: contents;
+}
+
+/* Menus with single-key actions: label and reason at the left, then the global chord, then one column of keycaps that
+   items without a key reserve too. */
+.menu__items--keys .menu__item {
+  --keycap-width: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto var(--keycap-width);
+  align-content: center;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+
+.menu__items--keys .menu__item > :not(.menu__chord, .menu__key) {
+  grid-column: 1;
+}
+
+.menu__items--keys .menu__detail:not(.menu__chord) {
+  white-space: normal;
+}
+
+.menu__items--keys .menu__chord {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.menu__key {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  box-sizing: border-box;
+  width: var(--keycap-width);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-chip);
+  color: var(--color-fg);
+  font: var(--text-caption);
+  font-family: var(--font-mono);
+  text-align: center;
+}
+
+/* A soft-disabled item reads as disabled, focused or not. */
+.menu__items--keys .menu__item.is-disabled {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.menu__item.is-disabled .menu__key {
+  border-color: var(--color-border);
+  color: var(--color-muted);
+}
+
 .menu__separator {
   margin: var(--space-1) 0;
   border: 0;

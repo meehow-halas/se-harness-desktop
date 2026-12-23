@@ -189,7 +189,7 @@ export function HarnessRow({
       <RowMenu
         label={`Actions for ${profile.name}`}
         items={[
-          { key: 'edit', label: 'Edit', ariaLabel: `Edit ${profile.name}`, onSelect: () => onEdit(opener()) },
+          { key: 'edit', menuKey: 'E', label: 'Edit', ariaLabel: `Edit ${profile.name}`, onSelect: () => onEdit(opener()) },
           ...(profile.isDefault ? [] : [{ key: 'default', label: 'Set as default', ariaLabel: `Set ${profile.name} as default`, onSelect: onSetDefault }]),
           { key: 'delete', label: 'Delete', ariaLabel: `Delete ${profile.name}`, danger: true, separatorBefore: true, onSelect: () => onDelete(opener()) },
         ]}

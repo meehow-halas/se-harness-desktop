@@ -1,5 +1,5 @@
 import type { SessionDto, SessionStatusDto } from '../../shared/api';
-import type { MenuItem } from '../ui/Menu';
+import type { MenuItem, MenuKey } from '../ui/Menu';
 import { STRINGS } from '../projects/strings';
 import { SEND_NOW_LABEL } from './orchestrationView';
 
@@ -61,6 +61,9 @@ const LABEL: Record<SessionTileAction, string> = {
   resume: 'Resume',
 };
 
+// Single-key actions (097): only the frequent ones; an action not offered simply has no key.
+const MENU_KEY: Partial<Record<SessionTileAction, MenuKey>> = { rename: 'R', search: 'F', shell: 'S', delete: 'A' };
+
 // `chords`: the chord to show per action, only where it does the same thing here (018): the open view's Search history.
 export function sessionMenuItems(
   actions: readonly SessionTileAction[],
@@ -72,6 +75,7 @@ export function sessionMenuItems(
     key: action,
     label: LABEL[action],
     shortcut: chords[action],
+    menuKey: MENU_KEY[action],
     disabled: action === 'shell' && shellDisabled,
     hint: action === 'shell' && shellDisabled ? STRINGS.shell.noDirectory : undefined,
     // Archive is reversible (048): not destructive-styled; it stays last, after a separator.
