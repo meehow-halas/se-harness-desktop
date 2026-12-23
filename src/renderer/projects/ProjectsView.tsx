@@ -23,6 +23,8 @@ import { SidePane } from '../shells/SidePane';
 import { shellButtonLabel, shellButtonTooltip } from '../shells/sidePaneHints';
 import { FilesPanel } from '../files/FilesPanel';
 import { ArtifactsPanel } from '../artifacts/ArtifactsPanel';
+import { TasksPanel } from '../tasks/TasksPanel';
+import { useSehTasks } from '../tasks/useSehTasks';
 import { ARTIFACT_DRAG_TYPE, parseDraggedRefs, referenceText } from '../../shared/artifacts';
 import { SessionChangesPane } from '../notes/SessionChangesPane';
 import { focusChangesList } from '../changes/listFocus';
@@ -63,7 +65,7 @@ import {
 } from '../shells/sessionLayout';
 import type { ShellScopeDto } from '../../shared/api';
 import type { RevealRequest } from '../../shared/revealPath';
-import type { NoteRef } from '../../shared/reviewNotes';
+import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
 import { hasShellDirectory, shellDirectoryOf, type ShellDirectoryRows } from '../shells/shellDirectory';
 import { sameDirectory, takenOverLayout } from '../shells/takeover';
 import { copyExpansion } from '../worktrees/viewState';
@@ -151,20 +153,32 @@ function worktreeChoice(entry: { current: boolean; path: string }): string | nul
 const SESSION_PANE_KINDS: readonly PaneKind[] = ['shell', 'changes', 'files', 'worktrees', 'artifacts'];
 // A workspace or project pane: Terminal | Files | Artifacts (075).
 const SCOPE_PANE_KINDS: readonly PaneKind[] = ['shell', 'files', 'artifacts'];
+// Tasks (099) is the last tab, only where the view's directory is a seh directory; while that is not known yet, only
+// for a pane already on Tasks.
+function withTasks(kinds: readonly PaneKind[], seh: boolean | null, kind: PaneKind | undefined): readonly PaneKind[] {
+  return seh === true || (seh === null && kind === 'tasks') ? [...kinds, 'tasks'] : kinds;
+}
+function shownKind(kind: PaneKind, seh: boolean | null): PaneKind {
+  return kind === 'tasks' && seh === false ? 'shell' : kind;
+}
 // The pane's name in announcements and focus texts.
 function paneName(kind: PaneKind): string {
+  if (kind === 'tasks') return STRINGS.tasks.title;
   if (kind === 'artifacts') return STRINGS.artifacts.title;
   if (kind === 'changes') return STRINGS.changes.title;
   if (kind === 'worktrees') return STRINGS.worktrees.title;
   return kind === 'files' ? STRINGS.files.title : STRINGS.shell.title;
 }
 function paneHideLabel(kind: PaneKind): string {
+  if (kind === 'tasks') return STRINGS.tasks.hide;
   if (kind === 'artifacts') return STRINGS.artifacts.hide;
   if (kind === 'changes') return STRINGS.changes.hide;
   if (kind === 'worktrees') return STRINGS.worktrees.hide;
   return kind === 'files' ? STRINGS.files.hide : STRINGS.shell.hide;
 }
 const HINT_KEY = 'keyboard.hintSeen';
+// What the Tasks chord focuses (099): the selected row, else the first one, else the search field or the state's button.
+const TASKS_FOCUS = '.tasks-list [role="treeitem"][tabindex="0"], .tasks-panel--no-rows input, .tasks-panel__state button';
 
 const NEEDS_INPUT_SOURCE: NeedsInputSource = {
   listWorkspaces: (projectId) => window.seh.projects.listWorkspaces(projectId),
@@ -483,6 +497,12 @@ export function ProjectsView() {
   const [shellView, setShellView] = useState<{ scope: ShellScopeDto; name: string; kind: PaneKind } | null>(null);
   // A workspace or project shell / Files pane fills the body (no session view is open).
   const fullPaneShown = openSession === null && shellView !== null && shellView.scope.kind !== 'session';
+  // The seh project of the view on screen (099): the open session, else the full-body pane's workspace or project.
+  const sehScope: ShellScopeDto | null =
+    openSession !== null ? { kind: 'session', id: openSession.id } : fullPaneShown && shellView !== null ? shellView.scope : null;
+  const sehTasks = useSehTasks(sehScope);
+  // null while it is not known yet.
+  const sehHere = sehTasks.snapshot === null ? null : sehTasks.snapshot.state === 'ok';
   // The harness drop outline shows only while an app drag from session Files hovers it (031 D15).
   const [harnessDropActive, setHarnessDropActive] = useState(false);
   // The open session's layout (029 D13): loaded when the session view opens; null until then.
@@ -707,6 +727,25 @@ export function ProjectsView() {
     setQuietShellId(layout.shellShown && layout.kind === 'shell' ? session.id : null);
   }
 
+  // Tasks in a directory that is not a seh directory shows Terminal (099): silently for a taken-over or restored layout,
+  // with a message when the config disappeared while Tasks was shown.
+  const sehSeen = useRef<string | null>(null);
+  const sehScopeKey = sehScope === null ? null : shellScopeKey(sehScope);
+  const tasksKindWanted = openSession !== null ? sessionLayoutNow?.kind === 'tasks' : shellView?.kind === 'tasks';
+  useEffect(() => {
+    if (sehHere !== true && sehHere !== false) return;
+    if (sehHere) {
+      sehSeen.current = tasksKindWanted ? sehScopeKey : null;
+      return;
+    }
+    if (!tasksKindWanted) return;
+    const shown = openSession !== null ? sessionLayoutNow?.shellShown === true : true;
+    if (sehSeen.current === sehScopeKey && shown) toasts.show({ text: STRINGS.tasks.noSeh, retry: null });
+    sehSeen.current = null;
+    if (openSession !== null) updateSessionLayout({ kind: 'shell' });
+    else setShellView((v) => (v === null ? v : { ...v, kind: 'shell' }));
+  }, [sehHere, sehScopeKey, tasksKindWanted]);
+
   // Loads the layout of the session view that opens (D4, D13). Replace always starts on the session terminal.
   useEffect(() => {
     const id = openSession?.id ?? null;
@@ -840,7 +879,8 @@ export function ProjectsView() {
       return;
     }
     setShellView({ scope, name, kind });
-    setAnnouncement(STRINGS.files.opened(STRINGS.shell.title, name));
+    setAnnouncement(STRINGS.files.opened(kind === 'tasks' ? paneName(kind) : STRINGS.shell.title, name));
+    if (kind === 'tasks') focusPaneContent(kind);
   }
 
   // Files "Open in terminal" (046): the scope's shell is shown in `directory`. A running shell gets a `cd` typed into it
@@ -865,7 +905,21 @@ export function ProjectsView() {
 
   // Terminal and Files chords (031): the same rule in Replace and Split, and for the full-body pane. Focus follows the
   // pane's content when shown, and returns to the harness when hidden.
-  function togglePaneKind(kind: PaneKind): void {
+  function togglePaneKind(kind: PaneKind, sehChecked = false): void {
+    // Tasks (099) needs a seh project: asked first, unless the pane already shows it.
+    if (kind === 'tasks' && !sehChecked && !tasksShown()) {
+      const canvasTarget = canvasShellTargetNow();
+      const target: ShellScopeDto | null = sehScope ?? (canvasTarget === null ? null : { kind: canvasTarget.kind, id: canvasTarget.id });
+      if (target === null) return;
+      void window.seh.tasks
+        .has(target)
+        .catch(() => false)
+        .then((found) => {
+          if (found) togglePaneKindRef.current(kind, true);
+          else toasts.show({ text: STRINGS.tasks.noSeh, retry: null });
+        });
+      return;
+    }
     // Changes (050) and Worktrees (057) are a session's panes only: a workspace or project pane has no git scope of its own.
     if (openSession === null) {
       if (kind === 'changes' || kind === 'worktrees') return;
@@ -895,11 +949,21 @@ export function ProjectsView() {
     }
   }
 
+  const togglePaneKindRef = useRef(togglePaneKind);
+  togglePaneKindRef.current = togglePaneKind;
+
+  function tasksShown(): boolean {
+    if (openSession !== null) return sessionLayoutNow?.shellShown === true && sessionLayoutNow.kind === 'tasks' && sehHere === true;
+    return fullPaneShown && shellView?.kind === 'tasks';
+  }
+
   // Moves focus into the shown pane's content: the shell terminal, or the first row of the Files tree.
   function focusPaneContent(kind: PaneKind): void {
     setFocusRegion('pane');
     requestAnimationFrame(() => {
-      if (kind === 'files' || kind === 'artifacts') {
+      if (kind === 'tasks') {
+        focusPaneWhenReady(TASKS_FOCUS);
+      } else if (kind === 'files' || kind === 'artifacts') {
         document.querySelector<HTMLElement>('.files-tree [role="treeitem"][tabindex="0"], .artifacts-panel .files-panel__head button')?.focus();
       } else if (kind === 'worktrees') {
         document.querySelector<HTMLElement>('.worktrees-list .record:not([data-missing]) .record__main')?.focus();
@@ -950,6 +1014,7 @@ export function ProjectsView() {
     setAnnouncement(paneFocusText(layout.kind));
   }
   function paneFocusText(kind: PaneKind): string {
+    if (kind === 'tasks') return STRINGS.switchFocus.tasks;
     if (kind === 'worktrees') return STRINGS.switchFocus.worktrees;
     if (kind === 'artifacts') return STRINGS.switchFocus.artifacts;
     return kind === 'changes' ? STRINGS.switchFocus.changes : kind === 'files' ? STRINGS.switchFocus.files : STRINGS.switchFocus.terminal;
@@ -1046,16 +1111,16 @@ export function ProjectsView() {
   }
   function canvasShellChord(kind: PaneKind): void {
     const target = canvasShellTargetNow();
-    if (target === null || (kind !== 'shell' && kind !== 'files' && kind !== 'artifacts')) return;
+    if (target === null || (kind !== 'shell' && kind !== 'files' && kind !== 'artifacts' && kind !== 'tasks')) return;
     const project = projects.find((p) => p.id === (target.kind === 'workspace' ? target.projectId : target.id));
     if (!project) return;
-    if (kind === 'artifacts') {
+    if (kind === 'artifacts' || kind === 'tasks') {
       if (target.kind === 'project') {
-        openShell({ kind: 'project', id: project.id }, project.name, 'artifacts');
+        openShell({ kind: 'project', id: project.id }, project.name, kind);
         return;
       }
       const wsTarget = workspaces.find((w) => w.id === target.id) ?? readWorkspaces[target.projectId]?.find((w) => w.id === target.id);
-      if (wsTarget) openShell({ kind: 'workspace', id: wsTarget.id }, wsTarget.name, 'artifacts');
+      if (wsTarget) openShell({ kind: 'workspace', id: wsTarget.id }, wsTarget.name, kind);
       return;
     }
     if (!shellOk(target.kind === 'workspace' ? { kind: 'workspace', id: target.id } : { kind: 'project', id: target.id })) {
@@ -1416,6 +1481,8 @@ export function ProjectsView() {
       togglePaneKind('worktrees');
     } else if (action === 'artifacts') {
       togglePaneKind('artifacts');
+    } else if (action === 'tasks') {
+      togglePaneKind('tasks');
     } else if (action === 'switchFocus') {
       switchFocusPane();
     } else if (action === 'toggleSidePaneMode') {
@@ -1549,6 +1616,7 @@ export function ProjectsView() {
       ...(currentShellTarget() !== null ? [action('openShell', STRINGS.shell.open, own), action('openFiles', STRINGS.files.browse, own)] : []),
       // Artifacts need no directory (083): listed whenever a target exists.
       ...(paletteScopeTarget() !== null ? [action('openArtifacts', STRINGS.artifacts.browse, own)] : []),
+      ...(paletteTargetKey !== null && paletteSeh === paletteTargetKey ? [action('openTasks', STRINGS.tasks.browse, own)] : []),
       ...(inSession ? [action('showReviewNotes', 'Show review notes', own), action('archiveSession', 'Archive session', { destructive: true })] : []),
       ...(canvasShown ? [action('fitAll', 'Fit all')] : []),
       action('settings', 'Settings'),
@@ -1617,6 +1685,11 @@ export function ProjectsView() {
     if (item.id === 'action:openArtifacts') {
       const target = paletteScopeTarget();
       if (target !== null) openShell(target.scope, target.name, 'artifacts');
+      return;
+    }
+    if (item.id === 'action:openTasks') {
+      const target = paletteScopeTarget();
+      if (target !== null) openShell(target.scope, target.name, 'tasks');
       return;
     }
     const sep = item.id.indexOf(':');
@@ -1879,6 +1952,24 @@ export function ProjectsView() {
     if (selection.kind === 'project') return projects.find((p) => p.id === selection.id) ?? projects[0] ?? null;
     return projects.find((p) => p.id === selection.projectId) ?? projects[0] ?? null;
   }, [projects, selection]);
+  // Whether the palette's target is in a seh directory (099), read while the palette is open.
+  const [paletteSeh, setPaletteSeh] = useState<string | null>(null);
+  const paletteTargetNow = paletteOpen ? paletteScopeTarget() : null;
+  const paletteTargetKey = paletteTargetNow === null ? null : shellScopeKey(paletteTargetNow.scope);
+  useEffect(() => {
+    setPaletteSeh(null);
+    if (paletteTargetNow === null || paletteTargetKey === null) return;
+    let cancelled = false;
+    window.seh.tasks.has(paletteTargetNow.scope).then(
+      (found) => {
+        if (!cancelled && found) setPaletteSeh(paletteTargetKey);
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [paletteTargetKey]);
 
   // The menu's disabled items follow the window (018): an open session, the canvas, a current workspace.
   const openSessionId = openSession?.id ?? null;
@@ -2948,20 +3039,33 @@ export function ProjectsView() {
                           />
                         ) : null}
                         <SidePane
-                          kind={sessionLayoutNow?.kind ?? 'shell'}
-                          kinds={SESSION_PANE_KINDS}
+                          kind={shownKind(sessionLayoutNow?.kind ?? 'shell', sehHere)}
+                          kinds={withTasks(SESSION_PANE_KINDS, sehHere, sessionLayoutNow?.kind)}
                           onKindChange={switchPaneKind}
                           onKindPress={(kind) => {
                             if (kind === 'changes') focusPaneContent(kind);
                           }}
                           name={openNow.name}
-                          hideLabel={paneHideLabel(sessionLayoutNow?.kind ?? 'shell')}
+                          hideLabel={paneHideLabel(shownKind(sessionLayoutNow?.kind ?? 'shell', sehHere))}
                           split={{ isSplit: sessionLayoutNow !== null && displayedMode(sessionLayoutNow, bodyPx) === 'split', onToggle: toggleSplitLayout }}
                           className={split ? 'side-pane--split' : 'side-pane--full'}
                           style={split ? { flexBasis: `${widthPct}%` } : undefined}
                           onHide={hideSessionShell}
                         >
-                          {sessionLayoutNow?.kind === 'worktrees' ? (
+                          {sessionLayoutNow?.kind === 'tasks' && sehHere !== false ? (
+                            <TasksPanel
+                              key={`tasks:${openNow.id}`}
+                              scope={{ kind: 'session', id: openNow.id }}
+                              name={openNow.name}
+                              mode="session"
+                              tasks={sehTasks}
+                              onInsert={insertIntoHarness}
+                              notes={reviewNotes}
+                              inputStatus={liveStatus[openNow.id]}
+                              onInsertText={pasteTextIntoHarness}
+                              onJumpElsewhere={(ref) => (isArtifactRef(ref) ? openArtifactNote(ref) : revealInFiles(ref.absolutePath, ref))}
+                            />
+                          ) : sessionLayoutNow?.kind === 'worktrees' ? (
                             <WorktreesPanel
                               scope={{ kind: 'session', id: openNow.id }}
                               onChoose={(entry) => {
@@ -3057,18 +3161,20 @@ export function ProjectsView() {
             </div>
           ) : shellView !== null && shellView.scope.kind !== 'session' ? (
             <SidePane
-              kind={shellView.kind}
+              kind={shownKind(shellView.kind, sehHere)}
               name={shellView.name}
               hideLabel={STRINGS.shell.back}
               className="side-pane--full"
-              kinds={SCOPE_PANE_KINDS}
+              kinds={withTasks(SCOPE_PANE_KINDS, sehHere, shellView.kind)}
               onHide={hideShell}
               onKindChange={(kind) => {
                 setShellView((v) => (v === null || v.kind === kind ? v : { ...v, kind }));
                 focusPaneContent(kind);
               }}
             >
-              {shellView.kind === 'artifacts' ? (
+              {shellView.kind === 'tasks' && sehHere !== false ? (
+                <TasksPanel key={`tasks:${shellView.scope.kind}:${shellView.scope.id}`} scope={shellView.scope} name={shellView.name} mode="scope" tasks={sehTasks} />
+              ) : shellView.kind === 'artifacts' ? (
                 <ArtifactsPanel key={`artifacts:${shellView.scope.kind}:${shellView.scope.id}`} scope={{ kind: shellView.scope.kind, id: shellView.scope.id }} mode="scope" />
               ) : shellView.kind === 'files' ? (
                 <FilesPanel

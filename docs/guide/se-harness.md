@@ -71,6 +71,18 @@ Limit per orchestrator: Settings > Sessions > Agent orchestration, default 10 (s
 - Check each child's result before you merge. A child's report is not proof; read the diff.
 - Use `/_shipit` for auto-merge; use several `/_runit` calls if you want to review each PR first.
 
+## Tasks tab
+
+The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself). Multi-project seh workspaces (`seh.workspace.json`) are not supported. Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. The tab is read-only: it changes no file, status or setting.
+
+- Tasks come from `docs/features`, `docs/prompt` and `docs/feature-log`, grouped by the status strings in `agents.statuses` (with `harness.config.local.json` applied). `done` and **Archived** (`docs/archive`) start collapsed. Search matches the key and the title.
+- A task with its own seh worktree is read from the worktree and marked **worktree**.
+- A selected task shows **Spec**, **Prompt**, **Log** and, when `docs/tests/<key>.test.md` exists, **Tests**. Review notes work as in Files.
+- **Insert prompt** (open session only) puts the path of the prompt file into the harness input, without sending it.
+- A task bound to Jira or Azure DevOps shows a link to the item. Text or status kept only there is marked so; the app does not call the tracker.
+
+In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a task inserts its prompt, Shift+F10 opens the row menu.
+
 ## Where things live
 
 - Config: `harness.config.json` (base branch, `agents.git`, models, tracker).

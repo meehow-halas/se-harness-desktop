@@ -1,7 +1,7 @@
 ---
 id: 099-feature-tasks-tab-for-seh-projects
 title: Tasks tab for seh projects
-status: todo
+status: done
 type: feature
 depends: [095-command-palette-cleanup-and-worktree-switching]
 relates: [031-browse-project-workspace-and-session-files-in-the-side-pane, 032-preview-files-in-the-side-pane, 059-feature-session-review-notes-files, 061-feature-worktree-view-files-changes, 079-feature-focus-aware-side-pane-shortcuts, 083-feature-browse-artifacts-from-project-and-workspace-menus-and-palette]

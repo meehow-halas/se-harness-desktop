@@ -53,7 +53,18 @@ function parentOf(path: string): string {
   return slash === -1 ? '' : path.slice(0, slash);
 }
 
+// Where the shown file comes from when it is not a file of the scope's own tree (099: a task document).
+export interface PreviewSource {
+  // Identifies the source: a change of it reloads the file.
+  key: string;
+  read(path: string): Promise<FilePreviewDto>;
+  // Called back when the shown file may have changed on disk.
+  onChanged(listener: () => void): () => void;
+}
+
 export function FilePreviewer({
+  source,
+  errorView,
   scope,
   worktree = null,
   entry,
@@ -69,6 +80,9 @@ export function FilePreviewer({
   onMarkerEdit,
   onMarkerDelete,
 }: {
+  source?: PreviewSource;
+  // Replaces the default message of a file that cannot be read; `retry` reads it again.
+  errorView?(message: string, retry: () => void): ReactNode;
   scope: ShellScopeDto;
   // The chosen worktree's path (061); null is the scope's root.
   worktree?: string | null;
@@ -112,7 +126,9 @@ export function FilePreviewer({
   const requestRef = useRef(0);
   const loadingTimerRef = useRef<number | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const scopeKey = viewScopeKey(scope, worktree);
+  const scopeKey = source?.key ?? viewScopeKey(scope, worktree);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
   const entryPath = entry?.path ?? null;
 
   // Loads the shown file. `silent` keeps the current content on screen (a refresh after a change on disk).
@@ -134,7 +150,7 @@ export function FilePreviewer({
       }, LOADING_DELAY_MS);
     }
     try {
-      const data = await window.seh.files.readPreview(scope, path, worktree);
+      const data = await (sourceRef.current?.read(path) ?? window.seh.files.readPreview(scope, path, worktree));
       if (requestRef.current !== id) return;
       clearLoadingTimer();
       setContent({ state: 'ready', data });
@@ -163,11 +179,14 @@ export function FilePreviewer({
   // A change in the shown file's folder re-reads the file in place (032 D5), unless the preview is frozen (059).
   useEffect(() => {
     if (entryPath === null) return;
-    const folder = parentOf(entryPath);
-    return window.seh.files.onChanged((event) => {
-      if (event.scopeKey !== scopeKey || event.path !== folder) return;
+    const reread = () => {
       if (isFrozen()) setChangedPath(entryPath);
       else void load(entryPath, true);
+    };
+    if (sourceRef.current !== undefined) return sourceRef.current.onChanged(reread);
+    const folder = parentOf(entryPath);
+    return window.seh.files.onChanged((event) => {
+      if (event.scopeKey === scopeKey && event.path === folder) reread();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeKey, entryPath]);
@@ -502,6 +521,13 @@ export function FilePreviewer({
         csvView={csvView}
         setCsvView={switchView(setCsvView)}
         overlay={overlay}
+        errorContent={
+          content.state === 'error' && errorView !== undefined
+            ? errorView(content.message, () => {
+                if (entryPath !== null) void load(entryPath, false);
+              })
+            : null
+        }
         noteCount={notes !== undefined && entry !== null ? fileNoteCount(notes.state.notes, entry.absolutePath).count : 0}
         onNotesCount={onNotesCount}
         changed={changed}
@@ -543,7 +569,9 @@ function PreviewContent({
   changed,
   onRefresh,
   overlay,
+  errorContent,
 }: {
+  errorContent: ReactNode;
   entry: FileEntryDto | null;
   content: Content;
   showLoading: boolean;
@@ -620,7 +648,7 @@ function PreviewContent({
       <div className="files-preview" data-view="error">
         {header(null)}
         <div className="files-preview__content" tabIndex={0} role="region" aria-label={STRINGS.files.previewRegion(name)}>
-          <p role="alert" className="files-preview__centered">{content.message}</p>
+          {errorContent ?? <p role="alert" className="files-preview__centered">{content.message}</p>}
         </div>
       </div>
     );
