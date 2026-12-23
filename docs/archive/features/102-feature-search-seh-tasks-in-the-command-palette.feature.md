@@ -1,7 +1,7 @@
 ---
 id: 102-feature-search-seh-tasks-in-the-command-palette
 title: Search seh tasks in the command palette
-status: todo
+status: done
 type: feature
 depends: [095-command-palette-cleanup-and-worktree-switching, 099-feature-tasks-tab-for-seh-projects]
 relates: [101-feature-tracker-only-task-content-in-the-tasks-tab]

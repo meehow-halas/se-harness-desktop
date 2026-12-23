@@ -23,9 +23,12 @@ export const ARCHIVED_GROUP = 'archived';
 
 type Snapshot = Extract<SehSnapshotDto, { state: 'ok' }>;
 
-// `done` (the last step) and Archived start collapsed.
+// The index of the last step, `done`.
+export const DONE_STEP = 4;
+
+// `done` and Archived start collapsed.
 function startsOpen(group: string): boolean {
-  return group !== 'step:4' && group !== ARCHIVED_GROUP;
+  return group !== `step:${DONE_STEP}` && group !== ARCHIVED_GROUP;
 }
 
 export function taskGroup(task: SehTaskDto): string {
@@ -76,7 +79,7 @@ export function taskRows(
   })];
 }
 
-function statusChip(task: SehTaskDto): string | null {
+export function statusChip(task: SehTaskDto): string | null {
   const status = task.status;
   if (status.kind === 'unreadable') return STRINGS.tasks.specUnreadable;
   // A matched active task has its status in the group header.
@@ -86,11 +89,17 @@ function statusChip(task: SehTaskDto): string | null {
   return STRINGS.tasks.noStatus;
 }
 
-export function rowChips(task: SehTaskDto, openSessions = 0): string[] {
+// Where a task is from: its worktree, a tracker key that differs, "by key".
+export function originChips(task: SehTaskDto): string[] {
   const chips: string[] = [];
   if (task.worktree !== null) chips.push(STRINGS.tasks.worktreeChip);
   if (task.tracker !== null && task.tracker.key !== task.key) chips.push(task.tracker.key);
   if (task.byKey) chips.push(STRINGS.tasks.byKeyChip);
+  return chips;
+}
+
+export function rowChips(task: SehTaskDto, openSessions = 0): string[] {
+  const chips = originChips(task);
   const status = statusChip(task);
   if (status !== null) chips.push(status);
   if (openSessions > 0) chips.push(STRINGS.tasks.sessions(openSessions));

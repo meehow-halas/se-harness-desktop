@@ -18,7 +18,7 @@ import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { TabPanelBox, Tabs } from '../ui/Tabs';
 import { TaskActions, type TaskRun } from './TaskActions';
-import { matches, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskRows, type TaskRow } from './tasksModel';
+import { matches, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskGroup, taskRows, type TaskRow } from './tasksModel';
 import { canShowItem, failureLines, failureText, trackerPromptLine, type TrackerPart } from './trackerModel';
 import { FailureBanner, TrackerItemView, TrackerPartView } from './TrackerParts';
 import { hasPrompt } from './taskRules';
@@ -46,7 +46,15 @@ interface Opening {
 
 type Snapshot = Extract<SehSnapshotDto, { state: 'ok' }>;
 
+// A task picked outside the tab (102): the tab of that scope selects it and focuses its row.
+export interface TaskReveal {
+  scopeKey: string;
+  taskKey: string;
+}
+
 interface PanelProps {
+  reveal?: TaskReveal | null;
+  onRevealed?(): void;
   scope: ShellScopeDto;
   name: string;
   mode: 'session' | 'scope';
@@ -70,6 +78,15 @@ interface PanelProps {
 
 export function TasksPanel(props: PanelProps) {
   const { snapshot, error, refresh } = props.tasks;
+  // A picked task that is gone is said in the body, also when it was the last one (102).
+  const picked = useRef<{ scopeKey: string; taskKey: string } | null>(null);
+  const scopeKey = shellScopeKey(props.scope);
+  if (props.reveal?.scopeKey === scopeKey) picked.current = props.reveal;
+  else {
+    const selected = tasksViewState(scopeKey).selected;
+    // Another task was taken up: the empty list is the empty state again.
+    if (snapshot?.state === 'ok' && selected !== picked.current?.taskKey && snapshot.tasks.some((t) => t.key === selected)) picked.current = null;
+  }
   if (snapshot === null || snapshot.state === 'none') {
     return error === null ? (
       <div className="tasks-panel tasks-panel__state" role="status">
@@ -83,7 +100,7 @@ export function TasksPanel(props: PanelProps) {
     const reason = snapshot.folderErrors.map((e) => STRINGS.tasks.folderError(e.path, e.reason)).join(' ');
     return <State text={reason} action={STRINGS.tasks.retry} onAction={() => void refresh()} alert />;
   }
-  if (snapshot.tasks.length === 0 && snapshot.folderErrors.length === 0 && snapshot.configError === null) {
+  if (snapshot.tasks.length === 0 && snapshot.folderErrors.length === 0 && snapshot.configError === null && picked.current?.scopeKey !== scopeKey) {
     return <State text={STRINGS.tasks.empty} action={STRINGS.tasks.refreshShort} onAction={() => void refresh()} />;
   }
   return <TasksBody key={shellScopeKey(props.scope)} {...props} snapshot={snapshot} />;
@@ -116,6 +133,8 @@ function TasksBody({
   inputStatus,
   onInsertText,
   onJumpElsewhere,
+  reveal,
+  onRevealed,
 }: PanelProps & { snapshot: Snapshot }) {
   const key = shellScopeKey({ kind: scope.kind, id: scope.id });
   const session = mode === 'session';
@@ -214,7 +233,7 @@ function TasksBody({
   }, []);
   useLayoutEffect(() => {
     if (!hadFocus.current || document.activeElement !== document.body) return;
-    listRef.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+    (listRef.current?.querySelector<HTMLElement>('[tabindex="0"]') ?? searchRef.current)?.focus();
   });
   useLayoutEffect(() => {
     if (listRef.current !== null) listRef.current.scrollTop = view.scroll;
@@ -446,6 +465,71 @@ function TasksBody({
     el?.focus();
     el?.scrollIntoView?.({ block: 'nearest' });
   }
+
+  // 102: a task picked in the palette. Whether it still exists is asked of the files: the held snapshot can be older.
+  const [checked, setChecked] = useState<{ reveal: TaskReveal; present: boolean } | null>(null);
+  const asked = reveal && reveal.scopeKey === key ? reveal : null;
+  useEffect(() => {
+    if (asked === null) return;
+    let cancelled = false;
+    const answer = (present: boolean): void => {
+      if (!cancelled) setChecked({ reveal: asked, present });
+    };
+    const held = snapshot.tasks.some((t) => t.key === asked.taskKey);
+    window.seh.tasks.list(target).then(
+      (fresh) => {
+        if (cancelled) return;
+        const present = fresh.state === 'ok' && fresh.tasks.some((t) => t.key === asked.taskKey);
+        // Without its project, or with a folder that cannot be read, a task is not known to be gone.
+        if (!present && (fresh.state !== 'ok' || fresh.folderErrors.length > 0)) {
+          onRevealed?.();
+          return;
+        }
+        if (present && !held) void tasks.refresh();
+        answer(present);
+      },
+      () => answer(held),
+    );
+    return () => {
+      cancelled = true;
+    };
+    // Once per pick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+  useEffect(() => {
+    if (asked === null || checked?.reveal !== asked) return;
+    const found = snapshot.tasks.find((t) => t.key === asked.taskKey);
+    // The held snapshot does not have it yet: the next one does.
+    if (checked.present && found === undefined) return;
+    onRevealed?.();
+    setItemFor(null);
+    setPending(null);
+    setOpening((prev) => (prev?.pending ? prev : null));
+    if (!checked.present || found === undefined) {
+      patch({ selected: asked.taskKey });
+      setFocusId(null);
+      void tasks.refresh().finally(() => {
+        setAnnouncement(STRINGS.tasks.removed);
+        focusLater(() => listRef.current?.querySelector<HTMLElement>('[tabindex="0"]') ?? searchRef.current);
+      });
+      return;
+    }
+    const group = taskGroup(found);
+    const search = matches(found, view.search) ? view.search : '';
+    patch({
+      selected: found.key,
+      search,
+      closedInSearch: search.trim() === '' ? {} : { ...view.closedInSearch, [group]: false },
+      opened: { ...view.opened, [group]: true },
+    });
+    setFocusId(rowId(found.key));
+    focusLater(() => {
+      const el = listRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(rowId(found.key))}"]`);
+      el?.scrollIntoView?.({ block: 'nearest' });
+      return el;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, checked, snapshot]);
 
   // Landing on a task shows it; landing on a header leaves the document as it is.
   function land(row: TaskRow): void {

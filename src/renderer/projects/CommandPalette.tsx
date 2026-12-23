@@ -19,11 +19,13 @@ export function CommandPalette(props: {
   openSessionId?: string | null;
   // The worktree read (095). It shows only for a query: the Worktrees group is never listed without one.
   worktreesStatus?: 'loading' | 'ready' | 'error';
+  // The task read (102), shown like the worktree read.
+  tasksStatus?: 'loading' | 'ready' | 'error';
   onRetry(): void;
   onRun(item: PaletteItem): void;
   onClose(): void;
 }) {
-  const { items, status, openSessionId = null, worktreesStatus = 'ready', onRetry, onRun, onClose } = props;
+  const { items, status, openSessionId = null, worktreesStatus = 'ready', tasksStatus = 'ready', onRetry, onRun, onClose } = props;
   const [query, setQuery] = useState('');
   const [pinned, setPinned] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -84,16 +86,16 @@ export function CommandPalette(props: {
     setAnnouncement('');
   }
 
-  const worktreesLoading = searching && worktreesStatus === 'loading' && flat.length === 0;
-  const loading = status === 'loading' || worktreesLoading;
-  const failed = status === 'error' || (searching && worktreesStatus === 'error');
+  const lateLoading = searching && (worktreesStatus === 'loading' || tasksStatus === 'loading') && flat.length === 0;
+  const loading = status === 'loading' || lateLoading;
+  const failed = status === 'error' || (searching && (worktreesStatus === 'error' || tasksStatus === 'error'));
 
   // The bottom shadow is shown only while rows are below the visible part of the list (025).
   function updateMoreBelow(el: HTMLElement | null): void {
     if (el === null) return setMoreBelow(false);
     setMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 1);
   }
-  useEffect(() => updateMoreBelow(listRef.current), [sections, status, worktreesStatus]);
+  useEffect(() => updateMoreBelow(listRef.current), [sections, status, worktreesStatus, tasksStatus]);
 
   function onScroll(e: UIEvent<HTMLDivElement>) {
     updateMoreBelow(e.currentTarget);
@@ -173,9 +175,11 @@ export function CommandPalette(props: {
                 // A run of two or more rows with one context shows it once, as a sub-heading (025).
                 const prev = section.items[at - 1];
                 const next = section.items[at + 1];
-                const shared = section.group !== 'Worktrees' && item.context !== '' && (prev?.context === item.context || next?.context === item.context);
+                const shared = section.group !== 'Worktrees' && section.group !== 'Tasks' && item.context !== '' && (prev?.context === item.context || next?.context === item.context);
                 const runStart = shared && prev?.context !== item.context;
                 const inRun = shared && item.moreCount === undefined;
+                const task = item.group === 'Tasks';
+                const worktree = !task && item.chips !== undefined;
                 return (
                   <div key={item.id}>
                     {runStart ? (
@@ -188,28 +192,33 @@ export function CommandPalette(props: {
                       role="option"
                       aria-selected={i === active}
                       aria-label={optionName(item)}
-                      className={['palette__row', i === active ? 'palette__row--active' : null, item.chips !== undefined ? 'palette__row--worktree' : null]
+                      className={['palette__row', i === active ? 'palette__row--active' : null, worktree ? 'palette__row--worktree' : null, task ? 'palette__row--task' : null]
                         .filter(Boolean)
                         .join(' ')}
-                      title={item.chips !== undefined ? `${item.name} — ${item.context}` : undefined}
+                      title={task ? taskTooltip(item) : worktree ? `${item.name} — ${item.context}` : undefined}
                       onMouseMove={() => setPinned(item.id)}
                       onClick={() => activate(item)}
                     >
-                      {item.group === 'Archived sessions' ? <Icon name="archive" className="palette__icon" /> : null}
-                      {item.moreCount !== undefined ? <Icon name="chevron-down" className="palette__icon" /> : null}
-                      <span className="palette__name">{item.name}</span>
-                      {inRun || item.context === '' || item.moreCount !== undefined ? null : <span className="palette__context">{item.context}</span>}
-                      {item.moreCount !== undefined ? <span className="palette__count">{item.moreCount}</span> : null}
-                      {item.endedView !== undefined ? <SessionStatusBadge view={item.endedView} /> : null}
-                      {item.endedView === undefined && item.status !== undefined ? <StatusBadge status={item.status} /> : null}
-                      {item.unread === true ? <UnreadDot count={1} /> : null}
-                      {item.finalStatus !== undefined ? <span className="badge">{item.finalStatus}</span> : null}
-                      {item.chips?.map((chip) => (
-                        <span key={chip} className="chip">
-                          {chip}
-                        </span>
-                      ))}
-                      {item.chord ? <kbd className="palette__chord">{item.chord}</kbd> : null}
+                      {task ? <TaskRowContent item={item} /> : null}
+                      {task ? null : (
+                        <>
+                          {item.group === 'Archived sessions' ? <Icon name="archive" className="palette__icon" /> : null}
+                          {item.moreCount !== undefined ? <Icon name="chevron-down" className="palette__icon" /> : null}
+                          <span className="palette__name">{item.name}</span>
+                          {inRun || item.context === '' || item.moreCount !== undefined ? null : <span className="palette__context">{item.context}</span>}
+                          {item.moreCount !== undefined ? <span className="palette__count">{item.moreCount}</span> : null}
+                          {item.endedView !== undefined ? <SessionStatusBadge view={item.endedView} /> : null}
+                          {item.endedView === undefined && item.status !== undefined ? <StatusBadge status={item.status} /> : null}
+                          {item.unread === true ? <UnreadDot count={1} /> : null}
+                          {item.finalStatus !== undefined ? <span className="badge">{item.finalStatus}</span> : null}
+                          {item.chips?.map((chip) => (
+                            <span key={chip} className="chip">
+                              {chip}
+                            </span>
+                          ))}
+                          {item.chord ? <kbd className="palette__chord">{item.chord}</kbd> : null}
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -227,8 +236,37 @@ export function CommandPalette(props: {
 // the name even when the visible row omits it.
 function optionName(item: PaletteItem): string | undefined {
   if (item.moreCount !== undefined) return `${item.name}, ${item.moreCount} more`;
-  if (item.chips !== undefined) return [item.name, item.context, ...item.chips].join(', ');
+  if (item.chips !== undefined) return [item.name, item.context, ...item.chips].filter((part) => part !== '').join(', ');
   const named = paletteOptionLabel(item);
   if (named !== undefined) return named;
   return item.context !== '' ? `${item.name}, ${item.context}` : undefined;
+}
+
+// A task row (102): title, muted key, chips. When space runs out the key truncates first, then the status chip, then the
+// title, which keeps at least 35% of the row. A short key or status never truncates, so none is padded to the minimum.
+// The thresholds (30, 6, 8) pick the `--long` rules in app.css.
+function TaskRowContent({ item }: { item: PaletteItem }) {
+  const [status = '', ...others] = item.chips ?? [];
+  return (
+    <>
+      <span className={item.name.length > 30 ? 'palette__name palette__name--long' : 'palette__name'}>
+        {item.name}
+      </span>
+      {item.context === '' ? null : <span className={item.context.length > 6 ? 'palette__context palette__context--long' : 'palette__context'}>{item.context}</span>}
+      <span className={status.length > 8 ? 'chip palette__status palette__status--long' : 'chip palette__status'}>
+        <span className="palette__status-text">{status}</span>
+      </span>
+      {others.map((chip, at) => (
+        <span key={at} className="chip">
+          {chip}
+        </span>
+      ))}
+    </>
+  );
+}
+
+// Key, title and status, since all three can be truncated (102).
+function taskTooltip(item: PaletteItem): string {
+  const parts = item.context === '' ? [item.name] : [item.context, item.name];
+  return [...parts, item.chips?.[0] ?? ''].join(' — ');
 }

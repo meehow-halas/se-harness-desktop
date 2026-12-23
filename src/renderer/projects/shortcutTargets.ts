@@ -114,6 +114,7 @@ export type PaletteGroup =
   | 'Workspaces'
   | 'Projects'
   | 'Actions'
+  | 'Tasks'
   | 'Archived sessions';
 
 export interface PaletteItem {
@@ -128,6 +129,8 @@ export interface PaletteItem {
   // Worktree rows (095): the text the query matches in place of `name`, and the chips, which it never matches.
   matchName?: string;
   chips?: readonly string[];
+  // Task rows (102): the key, title and tracker key, the only texts the query matches.
+  searchFields?: readonly string[];
   // Destructive items show only for a query, last in their group.
   destructive?: boolean;
   // Session rows (022): the 011 status (badge and matched words) and the unread mark ("unread" matches it).
@@ -151,12 +154,15 @@ export interface PaletteSection {
 }
 
 const GROUP_ORDER: readonly PaletteGroup[] = ['Needs input', 'Sessions', 'Worktrees', 'Workspaces', 'Projects', 'Actions'];
+// Shown only for a query, below every live result and above the archived sessions, whatever the match score (102).
+const TASKS: PaletteGroup = 'Tasks';
 // Shown only for a query and always last, below Actions (022): the default palette stays on live work.
 const ARCHIVED: PaletteGroup = 'Archived sessions';
 
 // The text a query word may match (022): name, context, the 011 status label, "unread" for unread sessions, and the
 // final status of an archived session.
 function searchText(item: PaletteItem): string {
+  if (item.searchFields !== undefined) return item.searchFields.join(' ').toLowerCase();
   const parts = [item.matchName ?? item.name, item.context];
   if (item.status !== undefined) parts.push(statusDisplay(item.status).label);
   if (item.unread === true) parts.push('unread');
@@ -174,10 +180,12 @@ export function paletteOptionLabel(item: PaletteItem): string | undefined {
 }
 
 function score(item: PaletteItem, tokens: readonly string[]): number {
-  const name = (item.matchName ?? item.name).toLowerCase();
+  const names = (item.searchFields ?? [item.matchName ?? item.name]).map((name) => name.toLowerCase());
   const first = tokens[0] ?? '';
-  if (name.startsWith(first)) return 0;
-  if (name.split(/[\s/]+/).some((word) => word.startsWith(first))) return 1;
+  if (names.some((name) => name.startsWith(first))) return 0;
+  // Task keys are hyphenated, so "-" splits their words too (102).
+  const separator = item.searchFields !== undefined ? /[\s/-]+/ : /[\s/]+/;
+  if (names.some((name) => name.split(separator).some((word) => word.startsWith(first)))) return 1;
   return 2;
 }
 
@@ -240,7 +248,7 @@ export function filterPalette(items: readonly PaletteItem[], query: string, expa
     return tokens.every((t) => haystack.includes(t));
   });
   const sections: { section: PaletteSection; best: number }[] = [];
-  for (const group of [...GROUP_ORDER, ARCHIVED]) {
+  for (const group of [...GROUP_ORDER, TASKS, ARCHIVED]) {
     const inGroup = matching
       .filter((i) => i.group === group)
       .map((item) => ({ item, s: tokens.length === 0 ? 0 : score(item, tokens) }))
@@ -252,7 +260,7 @@ export function filterPalette(items: readonly PaletteItem[], query: string, expa
     });
   }
   // Groups: the one with the best match first (Needs input and Sessions keep their place when the query is empty).
-  const rank = (group: PaletteGroup): number => (group === ARCHIVED ? 1 : 0);
+  const rank = (group: PaletteGroup): number => (group === ARCHIVED ? 2 : group === TASKS ? 1 : 0);
   if (tokens.length > 0)
     sections.sort(
       (a, b) =>
