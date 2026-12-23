@@ -3,5 +3,7 @@ export const UI_STRINGS = {
   close: 'Close',
   dismiss: 'Dismiss',
   retry: 'Retry',
+  tryAgain: 'Try again',
+  backFrom: (title: string): string => `Back from ${title}`,
   showSuggestions: (label: string): string => `${label}: show suggestions`,
 } as const;

@@ -6,10 +6,11 @@
 
 - 090-bug-folder-watchers-test-flaky-under-load (2026-12-21): Test-only: the folderWatchers change-notification test rewrites the file until notified, so it no longer fails under load.
 
-## [0.25.0] - 2026-12-22
+## [0.25.0] - 2026-12-23
 
 ### Added
 
+- 104-feature-choose-what-changes-compares-with (2026-12-23): The Changes tab names what it compares with and can show uncommitted changes, all changes since a base branch, or one commit, per session and worktree; Push depends on unpushed commits and review notes remember their comparison.
 - `npm run install:app` builds the app from a checkout and installs it on macOS or Linux (2026-12-23).
 - 102-feature-search-seh-tasks-in-the-command-palette (2026-12-23): Command palette finds seh tasks by number, key, title or tracker key and opens them in the Tasks tab.
 - 101-feature-tracker-only-task-content-in-the-tasks-tab (2026-12-23): Tasks tab reads tracker-only task content through the project's seh scripts after consent: statuses, documents, Show item, open by key.

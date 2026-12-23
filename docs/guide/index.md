@@ -9,6 +9,7 @@ Detailed documentation for se-harness-desktop. The [README](../../README.md) has
 - [Projects and workspaces](projects-and-workspaces.md)
 - [Sessions](sessions.md)
 - [Files](files.md)
+- [Changes](changes.md)
 - [Terminal](terminal.md)
 - [Harnesses](harnesses.md)
 - [Status and unread](status-and-unread.md)

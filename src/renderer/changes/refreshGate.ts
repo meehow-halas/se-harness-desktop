@@ -3,13 +3,15 @@
 
 export interface RefreshGate {
   request(): void;
+  // A run without the debounce, for a user's choice (104); after the run in flight, when there is one.
+  now(): void;
   cancel(): void;
 }
 
 export function createRefreshGate(run: () => Promise<void>, delayMs: number): RefreshGate {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
-  let again = false;
+  let again: 'no' | 'later' | 'now' = 'no';
   let cancelled = false;
 
   function schedule(): void {
@@ -30,20 +32,31 @@ export function createRefreshGate(run: () => Promise<void>, delayMs: number): Re
     } finally {
       running = false;
     }
-    if (again && !cancelled) {
-      again = false;
-      schedule();
-    }
+    if (again === 'no' || cancelled) return;
+    const next = again;
+    again = 'no';
+    if (next === 'now') void start();
+    else schedule();
   }
 
   return {
     request(): void {
       if (cancelled) return;
       if (running) {
-        again = true;
+        if (again === 'no') again = 'later';
         return;
       }
       schedule();
+    },
+    now(): void {
+      if (cancelled) return;
+      if (running) {
+        again = 'now';
+        return;
+      }
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      void start();
     },
     cancel(): void {
       cancelled = true;

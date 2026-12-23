@@ -1,4 +1,5 @@
 import type { SehTasksChangedEvent } from '../shared/sehTasks';
+import type { ComparisonDto } from '../shared/changes';
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { QuitChoice, QuitRequest } from '../shared/lifecycle';
 import {
@@ -121,9 +122,13 @@ const api: SehApi = {
       ipcRenderer.invoke(IPC.sessionsVisibility, { sessionId, windowFocused }),
   },
   changes: {
-    status: (scope: ShellScopeDto, worktree?: string | null) => ipcRenderer.invoke(IPC.changesStatus, scope, worktree ?? null),
-    diff: (scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null) =>
-      ipcRenderer.invoke(IPC.changesDiff, scope, path, origPath, untracked, worktree ?? null),
+    status: (scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto) =>
+      ipcRenderer.invoke(IPC.changesStatus, scope, worktree ?? null, comparison ?? null),
+    diff: (scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null, comparison?: ComparisonDto) =>
+      ipcRenderer.invoke(IPC.changesDiff, scope, path, origPath, untracked, worktree ?? null, comparison ?? null),
+    branches: (scope: ShellScopeDto, worktree?: string | null) => ipcRenderer.invoke(IPC.changesBranches, scope, worktree ?? null),
+    commits: (scope: ShellScopeDto, base: string | null, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.changesCommits, scope, base, worktree ?? null),
     commit: (scope: ShellScopeDto, message: string, worktree?: string | null) =>
       ipcRenderer.invoke(IPC.changesCommit, scope, message, worktree ?? null),
     push: (scope: ShellScopeDto, worktree?: string | null) => ipcRenderer.invoke(IPC.changesPush, scope, worktree ?? null),

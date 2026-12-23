@@ -7,6 +7,7 @@ import { STRINGS } from '../../src/renderer/projects/strings';
 import type { ReviewNotesApi } from '../../src/renderer/notes/useReviewNotes';
 import { EMPTY_NOTES_STATE } from '../../src/shared/reviewNotes';
 import type { ChangeEntryDto, DiffLineDto } from '../../src/shared/changes';
+import { EMPTY_SNAPSHOT } from '../../src/shared/changes';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,7 +27,7 @@ it('a diff of a Markdown file has no token classes', async () => {
   (window as { seh?: unknown }).seh = {
     worktrees: { list: async () => ({ state: 'ok', message: null, entries: [] }) },
     changes: {
-      status: async () => ({ state: 'ok', message: null, branch: 'x', upstream: null, hasRemote: false, operation: null, top: '/r', entries }),
+      status: async () => ({ ...EMPTY_SNAPSHOT, state: 'ok', message: null, branch: 'x', upstream: null, hasRemote: false, operation: null, top: '/r', entries }),
       diff: async (...args: unknown[]) => ({ kind: 'text', lines: diffOf(args), added: 1, removed: 0 }),
     },
   };

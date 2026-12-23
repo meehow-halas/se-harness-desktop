@@ -1745,9 +1745,23 @@ button.archive-restore {
   padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--color-border);
 }
-.changes-panel__head > .worktree-select { flex: 1 1 auto; min-width: 0; min-height: 0; padding: 0; border: 0; }
+/* Two rows (104): the Worktree select alone, then the list's toolbar (comparison, counts, options). */
+.changes-panel__head { flex: none; flex-direction: column; align-items: stretch; gap: var(--space-1); min-width: 0; }
+.changes-panel__head:empty { display: none; }
+.changes-panel__head > .worktree-select { min-height: 0; padding: 0; border: 0; background: none; }
+.changes-toolbar { position: relative; display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-h-sm); }
+/* The trigger looks like the Worktree select, but is only as wide as its text. */
+.changes-toolbar > .changes-compare { flex: 0 1 auto; width: auto; min-height: var(--control-h-sm); padding: 0 var(--control-pad-sm); font: var(--text-caption); gap: var(--space-1); }
+.changes-compare .select__chevron { width: var(--icon-sm); height: var(--icon-sm); }
+.changes-toolbar__count { margin-left: auto; }
+.changes-toolbar__options { flex: 0 0 auto; }
+.changes-toolbar__options:nth-child(2) { margin-left: auto; }
+/* Out of the row but still measured, so the total comes back when it fits. */
+.changes-toolbar__total--hidden { position: absolute; visibility: hidden; }
+.changes-panel__notice { margin: var(--space-1) var(--space-3); }
+.changes-panel__state p { margin: 0 0 var(--space-2); }
+.changes-panel__state p:last-child { margin-bottom: 0; }
 .changes-panel__count { flex: 0 0 auto; font: var(--text-caption); color: var(--color-muted); white-space: nowrap; }
-.changes-panel__head > [aria-haspopup="menu"] { flex: 0 0 auto; }
 .changes-panel__state, .changes-panel__note { padding: var(--space-3); color: var(--color-muted); }
 .changes-panel__error { margin: var(--space-1) 0 0; color: var(--color-error); }
 .changes-list { list-style: none; margin: 0; padding: var(--space-2); overflow: auto; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }

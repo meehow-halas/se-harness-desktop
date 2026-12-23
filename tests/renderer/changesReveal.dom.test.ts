@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChangesPanel } from '../../src/renderer/changes/ChangesPanel';
 import { STRINGS } from '../../src/renderer/projects/strings';
 import type { ChangeEntryDto, ChangesSnapshotDto } from '../../src/shared/changes';
+import { EMPTY_SNAPSHOT } from '../../src/shared/changes';
 import type { ShellScopeDto } from '../../src/shared/api';
 
 // DOM test (054 phase 3): each Changes row is a chevron (the only toggle), a non-interactive status chip, and a path button
@@ -42,7 +43,7 @@ function entry(path: string, letter: ChangeEntryDto['letter'], origPath: string 
 }
 
 const snapshot: ChangesSnapshotDto = {
-  state: 'ok',
+  ...EMPTY_SNAPSHOT, state: 'ok',
   message: null,
   branch: 'feature/x',
   upstream: null,

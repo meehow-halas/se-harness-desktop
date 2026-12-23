@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { IPC, type FileEntryDto, type FilesChangedEvent, type ShellScopeDto } from '../../src/shared/api';
 import { registerChangesIpc } from '../../src/main/changes/ipc';
+import type { BranchListDto, ChangeDiffDto, ChangesSnapshotDto, CommitDto } from '../../src/shared/changes';
 import { registerFilesIpc } from '../../src/main/files/ipc';
 import { openDatabase, type Db } from '../../src/main/db/database';
 import { KeyValueStore } from '../../src/main/db/keyValueStore';
@@ -182,6 +183,38 @@ describe('changes IPC with a worktree argument', () => {
     expect(result.ok).toBe(true);
     expect(git(linked, 'log', '-1', '--format=%s', 'feature/x').trim()).toBe('handler commit');
     expect(git(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe('init');
+  });
+
+  it('compares the chosen worktree with the base branch its seh config names, and lists branches and commits (104)', async () => {
+    setup(() => repo);
+    git(repo, 'branch', 'release');
+    // The config is committed on the worktree's branch only: the main checkout has none.
+    writeFileSync(path.join(linked, 'harness.config.json'), JSON.stringify({ agents: { baseBranch: 'release' } }));
+    git(linked, 'add', '-A');
+    git(linked, 'commit', '-q', '-m', 'worktree work');
+    writeFileSync(path.join(linked, 'loose.txt'), 'l\n');
+    const all = { view: 'all', base: null, commit: null };
+    const snapshot = await call<ChangesSnapshotDto>(IPC.changesStatus, PROJECT, linked, all);
+    expect(snapshot.defaultBase).toBe('refs/heads/release');
+    expect(snapshot.entries.map((e) => e.path)).toEqual(['harness.config.json', 'loose.txt', 'only-in-wt.txt']);
+    const diff = await call<ChangeDiffDto>(IPC.changesDiff, PROJECT, 'only-in-wt.txt', null, false, linked, all);
+    expect(diff).toMatchObject({ kind: 'text', added: 1 });
+    const branches = await call<BranchListDto>(IPC.changesBranches, PROJECT, linked);
+    expect(branches).toEqual({ branches: ['refs/heads/release', 'refs/heads/feature/x', 'refs/heads/main'], defaultBase: 'refs/heads/release' });
+    expect((await call<BranchListDto>(IPC.changesBranches, PROJECT)).defaultBase).toBe('refs/heads/main');
+    const commits = await call<CommitDto[]>(IPC.changesCommits, PROJECT, null, linked);
+    expect(commits.map((c) => c.subject)).toEqual(['worktree work']);
+    const one = await call<ChangesSnapshotDto>(IPC.changesStatus, PROJECT, linked, { view: 'commit', base: null, commit: commits[0] });
+    expect(one.entries.map((e) => e.path)).toEqual(['harness.config.json', 'only-in-wt.txt']);
+  });
+
+  it('refuses a malformed comparison and a worktree that is not listed (104)', async () => {
+    setup(() => repo);
+    await expect(call(IPC.changesStatus, PROJECT, null, { view: 'everything', base: null })).rejects.toThrow('Invalid comparison');
+    await expect(call(IPC.changesDiff, PROJECT, 'a.txt', null, false, null, 'main')).rejects.toThrow('Invalid comparison');
+    await expect(call(IPC.changesBranches, PROJECT, unlisted)).rejects.toThrow('Worktree not available');
+    await expect(call(IPC.changesCommits, PROJECT, null, unlisted)).rejects.toThrow('Worktree not available');
+    await expect(call(IPC.changesCommits, PROJECT, '--output=x')).rejects.toThrow('not available');
   });
 
   it('with no directory, a worktree argument is refused and no argument keeps no-repo', async () => {

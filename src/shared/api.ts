@@ -1,4 +1,4 @@
-import type { ChangeActionResultDto, ChangeDiffDto, ChangesSnapshotDto } from './changes';
+import type { BranchListDto, ChangeActionResultDto, ChangeDiffDto, ChangesSnapshotDto, CommitDto, ComparisonDto } from './changes';
 import type { WorktreesSnapshotDto } from './worktrees';
 import type { ArtifactsApi } from './artifacts';
 import type { SehSkill, SehTasksApi } from './sehTasks';
@@ -55,6 +55,8 @@ export const IPC = {
   filesChanged: 'files:changed',
   changesStatus: 'changes:status',
   changesDiff: 'changes:diff',
+  changesBranches: 'changes:branches',
+  changesCommits: 'changes:commits',
   changesCommit: 'changes:commit',
   changesPush: 'changes:push',
   changesCommitPush: 'changes:commit-push',
@@ -396,8 +398,13 @@ export interface FilesApi {
 
 // The Changes pane (050): git changed files of the session's repository. Git runs in the main process only.
 export interface ChangesApi {
-  status(scope: ShellScopeDto, worktree?: string | null): Promise<ChangesSnapshotDto>;
-  diff(scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null): Promise<ChangeDiffDto>;
+  // No comparison: the uncommitted changes.
+  status(scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto): Promise<ChangesSnapshotDto>;
+  diff(scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null, comparison?: ComparisonDto): Promise<ChangeDiffDto>;
+  // The branches a comparison can use as its base (104).
+  branches(scope: ShellScopeDto, worktree?: string | null): Promise<BranchListDto>;
+  // The commits in HEAD that the base lacks, newest first; null: the default base.
+  commits(scope: ShellScopeDto, base: string | null, worktree?: string | null): Promise<CommitDto[]>;
   commit(scope: ShellScopeDto, message: string, worktree?: string | null): Promise<ChangeActionResultDto>;
   push(scope: ShellScopeDto, worktree?: string | null): Promise<ChangeActionResultDto>;
   commitAndPush(scope: ShellScopeDto, message: string, worktree?: string | null): Promise<ChangeActionResultDto>;

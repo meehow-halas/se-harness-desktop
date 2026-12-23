@@ -231,10 +231,10 @@ export function SegmentedControl<T extends string>(props: {
 
 // A search field: the label is visible, the clear button comes from React Aria.
 export function SearchField(props: FieldShellProps & { id: string; value?: string; defaultValue?: string; onChange?(value: string): void; placeholder?: string; inputRef?: Ref<HTMLInputElement>; describedBy?: string }) {
-  const { id, value, defaultValue, onChange, label, hint, className, placeholder, inputRef, describedBy } = props;
+  const { id, value, defaultValue, onChange, label, hint, hideLabel, className, placeholder, inputRef, describedBy } = props;
   return (
     <AriaSearchField id={id} value={value} defaultValue={defaultValue} onChange={onChange} className={['field', 'search-field', className].filter(Boolean).join(' ')}>
-      <Label>{label}</Label>
+      <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
       <Input ref={inputRef} placeholder={placeholder} aria-describedby={describedBy} />
       {hint ? <Text slot="description" className="field-hint">{hint}</Text> : null}
     </AriaSearchField>

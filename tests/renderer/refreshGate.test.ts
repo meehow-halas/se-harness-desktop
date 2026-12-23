@@ -68,4 +68,21 @@ describe('refresh gate', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(run).not.toHaveBeenCalled();
   });
+
+  it('now() runs at once, replaces a waiting request, and never overlaps a run', async () => {
+    let finish: (() => void) | null = null;
+    const run = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const gate = createRefreshGate(run, 500);
+    gate.request();
+    gate.now();
+    expect(run).toHaveBeenCalledTimes(1);
+    // The waiting request is gone, and a second now() waits for the run in flight, not for the delay.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(run).toHaveBeenCalledTimes(1);
+    gate.now();
+    expect(run).toHaveBeenCalledTimes(1);
+    finish?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
 });

@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { access, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -10,66 +9,20 @@ import {
   type ChangeDiffDto,
   type ChangeEntryDto,
   type ChangesSnapshotDto,
+  type ComparisonDto,
+  UNCOMMITTED,
 } from '../../shared/changes';
-import { parseNumstatZ, parseStatusV2, type LineCount } from './gitParse';
+import { countCommits, resolveComparison } from './comparison';
+import { EMPTY_TREE, hasCommits, repoRoot, runGit } from './git';
+import { parseNameStatusZ, parseNumstatZ, parseStatusV2, type LineCount } from './gitParse';
 
-// Git for the Changes pane (050). System git through execFile with argument arrays: never a shell string. Every call has
-// a timeout and a bounded output; the terminal prompt is off so a push cannot wait for input.
+// Git for the Changes pane (050): the changed files, their diffs, commit and push.
 
-const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
-const READ_TIMEOUT_MS = 10_000;
+export { repoRoot, runGit, type GitRunResult } from './git';
+
 const WRITE_TIMEOUT_MS = 60_000;
 const PUSH_TIMEOUT_MS = 120_000;
-const READ_MAX_BYTES = 8 * 1024 * 1024;
 const BINARY_SNIFF_BYTES = 8000;
-
-export type GitRunResult =
-  | { ok: true; stdout: string }
-  | { ok: false; reason: 'missing' | 'too-large' | 'timeout' | 'failed'; stderr: string };
-
-export function runGit(
-  cwd: string,
-  args: readonly string[],
-  opts: { timeoutMs?: number; maxBytes?: number } = {},
-): Promise<GitRunResult> {
-  return new Promise((resolve) => {
-    execFile(
-      'git',
-      ['-C', cwd, '--no-optional-locks', '--literal-pathspecs', ...args],
-      {
-        timeout: opts.timeoutMs ?? READ_TIMEOUT_MS,
-        maxBuffer: opts.maxBytes ?? READ_MAX_BYTES,
-        encoding: 'utf8',
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-      },
-      (err, stdout, stderr) => {
-        if (!err) {
-          resolve({ ok: true, stdout });
-          return;
-        }
-        const text = String(stderr ?? '').trim();
-        if (err.code === 'ENOENT') resolve({ ok: false, reason: 'missing', stderr: text });
-        else if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') resolve({ ok: false, reason: 'too-large', stderr: text });
-        else if (err.killed) resolve({ ok: false, reason: 'timeout', stderr: text });
-        else resolve({ ok: false, reason: 'failed', stderr: text || err.message });
-      },
-    );
-  });
-}
-
-// Git's "not a repository" and a missing working folder both mean: no repository here.
-function isNoRepo(stderr: string): boolean {
-  return /not a git repository|cannot change to/i.test(stderr);
-}
-
-// The repository root of a folder, or why there is none.
-export async function repoRoot(cwd: string): Promise<{ ok: true; top: string } | { ok: false; state: 'no-repo' | 'no-git' | 'error'; message: string | null }> {
-  const res = await runGit(cwd, ['rev-parse', '--show-toplevel']);
-  if (res.ok) return { ok: true, top: res.stdout.trim() };
-  if (res.reason === 'missing') return { ok: false, state: 'no-git', message: null };
-  if (isNoRepo(res.stderr)) return { ok: false, state: 'no-repo', message: null };
-  return { ok: false, state: 'error', message: res.stderr || null };
-}
 
 async function exists(file: string): Promise<boolean> {
   try {
@@ -103,12 +56,32 @@ function isBinary(buffer: Buffer): boolean {
   return false;
 }
 
-// The repository's changed files and branch state. Git failures become a state, never a throw.
-export async function readChanges(cwd: string): Promise<ChangesSnapshotDto> {
+// The changed files of a comparison with their line counts. `working`: the uncommitted files when the working tree is one
+// side; it adds the untracked files and says which files are in conflict, which `git diff` against a commit does not.
+async function listRange(top: string, range: readonly string[], working: readonly ChangeEntryDto[]): Promise<ChangeEntryDto[]> {
+  const [names, numstat] = await Promise.all([
+    runGit(top, ['diff', ...range, '--name-status', '-M', '-z']),
+    runGit(top, ['diff', ...range, '--numstat', '-M', '-z']),
+  ]);
+  if (!names.ok) throw new Error(names.stderr || 'git diff failed');
+  const counts = numstat.ok ? parseNumstatZ(numstat.stdout) : new Map<string, LineCount>();
+  // A file taken out of the index but kept on disk is deleted for the diff and untracked for status: listed once.
+  const untracked = working.filter((e) => e.untracked);
+  const loose = new Set(untracked.map((e) => e.path));
+  const conflicts = new Set(working.filter((e) => e.conflicted).map((e) => e.path));
+  const tracked = parseNameStatusZ(names.stdout)
+    .filter((e) => !loose.has(e.path))
+    .map((e): ChangeEntryDto => ({ ...e, ...(conflicts.has(e.path) ? { letter: 'C', conflicted: true } : null), ...counts.get(e.path) }));
+  return [...tracked, ...untracked];
+}
+
+// The changed files of the comparison and the branch state. Git failures become a state, never a throw.
+// `configuredBase`: the project's configured base branch, the first candidate for the default base (104).
+export async function readChanges(cwd: string, comparison: ComparisonDto = UNCOMMITTED, configuredBase: string | null = null): Promise<ChangesSnapshotDto> {
   const root = await repoRoot(cwd);
   if (!root.ok) return { ...EMPTY_SNAPSHOT, state: root.state, message: root.message };
   const top = root.top;
-  const hasHead = (await runGit(top, ['rev-parse', '--verify', '--quiet', 'HEAD'])).ok;
+  const hasHead = await hasCommits(top);
   const [status, numstat, remotes, gitDir] = await Promise.all([
     runGit(top, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all']),
     runGit(top, ['diff', hasHead ? 'HEAD' : EMPTY_TREE, '--numstat', '-M', '-z']),
@@ -121,28 +94,45 @@ export async function readChanges(cwd: string): Promise<ChangesSnapshotDto> {
   }
   const parsed = parseStatusV2(status.stdout);
   const counts = numstat.ok ? parseNumstatZ(numstat.stdout) : new Map<string, LineCount>();
-  const entries: ChangeEntryDto[] = [];
-  for (const item of parsed.entries) {
-    let line = counts.get(item.path) ?? { added: null, removed: null };
-    if (item.untracked) line = await untrackedCount(path.join(top, item.path));
-    entries.push({ ...item, added: line.added, removed: line.removed });
-  }
   const dir = gitDir.ok ? gitDir.stdout.trim() : '';
   let operation: ChangesSnapshotDto['operation'] = null;
   if (dir !== '') {
     if (await exists(path.join(dir, 'MERGE_HEAD'))) operation = 'merge';
     else if ((await exists(path.join(dir, 'rebase-merge'))) || (await exists(path.join(dir, 'rebase-apply')))) operation = 'rebase';
   }
-  return {
-    state: 'ok',
-    message: null,
-    branch: parsed.branch,
-    upstream: parsed.upstream,
-    hasRemote: remotes.ok && remotes.stdout.trim() !== '',
-    operation,
-    top,
-    entries: sortEntries(entries),
-  };
+  try {
+    const resolved = await resolveComparison(top, comparison, configuredBase, hasHead);
+    const needsUntracked = resolved.comparison.view !== 'commit' && resolved.issue === null;
+    const working: ChangeEntryDto[] = [];
+    for (const item of parsed.entries) {
+      const line = item.untracked && needsUntracked ? await untrackedCount(path.join(top, item.path)) : counts.get(item.path);
+      working.push({ ...item, added: line?.added ?? null, removed: line?.removed ?? null });
+    }
+    let entries = working;
+    if (resolved.issue !== null) entries = [];
+    else if (resolved.range !== null) entries = await listRange(top, resolved.range, resolved.comparison.view === 'commit' ? [] : working);
+    return {
+      state: 'ok',
+      message: null,
+      branch: parsed.branch,
+      upstream: parsed.upstream,
+      hasRemote: remotes.ok && remotes.stdout.trim() !== '',
+      operation,
+      top,
+      entries: sortEntries(entries),
+      uncommitted: parsed.entries.length,
+      conflicted: parsed.entries.some((e) => e.conflicted),
+      // `ahead` is null for an upstream whose ref is gone: it has none of the branch's commits.
+      unpushed: hasHead && parsed.upstream !== null && (parsed.ahead === null || parsed.ahead > 0),
+      hasCommits: hasHead,
+      defaultBase: resolved.defaultBase,
+      commitCount: await countCommits(top, resolved.base, hasHead),
+      issue: resolved.issue,
+      gone: resolved.gone,
+    };
+  } catch (err) {
+    return { ...EMPTY_SNAPSHOT, state: 'error', message: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 // A repository-relative path that stays inside the root. Rejects absolute paths and `..` segments.
@@ -152,16 +142,30 @@ export function safeRelative(top: string, relPath: string): string | null {
   return absolute.startsWith(top + path.sep) ? relPath : null;
 }
 
-// One file's diff against HEAD (staged and unstaged together). An untracked file is all added. Output over the limit,
-// and binary files, are placeholders: their content is never sent.
-export async function readDiff(cwd: string, relPath: string, origPath: string | null, untracked: boolean): Promise<ChangeDiffDto> {
+// One file's diff in the comparison; by default against HEAD (staged and unstaged together). An untracked file is all
+// added. Output over the limit, and binary files, are placeholders: their content is never sent.
+export async function readDiff(
+  cwd: string,
+  relPath: string,
+  origPath: string | null,
+  untracked: boolean,
+  comparison: ComparisonDto = UNCOMMITTED,
+  configuredBase: string | null = null,
+): Promise<ChangeDiffDto> {
   const root = await repoRoot(cwd);
   if (!root.ok) throw new Error(root.message ?? 'Not a git repository');
   const top = root.top;
   const safe = safeRelative(top, relPath);
   if (safe === null) throw new Error('Path is outside the repository');
   const absolute = path.join(top, safe);
-  if (untracked) {
+  let range: readonly string[] = ['HEAD'];
+  if (comparison.view !== 'uncommitted') {
+    const resolved = await resolveComparison(top, comparison, configuredBase, await hasCommits(top));
+    if (resolved.gone !== null || resolved.range === null) throw new Error('This comparison is not available');
+    range = resolved.range;
+  }
+  const inCommit = comparison.view === 'commit';
+  if (untracked && !inCommit) {
     try {
       const info = await stat(absolute);
       if (info.size > DIFF_BYTE_LIMIT) return { kind: 'large', size: info.size, limit: DIFF_BYTE_LIMIT };
@@ -179,12 +183,13 @@ export async function readDiff(cwd: string, relPath: string, origPath: string | 
   const pathspecs = ['--', safe];
   const orig = origPath === null ? null : safeRelative(top, origPath);
   if (orig !== null && orig !== safe) pathspecs.push(orig);
-  const res = await runGit(top, ['diff', 'HEAD', '--no-color', '--no-ext-diff', '-M', '-U3', ...pathspecs], {
+  const res = await runGit(top, ['diff', ...range, '--no-color', '--no-ext-diff', '-M', '-U3', ...pathspecs], {
     maxBytes: DIFF_BYTE_LIMIT,
   });
   if (!res.ok) {
     if (res.reason === 'too-large') {
-      const size = await stat(absolute).then((s) => s.size, () => null);
+      // In a commit the file on disk is another version: its size says nothing.
+      const size = inCommit ? null : await stat(absolute).then((s) => s.size, () => null);
       return { kind: 'large', size, limit: DIFF_BYTE_LIMIT };
     }
     throw new Error(res.stderr || 'git diff failed');
@@ -199,7 +204,7 @@ async function checkOk(cwd: string, operation: 'commit' | 'push'): Promise<{ top
   const snapshot = await readChanges(root.top);
   if (snapshot.state !== 'ok') return { ok: false, code: 'no-repo', message: snapshot.message ?? 'Not a git repository' };
   if (snapshot.operation !== null) return { ok: false, code: 'operation', message: 'A merge or rebase is in progress' };
-  if (snapshot.entries.some((e) => e.conflicted)) return { ok: false, code: 'conflicts', message: 'Conflicted files need resolving first' };
+  if (snapshot.conflicted) return { ok: false, code: 'conflicts', message: 'Conflicted files need resolving first' };
   if (operation === 'push' && snapshot.upstream === null) return { ok: false, code: 'no-upstream', message: 'The branch has no upstream' };
   if (operation === 'push' && !snapshot.hasRemote) return { ok: false, code: 'no-remote', message: 'The repository has no remote' };
   return { top: root.top, snapshot };

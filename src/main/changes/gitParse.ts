@@ -1,10 +1,12 @@
-import { letterForCodes, type ChangeEntryDto } from '../../shared/changes';
+import { letterForCodes, type ChangeEntryDto, type ChangeLetter } from '../../shared/changes';
 
 // Pure parsers of git output for the Changes pane (050). Inputs are `-z` outputs: NUL-terminated records, paths raw.
 
 export interface ParsedStatus {
   branch: string | null;
   upstream: string | null;
+  // Commits the upstream lacks; null without an upstream, or when its ref is gone.
+  ahead: number | null;
   entries: ChangeEntryDto[];
 }
 
@@ -25,7 +27,7 @@ function splitFields(record: string, count: number): { fields: string[]; rest: s
 // separate NUL record.
 export function parseStatusV2(output: string): ParsedStatus {
   const records = output.split('\0');
-  const result: ParsedStatus = { branch: null, upstream: null, entries: [] };
+  const result: ParsedStatus = { branch: null, upstream: null, ahead: null, entries: [] };
   let detached = false;
   for (let i = 0; i < records.length; i += 1) {
     const record = records[i];
@@ -37,6 +39,9 @@ export function parseStatusV2(output: string): ParsedStatus {
         result.branch = detached ? null : head;
       } else if (record.startsWith('# branch.upstream ')) {
         result.upstream = record.slice('# branch.upstream '.length);
+      } else if (record.startsWith('# branch.ab ')) {
+        const ahead = /^# branch\.ab \+(\d+) /.exec(record);
+        if (ahead !== null) result.ahead = Number(ahead[1]);
       }
       continue;
     }
@@ -72,6 +77,27 @@ function entry(path: string, origPath: string | null, x: string, y: string, untr
   const conflicted = !untracked && letterForCodes(x, y) === 'C';
   const letter = untracked ? 'U' : letterForCodes(x, y);
   return { path, origPath, letter, untracked, conflicted, added: null, removed: null };
+}
+
+const NAME_STATUS_LETTERS: Readonly<Record<string, ChangeLetter>> = { M: 'M', T: 'M', A: 'A', D: 'D', R: 'R', C: 'A', U: 'C' };
+
+// `git diff --name-status -z`: `X\0path\0`; a rename or copy is `R100\0old\0new\0`. Each path is listed once: git lists
+// an unmerged path as U and again as M.
+export function parseNameStatusZ(output: string): ChangeEntryDto[] {
+  const byPath = new Map<string, ChangeEntryDto>();
+  const records = output.split('\0');
+  for (let i = 0; i + 1 < records.length; ) {
+    const code = records[i].charAt(0);
+    const pair = code === 'R' || code === 'C';
+    const path = records[i + (pair ? 2 : 1)] ?? '';
+    const origPath = code === 'R' ? records[i + 1] : null;
+    i += pair ? 3 : 2;
+    const letter = NAME_STATUS_LETTERS[code];
+    if (letter === undefined || path === '') continue;
+    if (byPath.get(path)?.conflicted) continue;
+    byPath.set(path, { path, origPath, letter, untracked: false, conflicted: letter === 'C', added: null, removed: null });
+  }
+  return [...byPath.values()];
 }
 
 export interface LineCount {

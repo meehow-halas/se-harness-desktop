@@ -28,6 +28,8 @@ export function markGroups(notes: ReviewNote[], absolutePath: string, kinds: rea
     if (isForeignNote(note)) return;
     for (const ref of note.refs) {
       if (ref.absolutePath !== absolutePath || ref.codeChanged) continue;
+      // The lines of another comparison are not this file's (104).
+      if (ref.compare !== undefined) continue;
       if (!kinds.includes(ref.kind ?? 'lines')) continue;
       if (ref.startLine === null || ref.endLine === null) continue;
       const key = ref.startLine;
