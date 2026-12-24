@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectsView } from '../../src/renderer/projects/ProjectsView';
 import { ToastProvider } from '../../src/renderer/ui/Toasts';
-import { FILES_DRAG_TYPE, insertText } from '../../src/renderer/files/filesModel';
+import { FILES_DRAG_TYPE } from '../../src/renderer/files/filesModel';
+import { ARTIFACT_DRAG_TYPE } from '../../src/shared/artifacts';
 import { layoutKey } from '../../src/renderer/shells/sessionLayout';
 import type { ArchiveListGroupDto, ProjectDto, SessionDto, WorkspaceDto } from '../../src/shared/api';
 
@@ -28,9 +29,15 @@ vi.mock('../../src/renderer/terminal/TerminalView', async (importOriginal) => {
 const shop = { id: 'p1', name: 'Shop', harnessProfileId: 'h1', directory: null } as unknown as ProjectDto;
 const backend = { id: 'w1', projectId: 'p1', name: 'Backend', harnessProfileId: 'h1', directory: null, x: 0, y: 0, width: 784, height: 224, directoryMissing: false } as WorkspaceDto;
 const runningSession = { id: 's1', workspaceId: 'w1', harnessProfileId: 'h1', name: 'shop-task', status: 'running', exitCode: null, createdAt: '2026-12-01T00:00:00.000Z', endedAt: null } as SessionDto;
+const otherSession = { ...runningSession, id: 's2', name: 'other-task' };
 const splitLayout = { mode: 'split', modeOwn: true, kind: 'shell', shellWidthPct: 50, shellShown: true };
 // The layout the settings stub returns for the session; a test sets another one for the Replace (harness-only) case.
 let currentLayout: Record<string, unknown> = splitLayout;
+
+// What the main process answers for the open session's references (105); a test replaces it.
+type PathText = (sessionId: string, paths: string[]) => Promise<string>;
+const marked: PathText = async (id, paths) => `<${id}|${paths.join('|')}> `;
+let pathText: PathText = marked;
 
 let root: Root | null = null;
 let container: HTMLDivElement;
@@ -43,7 +50,12 @@ function stubSeh(): unknown {
       archivedList: async () => [],
       archiveList: async () => [] as ArchiveListGroupDto[],
     },
-    sessions: { list: async () => [runningSession], hookStatuses: async () => [], thumbnails: async () => ({}) },
+    sessions: {
+      list: async () => [runningSession, otherSession],
+      hookStatuses: async () => [],
+      thumbnails: async () => ({}),
+      insertedPathText: (id: string, paths: string[]) => pathText(id, paths),
+    },
     harness: { list: async () => [{ id: 'h1', name: 'Claude' }] },
     status: { summary: async () => ({ workspaces: {}, projects: {}, unread: [] }), setVisibility: async () => undefined },
     costs: { summary: async (id: string) => ({ projectId: id, project: null, workspaces: {}, sessions: {} }) },
@@ -89,6 +101,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 1200, height: 600, top: 0, left: 0, right: 1200, bottom: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
   term.paste.mockReset();
   term.focus.mockReset();
+  pathText = marked;
   (window as unknown as { seh: unknown }).seh = stubSeh();
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -117,6 +130,10 @@ async function openSplitSession(): Promise<HTMLElement> {
     root?.render(createElement(ToastProvider, null, createElement(ProjectsView)));
   });
   await settle();
+  return openByPalette('shop-task');
+}
+
+async function openByPalette(name: string): Promise<HTMLElement> {
   const search = container.querySelector<HTMLButtonElement>('button[aria-label="Search"]');
   if (!search) throw new Error('no Search button');
   await act(async () => search.click());
@@ -124,11 +141,11 @@ async function openSplitSession(): Promise<HTMLElement> {
   const field = container.querySelector<HTMLInputElement>('input[role="combobox"]');
   if (!field) throw new Error('palette did not open');
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, 'shop-task');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, name);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  const row = [...container.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.querySelector('.palette__name')?.textContent === 'shop-task');
-  if (!row) throw new Error('no shop-task row');
+  const row = [...container.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.querySelector('.palette__name')?.textContent === name);
+  if (!row) throw new Error(`no ${name} row`);
   await act(async () => row.click());
   await settle();
   const target = container.querySelector<HTMLElement>('.open-view__session');
@@ -137,10 +154,10 @@ async function openSplitSession(): Promise<HTMLElement> {
 }
 
 // A native-style drop: React reads dataTransfer from the native event.
-async function drop(target: HTMLElement, types: string[], data: string, files: { path: string }[] = []): Promise<void> {
-  const event = new Event('drop', { bubbles: true, cancelable: true });
+async function drop(target: HTMLElement, types: string[], data: string, files: { path: string }[] = [], keys: MouseEventInit = {}): Promise<void> {
+  const event = new MouseEvent('drop', { bubbles: true, cancelable: true, ...keys });
   Object.defineProperty(event, 'dataTransfer', {
-    value: { types, files, getData: (type: string) => (type === FILES_DRAG_TYPE ? data : ''), dropEffect: 'none' },
+    value: { types, files, getData: (type: string) => (types.includes(type) ? data : ''), dropEffect: 'none' },
   });
   await act(async () => {
     target.dispatchEvent(event);
@@ -167,7 +184,7 @@ describe('harness drop focus (040)', () => {
     const target = await openSplitSession();
     const paths = ['/work/shop/a b.ts', '/work/shop/c.md'];
     await drop(target, [FILES_DRAG_TYPE], JSON.stringify(paths));
-    expect(term.paste).toHaveBeenCalledExactlyOnceWith(insertText(paths));
+    expect(term.paste).toHaveBeenCalledExactlyOnceWith('<s1|/work/shop/a b.ts|/work/shop/c.md> ');
     // Deferred: the focus is requested in a later frame, not inside the drop handler.
     expect(term.focus).not.toHaveBeenCalled();
     expect(frames.length).toBeGreaterThan(0);
@@ -185,7 +202,7 @@ describe('harness drop focus (040)', () => {
     const target = await openSplitSession();
     await drop(target, ['Files'], '', [{ path: '/work/shop/a.ts' }, { path: '/work/My Docs/b.md' }]);
     await waitForFocus();
-    expect(term.paste).toHaveBeenCalledWith(insertText(['/work/shop/a.ts', '/work/My Docs/b.md']));
+    expect(term.paste).toHaveBeenCalledExactlyOnceWith('<s1|/work/shop/a.ts|/work/My Docs/b.md> ');
     expect(term.focus).toHaveBeenCalled();
   });
 
@@ -196,7 +213,7 @@ describe('harness drop focus (040)', () => {
       const target = await openSplitSession();
       await drop(target, ['Files'], '', [{ path: '/work/shop/a.ts' }]);
       await waitForFocus();
-      expect(term.paste).toHaveBeenCalledWith(insertText(['/work/shop/a.ts']));
+      expect(term.paste).toHaveBeenCalledExactlyOnceWith('<s1|/work/shop/a.ts> ');
     } finally {
       currentLayout = splitLayout;
     }
@@ -229,5 +246,90 @@ describe('harness drop focus (040)', () => {
     await settle();
     expect(term.paste).not.toHaveBeenCalled();
     expect(term.focus).not.toHaveBeenCalled();
+  });
+});
+
+// 105: the key at the drop gives the plain absolute path; everything else is the reference the main process builds.
+describe('references and the plain-path key at a drop (105)', () => {
+  const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)';
+  const LINUX = 'Mozilla/5.0 (X11; Linux x86_64)';
+  const paths = ['/repo/a b.txt', '/repo/src'];
+  const plain = "'/repo/a b.txt' /repo/src ";
+  const reference = '<s1|/repo/a b.txt|/repo/src> ';
+  const onPlatform = (userAgent: string): void => void vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+
+  it.each([
+    ['Option on macOS', MAC, { altKey: true }, plain],
+    ['Ctrl on Linux', LINUX, { ctrlKey: true }, plain],
+    ['no key on macOS', MAC, {}, reference],
+    ['no key on Linux', LINUX, {}, reference],
+    ['Ctrl on macOS', MAC, { ctrlKey: true }, reference],
+    ['Alt on Linux', LINUX, { altKey: true }, reference],
+    ['Shift and Cmd on macOS', MAC, { shiftKey: true, metaKey: true }, reference],
+  ])('%s: the same text from Files and from the OS file manager', async (_name, userAgent, keys, expected) => {
+    const target = await openSplitSession();
+    onPlatform(userAgent);
+    await drop(target, [FILES_DRAG_TYPE], JSON.stringify(paths), [], keys);
+    await settle();
+    await drop(target, ['Files'], '', paths.map((path) => ({ path })), keys);
+    await settle();
+    expect(term.paste.mock.calls).toEqual([[expected], [expected]]);
+  });
+
+  it('only the key state at the drop counts, not the one while dragging', async () => {
+    const target = await openSplitSession();
+    onPlatform(MAC);
+    const over = async (altKey: boolean): Promise<void> => {
+      const event = new MouseEvent('dragover', { bubbles: true, cancelable: true, altKey });
+      Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'], dropEffect: 'none' } });
+      await act(async () => void target.dispatchEvent(event));
+      expect(event.defaultPrevented).toBe(true);
+    };
+    await over(true);
+    await drop(target, ['Files'], '', [{ path: '/repo/src' }], { altKey: false });
+    await settle();
+    await over(false);
+    await drop(target, ['Files'], '', [{ path: '/repo/src' }], { altKey: true });
+    await settle();
+    expect(term.paste.mock.calls).toEqual([['<s1|/repo/src> '], ['/repo/src ']]);
+  });
+
+  it('an artifact drop gives the same reference with and without the key', async () => {
+    const target = await openSplitSession();
+    onPlatform(MAC);
+    const refs = JSON.stringify(['artifact:/plan.md']);
+    await drop(target, [ARTIFACT_DRAG_TYPE], refs);
+    await drop(target, [ARTIFACT_DRAG_TYPE], refs, [], { altKey: true });
+    const texts = term.paste.mock.calls.map(([text]) => String(text));
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain('artifact:/');
+    expect(texts[1]).toBe(texts[0]);
+  });
+
+  it('inserts the absolute paths when the reference cannot be worked out', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    pathText = async () => {
+      throw new Error('gone');
+    };
+    const target = await openSplitSession();
+    await drop(target, [FILES_DRAG_TYPE], JSON.stringify(paths));
+    await settle();
+    expect(term.paste).toHaveBeenCalledExactlyOnceWith(plain);
+  });
+
+  it('inserts nothing into another session opened before the text was ready', async () => {
+    let ready: (text: string) => void = () => undefined;
+    pathText = () => new Promise((resolve) => (ready = resolve));
+    const target = await openSplitSession();
+    await drop(target, [FILES_DRAG_TYPE], JSON.stringify(paths));
+    await openByPalette('other-task');
+    await act(async () => ready('@late '));
+    await settle();
+    expect(term.paste).not.toHaveBeenCalled();
+    // The session now open still takes its own drop.
+    pathText = marked;
+    await drop(container.querySelector<HTMLElement>('.open-view__session') as HTMLElement, [FILES_DRAG_TYPE], '["/repo/x"]');
+    await settle();
+    expect(term.paste).toHaveBeenCalledExactlyOnceWith('<s2|/repo/x> ');
   });
 });

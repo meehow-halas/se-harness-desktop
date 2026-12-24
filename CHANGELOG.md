@@ -19,6 +19,7 @@
 
 ### Changed
 
+- 105-feature-insert-file-paths-into-the-harness-as-at-references (2026-12-23): File paths go into Claude Code and omp sessions as @ references relative to the harness's current directory, so the harness attaches the file; Option (macOS) or Ctrl (Linux) at a drop keeps the plain path.
 - 103-feature-colour-the-markdown-preview-and-source-views (2026-12-23): Markdown preview and source views in Files, Artifacts and Tasks tracker content are coloured (front matter, fences, headings, links, quotes); Changes diffs of Markdown stay plain.
 - 098-feature-cmd-t-terminal-shortcut (2026-12-23): On macOS, Cmd+T now shows, focuses or hides the Terminal, like Cmd+J and Cmd+Shift+T; Linux is unchanged.
 - 097-single-key-context-menu-actions (2026-12-23): Frequent context menu actions run on a single letter key shown as a keycap (R renames a session); other letters do nothing in menus with keys.

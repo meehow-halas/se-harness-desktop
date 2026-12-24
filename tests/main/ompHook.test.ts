@@ -277,6 +277,41 @@ describe('omp status hook module (009)', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it('sends the directory omp works in with every event of the session, as it is at that event (105)', () => {
+    const pi = registeredPi();
+    sehStatusHook(pi);
+    const ctx = (cwd: string) => ({ cwd, sessionManager: { getSessionFile: () => '/no/such/dir/session.jsonl' } });
+    pi.handlers.get('session_start')?.({}, ctx('/repo'));
+    pi.handlers.get('input')?.({ text: '/_runit 002-login' }, ctx('/repo'));
+    pi.handlers.get('agent_start')?.({}, ctx('/repo'));
+    pi.handlers.get('agent_end')?.({ willContinue: false }, ctx('/moved'));
+    pi.handlers.get('input')?.({ text: 'thanks' }, ctx('/moved'));
+    pi.handlers.get('before_agent_start')?.({ reason: 'prompt', prompt: 'thanks' }, ctx('/moved'));
+    expect(recorded.spawned.map((s) => [s.args[1], JSON.parse(s.stdin[0] ?? '')])).toEqual([
+      ['session_start', { cwd: '/repo' }],
+      ['input', { prompt: '/_runit 002-login', cwd: '/repo' }],
+      ['agent_start', { cwd: '/repo' }],
+      ['agent_end', { willContinue: false, usage: [], cwd: '/moved' }],
+      ['before_agent_start', { prompt: 'thanks', cwd: '/moved' }],
+    ]);
+  });
+
+  it('never sends the directory of a subagent (105)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'seh-omp-sub-'));
+    writeFileSync(join(dir, 'parent.jsonl'), '');
+    mkdirSync(join(dir, 'parent'));
+    const child = { cwd: '/sub', sessionManager: { getSessionFile: () => join(dir, 'parent', 'Child.jsonl') } };
+    const pi = registeredPi();
+    sehStatusHook(pi);
+    pi.handlers.get('session_start')?.({}, child);
+    pi.handlers.get('tool_approval_requested')?.({}, child);
+    pi.handlers.get('message_end')?.({ message: { role: 'assistant', model: 'm', usage: { output: 5 } } }, child);
+    pi.handlers.get('agent_end')?.({}, child);
+    expect(recorded.spawned.map((s) => s.args[1])).toEqual(['tool_approval_requested', 'subagent_usage']);
+    expect(recorded.spawned.map((s) => s.stdin[0]).join()).not.toContain('/sub');
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('does nothing without SEHD_HOOK (a session the app did not start)', () => {
     delete process.env.SEHD_HOOK;
     const pi = registeredPi();

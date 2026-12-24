@@ -27,6 +27,8 @@ import { electronClipboardPort, registerClipboardIpc } from './clipboard';
 import { AttachManager } from './sessions/attach';
 import { ThumbnailService, ThumbnailStore } from './sessions/thumbnails';
 import { registerSessionIpc } from './sessions/ipc';
+import { HarnessDirectories, reportedDirectory } from './sessions/harnessDirectory';
+import { registerInsertedPathsIpc } from './sessions/insertedPaths';
 import { CommandInserter } from './sessions/insertCommand';
 import { ShellService } from './shells/shellService';
 import { registerShellIpc } from './shells/ipc';
@@ -53,7 +55,7 @@ import { SessionOutputStore } from './sessions/outputStore';
 import { SessionService } from './sessions/sessionService';
 import { IPC, type AutoArchivedEvent } from '../shared/api';
 import { SessionStore, type Session } from './sessions/sessionStore';
-import { StatusRouter } from './status/router';
+import { type EventDelivery, StatusRouter } from './status/router';
 import { SqliteTokenStore } from './status/tokenStore';
 import { startStatusServer, stopStatusServer } from './status/server';
 import { Shutdown } from './lifecycle/shutdown';
@@ -301,6 +303,9 @@ async function bootstrap(): Promise<void> {
   for (const event of CURSOR_HOOK_EVENTS) {
     statusRouter.subscribe(CURSOR_HOOK_HARNESS, event, (d) => monitor.onHook(d.sessionId, CURSOR_HOOK_HARNESS, d.event, d.payload));
   }
+  // Where each harness works now (105): the base of the file references inserted into it.
+  const harnessDirectories = new HarnessDirectories();
+  harnessDirectories.follow(statusRouter);
   const ompModule = ompHookModulePath(app.isPackaged, app.getAppPath(), process.resourcesPath);
   const sessions = new SessionService({
     store: new SessionStore(db),
@@ -354,13 +359,18 @@ async function bootstrap(): Promise<void> {
     windowStyle: () => tmuxWindowStyle(theme.resolved()),
     status: {
       binDir: sehdBinDir(app.isPackaged, app.getAppPath(), process.resourcesPath),
-      environment: (sessionId) => ({
-        SEHD_TOKEN: statusRouter.issueToken(sessionId),
-        SEHD_SOCKET: statusSocket,
-        SEHD_HOOK: hookPath,
-      }),
+      environment: (sessionId) => {
+        // A new process: what an earlier one reported says nothing about it, and its token no longer works.
+        harnessDirectories.forget(sessionId);
+        return {
+          SEHD_TOKEN: statusRouter.issueToken(sessionId),
+          SEHD_SOCKET: statusSocket,
+          SEHD_HOOK: hookPath,
+        };
+      },
       invalidate: (sessionId) => {
         statusRouter.invalidateSession(sessionId);
+        harnessDirectories.forget(sessionId);
         monitor.ended(sessionId);
       },
       harnessArgs: async (builtIn, launch) => [
@@ -525,6 +535,14 @@ async function bootstrap(): Promise<void> {
       if (!commandInserter) throw new Error('Sessions are not ready');
       return commandInserter.insert(id, text, wait);
     },
+  });
+  registerInsertedPathsIpc(ipcMain, {
+    builtInOf: (id) => {
+      const session = sessions.get(id);
+      if (!session) throw new Error(`Session ${id} does not exist`);
+      return profiles.get(session.harnessProfileId)?.builtIn ?? null;
+    },
+    directoryOf: (id) => harnessDirectories.get(id),
   });
   // Soft delete (014): scrollback stored first, then the tmux session removed, then the session is marked deleted.
   const sessionStore = new SessionStore(db);
@@ -741,9 +759,9 @@ async function bootstrap(): Promise<void> {
   statusRouter.subscribe('claude', 'UserPromptSubmit', (d) => claudeTurns.onPromptSubmit(d.sessionId));
   // Auto-name from the first qualifying prompt (021), or from a seh command or task prompt path (100). Claude Code, Cursor and
   // omp (before_agent_start, and input for a slash command) send the prompt text.
-  const nameFromPrompt = (d: { sessionId: string; payload: unknown }): void => {
+  const nameFromPrompt = (d: EventDelivery): void => {
     const prompt = promptFromPayload(d.payload);
-    if (prompt !== null) void sessionTasks.onPrompt(d.sessionId, prompt);
+    if (prompt !== null) void sessionTasks.onPrompt(d.sessionId, prompt, reportedDirectory(d.harness, d.event, d.payload));
   };
   statusRouter.subscribe('claude', 'UserPromptSubmit', nameFromPrompt);
   statusRouter.subscribe(CURSOR_HOOK_HARNESS, 'beforeSubmitPrompt', nameFromPrompt);

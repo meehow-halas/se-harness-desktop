@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useToasts } from '../ui/Toasts';
 import type {
   CursorHooksOfferDto,
@@ -40,6 +40,7 @@ import { shortHead, type WorktreeEntryDto } from '../../shared/worktrees';
 import { useReviewNotes } from '../notes/useReviewNotes';
 import { requestViewSelectFocus, viewScopeKey } from '../worktrees/viewKey';
 import { WorktreesPanel } from '../worktrees/WorktreesPanel';
+import { harnessPathText, wantsPlainPath } from '../files/harnessPaths';
 import { acceptsHarnessDrop, FILES_DRAG_TYPE, insertText, osFilePaths, parseDraggedPaths } from '../files/filesModel';
 import {
   backAction,
@@ -651,6 +652,13 @@ export function ProjectsView() {
   // A lost session has no terminal: focus starts on Back to canvas (006 D15).
   const backButton = useRef<HTMLButtonElement>(null);
   const terminalRef = useRef<TerminalHandle>(null);
+  // Which terminal is shown: a resume changes the status and a restart its epoch, so the view remounts and attaches to the
+  // new process. The ref lets text that is ready later find out whether its terminal is still the shown one (105).
+  const terminalKey = openNow === null ? null : `${openNow.id}:${openNow.status}:${restartEpochs[openNow.id] ?? 0}`;
+  const openTerminalKey = useRef(terminalKey);
+  useLayoutEffect(() => {
+    openTerminalKey.current = terminalKey;
+  }, [terminalKey]);
   useEffect(() => {
     if (openNow?.status === 'lost') backButton.current?.focus();
   }, [openNow?.id, openNow?.status]);
@@ -1062,9 +1070,8 @@ export function ProjectsView() {
   // harness in Replace, and focus goes to the harness terminal. Split keeps the pane.
   function insertIntoHarness(absolutePaths: string[]): void {
     if (openSession === null || sessionLayoutNow === null) return;
-    pasteIntoHarness(absolutePaths);
+    referIntoHarness(absolutePaths, () => setAnnouncement(STRINGS.files.inserted));
     if (displayedMode(sessionLayoutNow, bodyPx) === 'replace') updateSessionLayout({ shellShown: false });
-    setAnnouncement(STRINGS.files.inserted);
   }
 
   // A drag from session Files (031 D15) or an OS file drag (041) onto the harness in Split. Other drags (text, links)
@@ -1093,7 +1100,9 @@ export function ProjectsView() {
       ? parseDraggedPaths(e.dataTransfer.getData(FILES_DRAG_TYPE))
       : osFilePaths(e.dataTransfer.files, (file) => window.seh.files.pathForFile(file));
     if (paths.length === 0) return;
-    pasteIntoHarness(paths);
+    // The key counts as it is at the drop (105), so it is read from this event.
+    if (wantsPlainPath(e, isMacPlatform())) pasteIntoHarness(insertText(paths));
+    else referIntoHarness(paths);
   }
 
   // Review notes (058): the text goes into the harness input as a paste, never with Enter. The harness is shown as
@@ -1105,11 +1114,24 @@ export function ProjectsView() {
     if (displayedMode(sessionLayoutNow, bodyPx) === 'replace') updateSessionLayout({ shellShown: false });
   }
 
-  // Pastes the paths into the harness input (no Enter) and moves focus there; the focus is deferred one frame so it
-  // wins over the browser's post-drop focus handling. Shared by "Insert path into session" and a Files drop (040).
-  function pasteIntoHarness(absolutePaths: string[]): void {
-    terminalRef.current?.paste(insertText(absolutePaths));
+  // Pastes text into the harness input (no Enter) and moves focus there; the focus is deferred one frame so it wins over
+  // the browser's post-drop focus handling. Shared by "Insert path into session" and a drop (040).
+  function pasteIntoHarness(text: string): void {
+    terminalRef.current?.paste(text);
     focusHarness();
+  }
+
+  // Inserts files as the session's harness refers to them (105). The text is ready a moment later: it goes only into the
+  // terminal it was asked for, not into another session's or one that a restart or an end replaced.
+  function referIntoHarness(absolutePaths: string[], onInserted?: () => void): void {
+    const asked = openTerminalKey.current;
+    focusHarness();
+    if (openSession === null || asked === null) return;
+    void harnessPathText(openSession.id, absolutePaths).then((text) => {
+      if (openTerminalKey.current !== asked) return;
+      terminalRef.current?.paste(text);
+      onInserted?.();
+    });
   }
 
   // The canvas Terminal / Files chord (079 R10a–c): the context menu's "Open shell" / "Browse files" for the selected
@@ -3153,8 +3175,7 @@ export function ProjectsView() {
                       ) : (
                         <TerminalView
                           ref={terminalRef}
-                          // A resume changes the status and a restart its epoch: the view remounts so it attaches to the new process.
-                          key={`${openSession.id}:${openNow.status}:${restartEpochs[openSession.id] ?? 0}`}
+                          key={terminalKey}
                           hideExit={restarting?.id === openSession.id}
                           keepFocus={keepFocusId === openSession.id || userMovedId === openSession.id}
                           onAttached={() => {

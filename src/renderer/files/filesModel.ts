@@ -1,5 +1,6 @@
 import type { FileEntryDto } from '../../shared/api';
 import { ARTIFACT_DRAG_TYPE } from '../../shared/artifacts';
+import { joinInserted } from '../../shared/fileReference';
 import { quotePathForShell } from '../../shared/shellQuote';
 
 // The Files tree's state, pure (031). The renderer keeps one of these per scope; the main process lists the disk.
@@ -71,12 +72,13 @@ export function sortEntries(entries: readonly FileEntryDto[]): FileEntryDto[] {
   });
 }
 
-// Path text inserted into the harness (031): absolute paths, each shell-quoted when it has a space or a shell special
-// character, separated by single spaces, one trailing space. No `@`, no Enter.
+// Plain path text for the harness (031): absolute paths, each shell-quoted when it has a space or a shell special
+// character, separated by single spaces, one trailing space, no Enter. Since 105 only for a drop with the plain-path key
+// and when the main process gives no text (harnessPaths.ts).
 export { quotePathForShell };
 
 export function insertText(absolutePaths: readonly string[]): string {
-  return absolutePaths.map(quotePathForShell).join(' ') + ' ';
+  return joinInserted(absolutePaths.map(quotePathForShell));
 }
 
 // The app-specific drag type of a drag from session Files (031 D15): only this type shows the harness drop outline.
@@ -97,11 +99,6 @@ export function parseDraggedPaths(value: string): string[] {
 // Any other drag (text, links) is not accepted.
 export function acceptsHarnessDrop(types: ArrayLike<string>): boolean {
   return Array.from(types).some((t) => t === FILES_DRAG_TYPE || t === 'Files' || t === ARTIFACT_DRAG_TYPE);
-}
-
-// The text a paste inserts for files on the clipboard (041 D6): the drop's format; null when there are none (the text route).
-export function filePasteText(paths: readonly string[]): string | null {
-  return paths.length > 0 ? insertText(paths) : null;
 }
 
 // Absolute paths of OS-dropped files (041). A File with no resolvable path (the resolver throws or gives '') is skipped,
