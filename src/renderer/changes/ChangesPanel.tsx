@@ -14,7 +14,8 @@ import { ChangesToolbar } from './ChangesToolbar';
 import { ComparePicker } from './ComparePicker';
 import { comparisonText, emptyText, goneText } from './compareText';
 import { goneNotice, readComparison, saveComparison, setGoneNotice } from './comparisonStore';
-import { createRefreshGate, type RefreshGate } from './refreshGate';
+import type { RefreshGate } from './refreshGate';
+import { startRefreshPolling } from './refreshPolling';
 import { takeListFocus } from './listFocus';
 
 import { matchShortcut, platformOf } from '../../shared/shortcuts';
@@ -43,9 +44,6 @@ type FormKind = 'commit' | 'commitPush' | 'push';
 
 const COMPOSER_WIDTH = 320;
 const COMPOSER_HEIGHT = 200;
-const POLL_FOCUSED_MS = 2000;
-const POLL_UNFOCUSED_MS = 6000;
-const DEBOUNCE_MS = 500;
 
 function splitPath(path: string): { dir: string; name: string } {
   const slash = path.lastIndexOf('/');
@@ -275,7 +273,6 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const diffsRef = useRef(diffs);
   const busyRef = useRef<ActionKind | null>(null);
   const countRef = useRef<number | null>(null);
-  const lastRequest = useRef(0);
   const gateRef = useRef<RefreshGate | null>(null);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
@@ -406,25 +403,10 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   // Refresh while the pane is mounted (it is unmounted when Changes is hidden, which stops every timer below).
   useEffect(() => {
     countRef.current = null;
-    const gate = createRefreshGate(() => runRef.current(), DEBOUNCE_MS);
-    gateRef.current = gate;
-    const request = () => {
-      lastRequest.current = Date.now();
-      gate.request();
-    };
-    request();
-    const timer = setInterval(() => {
-      if (document.hidden) return;
-      const interval = document.hasFocus() ? POLL_FOCUSED_MS : POLL_UNFOCUSED_MS;
-      if (Date.now() - lastRequest.current < interval) return;
-      request();
-    }, POLL_FOCUSED_MS);
-    const onFocus = () => request();
-    window.addEventListener('focus', onFocus);
+    const polling = startRefreshPolling(() => runRef.current());
+    gateRef.current = polling.gate;
     return () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
-      gate.cancel();
+      polling.stop();
       gateRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

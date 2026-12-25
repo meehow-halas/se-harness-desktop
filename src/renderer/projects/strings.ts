@@ -514,6 +514,9 @@ export const STRINGS = {
     metaSize: 'Size',
     metaModified: 'Modified',
     previewSplitter: 'Resize the preview and the tree',
+    changed: (n: number): string => `${n} changed`,
+    deleted: (n: number): string => `${n} deleted`,
+    changes: (n: number): string => (n === 1 ? '1 change' : `${n} changes`),
   },
   sessionLimit: {
     cardTitle: 'Session limit',

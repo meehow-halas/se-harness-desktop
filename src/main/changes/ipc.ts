@@ -6,6 +6,7 @@ import {
   type BranchListDto,
   type ChangeActionResultDto,
   type ChangeDiffDto,
+  type ChangeMarksDto,
   type ChangesSnapshotDto,
   type CommitDto,
   type ComparisonDto,
@@ -16,7 +17,7 @@ import { parseShellScope } from '../shells/ipc';
 import type { ShellScope } from '../shells/shellService';
 import { resolveViewRoot } from '../worktrees/viewRoot';
 import { listBranches, listCommits } from './comparison';
-import { commitAll, commitAndPush, pushCurrent, readChanges, readDiff, repoRoot } from './gitChanges';
+import { commitAll, commitAndPush, pushCurrent, readChangeMarks, readChanges, readDiff, repoRoot } from './gitChanges';
 
 export interface ChangesIpcDeps {
   // The scope's working directory (the same rule as Files). null: the scope has no directory.
@@ -82,6 +83,13 @@ export function registerChangesIpc(ipc: IpcHandleTarget, deps: ChangesIpcDeps): 
     const { key, root } = await viewOf(scopeValue, worktreeValue);
     if (root === null) return { ...EMPTY_SNAPSHOT, state: 'no-repo' };
     return serial(key, async () => readChanges(root, wanted, await readBaseBranch(root)));
+  });
+  // The marks of the Files tree (106); queued with the other reads, so none runs beside a commit from the app.
+  ipc.handle(IPC.changesMarks, async (_e, scopeValue: unknown, worktreeValue?: unknown, comparisonValue?: unknown): Promise<ChangeMarksDto | null> => {
+    const wanted = parseWanted(comparisonValue);
+    const { key, root } = await viewOf(scopeValue, worktreeValue);
+    if (root === null) return null;
+    return serial(key, async () => readChangeMarks(root, wanted, await readBaseBranch(root)));
   });
   ipc.handle(IPC.changesDiff, async (_e, scopeValue: unknown, relValue: unknown, origValue: unknown, untrackedValue: unknown, worktreeValue?: unknown, comparisonValue?: unknown): Promise<ChangeDiffDto> => {
     const wanted = parseWanted(comparisonValue);

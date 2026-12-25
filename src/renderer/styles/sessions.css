@@ -1384,6 +1384,30 @@ button.archive-restore {
   overflow: auto;
   padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
 }
+/* The Files tree with change marks (106), not the Tasks and Artifacts trees: all rows are as wide as the widest content,
+   so a chip can stay at the pane's right edge at any horizontal scroll. A name takes no part in that width. */
+.files-tree--marks {
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr);
+  align-content: start;
+}
+/* The indentation is content, not padding: a sticky chip cannot move into the padding of its row. The row's gap follows
+   the spacer, so it is taken off the width. */
+.files-row--tree::before {
+  content: '';
+  flex: 0 0 auto;
+  width: calc(var(--files-indent) - var(--space-1));
+}
+.files-row--tree .files-row__name {
+  flex: 1 1 0;
+  width: 0;
+}
+/* Sticky over the end of a row wider than the pane, so it has its own opaque fill (base.css .chip). */
+.files-row__mark {
+  position: sticky;
+  inset-inline-end: var(--space-2);
+  margin-inline-start: auto;
+}
 /* Files without a session: a toolbar row holding only the refresh button, at the right edge (061). */
 .files-panel__head {
   display: flex;

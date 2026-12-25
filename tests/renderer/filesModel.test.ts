@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileEntryDto } from '../../src/shared/api';
-import { entryAccessibleName, flattenRows, insertText, quotePathForShell, sortEntries, type DirState } from '../../src/renderer/files/filesModel';
+import { entryAccessibleName, flattenRows, insertText, quotePathForShell, rowMark, sortEntries, treeMarks, type DirState } from '../../src/renderer/files/filesModel';
 import { patternError } from '../../src/shared/filesSettings';
 
 function entry(name: string, kind: FileEntryDto['kind'], extra: Partial<FileEntryDto> = {}): FileEntryDto {
@@ -87,5 +87,57 @@ describe('hidden-path pattern validation (031 D19)', () => {
     expect(patternError('   ', ['.git'])).toBe('empty');
     expect(patternError(' .git ', ['.git'])).toBe('duplicate');
     expect(patternError('node_modules', ['.git'])).toBeNull();
+  });
+});
+
+describe('change marks (106)', () => {
+  const file = (path: string, kind: FileEntryDto['kind'] = 'file', ignored = false): FileEntryDto => ({
+    name: path.slice(path.lastIndexOf('/') + 1),
+    path,
+    absolutePath: `/r/${path}`,
+    kind,
+    ignored,
+  });
+  const marks = treeMarks({
+    comparison: { view: 'all', base: null, commit: null },
+    defaultBase: 'refs/remotes/origin/dev',
+    entries: [
+      { path: 'src/a.ts', letter: 'M' },
+      { path: 'src/deep/b.ts', letter: 'M' },
+      { path: 'src/deep/er/c.ts', letter: 'M' },
+      { path: 'src/deep/er/gone.ts', letter: 'D' },
+      { path: 'src-old/x.ts', letter: 'A' },
+      { path: 'vendor/nested', letter: 'U' },
+      { path: 'zaż.txt', letter: 'R' },
+    ],
+  });
+
+  it('counts a folder at any depth, deleted apart, without its prefix neighbour', () => {
+    expect(rowMark(marks, file('src', 'directory'))).toEqual({ kind: 'folder', text: '4', tooltip: '3 changed, 1 deleted (vs origin/dev)', spoken: '4 changes' });
+    expect(rowMark(marks, file('src-old', 'directory'))).toEqual({ kind: 'folder', text: '1', tooltip: '1 changed (vs origin/dev)', spoken: '1 change' });
+    expect(rowMark(marks, file('other', 'directory'))).toBeNull();
+  });
+
+  it('leaves a zero part out and marks an existing file listed as deleted', () => {
+    const gone = treeMarks({ comparison: { view: 'uncommitted', base: null, commit: null }, defaultBase: null, entries: [{ path: 'd/back.txt', letter: 'D' }] });
+    expect(rowMark(gone, file('d', 'directory'))?.tooltip).toBe('1 deleted (Uncommitted)');
+    expect(rowMark(gone, file('d/back.txt'))).toEqual({ kind: 'file', text: 'D', tooltip: 'Deleted (Uncommitted)', spoken: 'deleted' });
+  });
+
+  it('counts a change of the folder itself', () => {
+    expect(rowMark(marks, file('vendor/nested', 'directory'))?.text).toBe('1');
+    expect(rowMark(marks, file('vendor', 'directory'))?.text).toBe('1');
+  });
+
+  it('gives a file its letter, also when the disk has a decomposed name', () => {
+    expect(rowMark(marks, file('src/a.ts'))).toEqual({ kind: 'file', text: 'M', tooltip: 'Modified (vs origin/dev)', spoken: 'modified' });
+    expect(rowMark(marks, file('zaż.txt'.normalize('NFD')))?.text).toBe('R');
+    expect(rowMark(marks, file('src/clean.ts'))).toBeNull();
+    expect(rowMark(null, file('src/a.ts'))).toBeNull();
+  });
+
+  it('ends the accessible name with the status', () => {
+    const entry = file('src/a.ts', 'symlink', true);
+    expect(entryAccessibleName(entry, rowMark(marks, entry))).toBe('a.ts, symbolic link, ignored by git, modified');
   });
 });
