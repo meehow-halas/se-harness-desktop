@@ -14,6 +14,17 @@ The **Files** panel shows the folder tree of a session, a workspace or a project
 - Selecting a file shows it in the previewer. Selecting a folder leaves the previewer as it is.
 - Expanded folders refresh when their contents change on disk.
 
+## Change marks
+
+In a git repository the tree marks what changed.
+
+- A changed file has the same letter as in [Changes](changes.md): **M** modified, **A** added, **D** deleted, **R** renamed (at its new path), **U** untracked, **C** conflict.
+- A folder shows the number of changes inside it at any depth, whether it is expanded or not. Deleted files and files hidden by the hidden-files setting count too, so the number agrees with Changes. A deleted file has no row of its own; if it exists on disk again, its row shows **D**.
+- A session's Files follows the comparison chosen in Changes for the same worktree: uncommitted changes by default, all changes against a base, or one commit. A workspace or project Files always shows uncommitted changes. If the chosen branch or commit is gone, Files marks by the replacement Changes would use.
+- Hover a mark to see the status, or how many files are changed and deleted, and the comparison.
+- The marks refresh as often as Changes does, and with **Refresh**.
+- Outside a repository, without git, or when git fails, there are no marks.
+
 ## Item menu
 
 Right-click a row, or press **Shift+F10** (or the ContextMenu key) with a row focused, to open its menu. The menu works in every Files panel.
@@ -49,3 +60,10 @@ Cursor and custom harness sessions always get the plain path.
 
 - The menu acts on the row you right-clicked or focused, not on the whole selection.
 - Empty space in the tree and the loading, error and empty rows have no item menu.
+
+## Sources
+
+- src/main/changes/gitChanges.ts
+- src/renderer/files/FilesPanel.tsx
+- src/renderer/files/filesModel.ts
+- src/renderer/files/useChangeMarks.ts

@@ -1,7 +1,7 @@
 ---
 id: 106-feature-mark-changed-files-in-the-files-tree
 title: Mark changed files in the Files tree
-status: todo
+status: done
 type: feature
 depends: []
 relates: [031-browse-project-workspace-and-session-files-in-the-side-pane, 050-feature-session-changes-tab, 061-feature-worktree-view-files-changes, 062-feature-session-view-state-files-changes, 104-feature-choose-what-changes-compares-with]

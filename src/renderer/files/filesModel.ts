@@ -1,7 +1,10 @@
 import type { FileEntryDto } from '../../shared/api';
+import type { ChangeLetter, ChangeMarksDto } from '../../shared/changes';
 import { ARTIFACT_DRAG_TYPE } from '../../shared/artifacts';
 import { joinInserted } from '../../shared/fileReference';
 import { quotePathForShell } from '../../shared/shellQuote';
+import { comparisonText } from '../changes/compareText';
+import { STRINGS } from '../projects/strings';
 
 // The Files tree's state, pure (031). The renderer keeps one of these per scope; the main process lists the disk.
 
@@ -53,11 +56,69 @@ export function flattenRows(
   return rows;
 }
 
-// Accessible name of a row (031 D7, D8): an ignored entry ends ", ignored by git", a symlink ", symbolic link".
-export function entryAccessibleName(entry: FileEntryDto): string {
+// The change marks of the tree (106), by path relative to the root. Paths are NFC: git composes names on macOS, the disk
+// may not.
+export interface TreeMarks {
+  files: ReadonlyMap<string, ChangeLetter>;
+  // Changes at any depth inside a folder, and a change of the folder itself (submodule, nested repository). Computed from
+  // the whole list, so collapsed and hidden content counts.
+  folders: ReadonlyMap<string, { changed: number; deleted: number }>;
+  // The comparison shown, in the words of the Changes tab.
+  comparison: string;
+}
+
+export function treeMarks(dto: ChangeMarksDto): TreeMarks {
+  const files = new Map<string, ChangeLetter>();
+  const folders = new Map<string, { changed: number; deleted: number }>();
+  for (const entry of dto.entries) {
+    const path = entry.path.normalize('NFC');
+    files.set(path, entry.letter);
+    const segments = path.split('/');
+    for (let depth = 1; depth <= segments.length; depth += 1) {
+      const folder = segments.slice(0, depth).join('/');
+      const count = folders.get(folder) ?? { changed: 0, deleted: 0 };
+      if (entry.letter === 'D') count.deleted += 1;
+      else count.changed += 1;
+      folders.set(folder, count);
+    }
+  }
+  return { files, folders, comparison: comparisonText(dto.comparison, dto.defaultBase) };
+}
+
+// What one row shows: the chip's text and tooltip, and the last part of the row's accessible name.
+export interface RowMark {
+  kind: 'file' | 'folder';
+  text: string;
+  tooltip: string;
+  spoken: string;
+}
+
+export function rowMark(marks: TreeMarks | null, entry: FileEntryDto): RowMark | null {
+  if (marks === null) return null;
+  const path = entry.path.normalize('NFC');
+  if (entry.kind === 'directory') {
+    const count = marks.folders.get(path);
+    if (count === undefined) return null;
+    const total = count.changed + count.deleted;
+    const parts = [
+      ...(count.changed > 0 ? [STRINGS.files.changed(count.changed)] : []),
+      ...(count.deleted > 0 ? [STRINGS.files.deleted(count.deleted)] : []),
+    ];
+    return { kind: 'folder', text: String(total), tooltip: `${parts.join(', ')} (${marks.comparison})`, spoken: STRINGS.files.changes(total) };
+  }
+  const letter = marks.files.get(path);
+  if (letter === undefined) return null;
+  const status = STRINGS.changes.statusLabel[letter];
+  return { kind: 'file', text: letter, tooltip: `${status} (${marks.comparison})`, spoken: status.toLowerCase() };
+}
+
+// Accessible name of a row (031 D7, D8): an ignored entry ends ", ignored by git", a symlink ", symbolic link". A marked
+// row ends with its status or number of changes (106).
+export function entryAccessibleName(entry: FileEntryDto, mark: RowMark | null = null): string {
   const suffixes: string[] = [];
   if (entry.kind === 'symlink') suffixes.push('symbolic link');
   if (entry.ignored) suffixes.push('ignored by git');
+  if (mark !== null) suffixes.push(mark.spoken);
   return suffixes.length === 0 ? entry.name : `${entry.name}, ${suffixes.join(', ')}`;
 }
 

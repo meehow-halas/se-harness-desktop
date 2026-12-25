@@ -1,4 +1,4 @@
-import type { BranchListDto, ChangeActionResultDto, ChangeDiffDto, ChangesSnapshotDto, CommitDto, ComparisonDto } from './changes';
+import type { BranchListDto, ChangeActionResultDto, ChangeDiffDto, ChangeMarksDto, ChangesSnapshotDto, CommitDto, ComparisonDto } from './changes';
 import type { WorktreesSnapshotDto } from './worktrees';
 import type { ArtifactsApi } from './artifacts';
 import type { SehSkill, SehTasksApi } from './sehTasks';
@@ -55,6 +55,7 @@ export const IPC = {
   filesChanged: 'files:changed',
   changesStatus: 'changes:status',
   changesDiff: 'changes:diff',
+  changesMarks: 'changes:marks',
   changesBranches: 'changes:branches',
   changesCommits: 'changes:commits',
   changesCommit: 'changes:commit',
@@ -401,6 +402,8 @@ export interface FilesApi {
 export interface ChangesApi {
   // No comparison: the uncommitted changes.
   status(scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto): Promise<ChangesSnapshotDto>;
+  // The changed files of the comparison for the Files tree (106); null when there is nothing to mark.
+  marks(scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto): Promise<ChangeMarksDto | null>;
   diff(scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null, comparison?: ComparisonDto): Promise<ChangeDiffDto>;
   // The branches a comparison can use as its base (104).
   branches(scope: ShellScopeDto, worktree?: string | null): Promise<BranchListDto>;

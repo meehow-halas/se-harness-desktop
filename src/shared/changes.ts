@@ -91,6 +91,15 @@ export interface ChangesSnapshotDto {
   gone: ComparisonGoneDto | null;
 }
 
+// The changed files the Files tree marks (106): the list of the comparison shown, without line counts.
+export interface ChangeMarksDto {
+  // The comparison shown: the wanted one, or its replacement when its branch or commit is gone.
+  comparison: ComparisonDto;
+  defaultBase: string | null;
+  // Paths relative to the Files root; changes outside it are not listed.
+  entries: Array<{ path: string; letter: ChangeLetter }>;
+}
+
 // 'refs/heads/dev' → 'dev', 'refs/remotes/origin/dev' → 'origin/dev'.
 export function branchName(ref: string): string {
   return ref.replace(/^refs\/(heads|remotes)\//, '');

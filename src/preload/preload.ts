@@ -124,6 +124,8 @@ const api: SehApi = {
   changes: {
     status: (scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto) =>
       ipcRenderer.invoke(IPC.changesStatus, scope, worktree ?? null, comparison ?? null),
+    marks: (scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto) =>
+      ipcRenderer.invoke(IPC.changesMarks, scope, worktree ?? null, comparison ?? null),
     diff: (scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null, comparison?: ComparisonDto) =>
       ipcRenderer.invoke(IPC.changesDiff, scope, path, origPath, untracked, worktree ?? null, comparison ?? null),
     branches: (scope: ShellScopeDto, worktree?: string | null) => ipcRenderer.invoke(IPC.changesBranches, scope, worktree ?? null),

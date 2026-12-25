@@ -1,4 +1,4 @@
-import { access, readFile, stat } from 'node:fs/promises';
+import { access, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import {
   DIFF_BYTE_LIMIT,
@@ -8,10 +8,12 @@ import {
   type ChangeActionResultDto,
   type ChangeDiffDto,
   type ChangeEntryDto,
+  type ChangeMarksDto,
   type ChangesSnapshotDto,
   type ComparisonDto,
   UNCOMMITTED,
 } from '../../shared/changes';
+import { relativeUnder } from '../../shared/revealPath';
 import { countCommits, resolveComparison } from './comparison';
 import { EMPTY_TREE, hasCommits, repoRoot, runGit } from './git';
 import { parseNameStatusZ, parseNumstatZ, parseStatusV2, type LineCount } from './gitParse';
@@ -56,8 +58,21 @@ function isBinary(buffer: Buffer): boolean {
   return false;
 }
 
-// The changed files of a comparison with their line counts. `working`: the uncommitted files when the working tree is one
-// side; it adds the untracked files and says which files are in conflict, which `git diff` against a commit does not.
+// `git diff --name-status` of a range with the uncommitted files merged in. `working`: the uncommitted files when the
+// working tree is one side; it adds the untracked files and says which files are in conflict, which `git diff` against a
+// commit does not. Shared by the Changes list and the marks of the Files tree (106).
+function mergeRange(names: string, working: readonly ChangeEntryDto[]): ChangeEntryDto[] {
+  // A file taken out of the index but kept on disk is deleted for the diff and untracked for status: listed once.
+  const untracked = working.filter((e) => e.untracked);
+  const loose = new Set(untracked.map((e) => e.path));
+  const conflicts = new Set(working.filter((e) => e.conflicted).map((e) => e.path));
+  const tracked = parseNameStatusZ(names)
+    .filter((e) => !loose.has(e.path))
+    .map((e): ChangeEntryDto => (conflicts.has(e.path) ? { ...e, letter: 'C', conflicted: true } : e));
+  return [...tracked, ...untracked];
+}
+
+// The changed files of a comparison with their line counts.
 async function listRange(top: string, range: readonly string[], working: readonly ChangeEntryDto[]): Promise<ChangeEntryDto[]> {
   const [names, numstat] = await Promise.all([
     runGit(top, ['diff', ...range, '--name-status', '-M', '-z']),
@@ -65,14 +80,39 @@ async function listRange(top: string, range: readonly string[], working: readonl
   ]);
   if (!names.ok) throw new Error(names.stderr || 'git diff failed');
   const counts = numstat.ok ? parseNumstatZ(numstat.stdout) : new Map<string, LineCount>();
-  // A file taken out of the index but kept on disk is deleted for the diff and untracked for status: listed once.
-  const untracked = working.filter((e) => e.untracked);
-  const loose = new Set(untracked.map((e) => e.path));
-  const conflicts = new Set(working.filter((e) => e.conflicted).map((e) => e.path));
-  const tracked = parseNameStatusZ(names.stdout)
-    .filter((e) => !loose.has(e.path))
-    .map((e): ChangeEntryDto => ({ ...e, ...(conflicts.has(e.path) ? { letter: 'C', conflicted: true } : null), ...counts.get(e.path) }));
-  return [...tracked, ...untracked];
+  return mergeRange(names.stdout, working).map((e) => (e.untracked ? e : { ...e, ...counts.get(e.path) }));
+}
+
+// The marks of the Files tree (106): the files readChanges lists, as paths under `cwd` with their letters. A light read
+// that counts no lines and opens no file, as it repeats while Files is shown. null: nothing to mark, also on any failure.
+export async function readChangeMarks(cwd: string, comparison: ComparisonDto = UNCOMMITTED, configuredBase: string | null = null): Promise<ChangeMarksDto | null> {
+  const root = await repoRoot(cwd);
+  if (!root.ok) return null;
+  const top = root.top;
+  try {
+    const hasHead = await hasCommits(top);
+    const status = await runGit(top, ['status', '--porcelain=v2', '-z', '--untracked-files=all']);
+    if (!status.ok) return null;
+    const working = parseStatusV2(status.stdout).entries;
+    const resolved = await resolveComparison(top, comparison, configuredBase, hasHead);
+    if (resolved.issue !== null) return null;
+    let listed = working;
+    if (resolved.range !== null) {
+      const names = await runGit(top, ['diff', ...resolved.range, '--name-status', '-M', '-z']);
+      if (!names.ok) return null;
+      listed = mergeRange(names.stdout, resolved.comparison.view === 'commit' ? [] : working);
+    }
+    // git reports a resolved top-level, so the root is compared by its real path. NFC: git composes names on macOS.
+    const base = (await realpath(cwd)).normalize('NFC');
+    const entries: ChangeMarksDto['entries'] = [];
+    for (const { path: file, letter } of sortEntries(listed)) {
+      const rel = relativeUnder(base, `${top}/${file}`.normalize('NFC'));
+      if (rel !== null && rel !== '') entries.push({ path: rel, letter });
+    }
+    return { comparison: resolved.comparison, defaultBase: resolved.defaultBase, entries };
+  } catch {
+    return null;
+  }
 }
 
 // The changed files of the comparison and the branch state. Git failures become a state, never a throw.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import type { FileEntryDto, ShellScopeDto } from '../../shared/api';
 import type { RevealRequest } from '../../shared/revealPath';
 import { Button } from '../ui/Button';
@@ -10,6 +10,7 @@ import type { ReviewNotesApi } from '../notes/useReviewNotes';
 import { useFileNotes } from '../notes/useFileNotes';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
 import { FilesSplit } from './FilesSplit';
+import { useChangeMarks } from './useChangeMarks';
 import type { SourceState } from './filesStale';
 import { terminalDirectoryOf } from './terminalTarget';
 import { viewScopeKey } from '../worktrees/viewKey';
@@ -21,6 +22,7 @@ import {
   FOLDER_NOT_FOUND_PREFIX,
   entryAccessibleName,
   flattenRows,
+  rowMark,
   sortEntries,
   type DirState,
   type TreeRow,
@@ -108,6 +110,8 @@ function FilesPanelBody({
   }, [expanded]);
   const menu = useMenu();
   const session = mode === 'session';
+  // The change marks of the tree (106). The tree never waits for them.
+  const changes = useChangeMarks(scope, worktree, session);
   // The session's review notes in Files (059): the shared bar, insertion through the harness with the same gate as Changes.
   const fileNotes = useFileNotes({
     session,
@@ -226,6 +230,7 @@ function FilesPanelBody({
   // Refresh re-reads the root and every expanded folder; a selected item that no longer exists is dropped.
   async function refresh() {
     setRefreshing(true);
+    changes.refresh();
     const paths = ['', ...expanded];
     const results = await Promise.all(paths.map((p) => readFolder(p)));
     const existing = new Set<string>();
@@ -550,7 +555,7 @@ function FilesPanelBody({
             ref={treeRef}
             role="tree"
             aria-label={STRINGS.files.treeLabel}
-            className="files-tree"
+            className="files-tree files-tree--marks"
             onKeyDown={onTreeKey}
             aria-multiselectable="true"
           >
@@ -582,6 +587,7 @@ function FilesPanelBody({
               const { entry } = row;
               const isSelected = selected.includes(entry.path);
               const isDir = entry.kind === 'directory';
+              const mark = rowMark(changes.marks, entry);
               return (
                 <div
                   key={row.key}
@@ -590,7 +596,7 @@ function FilesPanelBody({
                   aria-level={row.level}
                   aria-expanded={isDir ? row.expanded : undefined}
                   aria-selected={isSelected}
-                  aria-label={entryAccessibleName(entry)}
+                  aria-label={entryAccessibleName(entry, mark)}
                   tabIndex={focusable(entry.path) ? 0 : -1}
                   title={entry.name}
                   draggable={session}
@@ -606,10 +612,11 @@ function FilesPanelBody({
                   }}
                   className={[
                     'files-row',
+                    'files-row--tree',
                     isSelected ? 'is-selected' : null,
                     entry.ignored ? 'files-row--ignored' : null,
                   ].filter(Boolean).join(' ')}
-                  style={{ paddingInlineStart: `${row.level * 16}px` }}
+                  style={{ '--files-indent': `${row.level * 16}px` } as CSSProperties}
                 >
                   {isDir ? (
                     <span
@@ -625,6 +632,12 @@ function FilesPanelBody({
                   ) : null}
                   <Icon name={entry.kind === 'directory' ? 'folder' : entry.kind === 'symlink' ? 'link' : 'file'} />
                   <span className="files-row__name">{entry.name}</span>
+                  {mark !== null ? (
+                    // Not a control: a click on it is a click on the row. Its meaning is in the row's name.
+                    <span className={mark.kind === 'file' ? 'chip chip--square files-row__mark' : 'chip files-row__mark'} aria-hidden="true" title={mark.tooltip}>
+                      {mark.text}
+                    </span>
+                  ) : null}
                 </div>
               );
             })}

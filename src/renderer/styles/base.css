@@ -1020,7 +1020,9 @@ dialog h3,
 .changes-item__head:hover,
 .record:hover,
 .record:has([aria-expanded='true']),
-.record[data-selected='true'] {
+.record[data-selected='true'],
+.files-row--tree:hover,
+.files-row--tree.is-selected {
   --chip-fill: var(--color-chip-bg-on-row);
   --chip-text: var(--color-fg);
 }

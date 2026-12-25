@@ -10,6 +10,7 @@
 
 ### Added
 
+- 106-feature-mark-changed-files-in-the-files-tree (2026-12-25): The Files tree marks changed files with the letter chips of Changes and shows on each folder how many changes it holds, following the comparison chosen in Changes.
 - 104-feature-choose-what-changes-compares-with (2026-12-23): The Changes tab names what it compares with and can show uncommitted changes, all changes since a base branch, or one commit, per session and worktree; Push depends on unpushed commits and review notes remember their comparison.
 - `npm run install:app` builds the app from a checkout and installs it on macOS or Linux (2026-12-23).
 - 102-feature-search-seh-tasks-in-the-command-palette (2026-12-23): Command palette finds seh tasks by number, key, title or tracker key and opens them in the Tasks tab.
