@@ -81,6 +81,10 @@ A section that reads `TBD — not stated by the user` is no constraint. Agents t
 - No argument and `TBD` sections exist: propose filling them (one question, recommendation first). No `TBD` sections: ask what to change.
 - When the purpose changed: finish with one line that the one-sentence product description in the project settings (`product` in `harness.config.json`) may be out of date, and that `/_setit-se` changes it.
 
+## Save (with `artifacts`)
+
+Orchestration R10 **Saving seh files**: after the last write of the PRD in this run (before handing over to `/_planit`), run `.seh/scripts/commit-artifacts --project <name> -- <PRD path>`. Not when called from `/_setit-se`: setup commits nothing. “Do not commit” here is about project code.
+
 ## Called from setit-se
 
 On the first run of `/_setit-se`, when the project has no PRD, `/_setit-se` reads this file from `.seh/skills/scopeit/SKILL.md` (the host may not see the new skill yet) and runs **Create** in its own session. The config is already written, so the **Guard** passes as usual; this skill assumes no other entry. On return `/_setit-se` registers the path in `agents.docs` and the `product` line. The `/_planit` question belongs to this skill; `/_setit-se` does not repeat it.

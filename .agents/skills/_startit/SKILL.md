@@ -41,13 +41,13 @@ Several roles named: show each, then still offer one next step.
 
 ## Role map
 
-Show 2–4 tasks for the role: what the user wants, one sentence on what they get, and the ready command. Fill the command with the user's own words when they gave a task; otherwise leave `<...>`. In a workspace, write a design file path as `<project folder>/docs/designs/<name>.design.md`.
+Show 2–4 tasks for the role: what the user wants, one sentence on what they get, and the ready command. Fill the command with the user's own words when they gave a task; otherwise leave `<...>`. In a workspace, write a design file path as `<project folder>/docs/designs/<name>.design.md` (with `artifacts`: the project's artifacts dir instead of the project folder, orchestration R10 **Separate artifacts repo**).
 
 **Product owner or analyst**
 
 | Task | What you get | Command |
 |------|--------------|---------|
-| Describe the product: purpose, users, what is in and out | The product description (PRD) is updated or its missing parts filled in, one change at a time; if the project has none yet, a developer adds it with `/_setit-se` | `$_scopeit` |
+| Describe the product: purpose, users, what is in and out | The product description (PRD) is updated or its missing parts filled in, one change at a time; if the project has none yet, a developer adds it with `$_setit-se` | `$_scopeit` |
 | Get opinions on an idea before building it | Made-up users (personae) comment on it and you see the proposed decisions; the first time you also describe the product briefly and create at least one such user | `$_grillit "<question or idea>"` |
 | Describe one change to build | A task description (spec) with checks that tell when it is done | `$_planit "<what should change and why>"` |
 

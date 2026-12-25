@@ -41,7 +41,7 @@ Several roles named: show each, then still offer one next step.
 
 ## Role map
 
-Show 2–4 tasks for the role: what the user wants, one sentence on what they get, and the ready command. Fill the command with the user's own words when they gave a task; otherwise leave `<...>`. In a workspace, write a design file path as `<project folder>/docs/designs/<name>.design.md`.
+Show 2–4 tasks for the role: what the user wants, one sentence on what they get, and the ready command. Fill the command with the user's own words when they gave a task; otherwise leave `<...>`. In a workspace, write a design file path as `<project folder>/docs/designs/<name>.design.md` (with `artifacts`: the project's artifacts dir instead of the project folder, orchestration R10 **Separate artifacts repo**).
 
 **Product owner or analyst**
 

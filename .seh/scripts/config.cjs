@@ -7,7 +7,9 @@
 //   get <root> <key>     value at dotted <key>; strings raw, else JSON; unset: exit 3
 //   where <root> <key>   file that supplies <key>; unset: exit 3
 //   check <root>         validate the local files only
-// <root> is the project directory (or its task worktree).
+//   home <root>          directory of the project's seh files
+// <root> is the project directory (or its task worktree). In a workspace with
+// artifacts the team config is read from the project's artifacts dir.
 // Exit 2: stdout holds "<what>\t<what to do>".
 
 const fs = require("fs");
@@ -96,11 +98,26 @@ function projectLocal(root) {
   return fs.existsSync(primary) ? primary : null;
 }
 
-// Workspace root of a registered project (worktrees included), or null.
-function workspaceRoot(root) {
-  let dir = fs.realpathSync(root);
+// True when the registry in <dir> has the artifacts key: only then can a git
+// repo be a workspace root.
+function hasArtifacts(dir) {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(dir, REGISTRY), "utf8"));
+    return isObject(data) && Object.prototype.hasOwnProperty.call(data, "artifacts");
+  } catch {
+    return false;
+  }
+}
+
+// { ws, project } of a registered project: <root> is its directory, a worktree
+// of it, or its artifacts dir. Else null.
+function locate(root) {
+  const real = fs.realpathSync(root);
+  let dir = real;
   for (;;) {
-    if (fs.existsSync(path.join(dir, REGISTRY)) && !fs.existsSync(path.join(dir, ".git"))) break;
+    if (fs.existsSync(path.join(dir, REGISTRY)) && (!fs.existsSync(path.join(dir, ".git")) || hasArtifacts(dir))) {
+      break;
+    }
     const up = path.dirname(dir);
     if (up === dir) return null;
     dir = up;
@@ -114,16 +131,27 @@ function workspaceRoot(root) {
   } catch (err) {
     throw new Invalid(err.message, "run /_setit-se in the workspace root");
   }
-  return list.some((p) => p.common === common) ? dir : null;
+  const project =
+    list.find((p) => p.common === common) ||
+    list.find((p) => p.artifacts !== p.dir && (real === p.artifacts || real.startsWith(p.artifacts + path.sep)));
+  return project ? { ws: dir, project } : null;
 }
+
+// Where the seh files of <root> are: its artifacts dir, else <root> itself.
+function homeOf(root, at) {
+  return at && at.project.artifacts !== at.project.dir ? at.project.artifacts : root;
+}
+
+const home = (root) => homeOf(root, locate(root));
 
 // The one local file that applies, as a list of layers. A workspace has only the
 // root file, for every project; a project file there is refused, not ignored.
-function localLayers(root) {
-  const ws = workspaceRoot(root);
+function localLayers(root, at) {
   let file = projectLocal(root);
-  if (ws) {
-    const shared = path.join(ws, LOCAL);
+  if (at) {
+    const shared = path.join(at.ws, LOCAL);
+    const own = path.join(homeOf(root, at), LOCAL);
+    if (!file && fs.existsSync(own)) file = own;
     if (file) {
       throw new Invalid(`${file}: a workspace project has no local file`, `move its keys to ${shared}`);
     }
@@ -164,10 +192,11 @@ function applicable(data, team) {
 }
 
 function load(root) {
-  const base = path.join(root, BASE);
+  const at = locate(root);
+  const base = path.join(homeOf(root, at), BASE);
   if (!fs.existsSync(base)) throw new Invalid(`${BASE} is missing`, "run /_setit-se in this project");
   const team = readJson(base);
-  const layers = localLayers(root).map((layer) => ({ file: layer.file, data: applicable(layer.data, team) }));
+  const layers = localLayers(root, at).map((layer) => ({ file: layer.file, data: applicable(layer.data, team) }));
   let config = team;
   // Without agents.git every operation is on: a partial local block keeps that.
   if (layers.some((l) => lookup(l.data, "agents.git")) && lookup(team, "agents.git") === undefined) {
@@ -182,8 +211,13 @@ function print(value) {
 }
 
 function main([command, root, key]) {
+  if (command === "home") {
+    print(home(root));
+    return 0;
+  }
   if (command === "check") {
-    if (fs.existsSync(path.join(root, BASE))) localLayers(root);
+    const at = locate(root);
+    if (fs.existsSync(path.join(homeOf(root, at), BASE))) localLayers(root, at);
     return 0;
   }
   const { config, layers } = load(root);
@@ -201,7 +235,7 @@ function main([command, root, key]) {
   return 0;
 }
 
-module.exports = { load };
+module.exports = { home, load };
 
 if (require.main === module) {
   try {

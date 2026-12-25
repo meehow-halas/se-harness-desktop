@@ -61,9 +61,10 @@ The design goes into the task's spec. No design file is written.
 1. Launch the Designer once (R4) with the R3 payload: the task key, `UX change: <the user's request, verbatim>`, `Worktree: <abs>` when the task worktree exists, `Mode:`, `Conversation language:`, and `User approval:` only under X2. R5 applies; in `interactive` the Designer shows the changed section and waits for approval before it writes.
 2. After it wrote the section, run the Critic once, as in **Launch Critic** of `$_planit`: `Spec key: <task>`, `Conversation language:`, and `Spec UX section:` with the section and its `UX:` criteria. On `VERDICT: revise` launch the Designer once more with the same payload plus `Critique:` (the report verbatim). No second critique.
 3. Read the spec from its store (R6): the section and the new criteria are there and the status is unchanged.
-4. Report the task, what changed on the screens, the number of `D<n>` and `UX:` items, the critic's verdict and any open `must` item, and that no separate design file was made. Offer, by status, and do **not** start it:
+4. With `artifacts` (orchestration R10 **Saving seh files**), after the Designer and Critic: `.seh/scripts/commit-artifacts --project <name> <task> -- <paths>`.
+5. Report the task, what changed on the screens, the number of `D<n>` and `UX:` items, the critic's verdict and any open `must` item, and that no separate design file was made. Offer, by status, and do **not** start it:
    - `todo` or in progress: `$_doit <task>` — builds the task with the changed design
-   - implemented or in review: `$_runit <task>` — checks the result against the changed design and fixes what does not match it yet
+   - implemented or in review: `$_doit <task>` — builds only the change; `$_runit <task>` — builds it and reviews
 
 A request that needs more than UX (new data, new behaviour, another scope) comes back from the Designer as a question or an open item: pass it on and offer `$_planit <task>`.
 
@@ -96,6 +97,8 @@ Launch the critic: follow R4 for the live `<agentsDir>/critic.md`, pass `Design 
 Do not launch a second critique for the same draft.
 
 ## After the Designer finishes
+
+With `artifacts` (orchestration R10 **Saving seh files**): first, after the Critic step, run `.seh/scripts/commit-artifacts --project <name> -- <the design or conventions file>`. The conventions mode does the same before its report. In `interactive`, call it when the draft waits for no further change in this run.
 
 Read the path and the `status` (`draft` or `ready`) from the file the Designer wrote (R6), then report them with the number of design decisions (`D<n>`) and of design checks the finished screens must pass (`UX:`), the critic's verdict, any `must` item left open (why the file is still `draft`), and any open questions. Say that nothing was written to a task tracking system such as Jira.
 

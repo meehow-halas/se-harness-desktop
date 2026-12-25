@@ -19,13 +19,14 @@ require_node() {
 }
 
 credentials_path() {
-  _root=$(project_root)
+  _root=$(artifacts_dir)
   if [ -f "$_root/harness.credentials.local.json" ]; then
     printf '%s/harness.credentials.local.json\n' "$_root"
     return 0
   fi
   _main=
-  if git rev-parse --git-common-dir >/dev/null 2>&1; then
+  # Credentials beside the artifacts are never looked up in the project repo.
+  if ! artifacts_apart && git rev-parse --git-common-dir >/dev/null 2>&1; then
     _main=$(CDPATH= cd -- "$(dirname "$(abs_git_common_dir)")" && pwd)
   fi
   if [ -n "$_main" ] && [ -f "$_main/harness.credentials.local.json" ]; then

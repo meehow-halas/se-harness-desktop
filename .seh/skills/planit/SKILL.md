@@ -43,13 +43,30 @@ The user may give a sentence, an existing basename, a Jira key, or an ADO work i
 
 **Local task branch.** A key with no spec (neither in a task worktree nor in the launch checkout), git enabled, and spec or status kept in repo files (files tracker, or `spec` or `status` OFF): the work may exist only on a local branch (`push` or `pr` off). Run `.seh/scripts/pr-state <task>` before treating the spec as missing. A pull request into any base counts as existing work (`base:` names it, for example a target branch of another run). This skill takes no target branch and passes no `--target`. `state: open` or `merged` → `BLOCKED: <task> already has a pull request — <url>`. `local_branch: <name>` → with `worktree` on, run `.seh/scripts/start-task <task>` and, when it prints that `branch:`, read the task from its `worktree:`; otherwise (`worktree` off, or another branch) `BLOCKED: <task> has work on local branch <name> — check it out and rerun`. Neither → the spec is missing: continue.
 
+## A change to an existing task
+
+Decide this before the Architect launch. In this order:
+
+1. The user names a task (basename, issue key, or work item id) → that task.
+2. This conversation planned, built or reviewed a task (`/_planit`, `/_doit`, `/_runit`, `/_checkit`, or the user's remarks on its result), and the request is about what that task covers → that task. Judge by what the request is about, not by its wording; the spec's Abstract and Requirements are the scope.
+3. Otherwise a new task.
+4. It could be either, or more than one task fits → one question that names the task(s) and the choice "a new task". `autonomous`: a new task with the old one in `relates`; say so in the report.
+
+Never search `docs/features/` or the tracker for a task that might fit.
+
+For an existing task, read its status where it lives (`agents.tracker.statuses` through `.seh/scripts/jira get <task>` / `.seh/scripts/ado get <task>` for a bound task with `status` ON, else the `status:` line of its spec). Read its repo files in the task worktree (`.git/seh-worktrees/<task>`) when that exists, else in the launch checkout. With git enabled and no task worktree, also run the read-only `.seh/scripts/pr-state <task>`; a `BLOCKED:` from it (for example no `gh`) is not a stop: go by the status, and say in the report that a pull request could not be checked.
+
+**Finished** (status is the configured `done` string, `pr-state` prints `state: open` or `state: merged`, or the spec is only in `docs/archive/features/`): change nothing. Say that the task takes no more changes and offer a new task that names it in `relates`.
+
+Otherwise launch the Architect for that task. When the task worktree exists, pass `Worktree: <abs>`.
+
 ## Explicit user request
 
 R7 applies to the Architect's or the Designer's call, whichever step writes. A requested worktree: the `start-task` call this session runs takes the flag.
 
 ## Launch Architect once
 
-Follow R4 for the live Architect file (`<agentsDir>/architect.md`) and pass the R3 payload: `Mode:`, the user request and task key if named, `Design: <path>` when the user named a design file, and `Conversation language:` always.
+Follow R4 for the live Architect file (`<agentsDir>/architect.md`) and pass the R3 payload: `Mode:`, the user request and task key if named, `Design: <path>` when the user named a design file, `Worktree: <abs>` for an existing task that has a worktree, and `Conversation language:` always.
 
 For an existing spec: say in the launch that the Architect owns the existing-spec rules (overwrite in `autonomous`, proposal in `interactive`, see the Architect file). Do not summarize or rewrite the spec in the parent. `User approval:` goes in the launch only under X2.
 
@@ -71,7 +88,11 @@ Run only when the Designer ran in this session and finished without `BLOCKED:` o
 
 ## After Architect finishes
 
+With `artifacts` (orchestration R10 **Saving seh files**): first, after the Architect, Designer and Critic are done, run `.seh/scripts/commit-artifacts --project <name> <task> -- <paths>` once per task written or changed. A parent that started child sessions does not; each child does. This is not one of the git scripts this skill avoids.
+
 Report the task's name and key (basename), title, type, where the task description and the other files were written, whether a design file was used (its path), whether the Designer ran (and its number of design decisions `D<n>` and design checks `UX:`), the critic's verdict and any `must` item left open, and that the task is still marked as to do (the configured `todo` string).
+
+For a change to a task in `implemented` or `in review`, report instead that the status did not change, and offer `/_doit <task>` (builds only the change) or `/_runit <task>` (builds it and reviews). Read the log (R6): the newest `spec change:` row names what changed.
 
 Offer the next step. Do **not** start it:
 

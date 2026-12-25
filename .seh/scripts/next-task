@@ -44,7 +44,7 @@ number_prefix() {
 }
 
 scan_directories() {
-  _root=$(project_root)
+  _root=$(artifacts_dir)
   for _dir in docs/features docs/prompt docs/feature-log; do
     for _path in "$_root/$_dir"/*; do
       if [ -e "$_path" ] && number_prefix "${_path##*/}"; then

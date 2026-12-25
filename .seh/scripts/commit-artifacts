@@ -1,0 +1,352 @@
+#!/bin/sh
+# commit-artifacts --project <name> [<task>] [--message <text>] -- <path> ...
+# Commit the listed seh files of one project on the current branch of the seh
+# repo (a workspace root with artifacts) and push that branch. Relative paths
+# resolve against the root. A path that is gone and was never committed is
+# reported as "missing:", not refused: a repeated call may name it.
+# Reads artifacts.commit and artifacts.push of seh.workspace.json, not agents.git.
+# Other sessions work in the same checkout: only the listed paths are committed,
+# one call runs at a time, and commits are rebased in a temporary worktree.
+# After a failed push the local commit stays; the next call pushes it.
+# Never touches a project repo. No force, autostash, add -A or hard reset.
+
+. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/lib-workspace.sh"
+
+usage="usage: commit-artifacts --project <name> [<task>] [--message <text>] -- <path> ..."
+helper="$SEH_SCRIPTS/commit-artifacts.cjs"
+
+project=
+task=
+message=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --project|--message)
+      if [ -z "${2-}" ]; then
+        blocked "missing value for $1" "$usage"
+      fi
+      if [ "$1" = "--project" ]; then
+        project=$2
+      else
+        message=$2
+      fi
+      shift 2
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*) blocked "unknown option $1" "$usage" ;;
+    *)
+      if [ -n "$task" ]; then
+        blocked "unexpected argument $1" "pass the paths after --"
+      fi
+      task=$1
+      shift
+      ;;
+  esac
+done
+
+require_git
+if ! ws=$(seh_find_workspace) || ! seh_has_artifacts "$ws"; then
+  blocked "no artifacts in seh.workspace.json" "commit the seh files with the code; this script is for a separate seh repo"
+fi
+seh_load_workspace "$ws"
+
+case $task in
+  */*)
+    if [ -n "$project" ] && [ "$project" != "${task%%/*}" ]; then
+      blocked "task $task is not in project $project" "pass the task of that project"
+    fi
+    project=${task%%/*}
+    task=${task#*/}
+    ;;
+esac
+if [ -z "$project" ]; then
+  blocked "no project selected" "pass --project <name> ($SEH_NAMES)"
+fi
+artifacts=$(seh_project_field "$project" 4) || seh_unknown_project "$project"
+if [ $# -eq 0 ]; then
+  blocked "no paths listed" "$usage"
+fi
+
+switches=$(node "$SEH_SCRIPTS/workspace.cjs" artifacts "$ws")
+if [ "${switches%%"$SEH_TAB"*}" = "false" ]; then
+  branch=$(git -C "$ws" symbolic-ref --quiet --short HEAD) || branch=none
+  unchanged "git: commit disabled" "branch: $branch" "commit: none" "push: none"
+fi
+
+CDPATH= cd -- "$ws"
+common=$(abs_git_common_dir)
+lock="$common/seh-commit-artifacts.lock"
+work="$common/seh-commit-artifacts"
+tree="$work/worktree"
+fetched=refs/seh/commit-artifacts
+# Listed paths are names, never patterns. A prompt would hold the lock for ever.
+export GIT_LITERAL_PATHSPECS=1 GIT_TERMINAL_PROMPT=0 GIT_EDITOR=true
+
+waited=0
+while ! mkdir "$lock" 2>/dev/null; do
+  if [ ! -d "$lock" ] && [ ! -w "$common" ]; then
+    blocked "cannot write $common" "check its permissions, then retry commit-artifacts"
+  fi
+  if [ "$waited" -ge 30 ]; then
+    blocked "another commit-artifacts is running (lock $lock)" "retry; remove $lock if no seh session is running"
+  fi
+  sleep 1
+  waited=$((waited + 1))
+done
+
+intent=no
+# A killed "worktree add" leaves its entry locked, with or without the directory:
+# only a double --force removes that.
+drop_tree() {
+  if [ -e "$tree" ] || [ -d "$common/worktrees" ]; then
+    git worktree remove --force --force "$tree" >/dev/null 2>&1 || :
+  fi
+}
+# Everything here belongs to the holder of the lock, also when a killed call
+# left it behind.
+clean_work() {
+  if [ "$intent" = "yes" ]; then
+    git rm -q --cached -f --ignore-unmatch --pathspec-from-file="$work/new" --pathspec-file-nul >/dev/null 2>&1 || :
+    git update-index -z --index-info < "$work/displaced" >/dev/null 2>&1 || :
+    intent=no
+  fi
+  drop_tree
+  rm -rf "$work"
+  git update-ref -d "$fetched" >/dev/null 2>&1 || :
+}
+# Set only once the lock is ours: a refused call must not remove another's lock.
+trap 'clean_work; rmdir "$lock" 2>/dev/null || :' EXIT
+trap 'exit 1' HUP INT TERM
+clean_work
+mkdir "$work"
+
+one_line() {
+  printf '%s' "$1" | tr '\n' ' '
+}
+
+branch=$(git symbolic-ref --quiet --short HEAD) || branch=
+gitdir=$(git rev-parse --absolute-git-dir)
+for state in rebase-merge:rebase rebase-apply:rebase MERGE_HEAD:merge CHERRY_PICK_HEAD:cherry-pick REVERT_HEAD:revert; do
+  if [ -e "$gitdir/${state%%:*}" ]; then
+    blocked "a ${state#*:} is in progress in $ws" "finish or abort it, then retry commit-artifacts"
+  fi
+done
+if [ -z "$branch" ]; then
+  blocked "detached HEAD in $ws" "check out a branch there, then retry commit-artifacts"
+fi
+
+# --- commit ---
+
+rc=0
+out=$(node "$helper" paths "$ws" "$artifacts" "$project" "$SEH_SCRIPTS/../references/hosts.json" "$work/paths" "$@") || rc=$?
+if [ "$rc" -ne 0 ]; then
+  blocked "$out" "list only seh files of project $project"
+fi
+rc=0
+# check-ignore takes plain paths and refuses to run with the variable.
+(unset GIT_LITERAL_PATHSPECS && git check-ignore -z --stdin < "$work/paths") > "$work/ignored" 2>"$work/err" || rc=$?
+case $rc in
+  0) blocked "ignored by git: $(tr '\0' ' ' < "$work/ignored")" "leave ignored files out" ;;
+  1) ;;
+  *) blocked "git check-ignore failed ($(one_line "$(cat "$work/err")"))" "fix the listed paths, then retry commit-artifacts" ;;
+esac
+
+# What changed against HEAD, found in an index of our own: the shared one may
+# hold entries of other sessions.
+own_index() {
+  GIT_INDEX_FILE="$work/index" git "$@"
+}
+if git rev-parse --verify --quiet HEAD >/dev/null; then
+  own_index read-tree HEAD
+else
+  own_index read-tree --empty
+fi
+own_index ls-files -z > "$work/tracked"
+missing=$(node "$helper" present "$work/paths" "$work/tracked" "$work/present")
+: > "$work/changed"
+if [ -s "$work/present" ]; then
+  if ! out=$(own_index add --pathspec-from-file="$work/present" --pathspec-file-nul 2>&1); then
+    blocked "git add failed ($(one_line "$out"))" "fix the listed paths, then retry commit-artifacts"
+  fi
+  own_index diff --cached --name-only --no-renames -z > "$work/changed"
+fi
+
+commit=none
+if [ -s "$work/changed" ]; then
+  # A listed directory may hold a file nobody named.
+  if ! out=$(node "$helper" secrets "$work/changed"); then
+    blocked "$out" "ignore that file in $ws/.gitignore, then retry commit-artifacts"
+  fi
+  # git commit --only knows a new file only from the index.
+  git ls-files -z > "$work/tracked"
+  node "$helper" untracked "$work/changed" "$work/tracked" "$work/new"
+  if [ -s "$work/new" ]; then
+    # A file where a directory was, or the reverse, pushes entries out of the index.
+    git ls-files -s -z > "$work/stages"
+    node "$helper" displaced "$work/new" "$work/stages" "$work/displaced"
+    intent=yes
+    if ! out=$(git add -N --pathspec-from-file="$work/new" --pathspec-file-nul 2>&1); then
+      blocked "git add failed ($(one_line "$out"))" "fix the git error, then retry commit-artifacts"
+    fi
+  fi
+  node "$helper" committable "$work/changed" "$work/listed"
+  if ! out=$(git commit -q --only -m "${message:-$project${task:+/$task}}" --pathspec-from-file="$work/listed" --pathspec-file-nul 2>&1); then
+    blocked "git commit failed ($(one_line "$out"))" "fix the git error, then retry commit-artifacts"
+  fi
+  intent=no
+  commit=$(git rev-parse --short HEAD)
+fi
+
+# finish <push value> [<line>]
+finish() {
+  _push=$1
+  shift
+  if [ -n "$missing" ]; then
+    set -- "$@" "$missing"
+  fi
+  if [ "$commit" = "none" ] && [ "${pushed:-no}" = "no" ]; then
+    unchanged "branch: $branch" "commit: none" "push: $_push" "$@"
+  fi
+  ok "branch: $branch" "commit: $commit" "push: $_push" "$@"
+}
+
+# BLOCKED after the commit: it stays, and the caller learns so.
+blocked_push() {
+  printf 'BLOCKED: %s — %s\n' "$1" "$2"
+  printf '%s\n' "branch: $branch" "commit: $commit" "push: ${3:-failed}"
+  if [ -n "$missing" ]; then
+    printf '%s\n' "$missing"
+  fi
+  exit 1
+}
+
+# --- push ---
+
+if [ "${switches#*"$SEH_TAB"}" = "false" ]; then
+  finish none "git: push disabled"
+fi
+
+remote=$(git config "branch.$branch.remote") || remote=
+ref=$(git config "branch.$branch.merge") || ref=
+if [ -z "$ref" ] || ! git remote | grep -qxF -- "$remote"; then
+  remote=origin
+  ref=refs/heads/$branch
+  if ! git remote | grep -qx origin; then
+    finish "no origin"
+  fi
+fi
+where=$remote/${ref#refs/heads/}
+if ! git rev-parse --verify --quiet HEAD >/dev/null; then
+  finish none
+fi
+
+# Sets tip to the commit of the remote branch, empty when there is none.
+read_tip() {
+  _rc=0
+  _out=$(git ls-remote --exit-code "$remote" "$ref" 2>"$work/err") || _rc=$?
+  case $_rc in
+    0) tip=$(printf '%s\n' "$_out" | awk -v ref="$ref" '$2 == ref { print $1; exit }') ;;
+    2) tip= ;;
+    *) blocked_push "could not read $where ($(one_line "$(cat "$work/err")"))" "check the remote and network, then retry commit-artifacts" ;;
+  esac
+}
+
+# Rebases the local commits onto the fetched tip, away from the checkout, and
+# sets new. Leaves the checkout alone.
+rebase_apart() {
+  drop_tree
+  if ! out=$(git worktree add --quiet --detach "$tree" "$old" 2>&1); then
+    blocked_push "could not make a temporary worktree ($(one_line "$out"))" "fix the git error, then retry commit-artifacts"
+  fi
+  # The user's rebase.* settings could stash, or move other branches.
+  if ! out=$(git -C "$tree" -c rebase.autoStash=false -c rebase.updateRefs=false -c rebase.autoSquash=false \
+    -c rebase.rebaseMerges=false -c rebase.backend=merge rebase --quiet "$fetched" 2>&1); then
+    files=$(git -C "$tree" -c core.quotePath=false diff --name-only --diff-filter=U | paste -sd, - | sed 's/,/, /g')
+    if [ -n "$files" ]; then
+      blocked_push "rebase conflict with $where in $files" "the commit is kept locally; rebase $branch by hand in $ws, then retry commit-artifacts"
+    fi
+    blocked_push "could not rebase onto $where ($(one_line "$out"))" "the commit is kept locally; fix the git error, then retry commit-artifacts"
+  fi
+  new=$(git -C "$tree" rev-parse HEAD)
+}
+
+# Exit 0 when the checkout can move from old to new without touching anything
+# uncommitted; else sets files to what is in the way. git read-tree would restore
+# a file deleted without a commit and overwrite an ignored one: look first.
+checkout_can_move() {
+  git diff --name-status --no-renames -z "$old" "$new" > "$work/moves"
+  git update-index -q --refresh >/dev/null 2>&1 || :
+  git diff-files --name-only --diff-filter=D -z > "$work/deleted"
+  files=$(node "$helper" collisions "$work/moves" "$work/deleted")
+  if [ -n "$files" ]; then
+    return 1
+  fi
+  files=$(git read-tree -n -m -u "$old" "$new" 2>&1)
+}
+
+require_no_collision() {
+  if ! checkout_can_move; then
+    blocked_push "changes from $where collide with uncommitted files ($(one_line "$files"))" "the commit is kept locally; commit or move those files, then retry commit-artifacts"
+  fi
+}
+
+move_checkout() {
+  by_hand="the commits are on $where; retry commit-artifacts to update $ws"
+  if [ "$(git symbolic-ref --quiet HEAD)" != "refs/heads/$branch" ] || [ "$(git rev-parse HEAD)" != "$old" ]; then
+    blocked_push "$branch moved during the push" "$by_hand" "$where"
+  fi
+  # Other sessions went on working while the push ran.
+  if ! checkout_can_move || ! files=$(git read-tree -m -u "$old" "$new" 2>&1); then
+    blocked_push "the checkout was not updated, uncommitted files are in the way ($(one_line "$files"))" "$by_hand" "$where"
+  fi
+  if ! out=$(git update-ref -m "commit-artifacts: rebase onto $where" "refs/heads/$branch" "$new" "$old" 2>&1); then
+    git read-tree -m -u "$new" "$old" >/dev/null 2>&1 || :
+    blocked_push "$branch moved during the push ($(one_line "$out"))" "$by_hand" "$where"
+  fi
+}
+
+attempt=0
+read_tip
+while :; do
+  attempt=$((attempt + 1))
+  old=$(git rev-parse HEAD)
+  new=$old
+  if [ -n "$tip" ]; then
+    if ! out=$(git fetch --quiet --no-tags --no-write-fetch-head "$remote" "+$ref:$fetched" 2>&1); then
+      blocked_push "could not fetch $where ($(one_line "$out"))" "check the remote and network, then retry commit-artifacts"
+    fi
+    tip=$(git rev-parse "$fetched")
+    # Nothing of ours to push; what others pushed waits for the next commit.
+    if git merge-base --is-ancestor "$old" "$tip"; then
+      finish none
+    fi
+    if ! git merge-base --is-ancestor "$tip" "$old"; then
+      rebase_apart
+      require_no_collision
+    fi
+  fi
+  if out=$(git push --quiet --no-follow-tags "$remote" "$new:$ref" 2>&1); then
+    break
+  fi
+  seen=$tip
+  read_tip
+  # Only a remote branch that moved again is worth another try.
+  if [ "$tip" = "$seen" ]; then
+    blocked_push "git push to $where failed ($(one_line "$out"))" "the commit is kept locally; fix the cause, then retry commit-artifacts"
+  fi
+  if [ "$attempt" -ge 3 ]; then
+    blocked_push "$where kept moving during 3 attempts" "the commit is kept locally; retry commit-artifacts"
+  fi
+done
+
+if [ "$new" != "$old" ]; then
+  move_checkout
+  if [ "$commit" != "none" ]; then
+    commit=$(git rev-parse --short HEAD)
+  fi
+fi
+pushed=yes
+finish "$where"

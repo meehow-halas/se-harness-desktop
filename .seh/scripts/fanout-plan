@@ -109,7 +109,9 @@ if ws=$(seh_find_workspace); then
   case $keys in
     */*) workspace=yes ;;
     *)
-      if ! git rev-parse --git-dir >/dev/null 2>&1; then
+      # The root itself may be a repo (artifacts).
+      if ! git rev-parse --git-dir >/dev/null 2>&1 ||
+        [ "$(seh_common_dir .)" = "$(seh_common_dir "$ws")" ]; then
         workspace=yes
       fi
       ;;
@@ -158,7 +160,7 @@ if [ -n "$workspace" ]; then
       continue
     fi
     dir=$(seh_project_field "$name" 2)
-    if [ ! -f "$dir/harness.config.json" ]; then
+    if [ ! -f "$(seh_project_field "$name" 4)/harness.config.json" ]; then
       blocked "project $name has no harness.config.json" "run /_setit-se in the workspace root"
     fi
     if ! _bad=$(cd "$dir" && require_local_config); then

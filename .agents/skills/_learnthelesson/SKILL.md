@@ -34,19 +34,19 @@ In a workspace root (`seh.workspace.json` here) select the project first and run
 1. If `.seh/` or `.seh/VERSION` is missing:
 
 ```text
-BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then /_setit-se
+BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then $_setit-se
 ```
 
 2. If `harness.config.json` is missing:
 
 ```text
-BLOCKED: setup is incomplete — run /_setit-se
+BLOCKED: setup is incomplete — run $_setit-se
 ```
 
 3. If `.seh/VERSION` does not match `seh.generatedFrom` in `harness.config.json`:
 
 ```text
-BLOCKED: generated files do not match the installed templates — run /_setit-se
+BLOCKED: generated files do not match the installed templates — run $_setit-se
 ```
 
 ### Disabled lessons
@@ -57,7 +57,7 @@ Lessons are disabled only when `agents.lessons.enabled` is `false`. A missing ke
 - Recording a lesson, including changing or merging one, stops:
 
 ```text
-BLOCKED: lessons are disabled — enable them in /_setit-se
+BLOCKED: lessons are disabled — enable them in $_setit-se
 ```
 
 - Existing lessons stay loaded. **List** and **Remove** still work.
@@ -166,6 +166,12 @@ When anything under `docs/lessons/` changed, run from the project root:
 Relay its answer: `OK` with the written and removed paths, `UNCHANGED`, or the `BLOCKED:` line as printed. The script alone writes `lesson-*` rule files, the OpenCode entry, and the lesson pointers in `AGENTS.md`: never write or edit them yourself, also when the script is blocked. If the block is a mistake in a file you wrote in this run (frontmatter or a name), fix it without changing the accepted rule and run it again; otherwise stop and say what the user must fix.
 
 Finish with the files written and say they are not committed.
+
+With `artifacts`, **Save** below replaces that last sentence.
+
+### Save (with `artifacts`)
+
+Orchestration R10 **Saving seh files**: after **Write** and **Render** (also for **Maintain**), run `.seh/scripts/commit-artifacts --project <name> -- <paths>` once per project changed: its lesson files and index, `harness.config.json`, the conventions file, and the `written:` / `removed:` paths of `lessons-render` for its `lesson-<name>-*` rules. The shared root files it printed (`.opencode/opencode.json`, root `AGENTS.md`) go in the first call only. “Never commit” above is about project code.
 
 ## Maintain
 

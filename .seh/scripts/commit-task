@@ -5,6 +5,9 @@
 # Reads project-root harness.config.json. When agents.reportChange is true or
 # missing, a changed CHANGELOG.md at the project root is added too. Otherwise
 # (false, invalid, or unreadable) nothing extra is added; listed paths always are.
+# Workspace with artifacts: the commit holds code only. A listed path outside the
+# project repo (an artifacts dir included) is BLOCKED and nothing is staged; no
+# CHANGELOG.md is added.
 # Commit disabled in agents.git: UNCHANGED, unless --user-request carries the
 # user's explicit request. With the worktree operation also off and no seh
 # worktree for the task, such a request commits on the checked-out branch, whatever
@@ -89,6 +92,37 @@ changelog=$(project_root)/CHANGELOG.md
 
 if [ -z "$paths" ]; then
   blocked "no paths listed" "pass the files to add and commit"
+fi
+
+# Exit 0 when path $2 lies in directory $1. The path may be gone already, and its
+# last part is not followed: git adds a link itself, not what it points at.
+path_inside() {
+  node -e '
+var fs = require("fs"), path = require("path");
+var top = process.argv[1], full = path.resolve(process.argv[2]);
+var dir = path.dirname(full), tail = [path.basename(full)];
+while (!fs.existsSync(dir)) { tail.unshift(path.basename(dir)); dir = path.dirname(dir); }
+full = path.join.apply(path, [fs.realpathSync(dir)].concat(tail));
+process.exit(full === top || full.indexOf(top + path.sep) === 0 ? 0 : 1);
+' "$1" "$2"
+}
+
+if artifacts_apart; then
+  # The changelog seh writes is not in this repo.
+  flag=false
+  top=$(repo_root)
+  set -f
+  old_ifs=$IFS
+  IFS='
+'
+  for p in $paths; do
+    [ -n "$p" ] || continue
+    if ! path_inside "$top" "$p"; then
+      blocked "path $p is not in the project repository" "list code paths only; seh files are saved by commit-artifacts"
+    fi
+  done
+  IFS=$old_ifs
+  set +f
 fi
 
 in_merge=no

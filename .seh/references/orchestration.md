@@ -12,7 +12,7 @@ Mode from intent: `autonomous` if the user asked, in any language, for work with
 
 ## R3 Launch payload
 
-One list for every agent launch: `Mode:`; task key; `Conversation language: <name>` (always); `Worktree: <abs>` (Implementer and Reviewer; the Designer only with `UX change:`); `UX change: <the user's words>` (Designer, from `/_designit` on an existing task); `Target branch: <branch>` (only with a target); `Design: <path>` (Architect, only when the user named one); `User approval: <words>` (Architect for an existing-spec overwrite, Designer); `Critique: <report>` (Designer, second run only, the Critic's report verbatim); `Spec key:` and `Spec UX section:` (Critic only); `Design file: <path>` (Critic, designit); `User acceptance: <words>` (Reviewer); `User write request: <words>` (only under R7); `Project: <name>` and `Project dir: <abs>` (only in a workspace, R10); `Run: <id>` (Implementer and Reviewer, only with a run id, R12). Nothing else. The Consultant launch is not in this list: its payload is in the Implementer file (*Phases and Consultant*).
+One list for every agent launch: `Mode:`; task key; `Conversation language: <name>` (always); `Worktree: <abs>` (Implementer and Reviewer; the Designer only with `UX change:`); `UX change: <the user's words>` (Designer, from `/_designit` on an existing task); `Target branch: <branch>` (only with a target); `Design: <path>` (Architect, only when the user named one); `User approval: <words>` (Architect for an existing-spec overwrite, Designer); `Critique: <report>` (Designer, second run only, the Critic's report verbatim); `Spec key:` and `Spec UX section:` (Critic only); `Design file: <path>` (Critic, designit); `User acceptance: <words>` (Reviewer); `User write request: <words>` (only under R7); `Project: <name>` and `Project dir: <abs>` (only in a workspace, R10); `Artifacts dir: <abs>` (only in a workspace with `artifacts`, R10 **Separate artifacts repo**); `Run: <id>` (Implementer and Reviewer, only with a run id, R12). Nothing else. The Consultant launch is not in this list: its payload is in the Implementer file (*Phases and Consultant*).
 
 ## R4 Follow the live agent file
 
@@ -101,6 +101,47 @@ For an agent whose launch names `Project: <name>` and `Project dir: <abs>`:
 - **Architect.** Write each task into its own project, with that project's config, tracker, `next-task` and content language. With several pairs, split into one task per project, record cross-project order in `depends` as `<project>/<basename>`, and `link` only tasks of one project. Never write into a project no pair names: when the work needs one, that is a `Q<n>` (`autonomous`: record in the log and the report that the project needs a task; write nothing there).
 
 A launch in a workspace root without those two lines: `BLOCKED: the launch names no project — relaunch with Project: and Project dir:`.
+
+### Separate artifacts repo
+
+Applies only when `seh.workspace.json` has the `artifacts` key; “in this mode” means that. Without the key nothing here applies. In this mode it wins over the rest of R10, over `session-fanout.md`, and over what skills and agents say about paths, task files in a worktree, `commit-task`, the PR, the order after acceptance, `depends`, and “do not commit” or “do not use git”.
+
+**Two directories.** The **artifacts dir** of a project is the fourth column of `workspace.cjs projects .`: a plain directory in the root, which is a git repo of its own (the **seh repo**). The **project directory** (or the task worktree) holds only code.
+
+| In the artifacts dir | In the project directory or task worktree |
+|----------------------|-------------------------------------------|
+| `harness.config.json`, `harness.credentials.local.json`, `AGENTS.md`, the PRD, `CHANGELOG.md`, `docs/features/`, `docs/prompt/`, `docs/feature-log/`, `docs/designs/`, `docs/tests/`, `docs/brainstorm/`, `docs/run-reports/`, `docs/lessons/`, `docs/archive/` | application code and tests, documentation pages that are the product (also under `docs/`), version files, the project’s own `AGENTS.md`, `CLAUDE.md` and `CHANGELOG.md` (read only) |
+
+- **Never a worktree.** seh files are read and written in the artifacts dir only. Every rule that reads or writes a task file in a task worktree, or says `start-task` copies or moves one there, means the artifacts dir. `Worktree:` is for code. Create, copy or link no seh file in a project repo.
+- **Guard** and config: `harness.config.json` and `seh.generatedFrom` are in the artifacts dir. `.seh/scripts/config --project <name>` finds it.
+- An entry of `agents.docs` is resolved in the artifacts dir, then in the project directory, where it is read only. A PRD that seh writes is always in the artifacts dir: to change one that is only in the project, copy it to the same relative path there and change the copy.
+- Read the artifacts `AGENTS.md`, and the project’s own `AGENTS.md` or `CLAUDE.md` when one exists. A request that names a path in an artifacts dir selects that project; a design file path in an offered command starts with the artifacts dir.
+- Search hits under an artifacts dir are not project code.
+- **Closed but not done.** A failed git operation leaves the task in `in review` after `close-task`. A task is closed and unfinished when its status is not `done` and either its spec is under `docs/archive/`, or its status is `in review` and the newest Reviewer report is `review: accepted` with no later `spec change:` or `ux change:` (a task kept whole on the tracker has no archived file). Resolve it from where its files are, never as missing or finished. Whoever continues it (Architect, Designer, Implementer or Reviewer) first, before writing anything or running `set-status`, moves its archived spec, prompt and log back to `docs/features/`, `docs/prompt/` and `docs/feature-log/`, and each archived design file of its `design:` rows back to the logged path. `close-task` archives them again. Never start a second copy.
+- **Back to work.** Before a task that is not `done` goes back to `in progress` (a ❌ or a recorded change) and its log has a `version:` item, the role that runs `set-status` puts each bumped version file in the worktree back to the old value of the newest one (the one version edit an Implementer makes; without it `set-status implemented` refuses) and removes the task’s line from the artifacts `CHANGELOG.md`. The next accepted review bumps and `close-task` writes the line again.
+- **`depends`.** Without a target branch every entry, one in the task’s own project included, is judged by `.seh/scripts/dep-state <project>/<key>` (`satisfied: yes`: `done`, and its PR merged unless git or `pr` is off there). This replaces the status check of the **`depends` gate** and `pr-state` for a dependency outside a fan-out invocation. With a target branch the rules above stay.
+- **Launch.** Every agent launch, Consultant included, adds `Artifacts dir: <abs>` next to `Project:` and `Project dir:`, one per pair; an inline Implementer takes the same value. An agent launched without it stops: `BLOCKED: the launch names no artifacts dir — relaunch with Artifacts dir:`.
+- **Project repo git.** Commit subjects, PR titles and PR bodies (the `open-target-pr` one too) describe the change and name the task key. They do not mention seh, its files or the review result, and unfinished blockers go to the report, not the PR body.
+
+#### Saving seh files
+
+```text
+.seh/scripts/commit-artifacts --project <name> [<task>] [--message <text>] -- <path> ...
+```
+
+It commits and pushes the seh repo; no other git command touches that repo. Run it from the root; it takes no `--worktree` and no `--user-request`. Paths are absolute or relative to the root.
+
+Each write has one caller, at the point the skill or agent file names:
+
+| Write | Caller |
+|-------|--------|
+| `planit`, `designit`, `scopeit`, `grillit`, `testit`, `learnthelesson` (skills); the Architect and Designer stages of `runit`; the `shipit` run report | main session |
+| up to `implemented` | Implementer |
+| a review with ❌, and `done` | Reviewer |
+
+Nobody else calls it. Pass every file that you, an agent you launched or a script wrote, moved or removed for the task (removed paths too; script output such as `archived:`, `removed:` and `changelog:` is relative to the artifacts dir): only those, never a whole directory or another task’s file. An agent that does not call it ends its report with `seh files:` and those absolute paths. A config write (`harness.config.json`) goes with them; a file in the root does not, except what `lessons-render` wrote. A run that stops first (a question, `BLOCKED:`, a wait for acceptance) leaves the files; the next call for that task includes them.
+
+`BLOCKED:` from it undoes nothing and stops nothing: go on, and put the line and the command to run again in the report. `UNCHANGED` with `git: commit disabled` or `git: push disabled`: name it in the report.
 
 ## R11 Reviewer launch and task status
 

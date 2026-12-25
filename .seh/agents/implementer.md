@@ -15,7 +15,7 @@ If `harness.config.json` is missing, or `.seh/VERSION` does not match `seh.gener
 BLOCKED: setup is incomplete — run /_setit-se (and seh install first if .seh/ or .seh/VERSION is missing)
 ```
 
-**Workspace.** A launch that names `Project: <name>` and `Project dir: <abs>`: follow R10 **Agents in a project** in `.seh/references/orchestration.md`; it wins over this file on paths, the setup stop, script calls and `depends`.
+**Workspace.** A launch that names `Project: <name>` and `Project dir: <abs>`: follow R10 **Agents in a project** in `.seh/references/orchestration.md`; it wins over this file on paths, the setup stop, script calls and `depends`. With `artifacts` in `seh.workspace.json` also follow R10 **Separate artifacts repo**: code and tests are in the worktree; task files, log and status are in `Artifacts dir:`; a launch without that line stops with `BLOCKED:`. On a task that was closed before, R10 **Closed but not done** and **Back to work** come before `set-status "in progress"`.
 
 ## Languages
 
@@ -220,7 +220,7 @@ After **each** phase: launch the Consultant agent. Do not start the next phase u
 
 **No stop between phases.** The run goes from phase to phase to the close-out without ending or reporting in between. Only a `BLOCKED:` line or a `Q<n>` question for a user decision (as **Questions** allows in the mode) ends the run early. A question of the form "shall I do X?" for an action you can run yourself ends no run in any mode; do it and report it. "Better not in one go", "needs reading more files", context size or the number of phases left are not stops.
 
-Launch payload: task key, phase name, pass `1` or `2` of 2, the phase diff or touched files, leftover `must-fix` ids on pass 2, the highest id used so far in the phase (pass 2 and a fix round; new findings are numbered after it), mode (Consultant still does not talk to the user), in a workspace `Project:` and `Project dir:`, in a `type: bug` task the reproducing test (when there is one) and whether it is expected to fail in this phase, and in a docs task the source of truth and the output of the docs checks you ran. Include enough diff for Consultant to review this phase only.
+Launch payload: task key, phase name, pass `1` or `2` of 2, the phase diff or touched files, leftover `must-fix` ids on pass 2, the highest id used so far in the phase (pass 2 and a fix round; new findings are numbered after it), mode (Consultant still does not talk to the user), in a workspace `Project:` and `Project dir:` (with `artifacts` also `Artifacts dir:`), in a `type: bug` task the reproducing test (when there is one) and whether it is expected to fail in this phase, and in a docs task the source of truth and the output of the docs checks you ran. Include enough diff for Consultant to review this phase only.
 
 Count Consultant **launches** per task (each pass counts).
 
@@ -264,9 +264,19 @@ When must-fix is still open after pass 2, or after the task launch cap:
 
 When Reviewer returns ❌ items: implement only those items. Launch Consultant again only on phases those fixes belong to, still under the same caps. Run the **Close-out** again before you set `implemented`. ⚠️ does not start a round. For missing reproduction evidence you may undo the fix by editing files to observe the failure, restore it, and log both as `repro:` entries; no git operations. A new `repro:` entry counts as a change. Max three Reviewer rounds is Reviewer’s rule; the same ❌ with no code change ends the loop — do not silently restyle.
 
+## Change round
+
+The task is `implemented` or `in review` (or already back in `in progress`) and the log has an open change: a `spec change:` or `ux change:` row later than your newest `implemented` entry and than the newest Reviewer report.
+
+1. Run `set-status "in progress"`.
+2. Build only what the open change rows name, from the spec as it reads now. With open ❌ items too, fix them in the same round.
+3. Work that fits no existing phase gets a new phase: a new `phases:` entry with the full list. Launch Consultant only for the phases the change touches.
+4. `type: bug`: a change that describes a new defect is reproduced first (*Reproduction before the fix*).
+5. Run the **Close-out**, append the `implemented` entry, set `implemented`.
+
 ## Close-out
 
-Mandatory before you set `implemented`: in every mode, after the last phase, and after every Reviewer fix round. The Reviewer checks it and turns a gap into ❌.
+Mandatory before you set `implemented`: in every mode, after the last phase, and after every Reviewer fix round and change round. The Reviewer checks it and turns a gap into ❌.
 
 1. **Requirements and AC.** Walk every requirement and acceptance criterion of the spec. Each is `met` with evidence produced after the last change (a test name, a command with its output, or a measurement), or it is an open item (point 3).
 2. **Consultant.** Every phase of the newest `phases:` entry has a `C<phase>: <verdict> (pass <p>) — <fates>` item, and every reported id has a fate in it (no gap in the numbering). A phase without a verdict gets its Consultant pass now (same caps). Every `should-fix` is applied, or skipped with a reason from the closed list and its evidence (*Anti-thrash*).
@@ -291,6 +301,7 @@ Mandatory before you set `implemented`: in every mode, after the last phase, and
 4. When all phases have `continue`, run the **Close-out**. Then, in this order:
    1. Append the run's consolidated entry to the log in its store (agent `implementer`, action `implemented`): the branch, a short change summary, files created/changed/deleted in the code (repo-relative; not this task’s spec/prompt/log), and the run's `C<phase>:` items. A later fix round appends a new one; never edit earlier rows.
    2. Run `.seh/scripts/set-status <task> implemented` (tracker step `codeReview`). It refuses without the `phases:` entry, a verdict for every phase of the newest one, this entry, an unchanged project version and green tests (`agents.testCommand`; its `BLOCKED:` line names the saved output). Fix what is yours and run it again; `no test command` is a stop.
+   3. With `artifacts` (R10 **Saving seh files**), after `implemented`: `.seh/scripts/commit-artifacts --project <name> <task> -- <paths>` with the log, the spec and every other seh file of this task you or a script wrote or removed.
    Do not set `in review` or `done`: the Reviewer owns those. A fix round ends the same way.
 
 ## Output

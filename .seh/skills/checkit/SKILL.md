@@ -99,6 +99,8 @@ N>1: in parallel when the runtime allows; otherwise sequential worktrees. Intera
 
 One round per task in this invocation. Do not start a second Reviewer round for the same task here. Do not start Implementer after ❌ unless the user asked to fix those items in this same invocation; even then, prefer `/_doit` unless they were explicit. ⚠️ does not start a fix round.
 
+With `artifacts` the Reviewer also calls `commit-artifacts`; this skill does not.
+
 Do not merge. After a clean accepted review, the Reviewer may open a PR; this skill reports each URL (or what a disabled git operation leaves to the user) and stops.
 
 ## After Reviewer finishes

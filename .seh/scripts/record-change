@@ -65,7 +65,7 @@ if ! command -v node >/dev/null 2>&1; then
   blocked "node is required to write CHANGELOG.md" "install node, then retry record-change"
 fi
 
-root=$(project_root)
+root=$(artifacts_dir)
 file=$root/CHANGELOG.md
 date=$(date +%Y-%m-%d)
 entry="$task ($date): $text"

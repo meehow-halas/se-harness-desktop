@@ -106,6 +106,7 @@ Applies only with `seh.workspace.json` in the root (orchestration R10). Sections
 - **Parent worktrees** (`doit`, `checkit`): `.seh/scripts/start-task --project <name> <task>` (with `--existing` or `--target` as above); `Worktree:` is the path it prints.
 - **Child prompt:** the same lines; the invocation carries the qualified key (`/_runit api/<KEY>`) and no `Project:` line is added. `title`: `<skill> <project>/<KEY>`. `background` names the project and its directory. The child starts in the root.
 - **Between waves:** `pr-state --project <name> <task>`; the base branch it is compared with is that project's `agents.baseBranch`.
+- **With `artifacts`** (orchestration R10 **Separate artifacts repo**): planning is unchanged. All children share one checkout of the seh repo: each writes and saves only its own task's files. A dependency outside the invocation passes on `dep-state`, a same-project one too.
 
 ## Rules
 

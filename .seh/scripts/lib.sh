@@ -51,19 +51,36 @@ project_root() {
   pwd
 }
 
+# Exit 0 when the registry in directory $1 has the artifacts key. Without node
+# a text match will do: reading the registry then BLOCKs for want of node.
+seh_has_artifacts() {
+  if command -v node >/dev/null 2>&1; then
+    node -e '
+var d;
+try { d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); } catch (e) { process.exit(1); }
+process.exit(d && typeof d === "object" && "artifacts" in d ? 0 : 1);
+' "$1/seh.workspace.json"
+    return $?
+  fi
+  grep -q '"artifacts"[[:space:]]*:' "$1/seh.workspace.json"
+}
+
 # Print the workspace root of the current directory: the nearest directory,
-# itself included, that holds seh.workspace.json and is not a git repo.
+# itself included, that holds seh.workspace.json and is not a git repo, or is one
+# and has artifacts in that registry.
 seh_find_workspace() {
   _d=$(pwd -P)
   while :; do
-    if [ -f "$_d/seh.workspace.json" ] && [ ! -e "$_d/.git" ]; then
+    if [ -f "$_d/seh.workspace.json" ] && { [ ! -e "$_d/.git" ] || seh_has_artifacts "$_d"; }; then
       printf '%s\n' "$_d"
       return 0
     fi
     if [ "$_d" = "/" ] || [ -z "$_d" ]; then
       return 1
     fi
-    _d=$(dirname "$_d")
+    # No process per level: the scripts take this walk many times in one run.
+    _d=${_d%/*}
+    _d=${_d:-/}
   done
 }
 
@@ -113,7 +130,8 @@ sync_launch_files() {
   _launch=$1
   _wt=$2
   _task=$3
-  if [ "$_launch" = "$_wt" ]; then
+  # With artifacts nothing of seh is copied or linked into a project worktree.
+  if [ "$_launch" = "$_wt" ] || artifacts_apart; then
     return 0
   fi
   for _rel in \
@@ -287,8 +305,24 @@ next_task_branch() {
   done
 }
 
+# Directory of the seh files (config, task files, changelog) of the project acted
+# in: project_root, except in a workspace with artifacts.
+artifacts_dir() {
+  _ad=$(project_root)
+  if command -v node >/dev/null 2>&1 && _aws=$(seh_find_workspace) && seh_has_artifacts "$_aws" &&
+    _ahome=$(node "$SEH_LIB_DIR/config.cjs" home "$_ad"); then
+    _ad=$_ahome
+  fi
+  printf '%s\n' "$_ad"
+}
+
+# Exit 0 when the seh files are not in the project repo.
+artifacts_apart() {
+  [ "$(artifacts_dir)" != "$(project_root)" ]
+}
+
 config_path() {
-  printf '%s/harness.config.json\n' "$(project_root)"
+  printf '%s/harness.config.json\n' "$(artifacts_dir)"
 }
 
 # BLOCKED when a local config file is invalid, or cannot be read for want of

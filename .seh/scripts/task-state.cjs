@@ -7,7 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { spawnSync } = require("child_process");
-const { load } = require("./config.cjs");
+const { home, load } = require("./config.cjs");
 const versionFiles = require("./version-files.cjs");
 
 const STEPS = ["todo", "in progress", "implemented", "in review", "done"];
@@ -20,7 +20,7 @@ const TRACKER_STEP = {
 };
 // Target step: the steps it may be reached from.
 const FROM = {
-  "in progress": ["todo", "in review", "in progress"],
+  "in progress": ["todo", "implemented", "in review", "in progress"],
   implemented: ["in progress"],
   "in review": ["implemented", "in review"],
   done: ["in review"],
@@ -90,7 +90,8 @@ function basename(dirs, task) {
 }
 
 // Where the task lives. launch: the checkout seh runs in (config, receipts).
-// work: the task worktree, or the launch checkout without one.
+// work: the task worktree, or the launch checkout without one (code, git).
+// art: where the seh files are: work, or the project's artifacts dir.
 function context(task) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(task)) {
     throw new Blocked(`invalid task ${task}`, "pass the task basename or issue key");
@@ -103,8 +104,10 @@ function context(task) {
   const launch = common && here.startsWith(worktrees) ? path.dirname(common) : here;
 
   let config;
+  let store;
   try {
     config = load(launch).config;
+    store = home(launch);
   } catch (err) {
     throw new Blocked(err.message, err.hint || "fix the config and retry");
   }
@@ -112,7 +115,8 @@ function context(task) {
   const base = typeof agents.baseBranch === "string" ? agents.baseBranch.trim() : "";
   const gitOn = Boolean(common) && base !== "";
 
-  const name = basename([here, launch], task);
+  const apart = store !== launch;
+  const name = basename(apart ? [store] : [here, launch], task);
   const taskWorktree = common && path.join(common, "seh-worktrees", name);
   const work = gitOn && exists(taskWorktree) ? fs.realpathSync(taskWorktree) : launch;
 
@@ -129,7 +133,7 @@ function context(task) {
     }
   }
 
-  const ctx = { task, name, launch, work, agents, base, gitOn };
+  const ctx = { task, name, launch, work, art: apart ? store : work, agents, base, gitOn };
   ctx.receiptFile = path.join(local, "receipts", project, `${name}.json`);
   ctx.testLog = path.join(local, "test-output", project, `${name}.log`);
   try {
@@ -144,7 +148,7 @@ function context(task) {
 // The active spec, else the archived one.
 function specPath(ctx) {
   return [false, true]
-    .map((a) => taskFile(ctx.work, "features", "feature", ctx.name, a))
+    .map((a) => taskFile(ctx.art, "features", "feature", ctx.name, a))
     .find(exists);
 }
 
@@ -205,7 +209,7 @@ function item(ctx) {
 function logText(ctx) {
   if (writes(ctx, "log")) return item(ctx).log;
   for (const archived of [false, true]) {
-    const text = readText(taskFile(ctx.work, "feature-log", "log", ctx.name, archived));
+    const text = readText(taskFile(ctx.art, "feature-log", "log", ctx.name, archived));
     if (text !== null) return text;
   }
   return "";
@@ -245,7 +249,7 @@ const lastIndex = (list, test) => list.reduce((found, e, i) => (test(e) ? i : fo
 
 // Phase numbers of the newest phases: item.
 function plannedPhases(entries) {
-  const next = /^(C\d|open:|design:|target:|repro:|Q\d|D\d|review:|phases:|❌)/;
+  const next = /^(C\d|spec change:|ux change:|open:|design:|target:|repro:|Q\d|D\d|review:|phases:|❌)/;
   let phases = [];
   for (const { items } of entries) {
     items.forEach((text, i) => {
@@ -264,10 +268,22 @@ function plannedPhases(entries) {
 const isReport = (e) => e.agent === "reviewer" && e.items.some((i) => /^review:\s*(accepted|rejected)\b/i.test(i));
 const isCloseOut = (e) => e.agent === "implementer" && e.action === "implemented";
 
-// The newest Reviewer report, only when it is later than the newest close-out.
+// A change of the spec the user asked for: the Architect's or the Designer's row.
+const CHANGE = { architect: /^spec change:/i, designer: /^ux change:/i };
+const isChange = (e) => Object.prototype.hasOwnProperty.call(CHANGE, e.agent) && e.items.some((i) => CHANGE[e.agent].test(i));
+
+// Open: no close-out and no Reviewer report came after the newest change.
+function changeOpen(entries) {
+  const change = lastIndex(entries, isChange);
+  return change > lastIndex(entries, isCloseOut) && change > lastIndex(entries, isReport);
+}
+
+// The newest Reviewer report, only when it is later than the newest close-out
+// and the newest change.
 function currentReport(entries) {
   const report = lastIndex(entries, isReport);
-  if (report === -1 || report < lastIndex(entries, isCloseOut)) return null;
+  const newest = Math.max(lastIndex(entries, isCloseOut), lastIndex(entries, isChange));
+  if (report === -1 || report < newest) return null;
   const { items } = entries[report];
   const open =
     items.some((i) => /^review:\s*rejected\b/i.test(i)) || items.some((i) => i.startsWith("❌"));
@@ -276,7 +292,7 @@ function currentReport(entries) {
 
 function hasBody(ctx, action, folder, kind) {
   if (writes(ctx, action)) return item(ctx)[action].trim() !== "";
-  return exists(taskFile(ctx.work, folder, kind, ctx.name, false));
+  return exists(taskFile(ctx.art, folder, kind, ctx.name, false));
 }
 
 function configured(ctx, step) {
@@ -304,7 +320,7 @@ function currentStatus(ctx, target) {
   }
   if (!spec) throw new Blocked(`${ctx.task} has no spec`, "pass the task basename or issue key");
   if (!local) {
-    throw new Blocked(`${ctx.task} has no status`, `set status: in ${path.relative(ctx.work, spec)}`);
+    throw new Blocked(`${ctx.task} has no status`, `set status: in ${path.relative(ctx.art, spec)}`);
   }
   return {
     store: "file",
@@ -419,8 +435,8 @@ function checkClosed(ctx) {
   const missing = [];
   if (!ctx.receipt.closed) missing.push("no closed entry in the receipt");
   for (const [folder, kind] of FOLDERS) {
-    const file = taskFile(ctx.work, folder, kind, ctx.name, false);
-    if (exists(file)) missing.push(`${path.relative(ctx.work, file)} is not archived`);
+    const file = taskFile(ctx.art, folder, kind, ctx.name, false);
+    if (exists(file)) missing.push(`${path.relative(ctx.art, file)} is not archived`);
   }
   if (missing.length) {
     throw new Blocked(
@@ -451,7 +467,7 @@ function setStatus(args) {
 
   const ctx = context(task);
   const status = currentStatus(ctx, target);
-  const from = status.steps.find((s) => FROM[target].includes(s));
+  let from = status.steps.find((s) => FROM[target].includes(s));
   if (!from) {
     const at = status.steps[0] || `the unknown status ${status.value}`;
     throw new Blocked(`${task} cannot go to ${target} from ${at}`, `allowed from: ${FROM[target].join(", ")}`);
@@ -472,12 +488,20 @@ function setStatus(args) {
         throw new Blocked(`${task} has no ${action}`, `run /_planit ${task}`);
       }
     }
-    const found = currentReport(entries());
-    if (from === "in review" && !(found && found.open)) {
-      throw new Blocked(
-        `${task} is in review without an open ❌`,
-        "the Reviewer logs its report row (review: rejected) first"
-      );
+    // Back from finished work: a change round, or a fix round after ❌.
+    if ((from === "implemented" || from === "in review") && !changeOpen(entries())) {
+      // A tracker may use one status name for both steps.
+      const reviewed = status.steps.includes("in review");
+      const found = reviewed ? currentReport(entries()) : null;
+      if (!(found && found.open)) {
+        throw new Blocked(
+          reviewed ? `${task} is in review without an open ❌` : `${task} is implemented without an open change`,
+          reviewed
+            ? `the Reviewer logs its report row (review: rejected) first; a change the user asks for goes through /_planit ${task}`
+            : `record the change with /_planit ${task} first`
+        );
+      }
+      from = "in review";
     }
   }
   if (target === "implemented") {
@@ -494,7 +518,7 @@ function setStatus(args) {
         "run the Consultant and log C<phase>: <verdict> first"
       );
     }
-    if (lastIndex(list, isCloseOut) <= lastIndex(list, isReport)) {
+    if (lastIndex(list, isCloseOut) <= Math.max(lastIndex(list, isReport), lastIndex(list, isChange))) {
       throw new Blocked(
         "the log has no close-out row for this round",
         "append the implementer row with action implemented first"
@@ -566,14 +590,14 @@ function setStatus(args) {
   ];
 }
 
-const tracked = (ctx, rel) => git(ctx.work, "ls-files", "--error-unmatch", "--", rel) !== null;
-const relative = (ctx, file) => path.relative(ctx.work, file);
+const tracked = (ctx, rel) => git(ctx.art, "ls-files", "--error-unmatch", "--", rel) !== null;
+const relative = (ctx, file) => path.relative(ctx.art, file);
 
 // Moves one task file to docs/archive/, content unchanged. false: nothing to do.
 function archive(ctx, folder, kind) {
-  const from = taskFile(ctx.work, folder, kind, ctx.name, false);
+  const from = taskFile(ctx.art, folder, kind, ctx.name, false);
   if (!exists(from)) return false;
-  const to = taskFile(ctx.work, folder, kind, ctx.name, true);
+  const to = taskFile(ctx.art, folder, kind, ctx.name, true);
   if (exists(to) && !fs.readFileSync(to).equals(fs.readFileSync(from))) {
     throw new Blocked(
       `${relative(ctx, to)} already exists with other content`,
@@ -595,15 +619,15 @@ function closedPaths(ctx, designs) {
   const archived = [];
   const removed = [];
   for (const [folder, kind] of FOLDERS) {
-    const from = relative(ctx, taskFile(ctx.work, folder, kind, ctx.name, false));
-    const to = taskFile(ctx.work, folder, kind, ctx.name, true);
-    if (exists(path.join(ctx.work, from)) || !exists(to)) continue;
+    const from = relative(ctx, taskFile(ctx.art, folder, kind, ctx.name, false));
+    const to = taskFile(ctx.art, folder, kind, ctx.name, true);
+    if (exists(path.join(ctx.art, from)) || !exists(to)) continue;
     archived.push(relative(ctx, to));
     if (tracked(ctx, from)) removed.push(from);
   }
-  const dir = path.join(ctx.work, "docs", "archive", "designs");
+  const dir = path.join(ctx.art, "docs", "archive", "designs");
   for (const design of designs) {
-    if (exists(path.join(ctx.work, design))) continue; // kept for another task
+    if (exists(path.join(ctx.art, design))) continue; // kept for another task
     const slug = path.basename(design, ".design.md");
     for (const name of exists(dir) ? fs.readdirSync(dir).sort() : []) {
       const same = name === `${slug}.design.md` ||
@@ -679,7 +703,7 @@ function main([command, ...args]) {
   process.stdout.write(`${run(args).join("\n")}\n`);
 }
 
-module.exports = { basename, frontmatter };
+module.exports = { basename, changeOpen, frontmatter, parseLog };
 
 if (require.main === module) {
   try {

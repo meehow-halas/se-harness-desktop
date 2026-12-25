@@ -65,6 +65,11 @@ else
   if git rev-parse --git-dir >/dev/null 2>&1; then
     _inrepo=yes
   fi
+  # A workspace root with artifacts is a repo itself: acting in it, or in an
+  # artifacts dir, is acting in the root, not in an unregistered project.
+  if [ -n "$_inrepo" ] && [ "$(seh_common_dir .)" = "$(seh_common_dir "$SEH_WS")" ]; then
+    _inrepo=
+  fi
   _qualified=
   _key=$SEH_KEY
   case $SEH_KEY in

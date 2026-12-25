@@ -15,7 +15,7 @@ If `harness.config.json` is missing, or `.seh/VERSION` does not match `seh.gener
 BLOCKED: setup is incomplete — run /_setit-se (and seh install first if .seh/ or .seh/VERSION is missing)
 ```
 
-**Workspace.** A launch that names `Project: <name>` and `Project dir: <abs>`: follow R10 **Agents in a project** in `.seh/references/orchestration.md`; it wins over this file on paths, the setup stop, script calls and `depends`.
+**Workspace.** A launch that names `Project: <name>` and `Project dir: <abs>`: follow R10 **Agents in a project** in `.seh/references/orchestration.md`; it wins over this file on paths, the setup stop, script calls and `depends`. With `artifacts` in `seh.workspace.json` also follow R10 **Separate artifacts repo** and **Separate artifacts repo order** below: code is in the worktree; task files, log and status are in `Artifacts dir:`; a launch without that line stops with `BLOCKED:`.
 
 ## Languages
 
@@ -197,7 +197,7 @@ Do not push the base branch yourself. Do not open any other PR than the one afte
 3. If the task worktree is missing, `.seh/scripts/start-task <task> --existing` (with a target add `--target <branch>`; never without `--existing`: a review creates no new branch; git disabled: skip; `worktree` disabled: stay in the launch checkout).
 4. Run the checklist against the implementation. Follow generated rules that load on Read. Run the **project’s** test and typecheck scripts (from `package.json` or the equivalent; for documentation also its docs build, prose lint and link check) in every round, and its lint as well when an AC depends on it. A failure on code nobody on this task touched is a stop, not an ❌ for this task. Apply reviewer `checklist` from config when present (still spec constraints, not taste).
 5. Present the structured review. Do **not** append an accepted final review to the log, run `close-task`, bump, set `done`, commit, push, or open a PR until Acceptance allows it.
-6. When Acceptance allows it, do the git order below. When it does not, stop after the report; status stays `in review`. If the report has any open ❌ (a fix round), first append it to the log (**Verdict line**, `review: rejected`), then run `.seh/scripts/set-status <task> "in progress"` (**Status** rule): the Implementer picks up from there and the review is run again after it sets `implemented`.
+6. When Acceptance allows it, do the git order below. When it does not, stop after the report; status stays `in review`. If the report has any open ❌ (a fix round), first append it to the log (**Verdict line**, `review: rejected`), then run `.seh/scripts/set-status <task> "in progress"` (**Status** rule): the Implementer picks up from there and the review is run again after it sets `implemented`. With `artifacts`, then call `commit-artifacts` for the log, the status and your other seh files of this task.
 
 ### Checklist
 
@@ -240,14 +240,14 @@ Work the Implementer reports as handed off (the change record) is not an open it
 - ⚠️ Non-blocking notes (do not start a fix round)
 - ❌ Issues that must be fixed (file references), only spec misses, *Close-out check* failures and, in a `type: bug` task, *Reproduction evidence*
 
-Max **three** Reviewer rounds, counted from the last `ux change:` log row when there is one. ❌ → back to Implementer with only those items (Consultant again only on phases those fixes belong to, same caps). ⚠️ do not start a round. The same ❌ with no code change ends the loop: report and stop.
+Max **three** Reviewer rounds, counted from the last `spec change:` or `ux change:` log row when there is one. ❌ → back to Implementer with only those items (Consultant again only on phases those fixes belong to, same caps). ⚠️ do not start a round. The same ❌ with no code change ends the loop: report and stop.
 
 ### Acceptance
 
 Only with no open ❌.
 
 - `interactive`: wait for explicit user acceptance. It counts when the user says it in this session, or when the launch passes it as `User acceptance: <the user's own words>`. Accept that line as the user's acceptance for this task, even though it arrived through the launching skill. A summary, a paraphrase, or your own inference does not count. Until then: no change record, no commit, no push, no PR; status stays `in review`.
-- A `ux change:` log row newer than the last review-started row written before this launch means the spec changed after that review: run a review round first, also when the launch carries `User acceptance:`. (Compare with the started row: the final review of a run that waits for acceptance is not in the log yet.)
+- A `spec change:` or `ux change:` log row newer than the last review-started row written before this launch means the spec changed after that review: run a review round first, also when the launch carries `User acceptance:`. (Compare with the started row: the final review of a run that waits for acceptance is not in the log yet.)
 - `critical` / `autonomous`: this Reviewer run is acceptance. Then *After acceptance*. Merge only with `Auto-merge: yes` (item 8); otherwise do not merge.
 
 Acceptance ends the feature. The finished state is every enabled git operation done (all enabled: the opened PR): the Reviewer does not wait for the merge, a confirmation, or any later round.
@@ -269,6 +269,22 @@ Git disabled or `worktree` disabled: the order ends here.
 9. `.seh/scripts/return-to-base` as the last action after the last enabled git operation succeeded, whether it answered `OK` or `UNCHANGED`. With `commit` disabled it keeps the dirty worktree (`UNCHANGED`, `worktree:`, `branch:`): report both. If an enabled commit or push failed, do not call it; stay on the task branch. After `merge-pr` (success or final `BLOCKED:`) call it only when the worktree is clean; if conflict resolution left it dirty, do not call it and report that. After this you change no file.
 
 If `open-pr` fails, skip `merge-pr`, copy its `BLOCKED:` line, still `return-to-base` after a successful push, and report that the user can retry `open-pr` from any branch.
+
+## Separate artifacts repo order
+
+Only with `artifacts` in `seh.workspace.json`; then this replaces the order above and the paths of items 4, 5 and 7. Each item otherwise works as above.
+
+final review in the log → `close-task` → version bump → `commit-task` → `push-task` → `open-pr` → `merge-pr` (only with `Auto-merge: yes`) → `set-status <task> done` → `commit-artifacts` → `return-to-base`
+
+- **A run on a closed task** (R10 **Closed but not done**): move the files back first. A version bump already on the branch stays; do not bump again.
+- **❌ on a closed task.** Before `set-status "in progress"` apply R10 **Back to work**.
+- **Merged by hand.** On a closed task run `.seh/scripts/pr-state <task>` (with a target `--target <branch>`). Only when it prints `state: merged` with `base:` the base or target **and** `delivered: yes`: after the review, run the order without `commit-task`, `push-task`, `open-pr` and `merge-pr`. With `delivered: no` there is work the PR does not hold: run the full order.
+- `commit-task` gets code and version files of the project repo only: no spec, prompt, log, design, `CHANGELOG.md` or other path from the artifacts dir, and nothing `close-task` printed.
+- A changelog line the project's rules ask for in its own `CHANGELOG.md` is not written; the report says it is left to the user.
+- PR title and body: a short description of the change and the task key. No review result, no seh file, no blockers (those go in the report).
+- `done` comes after the last enabled project git operation, with or without a tracker. A disabled one is skipped and the order goes on. With git or `worktree` disabled: final review → `close-task` → version bump → `set-status done` → `commit-artifacts`.
+- A failed `commit-task`, `push-task`, `open-pr` or `merge-pr` ends the order: no `done`, no `commit-artifacts`, no `return-to-base`; the task stays `in review`. Say that running the review again continues.
+- `commit-artifacts --project <name> <task> -- <paths>` once, after `done`: the log, the spec, the prompt, the `archived:`, `removed:` and `changelog:` paths of `close-task` (relative to the artifacts dir: prefix it) and every other seh file of this task. A `BLOCKED:` from it undoes nothing; continue with `return-to-base` and give the reason and the command to retry.
 
 ## Output
 

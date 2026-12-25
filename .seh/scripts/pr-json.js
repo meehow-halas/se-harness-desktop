@@ -3,7 +3,7 @@
 // Helper for merge-pr and pr-state: reads `gh pr list --json ...` output on
 // stdin and prints `key: value` lines.
 //   pr-json.js merge             -> state: open|merged|none, number, url, mergeable
-//   pr-json.js state <task>      -> state: open|merged|none, base, url, merged_at, merge_commit
+//   pr-json.js state <task>      -> state: open|merged|none, base, url, merged_at, merge_commit, head_commit
 //                                   (accepts several lists nested in one array)
 // Exit 2 on unreadable JSON.
 
@@ -54,6 +54,7 @@ if (mode === "merge") {
     if (d.state === "merged") {
       lines.push(`merged_at: ${d.pr.mergedAt || ""}`);
       lines.push(`merge_commit: ${(d.pr.mergeCommit && d.pr.mergeCommit.oid) || ""}`);
+      lines.push(`head_commit: ${d.pr.headRefOid || ""}`);
     }
   }
 } else {

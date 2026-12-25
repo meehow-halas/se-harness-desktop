@@ -108,7 +108,7 @@ With a target: `after <DEP> is merged into <branch>`.
 
 Git or `worktree` disabled: `after <DEP> is done`.
 
-The spec stays `todo` in the launch checkout; the rerun starts at the first missing stage (stage 1b when it applies, else stage 2) with a worktree cut from the current base. Otherwise continue without pausing.
+With `artifacts` run **Save** (below stage 1b) before this stop. The spec stays `todo` in the launch checkout; the rerun starts at the first missing stage (stage 1b when it applies, else stage 2) with a worktree cut from the current base. Otherwise continue without pausing.
 
 ### 1b. Spec with `ui: true`, Designer enabled, no UX section → Designer
 
@@ -117,6 +117,8 @@ Applies only when both hold: the spec frontmatter has `ui: true`; the spec has n
 Follow R4 for the live Designer file (`<agentsDir>/designer.md`). Launch it as a subagent in the launch checkout: no git, no worktree, no `Worktree:` line. Pass the R3 payload with `Mode:` the same as the Architect's. `User approval:` goes in only under X2.
 
 R5 applies to the Designer: stop the pipeline and report. Interactive: the UX section is shown before write, so questions and the confirmation are normal stops. On success, status stays `todo`; continue to stage 2 without pausing.
+
+**Save (with `artifacts`, R10 **Saving seh files**).** When stage 1 or 1b ran, run `.seh/scripts/commit-artifacts --project <name> <task> -- <paths>` once, after the last of them and before stage 2; also when the *Dependency gate* stops the run. Stages 2–4 are saved by the Implementer and the Reviewer.
 
 ### 2. Spec + prompt, no implementation → Implementer
 
@@ -138,7 +140,9 @@ On success (the Implementer ran its **Close-out**), status is `implemented`. Kee
 
 ### 3. Implementation exists → Reviewer
 
-Review is due when status is the configured `implemented` or `in review` string. If it is `in progress`, a fix round is open after a ❌: run stage 2 again.
+Status `implemented` or `in review` and an **open change** in the log (its newest `spec change:` or `ux change:` row is later than the newest `implementer` / `implemented` entry and than the newest Reviewer report) is a **change round**: run stage 2 again first; the Implementer builds only that change (**Change round** in the Implementer file).
+
+Otherwise review is due when status is the configured `implemented` or `in review` string. If it is `in progress`, a fix round is open after a ❌, or a change round is under way: run stage 2 again.
 
 Follow R4 for the live Reviewer file (`<agentsDir>/reviewer.md`). Launch it with the R3 lines only and do its job for it in no part (R11): no narrowed request, no Reviewer log row, `close-task`, `in review` or `done` from this session; a missing row or status means launch it again. One review round. R6 applies: read the result from the store, not from the Reviewer's report.
 
@@ -154,7 +158,7 @@ Report each ❌ from the Reviewer's *Close-out check* on its own: the open item 
 
 ### 4. Open ❌ → Implementer (those items only), then Reviewer again
 
-Max **three** Reviewer rounds total for this task (count Reviewer reports in the log plus this run; when the log has a `ux change:` row, only those after the last one). The same ❌ with no code change ends the loop: report and stop. In a `type: bug` task a new `repro:` log entry counts as a change.
+Max **three** Reviewer rounds total for this task (count Reviewer reports in the log plus this run; when the log has a `spec change:` or `ux change:` row, only those after the last one). The same ❌ with no code change ends the loop: report and stop. In a `type: bug` task a new `repro:` log entry counts as a change.
 
 Apply the Implementer procedure inline in this session with **only** the open ❌ items. Consultant runs again only on phases those fixes belong to (Implementer’s caps). Then Reviewer again.
 

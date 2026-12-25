@@ -77,10 +77,12 @@ If spec or prompt is missing:
 BLOCKED: spec and prompt are missing — run /_planit or /_runit
 ```
 
-Read status where it lives. Compare to `agents.tracker.statuses` (bound task with `status` ON) or `agents.statuses` (otherwise). If status is already the configured `implemented`, `in review`, or `done` string:
+Read status where it lives. Compare to `agents.tracker.statuses` (bound task with `status` ON) or `agents.statuses` (otherwise). **Change round.** The status is the configured `implemented` or `in review` string and the log has an **open change**: its newest `spec change:` row (Architect) or `ux change:` row (Designer) is later than the newest `implementer` / `implemented` entry and than the newest Reviewer report. This is not a re-implementation: continue, and the Implementer builds only that change (**Change round** in the Implementer file).
+
+Status is `done`, or `implemented` / `in review` with no open change:
 
 ```text
-BLOCKED: task is already implemented, in review, or done — use /_checkit for review or update; do not re-implement
+BLOCKED: task is already implemented, in review, or done — use /_checkit for review or update, /_planit <task> to report a correction; do not re-implement
 ```
 
 A basename/key in `depends` that does not pass the **`depends` gate** in the Implementer file is a stop **for that task** (Implementer also enforces this). Do not work around it. Continue the other named tasks.
@@ -117,7 +119,7 @@ R5 applies per task: a `BLOCKED:` or `Q<n>` from the Implementer stops that task
 
 **No stop between phases.** This session runs the Implementer inline, so it does not end the turn or report between phases, or between the last phase and the **Close-out**. Only a `BLOCKED:` line or a `Q<n>` question (R5) ends a task early. "Better not in one go", context size, "needs reading more files" or the number of phases left are not stops.
 
-When all phases have `continue`, the Implementer runs its **Close-out**, appends its log row, then sets status `implemented` with `.seh/scripts/set-status`. Do not set `in review` or `done`. Do not start Reviewer.
+When all phases have `continue`, the Implementer runs its **Close-out**, appends its log row, then sets status `implemented` with `.seh/scripts/set-status`. With `artifacts` it then saves the seh files with `commit-artifacts` (its Workflow step 4); the skill does not call it again. Do not set `in review` or `done`. Do not start Reviewer.
 
 ## After Implementer finishes
 

@@ -1,14 +1,35 @@
 ## Workspace
 
+<!-- variant: projects -->
 This directory is a **seh workspace** root: one seh install for several projects. It is not a git repo and not a project. `.seh/`, the host files and `seh.workspace.json` (the project registry) live here.
 
 | Project | Directory |
 |---------|-----------|
 {{projects}}
 
+<!-- /variant -->
+<!-- variant: artifacts -->
+This directory is a **seh workspace** root and the **seh repo**: one seh install for several projects, in a git repo of its own that holds every seh file. It is not a project. `.seh/`, the host files, `seh.workspace.json` (the project registry) and the artifacts dir of each project live here. A project directory is a separate git repo with only code, ignored by this one.
+
+| Project | Directory (code) | Artifacts dir (seh files) |
+|---------|------------------|---------------------------|
+{{projects}}
+
+<!-- /variant -->
+<!-- variant: projects -->
 - Each project is a separate git repo with its own `AGENTS.md`, `harness.config.json`, `harness.credentials.local.json`, task files, PRD, `CHANGELOG.md` and `docs/lessons/`. Where this file names any of these, it means the ones of the project being worked on; the root has none. The user’s `harness.config.local.json` is the exception: one file in the root, for every project.
 - Before working in a project, read its `AGENTS.md` and its config (`.seh/scripts/config --project <name>`).
+<!-- /variant -->
+<!-- variant: artifacts -->
+- Each project has its own `AGENTS.md`, `harness.config.json`, `harness.credentials.local.json`, task files, PRD, `CHANGELOG.md` and `docs/lessons/` in its artifacts dir. Where this file names any of these, it means the ones in the artifacts dir of the project being worked on; the root has none. The user’s `harness.config.local.json` is the exception: one file in the root, for every project.
+- Code, tests, version files, task branches, worktrees and PRs are in the project directory. Write no seh file there, and do not change the project’s own `AGENTS.md`, `CLAUDE.md` or `CHANGELOG.md` for seh. Commits and PRs there do not mention seh.
+- Before working in a project, read `AGENTS.md` in its artifacts dir, the project’s own `AGENTS.md` or `CLAUDE.md` when one exists, and its config (`.seh/scripts/config --project <name>`).
+- Commit seh files of a project only with `.seh/scripts/commit-artifacts --project <name>`, never with `git add -A` here.
+<!-- /variant -->
 - Take the project from the request and the registry. Ambiguous: ask one question. An existing task is `<project>/<key>`.
 - Run `.seh/scripts/` from this root with `--project <name>` (from a task worktree also `--worktree <abs>`). Address git as `git -C <dir>`, never `cd <dir> && git`.
 - Search hits under `.seh/` are not project code.
+<!-- variant: artifacts -->
+- Search hits under an artifacts dir are not project code either.
+<!-- /variant -->
 - Add, remove or reconfigure a project with `/_setit-se` in this root only.

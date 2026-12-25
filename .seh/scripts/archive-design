@@ -7,6 +7,8 @@
 # The file is taken from the launch checkout when it is uncommitted there, and
 # that copy is then removed. Does not stage or commit: commit-task does that.
 # Works with git disabled.
+# Workspace with artifacts: the file is moved within the artifacts dir, and a
+# task counts as finished by the archive there or with --done.
 
 . "$(dirname "$0")/lib.sh"
 SEH_TASK_POS=1
@@ -58,7 +60,12 @@ require_local_config
 here=$(project_root)
 main=$here
 in_git=
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+apart=
+if artifacts_apart; then
+  apart=yes
+  here=$(artifacts_dir)
+  main=$here
+elif git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   in_git=yes
   if is_seh_worktree; then
     main=$(CDPATH= cd -- "$(abs_git_common_dir)/.." && pwd)
@@ -66,7 +73,7 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 
 is_tracked() {
-  [ -n "$in_git" ] && git -C "$1" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1
+  [ -n "$in_git$apart" ] && git -C "$1" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1
 }
 
 # Names in the frontmatter line `tasks: [a, b]`, one per line.

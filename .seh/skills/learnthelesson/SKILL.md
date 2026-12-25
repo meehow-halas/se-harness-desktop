@@ -167,6 +167,12 @@ Relay its answer: `OK` with the written and removed paths, `UNCHANGED`, or the `
 
 Finish with the files written and say they are not committed.
 
+With `artifacts`, **Save** below replaces that last sentence.
+
+### Save (with `artifacts`)
+
+Orchestration R10 **Saving seh files**: after **Write** and **Render** (also for **Maintain**), run `.seh/scripts/commit-artifacts --project <name> -- <paths>` once per project changed: its lesson files and index, `harness.config.json`, the conventions file, and the `written:` / `removed:` paths of `lessons-render` for its `lesson-<name>-*` rules. The shared root files it printed (`.opencode/opencode.json`, root `AGENTS.md`) go in the first call only. “Never commit” above is about project code.
+
 ## Maintain
 
 Same **Guard**. Take the intent from the user's words.

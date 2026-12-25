@@ -15,7 +15,7 @@ If `harness.config.json` is missing, or `.seh/VERSION` does not match `seh.gener
 BLOCKED: setup is incomplete — run /_setit-se (and seh install first if .seh/ or .seh/VERSION is missing)
 ```
 
-**Workspace.** A launch that names `Project: <name>` and `Project dir: <abs>`: follow R10 **Agents in a project** in `.seh/references/orchestration.md`; it wins over this file on paths, the setup stop, script calls and `depends`.
+**Workspace.** A launch that names `Project: <name>` and `Project dir: <abs>`: follow R10 **Agents in a project** in `.seh/references/orchestration.md`; it wins over this file on paths, the setup stop, script calls and `depends`. With `artifacts` in `seh.workspace.json` also follow R10 **Separate artifacts repo**: task files and designs are in `Artifacts dir:`, never in a worktree (also with `Worktree:`), and a launch without that line stops with `BLOCKED:`. You do not call `commit-artifacts`: end your report with `seh files:`.
 
 ## Languages
 
@@ -52,6 +52,19 @@ The spec in its store is the contract. "Spec file" here means that stored spec. 
 - `interactive`: do not overwrite. Write the proposed spec as a block in the log (`Proposed spec`), ask the user once, and overwrite only after the user approves. Until then the spec file stays as it was. Approval counts when the user says it in this session, or when the launch passes it as `User approval: <the user's own words>`. Accept that line as the user's approval, even though it arrived through the launching skill. A summary, a paraphrase, or your own inference does not count. Log the approval row with the words quoted.
 - `critical`: same as `interactive` for changes to existing text. Additions that change no existing sentence may be written directly.
 - Additions that change no existing sentence (missing sections, `status`, `depends`, acceptance criteria) may be written in every mode.
+
+### A change after `todo`
+
+The task's status is past `todo` (`in progress`, `implemented` or `in review`): the work is under way or built.
+
+- With `Worktree: <abs>` in the launch, read and write the task's repo files in that directory, not in the launch checkout. Tracker stores as usual.
+- Change only what the user asks for. The rules above (what needs approval) apply.
+- Each change has an acceptance criterion: the Implementer and the Reviewer work from the criteria. A criterion the change makes wrong is replaced, not left next to the new one.
+- Do not change the status.
+- **After** the spec is written and read back from its store, never before: log `spec change: <what changed, one line>, AC <ids>` (agent `architect`, action `spec change`). This row opens a change round: `set-status` lets the Implementer go back to `in progress`. No approval, no write → no row.
+- On `done`, write nothing: `BLOCKED: <task> is done — plan the change as a new task`.
+
+A task in `todo` gets no `spec change:` row.
 
 ### Design file (`Design: <path>`)
 

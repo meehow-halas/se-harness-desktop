@@ -8,6 +8,9 @@
 # With --target, a PR merged into another branch also gets "in_target: yes|no":
 # whether the target holds its merge commit (a target not made yet will be cut
 # from the base, so the base answers for it).
+# In a workspace with artifacts a merged PR also gets "delivered: yes|no":
+# whether the newest local task branch is in the PR head and its worktree is
+# clean. No local task branch is "no".
 # With the pr operation off in agents.git, a missing or failing gh is state none,
 # not BLOCKED.
 
@@ -74,7 +77,7 @@ elif ! gh_account; then
   info="state: none"
 # Two lookups: the head query cannot be pushed out by the limit, the list finds
 # the <task>-N heads.
-elif fields=number,state,url,mergedAt,mergeCommit,headRefName,baseRefName &&
+elif fields=number,state,url,mergedAt,mergeCommit,headRefName,headRefOid,baseRefName &&
   own=$(seh_gh pr list --head "$task" --state all --json "$fields" 2>"$errfile") &&
   list=$(seh_gh pr list --state all --limit 1000 --json "$fields" 2>"$errfile"); then
   rc=0
@@ -90,6 +93,51 @@ fi
 
 field() {
   printf '%s\n' "$info" | sed -n "s/^$1: //p" | head -n 1
+}
+
+# head_commit only feeds "delivered:".
+head=$(field head_commit)
+info=$(printf '%s\n' "$info" | sed '/^head_commit: /d')
+
+# The local task branch that wins: <task>-N with the highest N, else <task>.
+# With a ref in $1, only branches holding commits that are not on it count.
+newest_task_branch() {
+  _found=
+  _found_n=0
+  for b in $(git for-each-ref --format='%(refname:short)' refs/heads); do
+    if [ "$b" = "$task" ]; then
+      n=1
+    elif is_task_suffix_branch "$b" "$task"; then
+      n=${b#"$task"-}
+    else
+      continue
+    fi
+    if [ -n "${1-}" ]; then
+      ahead=$(git rev-list --count "$1..refs/heads/$b" 2>/dev/null) || continue
+      [ "$ahead" -gt 0 ] || continue
+    fi
+    if [ "$n" -gt "$_found_n" ]; then
+      _found=$b
+      _found_n=$n
+    fi
+  done
+  printf '%s\n' "$_found"
+}
+
+# Exit 0 when nothing of the task is left outside PR head $1: no commit and no
+# uncommitted file.
+delivered_in() {
+  _branch=$(newest_task_branch)
+  [ -n "$_branch" ] && [ -n "$1" ] || return 1
+  # A commit added on the host side is not here yet.
+  if ! git cat-file -e "$1^{commit}" 2>/dev/null && git remote | grep -qx origin; then
+    git fetch --quiet origin "$1" >/dev/null 2>&1 || true
+  fi
+  git merge-base --is-ancestor "refs/heads/$_branch" "$1" 2>/dev/null || return 1
+  _wt=$(git worktree list --porcelain | awk -v ref="branch refs/heads/$_branch" \
+    '/^worktree / { dir = substr($0, 10) } $0 == ref { print dir }')
+  [ -n "$_wt" ] || return 0
+  _changes=$(git -C "$_wt" status --porcelain 2>/dev/null) && [ -z "$_changes" ]
 }
 
 # The ref that stands for branch $1 here: origin's when known, else the local one.
@@ -127,6 +175,13 @@ EOT
 if [ -n "$in_target" ]; then
   set -- "$@" "in_target: $in_target"
 fi
+if [ "$(field state)" = "merged" ] && artifacts_apart; then
+  delivered=no
+  if delivered_in "$head"; then
+    delivered=yes
+  fi
+  set -- "$@" "delivered: $delivered"
+fi
 
 if [ "$info" = "state: none" ]; then
   base_ref=$base
@@ -139,23 +194,7 @@ if [ "$info" = "state: none" ]; then
       base_ref=$target_ref
     fi
   fi
-  # The newest branch wins: <task>-N with the highest N, else <task>.
-  found=
-  found_n=0
-  for b in $(git for-each-ref --format='%(refname:short)' refs/heads); do
-    if [ "$b" = "$task" ]; then
-      n=1
-    elif is_task_suffix_branch "$b" "$task"; then
-      n=${b#"$task"-}
-    else
-      continue
-    fi
-    ahead=$(git rev-list --count "$base_ref..refs/heads/$b" 2>/dev/null) || continue
-    if [ "$ahead" -gt 0 ] && [ "$n" -gt "$found_n" ]; then
-      found=$b
-      found_n=$n
-    fi
-  done
+  found=$(newest_task_branch "$base_ref")
   if [ -n "$found" ]; then
     set -- "$@" "local_branch: $found"
   fi

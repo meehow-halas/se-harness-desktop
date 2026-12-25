@@ -1,3 +1,8 @@
 ## seh workspace project
 
+<!-- variant: projects -->
 This repo is project `{{name}}` of a seh workspace. seh is not installed here: `.seh/`, the host files and `seh.workspace.json` are in the workspace root, and every `.seh/…` path above is relative to that root. Open the assistant on the workspace root; run scripts from there with `--project {{name}}`. Run `/_setit-se` in the root, never `seh install` here. This repo's `harness.config.json`, task files, PRD, `CHANGELOG.md` and `docs/lessons/` are its own.
+<!-- /variant -->
+<!-- variant: artifacts -->
+This directory (`{{artifacts}}/`) holds the seh files of project `{{name}}` of a seh workspace: `harness.config.json`, task files, PRD, `CHANGELOG.md` and `docs/lessons/`. The code is in `{{dir}}/`, a separate git repo that gets no seh file. Paths above to `docs/…`, the config and `CHANGELOG.md` are relative to this directory; every `.seh/…` path, the host files and `seh.workspace.json` are relative to the workspace root, the git repo this directory belongs to. Open the assistant on the workspace root; run scripts from there with `--project {{name}}`. Run `/_setit-se` in the root, never `seh install` here or in `{{dir}}/`. When `{{dir}}/AGENTS.md` or `{{dir}}/CLAUDE.md` exists, follow it too for the code; seh does not change it.
+<!-- /variant -->

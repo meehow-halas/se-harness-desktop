@@ -6,8 +6,8 @@ SEH_NL='
 '
 
 # Sets SEH_PROJECTS to the validated registry of workspace $1, one
-# "name<TAB>dir<TAB>git common dir" line per project, and SEH_NAMES to
-# "a, b". Must not be called from command substitution.
+# "name<TAB>dir<TAB>git common dir<TAB>artifacts dir" line per project, and
+# SEH_NAMES to "a, b". Must not be called from command substitution.
 seh_load_workspace() {
   if ! command -v node >/dev/null 2>&1; then
     blocked "node is required to read seh.workspace.json" "install node, then retry"
@@ -20,7 +20,7 @@ seh_load_workspace() {
   SEH_NAMES=$(printf '%s\n' "$SEH_PROJECTS" | cut -f1 | paste -sd, - | sed 's/,/, /g')
 }
 
-# Column $2 (2 = directory, 3 = git common dir) of project $1, or fail.
+# Column $2 (2 = directory, 3 = git common dir, 4 = artifacts dir) of project $1, or fail.
 seh_project_field() {
   printf '%s\n' "$SEH_PROJECTS" | awk -F "$SEH_TAB" -v n="$1" -v c="$2" '$1 == n { print $c; found = 1 } END { exit !found }'
 }

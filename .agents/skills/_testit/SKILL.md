@@ -93,4 +93,6 @@ After recording or reading a `fail`, offer once to report it as a bug with `$_ru
 
 ## After
 
-End with the path, the counts (`pass` / `fail` / `blocked` / not tested) and, when there is no `fail`, what is left to test. Scenarios noted `task description changed — test again` count as not tested, and those noted `removed from the task description` are listed apart; their results stay in the file. The file is saved in the project folder; this skill does not send it anywhere.
+With `artifacts` (orchestration R10 **Saving seh files**): when this run wrote the file, first run `.seh/scripts/commit-artifacts --project <name> <task> -- <test file>`; the spec and the test file are in the artifacts dir, never in a worktree. “No git” here is about project code.
+
+End with the path, the counts (`pass` / `fail` / `blocked` / not tested) and, when there is no `fail`, what is left to test. Scenarios noted `task description changed — test again` count as not tested, and those noted `removed from the task description` are listed apart; their results stay in the file. The file is saved in the project folder; this skill does not send it anywhere (with `artifacts`, only as said above).

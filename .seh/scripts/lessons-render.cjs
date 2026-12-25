@@ -121,9 +121,12 @@ function readLessons(root, prefix = "") {
 function readWorkspaceLessons(root) {
   const workspace = require("./workspace.cjs");
   const lessons = new Map();
-  for (const { name: project, rel } of workspace.projects(root)) {
+  const real = fs.realpathSync(root);
+  for (const { name: project, rel, artifacts } of workspace.projects(root)) {
     const dir = rel.split(path.sep).join("/");
-    for (const [name, lesson] of readLessons(path.join(root, rel), dir + "/")) {
+    // Read from the artifacts dir, scoped to the project dir.
+    const from = path.relative(real, artifacts).split(path.sep).join("/");
+    for (const [name, lesson] of readLessons(artifacts, from + "/")) {
       const full = `lesson-${project}-${name.slice("lesson-".length)}`;
       if (lessons.has(full)) {
         throw new Blocked(`${lesson.rel} and ${lessons.get(full).rel} both render as ${full}`, "rename one topic");
