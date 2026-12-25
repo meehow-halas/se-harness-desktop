@@ -62,6 +62,9 @@ export function ChangesToolbar({ trigger, entries, options }: { trigger: ReactNo
   const countText = entries === null ? '' : [STRINGS.changes.count(entries.length), narrow && totalText !== '' ? totalText : null].filter((t) => t !== null).join('. ');
   return (
     <div ref={rowRef} className="changes-toolbar">
+      <span className="worktree-select__label changes-toolbar__label" aria-hidden="true">
+        {STRINGS.changes.compare.label}
+      </span>
       {trigger}
       {entries !== null ? (
         <span className="changes-panel__count changes-toolbar__count" title={countText}>

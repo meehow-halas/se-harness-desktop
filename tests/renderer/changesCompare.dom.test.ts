@@ -282,7 +282,7 @@ describe('the menu', () => {
   it('after a failed read says so, with no zero and no reason', async () => {
     status = async () => Promise.reject(new Error('git broke'));
     await show();
-    expect(container.querySelector('.changes-toolbar')?.textContent).toBe('Uncommitted');
+    expect(container.querySelector('.changes-toolbar')?.textContent).toBe('CompareUncommitted');
     await press(trigger());
     expect(item('Commits').textContent).toBe('CommitsCould not read.');
     expect(item('Uncommitted').textContent).toBe('UncommittedWorking tree vs HEAD');

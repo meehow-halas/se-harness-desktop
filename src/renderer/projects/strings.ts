@@ -266,6 +266,7 @@ export const STRINGS = {
     willCommit: (n: number): string => (n === 1 ? '1 uncommitted file will be committed.' : `${n} uncommitted files will be committed.`),
     // What the changes are compared with (104).
     compare: {
+      label: 'Compare',
       dialog: 'Compare',
       triggerLabel: (value: string): string => `Compare: ${value}`,
       uncommitted: 'Uncommitted',

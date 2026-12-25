@@ -1773,6 +1773,8 @@ button.archive-restore {
 .changes-panel__head { flex: none; flex-direction: column; align-items: stretch; gap: var(--space-1); min-width: 0; }
 .changes-panel__head:empty { display: none; }
 .changes-panel__head > .worktree-select { min-height: 0; padding: 0; border: 0; background: none; }
+/* One label column, so the Worktree and Compare selects share a left edge. */
+.changes-panel__head .worktree-select__label { width: 9ch; }
 .changes-toolbar { position: relative; display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-h-sm); }
 /* The trigger looks like the Worktree select, but is only as wide as its text. */
 .changes-toolbar > .changes-compare { flex: 0 1 auto; width: auto; min-height: var(--control-h-sm); padding: 0 var(--control-pad-sm); font: var(--text-caption); gap: var(--space-1); }
