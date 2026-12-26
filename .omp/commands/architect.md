@@ -4,6 +4,6 @@ description: "Writes the spec, implementation prompt, and first log row, each in
 
 Launch the agent `architect` with the task tool, once, and pass it the user's text below unchanged as its task. Do not do the work in this session. When it finishes, relay its report. If the text is empty, ask the user for the task and launch nothing.
 
-Host: `omp` (agent command written by /_setit-se).
+Host: `omp` (agent command written by /_setit).
 
 Task from the user (may be empty): $ARGUMENTS

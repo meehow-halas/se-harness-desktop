@@ -190,4 +190,4 @@ R7 applies to the agent whose step does the write. A requested worktree: the `st
 
 R3 applies. Stage 4 sends the ❌ list only.
 
-Live files are copies from `/_setit-se` under every `agentsDir` in `.seh/references/hosts.json`, not symlinks to `.seh/agents/`. In this session use the copy this host loaded.
+Live files are copies from `/_setit` under every `agentsDir` in `.seh/references/hosts.json`, not symlinks to `.seh/agents/`. In this session use the copy this host loaded.

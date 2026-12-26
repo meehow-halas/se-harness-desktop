@@ -4,6 +4,6 @@ description: "Quality review of one implementation phase diff. Structured CONSUL
 
 Launch the agent `consultant` with the task tool, once, and pass it the user's text below unchanged as its task. Do not do the work in this session. When it finishes, relay its report. If the text is empty, ask the user for the task and launch nothing.
 
-Host: `omp` (agent command written by /_setit-se).
+Host: `omp` (agent command written by /_setit).
 
 Task from the user (may be empty): $ARGUMENTS

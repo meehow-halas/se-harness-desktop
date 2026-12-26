@@ -9,7 +9,7 @@ Turn what this conversation taught into project lessons, stored where they work 
 
 Talk to the user per R1 in `.seh/references/orchestration.md` (the language of their latest message). Write lesson files, the index, and every rule line you add elsewhere in **English**, whatever `agents.contentLanguage` says.
 
-Read the config at run time through `.seh/scripts/config` (X4 in `.seh/references/orchestration.md`; `agents.lessons.enabled` may be set in the user’s local file). Role rules are written to `harness.config.json`. Do not invent CLI commands. Never commit, push, or run any other git write. Never write outside the project: no home directory, no host memory, no machine-wide rules.
+Read the config at run time through `.seh/scripts/config` (X4 in `.seh/references/orchestration.md`; `agents.lessons.enabled` may be set in the user’s local file). Role rules are written to `harness.config.json` (with `artifacts`: **Role rules with `artifacts`**). Do not invent CLI commands. Never commit, push, or run any other git write. Never write outside the project: no home directory, no host memory, no machine-wide rules.
 
 Stops (not questions) are one line:
 
@@ -34,19 +34,19 @@ In a workspace root (`seh.workspace.json` here) select the project first and run
 1. If `.seh/` or `.seh/VERSION` is missing:
 
 ```text
-BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then $_setit-se
+BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then $_setit
 ```
 
 2. If `harness.config.json` is missing:
 
 ```text
-BLOCKED: setup is incomplete — run $_setit-se
+BLOCKED: setup is incomplete — run $_setit
 ```
 
 3. If `.seh/VERSION` does not match `seh.generatedFrom` in `harness.config.json`:
 
 ```text
-BLOCKED: generated files do not match the installed templates — run $_setit-se
+BLOCKED: generated files do not match the installed templates — run $_setit
 ```
 
 ### Disabled lessons
@@ -57,7 +57,7 @@ Lessons are disabled only when `agents.lessons.enabled` is `false`. A missing ke
 - Recording a lesson, including changing or merging one, stops:
 
 ```text
-BLOCKED: lessons are disabled — enable them in $_setit-se
+BLOCKED: lessons are disabled — enable them in $_setit
 ```
 
 - Existing lessons stay loaded. **List** and **Remove** still work.
@@ -155,6 +155,14 @@ For the other targets, write directly and touch nothing else:
 - Role rule: add the line to `agents.roles.<role>.rules` (reviewer review constraint: `checklist`) in `harness.config.json`. Keep the shape the value already has (a new one is a list of strings) and every other key; the file stays valid JSON.
 - UX: add one line with its evidence to the matching section of `docs/designs/ux-conventions.md`. A missing file is created from `.seh/references/ux-conventions.md` with the example line and comments about it removed. Do not change `status` of an existing file; if a new deviation sits in a `draft` file, say it takes effect only at `status: ready`.
 
+### Role rules with `artifacts`
+
+With `artifacts` in `seh.workspace.json`, `agents.roles.<role>.rules` and `checklist` live in the shared `harness.config.json` in the root and in each project's `harness.config.project.json`; the two lists are added, shared entries first. “`harness.config.json`” in this skill about a role rule means:
+
+- **New rule:** the project file. The shared file only when the lesson applies to every project: one table row, not one per project. No extra question: the **Target file** column names the file. The shared file, and the other projects’ files in the last case below, are the only writes allowed outside the project.
+- **Change, remove, or settle a contradiction:** `.seh/scripts/config` prints one list without the source, so read both files, find the rule and edit the one that holds it (both, when both do). This is the one exception to reading config through `config`.
+- **A shared rule:** before changing it, say that it affects every project. One project cannot switch it off. To keep it for only some, remove it from the shared file and write it into the project file of each of the others.
+
 ### 8. Render
 
 When anything under `docs/lessons/` changed, run from the project root:
@@ -171,7 +179,7 @@ With `artifacts`, **Save** below replaces that last sentence.
 
 ### Save (with `artifacts`)
 
-Orchestration R10 **Saving seh files**: after **Write** and **Render** (also for **Maintain**), run `.seh/scripts/commit-artifacts --project <name> -- <paths>` once per project changed: its lesson files and index, `harness.config.json`, the conventions file, and the `written:` / `removed:` paths of `lessons-render` for its `lesson-<name>-*` rules. The shared root files it printed (`.opencode/opencode.json`, root `AGENTS.md`) go in the first call only. “Never commit” above is about project code.
+Orchestration R10 **Saving seh files**: after **Write** and **Render** (also for **Maintain**), run `.seh/scripts/commit-artifacts --project <name> -- <paths>` once per project changed: its lesson files and index, `harness.config.project.json`, the conventions file, and the `written:` / `removed:` paths of `lessons-render` for its `lesson-<name>-*` rules. A changed shared `harness.config.json` (with `--message` naming the rule) and the shared root files it printed (`.opencode/opencode.json`, root `AGENTS.md`) go in the first call only; when no project file changed, make that one call with the selected project. “Never commit” above is about project code.
 
 ## Maintain
 

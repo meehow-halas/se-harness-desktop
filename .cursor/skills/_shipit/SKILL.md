@@ -27,13 +27,13 @@ Before any work, R8 applies (`.seh/references/orchestration.md`): the four check
 Git disabled (`agents.baseBranch` empty or `null`): there are no PRs to merge.
 
 ```text
-BLOCKED: /_shipit needs git — set agents.baseBranch with /_setit-se
+BLOCKED: /_shipit needs git — set agents.baseBranch with /_setit
 ```
 
 Any git operation disabled (`agents.git` present and one of `worktree`, `commit`, `push`, `pr` not `true`; missing `agents.git` = all enabled):
 
 ```text
-BLOCKED: /_shipit needs worktree, commit, push and pr enabled — change them in /_setit-se
+BLOCKED: /_shipit needs worktree, commit, push and pr enabled — change them in /_setit
 ```
 
 `artifacts.commit` and `artifacts.push` of the seh repo are not required: when off, the end report names them.
