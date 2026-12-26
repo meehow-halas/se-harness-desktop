@@ -2,6 +2,7 @@
 # lib.sh and before the script reads its arguments. SEH_TASK_POS is the position
 # of the task key among the non-option arguments (0: the script takes none).
 #
+# Run in a project's artifacts dir, it selects that project.
 # Without a workspace nothing changes. In a workspace it removes --project and
 # --worktree, strips "<project>/" from the task key, and runs the script again
 # in the selected checkout.
@@ -95,10 +96,15 @@ else
     if [ -n "$_want" ] && ! seh_project_field "$_want" 2 >/dev/null; then
       seh_unknown_project "$_want"
     fi
-    if [ -n "$_here" ] && [ -n "$_want" ] && [ "$_want" != "$_here" ]; then
-      blocked "acting project is $_here, not $_want" "run from the workspace root with --project $_want"
+    _art=
+    if [ -z "$_here" ]; then
+      _art=$(seh_artifacts_project)
     fi
-    _name=${_here:-$_want}
+    _acting=${_here:-$_art}
+    if [ -n "$_acting" ] && [ -n "$_want" ] && [ "$_want" != "$_acting" ]; then
+      blocked "acting project is $_acting, not $_want" "run from the workspace root with --project $_want"
+    fi
+    _name=${_acting:-$_want}
     if [ -z "$_name" ]; then
       blocked "no project selected" "pass --project <name> or run from a project directory ($SEH_NAMES)"
     fi

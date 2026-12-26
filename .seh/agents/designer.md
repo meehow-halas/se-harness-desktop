@@ -20,7 +20,7 @@ Read the config with `.seh/scripts/config` (`config get <key>`: `harness.config.
 If `harness.config.json` is missing, or `.seh/VERSION` does not match `seh.generatedFrom`, stop:
 
 ```text
-BLOCKED: setup is incomplete — run /_setit-se (and seh install first if .seh/ or .seh/VERSION is missing)
+BLOCKED: setup is incomplete — run /_setit (and seh install first if .seh/ or .seh/VERSION is missing)
 ```
 
 **Workspace.** A launch that names `Project: <name>` and `Project dir: <abs>`: follow R10 **Agents in a project** in `.seh/references/orchestration.md`; it wins over this file on paths, the setup stop, script calls and `depends`. With `artifacts` in `seh.workspace.json` also follow R10 **Separate artifacts repo**: task files and design files are in `Artifacts dir:`, never in a worktree (also with `Worktree:` or `UX change:`), and a launch without that line stops with `BLOCKED:`. You do not call `commit-artifacts`: end your report with `seh files:`.
@@ -81,7 +81,7 @@ Each artifact and the status live in exactly one store; never mirror. Pick the s
 
 **Stub.** With `spec` ON, a bound task has a local spec file only when basename ≠ key or `status` is OFF. It is frontmatter only (`id`, `title`, `status` (only with `status` OFF), `type`, `depends`, `relates`, `ui`, `tracker`); read those fields from it. Text sent to the tracker as the spec has no `status:` line.
 
-**Status.** Steps: `todo` → `todo`, `in progress` → `inProgress`, `implemented` → `codeReview`, `in review` → `inReview`, `done` → `done`. You make no status change. Every later step is changed only by `.seh/scripts/set-status`, run by the Implementer and the Reviewer. `status` ON: `todo` is a `transition` (a `null` map prints `UNCHANGED`); compare what you read with `agents.tracker.statuses`; do not write the local `status:`. A `status:` line still in the local spec of such a task has not moved yet: until **Move on binding** removes it, it is the task's status (compare with `agents.statuses`) and wins over `get`. `status` OFF or unbound: write and compare the `agents.statuses` string in the spec frontmatter; a local spec with no `status:` line is `BLOCKED: <task> has no status — set status: in <path>`. A mapped status missing from the item type's workflow is a stop (fix the mapping in `/_setit-se`).
+**Status.** Steps: `todo` → `todo`, `in progress` → `inProgress`, `implemented` → `codeReview`, `in review` → `inReview`, `done` → `done`. You make no status change. Every later step is changed only by `.seh/scripts/set-status`, run by the Implementer and the Reviewer. `status` ON: `todo` is a `transition` (a `null` map prints `UNCHANGED`); compare what you read with `agents.tracker.statuses`; do not write the local `status:`. A `status:` line still in the local spec of such a task has not moved yet: until **Move on binding** removes it, it is the task's status (compare with `agents.statuses`) and wins over `get`. `status` OFF or unbound: write and compare the `agents.statuses` string in the spec frontmatter; a local spec with no `status:` line is `BLOCKED: <task> has no status — set status: in <path>`. A mapped status missing from the item type's workflow is a stop (fix the mapping in `/_setit`).
 
 ### Log cadence and note length
 

@@ -4,7 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 const md = require("./md");
-const { load } = require("./config.cjs");
+const { composedFor, load } = require("./config.cjs");
 
 function fail(msg) {
   process.stderr.write(`${msg}\n`);
@@ -17,6 +17,17 @@ function readJson(file) {
   } catch (err) {
     fail(`cannot parse ${file}: ${err.message}`);
   }
+}
+
+// The config behind <file>, which is config_path.
+function readConfig(file) {
+  let composed;
+  try {
+    composed = composedFor(file);
+  } catch (err) {
+    fail(err.message);
+  }
+  return composed || readJson(file);
 }
 
 function trackerFrom(cfg) {
@@ -167,7 +178,7 @@ if (cmd === "curl-config") {
   // Merged: agents.tracker.user may be the user's local override.
   let cfg;
   try {
-    cfg = load(path.dirname(cfgPath)).config;
+    cfg = composedFor(cfgPath) || load(path.dirname(cfgPath)).config;
   } catch (err) {
     fail(err.message);
   }
@@ -198,7 +209,7 @@ if (cmd === "curl-config") {
 }
 
 if (cmd === "project-key") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const key = typeof t.projectKey === "string" ? t.projectKey.trim() : "";
   if (!key) {
     fail("missing-project");
@@ -208,7 +219,7 @@ if (cmd === "project-key") {
 }
 
 if (cmd === "issue-type") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const kind = process.argv[4];
   const name =
     t.issueTypes && typeof t.issueTypes[kind] === "string"
@@ -222,14 +233,14 @@ if (cmd === "issue-type") {
 }
 
 if (cmd === "mapped-field") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const loc = mapped(t, process.argv[4]);
   process.stdout.write(`${loc}\n`);
   process.exit(0);
 }
 
 if (cmd === "status-map") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const key = process.argv[4];
   const statuses = t.statuses || {};
   if (!Object.prototype.hasOwnProperty.call(statuses, key)) {
@@ -248,7 +259,7 @@ if (cmd === "status-map") {
 }
 
 if (cmd === "fetch-fields") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const extra = Array.isArray(t.fetchFields) ? t.fetchFields : [];
   const names = ["summary", "status", "issuetype", "description"];
   for (const kind of ["spec", "prompt", "log"]) {
@@ -267,7 +278,7 @@ if (cmd === "fetch-fields") {
 }
 
 if (cmd === "create-body") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const kind = process.argv[4];
   const title = process.argv[5] || "";
   const projectKey =
@@ -292,7 +303,7 @@ if (cmd === "create-body") {
 }
 
 if (cmd === "set-body") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const kind = process.argv[4];
   const loc = mapped(t, kind);
   const text = fs.readFileSync(process.argv[5], "utf8");
@@ -503,7 +514,7 @@ if (cmd === "format-meta") {
 }
 
 if (cmd === "write") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   // Exit 3: setup has not asked the actions yet.
   if (t.write === null) {
     process.exit(3);
@@ -524,7 +535,7 @@ if (cmd === "resolve-key") {
 
 if (cmd === "format-get") {
   const cfgPath = process.argv[3];
-  const t = trackerFrom(readJson(cfgPath));
+  const t = trackerFrom(readConfig(cfgPath));
   const issue = readJson(process.argv[4]);
   const comments = process.argv[5] ? readJson(process.argv[5]) : { comments: [] };
   const fields = (issue && issue.fields) || {};

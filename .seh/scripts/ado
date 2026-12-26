@@ -1,6 +1,6 @@
 #!/bin/sh
 # ado <verb> ...
-# Azure DevOps WIT REST allowlist. Agents and /<prefix>setit-se call this script.
+# Azure DevOps WIT REST allowlist. Agents and /<prefix>setit call this script.
 # They do not compose curl. Token stays in harness.credentials.local.json.
 
 . "$(dirname "$0")/lib-ado.sh"
@@ -174,7 +174,7 @@ case $verb in
     guard_write create
     load_ado
     if ! _enc=$(ado_json type-encoded "$SEH_ADO_CFG" "$_type" 2>/dev/null); then
-      blocked "work item type $_type is not mapped" "set agents.tracker.workItemTypes in /<prefix>setit-se"
+      blocked "work item type $_type is not mapped" "set agents.tracker.workItemTypes in /<prefix>setit"
     fi
     _seg=$(ado_json project-encoded "$SEH_ADO_CFG")
     _api=$(ado_json api-version)
@@ -205,7 +205,7 @@ case $verb in
     load_ado
     _loc=$(ado_json mapped-field "$SEH_ADO_CFG" "$_kind")
     if [ -z "$_loc" ]; then
-      blocked "$_kind is not mapped" "set agents.tracker.fields in /<prefix>setit-se"
+      blocked "$_kind is not mapped" "set agents.tracker.fields in /<prefix>setit"
     fi
     _src=$(read_body_file "$BODY_FILE")
     if [ "$_kind" = "log" ]; then
@@ -271,7 +271,7 @@ case $verb in
     guard_write status
     SEH_ADO_CFG=$(config_path)
     if ! _want=$(ado_json status-map "$SEH_ADO_CFG" "$_step"); then
-      blocked "invalid status key $_step" "fix agents.tracker.statuses in /<prefix>setit-se"
+      blocked "invalid status key $_step" "fix agents.tracker.statuses in /<prefix>setit"
     fi
     if [ "$_want" = "NULL" ]; then
       unchanged "id: ${_id}" "step: ${_step}" "status: skipped"

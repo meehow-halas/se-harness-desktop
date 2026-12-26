@@ -10,16 +10,16 @@ Supported hosts are the rows in `.seh/references/hosts.json`. Live skills, agent
 
 The only supported adoption path:
 
-1. **Bootstrap** — `npx se-harness install` (npm or GitHub). Result: `.seh/` (commit it: it is pinned to this seh version for the whole repo) plus the install-owned `/_setit-se` skill in every `skillsDir`, and `.seh/local/`, `harness.credentials.local.json`, `harness.config.local.json` and live agent file entries in the project-root `.gitignore`. Setup is not done. Do not offer work skills yet.
-2. **Finish setup** — `/_setit-se` only. The CLI does not configure the project.
-3. **Work** — `/_runit`, `/_shipit`, `/_planit`, `/_designit`, `/_doit`, `/_checkit`, `/_scopeit`, `/_grillit`, `/_testit`, `/_startit`, or later `/_setit-se`.
-4. **Remove bootstrap (optional)** — `seh uninstall` with the **same source** as install. Removes `.seh/`, the install-owned `/_setit-se` skill from every `skillsDir`, and the install-owned session-start hook command. Leaves `harness.config.json` and files `/_setit-se` generated.
+1. **Bootstrap** — `npx se-harness install` (npm or GitHub). Result: `.seh/` (commit it: it is pinned to this seh version for the whole repo) plus the install-owned `/_setit` skill in every `skillsDir`, and `.seh/local/`, `harness.credentials.local.json`, `harness.config.local.json` and live agent file entries in the project-root `.gitignore`. Setup is not done. Do not offer work skills yet.
+2. **Finish setup** — `/_setit` only. The CLI does not configure the project.
+3. **Work** — `/_runit`, `/_shipit`, `/_planit`, `/_designit`, `/_doit`, `/_checkit`, `/_scopeit`, `/_grillit`, `/_testit`, `/_startit`, `/_moveit`, or later `/_setit`.
+4. **Remove bootstrap (optional)** — `seh uninstall` with the **same source** as install. Removes `.seh/`, the install-owned `/_setit` skill from every `skillsDir`, and the install-owned session-start hook command. Leaves `harness.config.json` and files `/_setit` generated.
 
 CLI in v1: `seh install` and `seh uninstall` only.
 
-If this session’s context says a newer seh GitHub tag exists than `.seh/VERSION`, tell the user on the first reply and give both install commands (`npx se-harness install` and `npx github:meehow-halas/se-harness install`) plus `/_setit-se`. Do not query npm or GitHub yourself. Do not install unless they ask.
+If this session’s context says a newer seh GitHub tag exists than `.seh/VERSION`, tell the user on the first reply and give both install commands (`npx se-harness install` and `npx github:meehow-halas/se-harness install`) plus `/_setit`. Do not query npm or GitHub yourself. Do not install unless they ask.
 
-Work skills stop before doing work when `harness.config.json` is missing **or** `.seh/VERSION` does not match `seh.generatedFrom`. Tell the user to run `/_setit-se` (and `seh install` first if `.seh/` or `.seh/VERSION` is missing).
+Work skills stop before doing work when `harness.config.json` is missing **or** `.seh/VERSION` does not match `seh.generatedFrom`. Tell the user to run `/_setit` (and `seh install` first if `.seh/` or `.seh/VERSION` is missing).
 
 ## Roles
 
@@ -43,7 +43,7 @@ During a seh task only the Reviewer changes the project version, after acceptanc
 
 | Skill | Does |
 |-------|------|
-| `/_setit-se` | First-time setup when config is missing; later, one parameter at a time (including tracker). |
+| `/_setit` | First-time setup when config is missing; later, one parameter at a time (including tracker). |
 | `/_planit` | Architect once, then the Designer when the spec has `ui: true`. Also takes a correction to an unfinished task: its spec changes, the status stays. Offer the next step; do not start it. Optional input: a design file from `/_designit` (then no Designer stage). |
 | `/_designit` | Designer once, UX/UI only. A UI change to an unfinished task goes into that task's spec, whatever its stage; then offers `/_doit` or `/_runit`. Anything else, before the spec: writes `docs/designs/<slug>.design.md` (no tracker, no spec, no git) and offers `/_planit` with the file. Intent "learn conventions": writes `docs/designs/ux-conventions.md` (the project's UX rules, read by the Designer on later runs) and offers nothing after it. |
 | `/_doit` | Implementer, including the Consultant loop. One task or a list (parallel when the runtime allows). On an `implemented` or `in review` task it builds only a change recorded by `planit` or `designit`. |
@@ -54,6 +54,7 @@ During a seh task only the Reviewer changes the project version, after acceptanc
 | `/_grillit` | Members, app context, and a consult round. |
 | `/_learnthelesson` | Turns corrections, review fixes and “remember this” into project lessons; writes only after acceptance. |
 | `/_startit` | Guide by team role: what you can do here and which skill to start with. Writes nothing, starts nothing. |
+| `/_moveit` | Move a project's seh files out of the project into a separate seh repo. Asks before anything is removed. |
 | `/_testit` | Manual tests for one task (for QA): scenarios from the spec into `docs/tests/<KEY>.test.md`, records results, offers `/_runit` for a failed one. No git, no tracker write, no status change. |
 
 Project lessons: [`docs/lessons/LESSONS.md`](docs/lessons/LESSONS.md).
@@ -115,8 +116,8 @@ In a workspace whose `seh.workspace.json` has `artifacts`, seh files live in the
 | `return-to-base` | Reviewer, after the last enabled git operation (removes the seh worktree when clean) |
 | `next-task` | Architect, for a new files basename. Reads refs, writes only a counter in `.git/`; prints `number:` |
 | `commit-artifacts` | Only with `artifacts` in `seh.workspace.json`: main session, Implementer, Reviewer. Commits and pushes the listed seh files in the seh repo; never touches the project repo |
-| `jira` | `/_setit-se` (`meta`); Architect (`create`, `set`, `comment`, `get`, `transition todo`, `link`); Implementer (`get`, `comment` / `set log`; status through `set-status`); Reviewer (`get`, `comment` / `set log`; status through `set-status`) |
-| `ado` | Same who-calls-what as `jira`, when `agents.tracker.kind` is `ado`: `/_setit-se` (`meta`); Architect (`create`, `set`, `comment`, `get`, `transition todo`, `link`); Implementer (`get`, `comment` / `set log`; status through `set-status`); Reviewer (`get`, `comment` / `set log`; status through `set-status`) |
+| `jira` | `/_setit` (`meta`); Architect (`create`, `set`, `comment`, `get`, `transition todo`, `link`); Implementer (`get`, `comment` / `set log`; status through `set-status`); Reviewer (`get`, `comment` / `set log`; status through `set-status`) |
+| `ado` | Same who-calls-what as `jira`, when `agents.tracker.kind` is `ado`: `/_setit` (`meta`); Architect (`create`, `set`, `comment`, `get`, `transition todo`, `link`); Implementer (`get`, `comment` / `set log`; status through `set-status`); Reviewer (`get`, `comment` / `set log`; status through `set-status`) |
 
 A `jira` / `ado` write verb in the rows above applies only when its action is ON (`create`: `create`, `link`; `spec` / `prompt` / `log`: `set` of that part, `comment` with `log`; `status`: `transition`); otherwise it is `BLOCKED:` and agents do not call it.
 

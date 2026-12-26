@@ -298,7 +298,7 @@ function hasBody(ctx, action, folder, kind) {
 function configured(ctx, step) {
   const value = ctx.agents.statuses && ctx.agents.statuses[step];
   if (typeof value !== "string" || !value) {
-    throw new Blocked(`agents.statuses["${step}"] is not set`, "run /_setit-se");
+    throw new Blocked(`agents.statuses["${step}"] is not set`, "run /_setit");
   }
   return value;
 }
@@ -412,7 +412,7 @@ function testCommand(ctx) {
   const command = ctx.agents.testCommand;
   if (command === false) return false;
   if (typeof command !== "string" || !command.trim()) {
-    throw new Blocked("no test command", "run /_setit-se");
+    throw new Blocked("no test command", "run /_setit");
   }
   return command;
 }

@@ -39,7 +39,7 @@ base=$SEH_BASE_BRANCH
 # Removing a worktree checks nothing out, so a target need not exist locally there.
 if ! local_branch_exists "$base"; then
   if [ -z "$has_target" ]; then
-    blocked "base branch $base does not exist locally" "check out or fetch that branch, or set agents.baseBranch in /_setit-se"
+    blocked "base branch $base does not exist locally" "check out or fetch that branch, or set agents.baseBranch in /_setit"
   elif ! is_seh_worktree; then
     blocked_missing_target "$base"
   fi

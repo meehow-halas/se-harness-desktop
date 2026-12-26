@@ -63,7 +63,7 @@ ask() {
   facts=$(node "$SEH_SCRIPTS/workspace.cjs" "$_cmd" "$dir" "$key" "$@") || rc=$?
 }
 refuse() {
-  blocked "project $project: $1" "fix that task or run /_setit-se in the workspace root"
+  blocked "project $project: $1" "fix that task or run /_setit in the workspace root"
 }
 fact() {
   printf '%s\n' "$facts" | sed -n "s/^$1=//p" | head -n 1

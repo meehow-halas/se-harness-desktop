@@ -1,6 +1,6 @@
 "use strict";
 
-// Codex format adapters for /<prefix>setit-se. CommonJS on purpose: the file is
+// Codex format adapters for /<prefix>setit. CommonJS on purpose: the file is
 // copied to .seh/references/ inside a project whose package.json may say
 // "type": "module", and a .cjs file is unaffected by that.
 //

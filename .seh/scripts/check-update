@@ -189,7 +189,7 @@ fi
 
 msg=$(
   printf \
-    'seh %s is installed; %s is available (GitHub tag). Update as a team change: run npx se-harness install or npx github:meehow-halas/se-harness install, then /_setit-se, and commit .seh/ with the generated files in one PR.' \
+    'seh %s is installed; %s is available (GitHub tag). Update as a team change: run npx se-harness install or npx github:meehow-halas/se-harness install, then /_setit, and commit .seh/ with the generated files in one PR.' \
     "$INSTALLED" "$LATEST"
 )
 

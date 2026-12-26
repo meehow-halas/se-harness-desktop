@@ -109,7 +109,7 @@ if [ "$branch" = "$task" ] && remote_branch_exists "$task"; then
 fi
 
 if [ -n "$existing_only" ]; then
-  blocked "no worktree or branch holds the work of $task" "if it is uncommitted in $launch, turn the worktree operation off in /_setit-se and rerun; if it is elsewhere, bring it to branch $task or fetch origin/$task"
+  blocked "no worktree or branch holds the work of $task" "if it is uncommitted in $launch, turn the worktree operation off in /_setit and rerun; if it is elsewhere, bring it to branch $task or fetch origin/$task"
 fi
 
 if [ -n "$has_target" ]; then

@@ -4,6 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 const md = require("./md");
+const { composedFor } = require("./config.cjs");
 
 const API_VERSION = "7.1";
 // MS docs list the Comments API only as 7.1-preview.4.
@@ -20,6 +21,17 @@ function readJson(file) {
   } catch (err) {
     fail(`cannot parse ${file}: ${err.message}`);
   }
+}
+
+// The config behind <file>, which is config_path.
+function readConfig(file) {
+  let composed;
+  try {
+    composed = composedFor(file);
+  } catch (err) {
+    fail(err.message);
+  }
+  return composed || readJson(file);
 }
 
 function trackerFrom(cfg) {
@@ -161,7 +173,7 @@ if (cmd === "curl-config") {
   const cfgPath = process.argv[3];
   const credsPath = process.argv[4];
   const outPath = process.argv[5];
-  const cfg = readJson(cfgPath);
+  const cfg = readConfig(cfgPath);
   const t = trackerFrom(cfg);
   const url =
     typeof t.organizationUrl === "string"
@@ -192,7 +204,7 @@ if (cmd === "curl-config") {
 }
 
 if (cmd === "organization-url") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const url =
     typeof t.organizationUrl === "string"
       ? t.organizationUrl.trim().replace(/\/+$/, "")
@@ -205,7 +217,7 @@ if (cmd === "organization-url") {
 }
 
 if (cmd === "project") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const project = typeof t.project === "string" ? t.project.trim() : "";
   if (!project) {
     fail("missing-project");
@@ -215,7 +227,7 @@ if (cmd === "project") {
 }
 
 if (cmd === "project-encoded") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const project = typeof t.project === "string" ? t.project.trim() : "";
   if (!project) {
     fail("missing-project");
@@ -307,7 +319,7 @@ if (cmd === "comments-api-version") {
 }
 
 if (cmd === "needs-comments") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const requested = Boolean(process.argv[4]);
   const need = ["spec", "prompt", "log"].some(
     (k) =>
@@ -324,13 +336,13 @@ if (cmd === "patch-content-type") {
 }
 
 if (cmd === "mapped-field") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   process.stdout.write(`${mapped(t, process.argv[4])}\n`);
   process.exit(0);
 }
 
 if (cmd === "write") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   // Exit 3: setup has not asked the actions yet.
   if (t.write === null) {
     process.exit(3);
@@ -350,7 +362,7 @@ if (cmd === "resolve-key") {
 }
 
 if (cmd === "type-encoded") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const name =
     t.workItemTypes && typeof t.workItemTypes[process.argv[4]] === "string"
       ? t.workItemTypes[process.argv[4]].trim()
@@ -363,7 +375,7 @@ if (cmd === "type-encoded") {
 }
 
 if (cmd === "fetch-fields") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const names = [
     "System.Id",
     "System.Title",
@@ -420,7 +432,7 @@ if (cmd === "has-table") {
 }
 
 if (cmd === "set-body") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const kind = process.argv[4];
   const loc = mapped(t, kind);
   const text = fs.readFileSync(process.argv[5], "utf8");
@@ -458,7 +470,7 @@ if (cmd === "set-body") {
 }
 
 if (cmd === "status-map") {
-  const t = trackerFrom(readJson(process.argv[3]));
+  const t = trackerFrom(readConfig(process.argv[3]));
   const statuses = t.statuses || {};
   const key = process.argv[4];
   if (!Object.prototype.hasOwnProperty.call(statuses, key)) {
@@ -522,7 +534,7 @@ if (cmd === "link-body") {
 
 if (cmd === "format-get") {
   const cfgPath = process.argv[3];
-  const t = trackerFrom(readJson(cfgPath));
+  const t = trackerFrom(readConfig(cfgPath));
   const item = readJson(process.argv[4]);
   const comments = readJson(process.argv[5]);
   const fields = (item && item.fields) || {};

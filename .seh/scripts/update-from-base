@@ -49,7 +49,7 @@ if [ -n "$has_target" ]; then
   from=$SEH_REF
 else
   if ! local_branch_exists "$base"; then
-    blocked "base branch $base does not exist locally" "check out or fetch that branch, or set agents.baseBranch in /_setit-se"
+    blocked "base branch $base does not exist locally" "check out or fetch that branch, or set agents.baseBranch in /_setit"
   fi
   from=$base
 fi

@@ -3,7 +3,7 @@
 . "$(dirname "$0")/lib.sh"
 
 ado_json() {
-  node "$(dirname "$0")/ado-json.js" "$@"
+  SEH_CONFIG_JSON="${SEH_CONFIG_JSON-}" node "$(dirname "$0")/ado-json.js" "$@"
 }
 
 require_curl() {
@@ -37,13 +37,13 @@ credentials_path() {
 }
 
 require_tracker_config() {
+  require_local_config
   _cfg=$(config_path)
   if [ ! -f "$_cfg" ]; then
-    blocked "harness.config.json is missing" "run /<prefix>setit-se in this project"
+    blocked "harness.config.json is missing" "run /<prefix>setit in this project"
   fi
-  require_local_config
   if ! ado_json project "$_cfg" >/dev/null 2>&1; then
-    blocked "Azure DevOps is not connected" "run /<prefix>setit-se and connect Azure DevOps"
+    blocked "Azure DevOps is not connected" "run /<prefix>setit and connect Azure DevOps"
   fi
 }
 
@@ -68,10 +68,10 @@ load_ado() {
         blocked "Azure DevOps token is missing" "put adoPat in harness.credentials.local.json"
         ;;
       wrong-kind|missing)
-        blocked "Azure DevOps is not connected" "run /<prefix>setit-se and connect Azure DevOps"
+        blocked "Azure DevOps is not connected" "run /<prefix>setit and connect Azure DevOps"
         ;;
       *)
-        blocked "Azure DevOps organization URL or project is missing" "run /<prefix>setit-se and connect Azure DevOps"
+        blocked "Azure DevOps organization URL or project is missing" "run /<prefix>setit and connect Azure DevOps"
         ;;
     esac
   fi
@@ -99,7 +99,7 @@ ado_http() {
       ;;
   esac
   _err=$(ado_json http-error "$SEH_ADO_CODE" "$SEH_ADO_BODY" 2>/dev/null || printf '%s' "$SEH_ADO_CODE")
-  blocked "Azure DevOps HTTP $_err" "fix the Azure DevOps mapping in /<prefix>setit-se or retry"
+  blocked "Azure DevOps HTTP $_err" "fix the Azure DevOps mapping in /<prefix>setit or retry"
 }
 
 require_task() {
@@ -145,10 +145,10 @@ require_write_block() {
   _wrc=0
   ado_json write "$(config_path)" create >/dev/null 2>&1 || _wrc=$?
   if [ "$_wrc" -eq 3 ]; then
-    blocked "tracker write actions are not set" "run /_setit-se"
+    blocked "tracker write actions are not set" "run /_setit"
   fi
   if [ "$_wrc" -ne 0 ]; then
-    blocked "tracker config predates 2.0" "run /_setit-se"
+    blocked "tracker config predates 2.0" "run /_setit"
   fi
 }
 

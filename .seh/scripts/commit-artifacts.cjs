@@ -38,7 +38,11 @@ function isSecret(file) {
   return name.startsWith("harness.credentials") || /\.(pem|key|p12|pfx)$/.test(name) || /^id_(rsa|dsa|ecdsa|ed25519)$/.test(name);
 }
 
+const LOCAL_CONFIG = new Set(["harness.config.local.json", "harness.config.project.local.json"]);
+
 function refuseSecrets(files) {
+  const local = files.filter((f) => LOCAL_CONFIG.has(path.posix.basename(f).toLowerCase()));
+  if (local.length) throw new Refused(`a local config is never committed: ${local.join(", ")}`);
   const found = files.filter(isSecret);
   if (found.length) throw new Refused(`credentials are never committed: ${found.join(", ")}`);
 }
@@ -73,7 +77,8 @@ function paths(root, artifacts, project, hostsFile, out, ...listed) {
     const full = physical(path.resolve(root, given));
     const rel = path.relative(root, full).split(path.sep).join("/");
     const own = full === artifacts || full.startsWith(artifacts + path.sep);
-    if (!own && !isLessonOutput(rel, project, hosts)) {
+    // The shared team config goes with any project.
+    if (!own && rel !== "harness.config.json" && !isLessonOutput(rel, project, hosts)) {
       throw new Refused(`path ${given} is not in the artifacts dir of project ${project}`);
     }
     return rel;

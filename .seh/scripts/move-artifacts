@@ -1,0 +1,19 @@
+#!/bin/sh
+# move-artifacts <plan|copy|clean|finish> <source> <destination> [--to seh-repo|project]
+#                [--keep-prd] [--with-old] [--closed <task>]...
+# Move the seh files of the project in <source> to <destination>, its artifacts
+# dir in a seh repo. Both are given: the registry refuses a project with .seh/.
+# With --to project the source is the artifacts dir and the destination the
+# project; finish writes the user's local file there once the registry let go.
+# plan is read-only. copy writes only the destination and the record of the move
+# under <seh repo>/.seh/local/move/. clean removes from the source what is
+# copied or generated, and nothing while a copy differs. Never commits, never
+# prints file contents. Output: OK | UNCHANGED | BLOCKED: <what> — <what to do>.
+
+. "$(dirname "$0")/lib.sh"
+
+if ! command -v node >/dev/null 2>&1; then
+  blocked "node is not available" "install node and retry move-artifacts"
+fi
+
+exec node "$SEH_LIB_DIR/move-artifacts.cjs" "$@"

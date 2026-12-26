@@ -37,31 +37,31 @@ Before any work, compare `.seh/VERSION` with `seh.generatedFrom` and with the li
 1. If `.seh/` or `.seh/VERSION` is missing:
 
 ```text
-BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then /_setit-se
+BLOCKED: seh install has not been run here — run seh install (npx se-harness install or npx github:meehow-halas/se-harness install), then /_setit
 ```
 
 2. If `harness.config.json` is missing:
 
 ```text
-BLOCKED: setup is incomplete — run /_setit-se
+BLOCKED: setup is incomplete — run /_setit
 ```
 
 3. If `.seh/VERSION` does not match `seh.generatedFrom` in `harness.config.json`:
 
 ```text
-BLOCKED: generated files do not match the installed templates — run /_setit-se
+BLOCKED: generated files do not match the installed templates — run /_setit
 ```
 
 4. If `.seh/local/agents-version` is missing, or its trimmed contents do not equal `.seh/VERSION` (a pull brought a new `.seh/`; the local agents were generated from an older one):
 
 ```text
-BLOCKED: live agents are out of date — run /_setit-se
+BLOCKED: live agents are out of date — run /_setit
 ```
 
 5. If the skill launches an agent and that agent's live file (from this host's row in `.seh/references/hosts.json`, `agentsDir`) is missing:
 
 ```text
-BLOCKED: live agents are missing — run /_setit-se
+BLOCKED: live agents are missing — run /_setit
 ```
 
 ## R9 Fan-out child line
@@ -72,11 +72,11 @@ If the prompt has `Fan-out child: yes`, run only the one key here and skip the m
 
 Applies only when the session's directory holds `seh.workspace.json`: the **workspace root**, one seh install for several projects, each a separate git repo. Without that file nothing in R10 applies. In a workspace R10 wins over what skills and agents say about paths, the guard and script calls.
 
-**Registry.** Run `node .seh/scripts/workspace.cjs projects .` first. On failure stop: `BLOCKED: seh.workspace.json: <what it printed> — run /_setit-se`.
+**Registry.** Run `node .seh/scripts/workspace.cjs projects .` first. On failure stop: `BLOCKED: seh.workspace.json: <what it printed> — run /_setit`.
 
 **Project selection**, before the guard. In this order: `<project>/<key>` names it; else the request names a project, names a path under one project directory, or its content points to exactly one; else a bare key that exactly one project holds (spec basename, `tracker:` line or task worktree). Otherwise ask one question listing the project names; `autonomous`: `BLOCKED: project is ambiguous — name it as <project>/<key> or by name (<names>)`. A request that needs several projects selects each project the user named; ask before adding another (`autonomous`: leave it out and say so). Never guess. An unknown name is `BLOCKED:` with the project names.
 
-**Guard.** R8 runs for each selected project: `.seh/VERSION` and live agents in the root; `harness.config.json` and `seh.generatedFrom` in the project directory. The fix is always `/_setit-se` in the root. A stop for one project does not stop the keys of others.
+**Guard.** R8 runs for each selected project: `.seh/VERSION` and live agents in the root; `harness.config.json` and `seh.generatedFrom` in the project directory. The fix is always `/_setit` in the root. A stop for one project does not stop the keys of others.
 
 **Paths.** After selection, every project path a skill or agent names (`harness.config.json`, `harness.credentials.local.json`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, `docs/…`, application code, "the launch checkout", "the repo") is in that project's directory, or in the task worktree. `.seh/`, `seh.workspace.json`, the host directories and `harness.config.local.json` (one for all projects) stay in the root. Read the project's `AGENTS.md` before working there: not every host loads it. Search hits under `.seh/` are not project code. Scoped rules may not attach to a shell read: read files with the file tool.
 
@@ -110,10 +110,11 @@ Applies only when `seh.workspace.json` has the `artifacts` key; “in this mode�
 
 | In the artifacts dir | In the project directory or task worktree |
 |----------------------|-------------------------------------------|
-| `harness.config.json`, `harness.credentials.local.json`, `AGENTS.md`, the PRD, `CHANGELOG.md`, `docs/features/`, `docs/prompt/`, `docs/feature-log/`, `docs/designs/`, `docs/tests/`, `docs/brainstorm/`, `docs/run-reports/`, `docs/lessons/`, `docs/archive/` | application code and tests, documentation pages that are the product (also under `docs/`), version files, the project’s own `AGENTS.md`, `CLAUDE.md` and `CHANGELOG.md` (read only) |
+| `harness.config.project.json`, `harness.config.project.local.json` (ignored), `harness.credentials.local.json`, `AGENTS.md`, the PRD, `CHANGELOG.md`, `docs/features/`, `docs/prompt/`, `docs/feature-log/`, `docs/designs/`, `docs/tests/`, `docs/brainstorm/`, `docs/run-reports/`, `docs/lessons/`, `docs/archive/` | application code and tests, documentation pages that are the product (also under `docs/`), version files, the project’s own `AGENTS.md`, `CLAUDE.md` and `CHANGELOG.md` (read only) |
 
 - **Never a worktree.** seh files are read and written in the artifacts dir only. Every rule that reads or writes a task file in a task worktree, or says `start-task` copies or moves one there, means the artifacts dir. `Worktree:` is for code. Create, copy or link no seh file in a project repo.
-- **Guard** and config: `harness.config.json` and `seh.generatedFrom` are in the artifacts dir. `.seh/scripts/config --project <name>` finds it.
+- **Config files.** Wherever a skill or agent names `harness.config.json`, in this mode it means the file that the key table gives (`.seh/references/harness.config.md` → **Shared config**): the root `harness.config.json` (shared), `harness.config.project.json` (artifacts dir), or one of the two local files. Always read through `.seh/scripts/config --project <name>`, which composes them; the one exception is changing or removing a role rule (`/_learnthelesson`). A write goes to the one file the key has; with a choice, ask as in X4. A tracker mapping added during work goes to the project file: do not ask which file (consent to save it is still required). Never write a composed value set back to a file.
+- **Guard**, for skills and agents alike. R8 check 2 needs the shared `harness.config.json` in the root and, for each selected project, `harness.config.project.json` in its artifacts dir, with no old `harness.config.json` there. Check 3 compares `.seh/VERSION` once, with `seh.generatedFrom` of the shared file: a mismatch stops every project. A missing project file stops only that project; the others go on.
 - An entry of `agents.docs` is resolved in the artifacts dir, then in the project directory, where it is read only. A PRD that seh writes is always in the artifacts dir: to change one that is only in the project, copy it to the same relative path there and change the copy.
 - Read the artifacts `AGENTS.md`, and the project’s own `AGENTS.md` or `CLAUDE.md` when one exists. A request that names a path in an artifacts dir selects that project; a design file path in an offered command starts with the artifacts dir.
 - Search hits under an artifacts dir are not project code.
@@ -139,7 +140,7 @@ Each write has one caller, at the point the skill or agent file names:
 | up to `implemented` | Implementer |
 | a review with ❌, and `done` | Reviewer |
 
-Nobody else calls it. Pass every file that you, an agent you launched or a script wrote, moved or removed for the task (removed paths too; script output such as `archived:`, `removed:` and `changelog:` is relative to the artifacts dir): only those, never a whole directory or another task’s file. An agent that does not call it ends its report with `seh files:` and those absolute paths. A config write (`harness.config.json`) goes with them; a file in the root does not, except what `lessons-render` wrote. A run that stops first (a question, `BLOCKED:`, a wait for acceptance) leaves the files; the next call for that task includes them.
+Nobody else calls it. Pass every file that you, an agent you launched or a script wrote, moved or removed for the task (removed paths too; script output such as `archived:`, `removed:` and `changelog:` is relative to the artifacts dir): only those, never a whole directory or another task’s file. An agent that does not call it ends its report with `seh files:` and those absolute paths. A config write (`harness.config.project.json`) goes with them. A file in the root does not, except what `lessons-render` wrote and the shared `harness.config.json`: that one goes with the call of the run that changed it, with `--message` naming the change. Local config files are never passed. A run that stops first (a question, `BLOCKED:`, a wait for acceptance) leaves the files; the next call for that task includes them.
 
 `BLOCKED:` from it undoes nothing and stops nothing: go on, and put the line and the command to run again in the report. `UNCHANGED` with `git: commit disabled` or `git: push disabled`: name it in the report.
 
@@ -173,7 +174,9 @@ If a `.seh/scripts/` helper refuses, copy its `BLOCKED:` line, stop that path, a
 
 ## X4 Config at run time
 
-Read config values at run time through `.seh/scripts/config` (`config` prints all, `config get <key>` one value; an unset key prints nothing, exit 3). It merges `harness.config.json` with the user’s `harness.config.local.json`. Do not guess `agents.baseBranch`, status strings, tracker maps, content language, or the product line. To **write** one of the keys a local file may set (`.seh/references/harness.config.md` → **Local override**): ask the user project or local, show the current value and the file `config where <key>` names, and write that one key into the chosen file (in a workspace “local” is the root file). Every other key is written to `harness.config.json`.
+Read config values at run time through `.seh/scripts/config` (`config` prints all, `config get <key>` one value; an unset key prints nothing, exit 3). It merges `harness.config.json` with the user’s `harness.config.local.json`. Do not guess `agents.baseBranch`, status strings, tracker maps, content language, or the product line. To **write** (without `artifacts`; with it, see below) one of the keys a local file may set (`.seh/references/harness.config.md` → **Local override**): ask the user project or local, show the current value and the file `config where <key>` names, and write that one key into the chosen file (in a workspace “local” is the root file). Every other key is written to `harness.config.json`.
+
+With `artifacts` in `seh.workspace.json` there are four places: **all projects** (shared file), **this project** (`harness.config.project.json`), **only me** (the root `harness.config.local.json`), **only me in this project** (`harness.config.project.local.json`). For a key with a shared default, or one a local file may set, ask one question with only the answers the key allows: the model maps `all projects` / `only me`; other keys a local file may set all four (`agents.tracker.user` without a shared tracker: no `all projects`); other keys with a shared default `all projects` / `this project`. A key with one possible place is not asked. Recommend `this project` when the user named it, else `all projects`; for `agents.git` and models `only me`. Show the current value and the file `config where <key>` names. When a higher layer still sets the key, say which value wins and ask whether to remove it. A project value equal to the shared one is removed (a tracker entry stays as `{}`). Role rules and tracker mappings follow their own rules (R10 **Config files**, `/_learnthelesson`).
 
 ## X5 Plain language
 

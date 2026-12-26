@@ -127,6 +127,21 @@ require_qualified() {
   seh_project_field "${1%%/*}" 2 >/dev/null || seh_unknown_project "${1%%/*}"
 }
 
+# Prints how the keys of the project in this directory run. Composes the config
+# of this project: what was composed for another one does not count.
+project_kind() {
+  SEH_CONFIG_LOADED=
+  SEH_CONFIG_JSON=
+  require_local_config
+  if _gb=$(_extract_base_branch "$(config_path)") && [ -z "$_gb" ]; then
+    printf 'sequential'
+  elif git_op_enabled worktree; then
+    printf 'parallel'
+  else
+    printf 'sequential'
+  fi
+}
+
 # Projects of this run whose keys cannot run in sessions of their own.
 sequential=
 parallel_found=
@@ -160,18 +175,15 @@ if [ -n "$workspace" ]; then
       continue
     fi
     dir=$(seh_project_field "$name" 2)
-    if [ ! -f "$(seh_project_field "$name" 4)/harness.config.json" ]; then
-      blocked "project $name has no harness.config.json" "run /_setit-se in the workspace root"
+    # With artifacts require_local_config names the missing file itself.
+    if [ "$(seh_project_field "$name" 4)" = "$dir" ] && [ ! -f "$dir/harness.config.json" ]; then
+      blocked "project $name has no harness.config.json" "run /_setit in the workspace root"
     fi
-    if ! _bad=$(cd "$dir" && require_local_config); then
-      printf '%s\n' "$_bad"
+    if ! _kind=$(cd "$dir" && project_kind); then
+      printf '%s\n' "$_kind"
       exit 1
     fi
-    rc=0
-    ( cd "$dir" && gb=$(_extract_base_branch "$(config_path)") && [ -z "$gb" ] ) || {
-      ( cd "$dir" && git_op_enabled worktree ) && rc=1
-    }
-    if [ "$rc" -eq 0 ]; then
+    if [ "$_kind" = sequential ]; then
       sequential="${sequential:+$sequential,}$name"
     else
       parallel_found=yes

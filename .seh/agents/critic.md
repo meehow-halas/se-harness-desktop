@@ -12,7 +12,7 @@ Read the config with `.seh/scripts/config` (`config get <key>`: `harness.config.
 If `harness.config.json` is missing, or `.seh/VERSION` does not match `seh.generatedFrom`, stop with:
 
 ```text
-BLOCKED: setup is incomplete — run /_setit-se (and seh install first if .seh/ or .seh/VERSION is missing)
+BLOCKED: setup is incomplete — run /_setit (and seh install first if .seh/ or .seh/VERSION is missing)
 ```
 
 **Workspace.** A launch that names `Project: <name>` and `Project dir: <abs>`: follow R10 **Agents in a project** in `.seh/references/orchestration.md`; it wins over this file on paths, the setup stop and script calls. You still call no script. With `artifacts` in `seh.workspace.json` also follow R10 **Separate artifacts repo**: the design file and the PRD are in `Artifacts dir:`, never in a worktree; a launch without that line stops with `BLOCKED:`.

@@ -15,7 +15,7 @@ seh_load_workspace() {
   _rc=0
   SEH_PROJECTS=$(node "$SEH_SCRIPTS/workspace.cjs" projects "$1") || _rc=$?
   if [ "$_rc" -ne 0 ]; then
-    blocked "$SEH_PROJECTS" "run /_setit-se in the workspace root"
+    blocked "$SEH_PROJECTS" "run /_setit in the workspace root"
   fi
   SEH_NAMES=$(printf '%s\n' "$SEH_PROJECTS" | cut -f1 | paste -sd, - | sed 's/,/, /g')
 }
@@ -43,4 +43,11 @@ seh_common_dir() {
 seh_current_project() {
   _c=$(seh_common_dir .) || return 0
   printf '%s\n' "$SEH_PROJECTS" | awk -F "$SEH_TAB" -v c="$_c" '$3 == c { print $1; exit }'
+}
+
+# Name of the registered project whose artifacts dir, kept apart from the project,
+# holds the current directory, or empty.
+seh_artifacts_project() {
+  _p=$(pwd -P)
+  printf '%s\n' "$SEH_PROJECTS" | awk -F "$SEH_TAB" -v p="$_p" '$4 != $2 && (p == $4 || index(p, $4 "/") == 1) { print $1; exit }'
 }

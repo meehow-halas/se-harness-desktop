@@ -3,7 +3,7 @@
 . "$(dirname "$0")/lib.sh"
 
 jira_json() {
-  node "$(dirname "$0")/jira-json.js" "$@"
+  SEH_CONFIG_JSON="${SEH_CONFIG_JSON-}" node "$(dirname "$0")/jira-json.js" "$@"
 }
 
 require_curl() {
@@ -37,13 +37,13 @@ credentials_path() {
 }
 
 require_tracker_config() {
+  require_local_config
   _cfg=$(config_path)
   if [ ! -f "$_cfg" ]; then
-    blocked "harness.config.json is missing" "run /_setit-se in this project"
+    blocked "harness.config.json is missing" "run /_setit in this project"
   fi
-  require_local_config
   if ! jira_json project-key "$_cfg" >/dev/null 2>&1; then
-    blocked "Jira is not connected" "run /_setit-se and connect Jira"
+    blocked "Jira is not connected" "run /_setit and connect Jira"
   fi
 }
 
@@ -68,10 +68,10 @@ load_jira() {
         blocked "Jira token is missing" "put jiraToken in harness.credentials.local.json"
         ;;
       missing)
-        blocked "Jira is not connected" "run /_setit-se and connect Jira"
+        blocked "Jira is not connected" "run /_setit and connect Jira"
         ;;
       *)
-        blocked "Jira URL or user is missing" "run /_setit-se and connect Jira"
+        blocked "Jira URL or user is missing" "run /_setit and connect Jira"
         ;;
     esac
   fi
@@ -95,7 +95,7 @@ jira_http() {
       ;;
   esac
   _err=$(jira_json http-error "$SEH_JIRA_CODE" "$SEH_JIRA_BODY" 2>/dev/null || printf '%s' "$SEH_JIRA_CODE")
-  blocked "Jira HTTP $_err" "fix the Jira mapping in /_setit-se or retry"
+  blocked "Jira HTTP $_err" "fix the Jira mapping in /_setit or retry"
 }
 
 read_body_file() {
@@ -120,10 +120,10 @@ require_write_block() {
   _wrc=0
   jira_json write "$(config_path)" create >/dev/null 2>&1 || _wrc=$?
   if [ "$_wrc" -eq 3 ]; then
-    blocked "tracker write actions are not set" "run /_setit-se"
+    blocked "tracker write actions are not set" "run /_setit"
   fi
   if [ "$_wrc" -ne 0 ]; then
-    blocked "tracker config predates 2.0" "run /_setit-se"
+    blocked "tracker config predates 2.0" "run /_setit"
   fi
 }
 

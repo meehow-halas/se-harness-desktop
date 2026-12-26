@@ -12,7 +12,7 @@ Read the config with `.seh/scripts/config` (`config get <key>`: `harness.config.
 If `harness.config.json` is missing, or `.seh/VERSION` does not match `seh.generatedFrom`, stop:
 
 ```text
-BLOCKED: setup is incomplete — run /_setit-se (and seh install first if .seh/ or .seh/VERSION is missing)
+BLOCKED: setup is incomplete — run /_setit (and seh install first if .seh/ or .seh/VERSION is missing)
 ```
 
 **Workspace.** A launch that names `Project: <name>` and `Project dir: <abs>`: follow R10 **Agents in a project** in `.seh/references/orchestration.md`; it wins over this file on paths, the setup stop, script calls and `depends`. With `artifacts` in `seh.workspace.json` also follow R10 **Separate artifacts repo**: task files and designs are in `Artifacts dir:`, never in a worktree (also with `Worktree:`), and a launch without that line stops with `BLOCKED:`. You do not call `commit-artifacts`: end your report with `seh files:`.
@@ -94,7 +94,7 @@ If the tracker script refuses (except `link`), copy its `BLOCKED:` line into the
 
 An open `depends` (an entry that does not pass the **`depends` gate**) is not a stop for you: record it in `depends` and write the spec. The Implementer and Reviewer gate on it; `/_runit` checks it after your stage.
 
-Stops include: user approval missing in interactive, a mapped Jira or ADO status that is not on that issue / work item type’s workflow (tell the user to fix the mapping in `/_setit-se`).
+Stops include: user approval missing in interactive, a mapped Jira or ADO status that is not on that issue / work item type’s workflow (tell the user to fix the mapping in `/_setit`).
 
 ## Tracker
 
@@ -121,7 +121,7 @@ Each artifact and the status live in exactly one store; never mirror. Pick the s
 
 **Stub.** With `spec` ON, a bound task has a local spec file only when basename ≠ key or `status` is OFF. It is frontmatter only (`id`, `title`, `status` (only with `status` OFF), `type`, `depends`, `relates`, `ui`, `tracker`); read those fields from it. Text sent to the tracker as the spec has no `status:` line.
 
-**Status.** Steps: `todo` → `todo`, `in progress` → `inProgress`, `implemented` → `codeReview`, `in review` → `inReview`, `done` → `done`. You set only `todo`, on a new task. Every later step is changed only by `.seh/scripts/set-status`, run by the Implementer and the Reviewer. `status` ON: `todo` is a `transition` (a `null` map prints `UNCHANGED`); compare what you read with `agents.tracker.statuses`; do not write the local `status:`. A `status:` line still in the local spec of such a task has not moved yet: until **Move on binding** removes it, it is the task's status (compare with `agents.statuses`) and wins over `get`. `status` OFF or unbound: write and compare the `agents.statuses` string in the spec frontmatter; a local spec with no `status:` line is `BLOCKED: <task> has no status — set status: in <path>`. A mapped status missing from the item type's workflow is a stop (fix the mapping in `/_setit-se`).
+**Status.** Steps: `todo` → `todo`, `in progress` → `inProgress`, `implemented` → `codeReview`, `in review` → `inReview`, `done` → `done`. You set only `todo`, on a new task. Every later step is changed only by `.seh/scripts/set-status`, run by the Implementer and the Reviewer. `status` ON: `todo` is a `transition` (a `null` map prints `UNCHANGED`); compare what you read with `agents.tracker.statuses`; do not write the local `status:`. A `status:` line still in the local spec of such a task has not moved yet: until **Move on binding** removes it, it is the task's status (compare with `agents.statuses`) and wins over `get`. `status` OFF or unbound: write and compare the `agents.statuses` string in the spec frontmatter; a local spec with no `status:` line is `BLOCKED: <task> has no status — set status: in <path>`. A mapped status missing from the item type's workflow is a stop (fix the mapping in `/_setit`).
 
 ### Log cadence and note length
 
@@ -184,7 +184,7 @@ Commands (same verbs for `ado`, with the work item id):
 
 ### `depends` gate
 
-Read each entry's status where it lives for that task. Bound, `status` ON, and no `status:` line left in a local spec: `get <entry>`, and it must equal `agents.tracker.statuses.blocker`. Otherwise (files tracker, `status` OFF, unbound, or a status not moved yet): the frontmatter of the local spec holding the entry (basename or `tracker:`) must be at `agents.statuses.done`. A tracker key that no local spec holds is always read with `get <entry>`, whatever the flag, and must equal `blocker`. When `blocker` is needed and missing or `null`, stop: `BLOCKED: map blocker in /_setit-se`.
+Read each entry's status where it lives for that task. Bound, `status` ON, and no `status:` line left in a local spec: `get <entry>`, and it must equal `agents.tracker.statuses.blocker`. Otherwise (files tracker, `status` OFF, unbound, or a status not moved yet): the frontmatter of the local spec holding the entry (basename or `tracker:`) must be at `agents.statuses.done`. A tracker key that no local spec holds is always read with `get <entry>`, whatever the flag, and must equal `blocker`. When `blocker` is needed and missing or `null`, stop: `BLOCKED: map blocker in /_setit`.
 
 ### Explicit user request (tracker)
 

@@ -1,6 +1,6 @@
 "use strict";
 
-// OMP format adapters for /<prefix>setit-se. CommonJS on purpose: the file is
+// OMP format adapters for /<prefix>setit. CommonJS on purpose: the file is
 // copied to .seh/references/ inside a project whose package.json may say
 // "type": "module", and a .cjs file is unaffected by that.
 //
@@ -32,7 +32,7 @@ const TOOL_MAP = {
 
 // Skills seh generates into `.omp/skills` (names without prefix).
 const SKILL_NAMES = [
-  "setit-se",
+  "setit",
   "planit",
   "designit",
   "doit",
@@ -44,11 +44,15 @@ const SKILL_NAMES = [
   "learnthelesson",
   "testit",
   "startit",
+  "moveit",
 ];
 
 // Aliases OMP creates for the same skill when it also reads `.claude/skills`
 // and `.agents/skills`. Suppressed through `skills.ignoredSkills`.
 const ALIAS_ROOTS = ["claude", "agents"];
+
+// Earlier skill names: aliases seh wrote for them are removed on merge.
+const PREVIOUS_SKILL_NAMES = ["setit-se"];
 
 // Start of the line that marks a command file as seh's; the rest holds the prefix.
 const AGENT_COMMAND_MARK = "Host: `omp` (agent command written by ";
@@ -127,17 +131,17 @@ function agentCommandToMd(md) {
     "",
     `Launch the agent \`${fields.name}\` with the task tool, once, and pass it the user's text below unchanged as its task. Do not do the work in this session. When it finishes, relay its report. If the text is empty, ask the user for the task and launch nothing.`,
     "",
-    `${AGENT_COMMAND_MARK}/_setit-se).`,
+    `${AGENT_COMMAND_MARK}/_setit).`,
     "",
     "Task from the user (may be empty): $ARGUMENTS",
     "",
   ].join("\n");
 }
 
-function aliasesFor(prefix) {
+function aliasesFor(prefix, names = SKILL_NAMES) {
   const out = [];
   for (const root of ALIAS_ROOTS) {
-    for (const name of SKILL_NAMES) out.push(`${root}/${prefix}${name}`);
+    for (const name of names) out.push(`${root}/${prefix}${name}`);
   }
   return out;
 }
@@ -167,6 +171,10 @@ function mergeSettings(current, prefix, oldPrefix) {
   const drop = new Set();
   if (oldPrefix !== undefined && oldPrefix !== prefix) {
     for (const alias of aliasesFor(oldPrefix)) drop.add(alias);
+  }
+  for (const p of [prefix, oldPrefix]) {
+    if (p === undefined) continue;
+    for (const alias of aliasesFor(p, PREVIOUS_SKILL_NAMES)) drop.add(alias);
   }
   const wanted = new Set(aliasesFor(prefix));
   const seen = new Set();

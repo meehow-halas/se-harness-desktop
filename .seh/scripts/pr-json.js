@@ -5,6 +5,10 @@
 //   pr-json.js merge             -> state: open|merged|none, number, url, mergeable
 //   pr-json.js state <task>      -> state: open|merged|none, base, url, merged_at, merge_commit, head_commit
 //                                   (accepts several lists nested in one array)
+//   pr-json.js cut <task> <limit> -> yes when the list is full and lacks the task
+//   pr-json.js reached <branch> <base> <since>
+//                                 -> yes when <branch> was merged into <base>
+//                                    at <since> or later
 // Exit 2 on unreadable JSON.
 
 const fs = require("fs");
@@ -32,6 +36,11 @@ function decide(list) {
   return { state: "none" };
 }
 
+function headsOf(task) {
+  const esc = task.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${esc}(-([2-9]|[1-9][0-9]+))?$`);
+}
+
 const mode = process.argv[2];
 let lines = [];
 if (mode === "merge") {
@@ -44,8 +53,7 @@ if (mode === "merge") {
   }
 } else if (mode === "state") {
   const task = process.argv[3] || "";
-  const esc = task.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(`^${esc}(-([2-9]|[1-9][0-9]+))?$`);
+  const re = headsOf(task);
   const d = decide(readList().flat().filter((p) => re.test(p.headRefName || "")));
   lines.push(`state: ${d.state}`);
   if (d.pr) {
@@ -57,6 +65,17 @@ if (mode === "merge") {
       lines.push(`head_commit: ${d.pr.headRefOid || ""}`);
     }
   }
+} else if (mode === "cut") {
+  const [task, limit] = process.argv.slice(3);
+  const all = readList();
+  const re = headsOf(task);
+  lines.push(all.length >= Number(limit) && !all.some((p) => re.test(p.headRefName || "")) ? "yes" : "no");
+} else if (mode === "reached") {
+  const [branch, base, since] = process.argv.slice(3);
+  const hit = readList().some(
+    (p) => p.state === "MERGED" && p.headRefName === branch && p.baseRefName === base && (p.mergedAt || "") >= since
+  );
+  lines.push(hit ? "yes" : "no");
 } else {
   process.exit(64);
 }

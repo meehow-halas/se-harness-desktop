@@ -10,7 +10,7 @@ Do not use `BLOCKED: rule=<id> …`.
 
 If a `.seh/scripts/` helper refuses, copy its `BLOCKED:` line into the report, stop that path, and do not work around it with raw `git` or `gh`.
 
-Examples: `seh install` missing, `/_setit-se` not run yet, `.seh/VERSION` does not match `seh.generatedFrom`, user approval missing, open blocker task, dirty task worktree when `return-to-base` must remove it, PR failed, project tests failing on untouched code, a `.seh/scripts/` helper refused. A dirty primary checkout does not block `start-task`; after the file-tracker copy, `start-task` removes only this task’s uncommitted tracker copies from the launch tree.
+Examples: `seh install` missing, `/_setit` not run yet, `.seh/VERSION` does not match `seh.generatedFrom`, user approval missing, open blocker task, dirty task worktree when `return-to-base` must remove it, PR failed, project tests failing on untouched code, a `.seh/scripts/` helper refused. A dirty primary checkout does not block `start-task`; after the file-tracker copy, `start-task` removes only this task’s uncommitted tracker copies from the launch tree.
 
 Target branch (only when a run uses one, or meets a task PR into another branch):
 
