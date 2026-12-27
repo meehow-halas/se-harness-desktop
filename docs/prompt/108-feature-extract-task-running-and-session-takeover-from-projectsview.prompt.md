@@ -2,7 +2,7 @@
 
 ## Goal
 
-Task running and the session takeover leave `src/renderer/projects/ProjectsView.tsx` for modules of their own, with no change in behaviour. Spec: `docs/features/113-feature-extract-task-running-and-session-takeover-from-projectsview.feature.md`.
+Task running and the session takeover leave `src/renderer/projects/ProjectsView.tsx` for modules of their own, with no change in behaviour. Spec: `docs/features/108-feature-extract-task-running-and-session-takeover-from-projectsview.feature.md`.
 
 ## Order
 
@@ -10,7 +10,7 @@ Task running and the session takeover leave `src/renderer/projects/ProjectsView.
 2. The takeover.
 3. Task running.
 
-Build it before `107-feature-task-actions-without-seh-skills`, which changes task running. It may run in parallel with `112-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change` only while 112 does not touch `ProjectsView.tsx`.
+Build it before `109-feature-task-actions-without-seh-skills`, which changes task running. It may run in parallel with `107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change` only while 107 does not touch `ProjectsView.tsx`.
 
 ## New dependencies
 

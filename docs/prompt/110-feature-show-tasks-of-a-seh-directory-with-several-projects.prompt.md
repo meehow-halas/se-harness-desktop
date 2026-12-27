@@ -2,7 +2,7 @@
 
 ## Goal
 
-The app recognises a seh directory by the rule in the spec's Terms, its projects and the values it needs from each project's composed config, takes the base branch from there, and leaves the directory's own git repository alone, saying so in Changes and Worktrees. Spec: `docs/features/108-feature-show-tasks-of-a-seh-directory-with-several-projects.feature.md`.
+The app recognises a seh directory by the rule in the spec's Terms, its projects and the values it needs from each project's composed config, takes the base branch from there, and leaves the directory's own git repository alone, saying so in Changes and Worktrees. Spec: `docs/features/110-feature-show-tasks-of-a-seh-directory-with-several-projects.feature.md`.
 
 ## Order
 
@@ -12,7 +12,7 @@ The app recognises a seh directory by the rule in the spec's Terms, its projects
 4. The state in Changes and Worktrees.
 5. The guide.
 
-Build it after `107-feature-task-actions-without-seh-skills` and `113-feature-extract-task-running-and-session-takeover-from-projectsview`. Task 114 follows it. 108, 114, 109 and 110 are released together.
+Build it after `109-feature-task-actions-without-seh-skills` and `108-feature-extract-task-running-and-session-takeover-from-projectsview`. Task 111 follows it. 110, 111, 112 and 113 are released together.
 
 ## New dependencies
 
@@ -21,7 +21,7 @@ None.
 ## Existing code to reuse
 
 - `src/main/seh/sehProject.ts` (`locateSeh`, `readSehRepo`, `readSehConfig`, `readBaseBranch`).
-- "seh is present" and the default statuses of `107-feature-task-actions-without-seh-skills`; the declared seh version of `112-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change`.
+- "seh is present" and the default statuses of `109-feature-task-actions-without-seh-skills`; the declared seh version of `107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change`.
 - `src/main/changes/git.ts` (`repoRoot`) — the one place most git callers go through. `gitIgnoredNames` in `src/main/files/fileTree.ts` and `readSehRepo` do not.
 - The empty and "not a repository" states of `src/renderer/changes/ChangesPanel.tsx` and `src/renderer/worktrees/WorktreesPanel.tsx`; `STRINGS`.
 - Layout rules: `.seh/references/orchestration.md` R10; `.seh/scripts/workspace.cjs`; `.seh/scripts/config.cjs` (`locate`, `loadApart`, `compose`, `ontoShared`, `PLACES`; exported: `compose`, `load`, `home`, `merge`, `placeOf`); `.seh/references/harness.config.md`, "Shared config"; `.seh/skills/moveit/SKILL.md` for the states of a move.
@@ -42,6 +42,6 @@ Watch for:
 ## What not to change
 
 - Behaviour in ordinary projects.
-- The Tasks tab, the palette and `readSehSnapshot` as they behave today, also in a seh directory: `114-feature-tasks-tab-for-the-projects-of-a-seh-directory` changes them.
+- The Tasks tab, the palette and `readSehSnapshot` as they behave today, also in a seh directory: `111-feature-tasks-tab-for-the-projects-of-a-seh-directory` changes them.
 - `.seh/` and its scripts.
 - `src/main/db/migrations.ts`.

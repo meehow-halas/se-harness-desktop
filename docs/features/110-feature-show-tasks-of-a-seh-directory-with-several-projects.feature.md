@@ -1,10 +1,10 @@
 ---
-id: 108-feature-show-tasks-of-a-seh-directory-with-several-projects
+id: 110-feature-show-tasks-of-a-seh-directory-with-several-projects
 title: Recognise a seh directory with several projects
 status: todo
 type: feature
-depends: [107-feature-task-actions-without-seh-skills, 113-feature-extract-task-running-and-session-takeover-from-projectsview]
-relates: [114-feature-tasks-tab-for-the-projects-of-a-seh-directory, 109-feature-run-tasks-from-a-seh-directory-with-several-projects, 110-feature-changes-files-and-worktrees-for-the-chosen-seh-project, 099-feature-tasks-tab-for-seh-projects, 104-feature-choose-what-changes-compares-with, 106-feature-mark-changed-files-in-the-files-tree]
+depends: [108-feature-extract-task-running-and-session-takeover-from-projectsview, 109-feature-task-actions-without-seh-skills]
+relates: [111-feature-tasks-tab-for-the-projects-of-a-seh-directory, 112-feature-run-tasks-from-a-seh-directory-with-several-projects, 113-feature-changes-files-and-worktrees-for-the-chosen-seh-project, 099-feature-tasks-tab-for-seh-projects, 104-feature-choose-what-changes-compares-with, 106-feature-mark-changed-files-in-the-files-tree]
 tracker:
 ui: true
 ---
@@ -13,7 +13,7 @@ ui: true
 
 ## Abstract
 
-seh can be installed in a directory of its own that serves one or more project repositories, listed in `seh.workspace.json`. The app does not know that layout: it takes the seh directory's config, shared by its projects since seh 4.0.0, for the config of an ordinary project, finds no config for a project repository whose config is in the seh directory, and offers git operations on the seh directory's own repository. This task makes the app recognise the layout, read each project's config, use the right base branch, and leave the seh directory's repository alone. Tasks 114 and 109 to 111 build the interface on it. It is for engineers who keep seh outside the project repository.
+seh can be installed in a directory of its own that serves one or more project repositories, listed in `seh.workspace.json`. The app does not know that layout: it takes the seh directory's config, shared by its projects since seh 4.0.0, for the config of an ordinary project, finds no config for a project repository whose config is in the seh directory, and offers git operations on the seh directory's own repository. This task makes the app recognise the layout, read each project's config, use the right base branch, and leave the seh directory's repository alone. Tasks 111 to 114 build the interface on it. It is for engineers who keep seh outside the project repository.
 
 ## Terms
 
@@ -31,7 +31,7 @@ seh can be installed in a directory of its own that serves one or more project r
 
 ### Release
 
-- Tasks 108, 114, 109 and 110 are released together; none of them reaches users alone. Without 114 and 110 this task would only take the repository of the seh directory out of Changes and Worktrees and give nothing in its place.
+- Tasks 110, 111, 112 and 113 are released together; none of them reaches users alone. Without 111 and 113 this task would only take the repository of the seh directory out of Changes and Worktrees and give nothing in its place.
 
 ### Recognising the layout
 
@@ -40,12 +40,12 @@ seh can be installed in a directory of its own that serves one or more project r
 - A registry decides over a config: the shared `harness.config.json` of a seh directory never makes it, or a directory below it, look like an ordinary project.
 - The app reads the registry and the configs with its own code. It runs no script of the project for it.
 - A directory that no registry covers behaves exactly as today.
-- The Tasks tab, "Browse tasks" and the palette's Tasks group do not change in this task, in any directory; task 114 moves them to the new reading.
+- The Tasks tab, "Browse tasks" and the palette's Tasks group do not change in this task, in any directory; task 111 moves them to the new reading.
 - What is read follows the files: a changed registry or config counts from the next read, without a restart.
 
 ### Config of a project
 
-- The app takes only these values from a config: the status names, the skill prefix, the base branch, whether the Designer is enabled, and the tracker (`agents.tracker`). Task 109 adds `agents.git`.
+- The app takes only these values from a config: the status names, the skill prefix, the base branch, whether the Designer is enabled, and the tracker (`agents.tracker`). Task 112 adds `agents.git`.
 - With `artifacts` the config is made of four files, a later one wins:
   1. `<seh directory>/harness.config.json`, shared by the projects;
   2. `<task directory>/harness.config.project.json`;
@@ -60,8 +60,8 @@ seh can be installed in a directory of its own that serves one or more project r
 - A value in a file where seh does not allow it is not used. Not every file seh refuses is an error in the app: about something the app does not read it says nothing, and seh reports it when a command runs.
 - These are errors in the app: a file it needs that cannot be read or is not a JSON object; an old full `harness.config.json` in the task directory in place of the project file; and every tracker setting that seh refuses. With an error the project has no tracker, so nothing is read and no consent is asked, because consent is tied to the address.
 - An error concerns one project when it is in that project's files or their places, and all projects when it is in a file of the seh directory. It is given with the file and the reason. A project's error does not touch the other projects.
-- seh is present for a project (task 107) when the seh directory has `.seh/` and the project's config exists: with `artifacts` both the shared and the project file, without it the project's own file. Without that, statuses come from the project's config when that exists, else they are the defaults.
-- With `artifacts`, a missing shared file is not a config error in the app. When `.seh/` and the project's file exist, seh is installed but not set up (task 107); the statuses the project's file sets count, the others are the defaults.
+- seh is present for a project (task 109) when the seh directory has `.seh/` and the project's config exists: with `artifacts` both the shared and the project file, without it the project's own file. Without that, statuses come from the project's config when that exists, else they are the defaults.
+- With `artifacts`, a missing shared file is not a config error in the app. When `.seh/` and the project's file exist, seh is installed but not set up (task 109); the statuses the project's file sets count, the others are the defaults.
 
 ### Problems in the registry
 
@@ -71,7 +71,7 @@ seh can be installed in a directory of its own that serves one or more project r
 ### Git of the seh directory
 
 - The app does nothing with a repository whose top level is a seh directory, also while its registry cannot be read. In that directory, and in any directory below it that belongs to the same repository, branches, commits, worktrees, change marks and the dimming of ignored files behave as outside a repository.
-- There Changes and the Worktrees tab show one short state in place of an empty list: git of this directory is left to seh and to the user. The app shows no files, counts or commands of that repository. Files says nothing. Task 110 then puts the chosen project's changes and worktrees in the place of this state.
+- There Changes and the Worktrees tab show one short state in place of an empty list: git of this directory is left to seh and to the user. The app shows no files, counts or commands of that repository. Files says nothing. Task 113 then puts the chosen project's changes and worktrees in the place of this state.
 - A directory that is outside any repository keeps today's text.
 - Commit, push and commit-and-push there are refused in the main process, not only hidden.
 - A project repository below the seh directory is a repository as usual.
@@ -79,7 +79,7 @@ seh can be installed in a directory of its own that serves one or more project r
 
 ### Another version of seh
 
-- The declared seh version and its rules are those of task 112, with `.seh/VERSION` of the seh directory. The registry and the configs are read by the rules the app knows, whatever that version is.
+- The declared seh version and its rules are those of task 107, with `.seh/VERSION` of the seh directory. The registry and the configs are read by the rules the app knows, whatever that version is.
 - When such a reading is refused and the installed seh has another major version than declared, or an unknown one, the reason also names it, because the file may be valid for that seh. seh 3 with `artifacts`, for example, keeps a full config per project, which seh 4 refuses.
 - The exclusion of the seh directory's repository holds for every version.
 
@@ -89,7 +89,7 @@ seh can be installed in a directory of its own that serves one or more project r
 
 ### Out of scope
 
-- Everything in the Tasks tab and the palette, and the choice of a project (task 114). Task actions, links to sessions and dependencies between projects (task 109). Project repositories in Changes, Files and Worktrees when the view is on the seh directory (task 110). Tracker reads (task 111).
+- Everything in the Tasks tab and the palette, and the choice of a project (task 111). Task actions, links to sessions and dependencies between projects (task 112). Project repositories in Changes, Files and Worktrees when the view is on the seh directory (task 113). Tracker reads (task 114).
 - A former seh directory whose registry was removed: it is an ordinary directory, as in seh.
 - Viewing or committing the seh files in the app, also a read-only view of their changes. Any git operation on the seh directory's repository.
 - Checking a config for everything seh checks.
@@ -107,7 +107,7 @@ seh can be installed in a directory of its own that serves one or more project r
 9. With `artifacts`, `.seh/` and the project files but no shared file, each project is reported as installed but not set up, with no config error, with the statuses its file sets and the defaults for the others. When the shared file appears, seh is present from the next read.
 10. An ordinary project has the same Changes, Worktrees, Files and base branch as before, and the Tasks tab is unchanged everywhere; the existing tests pass unchanged.
 11. A git repository whose registry has no `artifacts` key is an ordinary directory: Changes shows its repository, and a view in it finds a seh directory above it when there is one. The same registry in a directory that is no repository makes a seh directory. A registry that is not valid JSON makes a seh directory in both. With and without `.seh/` the answers are the same.
-- UX: in the seh directory's repository Changes and Worktrees show the text of **UX/UI decisions** as a status, with no control of that repository; a directory outside any repository shows today's text. Once task 110 is built, a view with a chosen seh project shows that project there instead, with the "Git of the seh directory" line of task 110 in Changes.
+- UX: in the seh directory's repository Changes and Worktrees show the text of **UX/UI decisions** as a status, with no control of that repository; a directory outside any repository shows today's text. Once task 113 is built, a view with a chosen seh project shows that project there instead, with the "Git of the seh directory" line of task 113 in Changes.
 
 ## Architectural decisions
 
@@ -120,12 +120,12 @@ seh can be installed in a directory of its own that serves one or more project r
 - The exclusion is said in the place where the user looks for the changes. A silent empty list looks like "nothing changed", while the seh files may be waiting for a commit by hand (`artifacts.commit: false`).
 - The state has one text for every value of `artifacts.commit`, so it stays true while the registry cannot be read.
 - Interface text must not use "workspace" for a seh directory (in the app it is a frame on the canvas).
-- Split from the Tasks tab (task 114), so the reading and the git exclusion can be built and reviewed without the interface.
+- Split from the Tasks tab (task 111), so the reading and the git exclusion can be built and reviewed without the interface.
 - No database migration and no new dependency. No config key and no stored data is removed.
 - **Incompatible changes**, all in a seh directory: Changes and Worktrees no longer show a repository whose top level is the seh directory, ignored files there are no longer dimmed, and commit and push there are refused. The base branch of a project with `artifacts` comes from its composed config, where there was none. Ordinary projects do not change.
 
 ## UX/UI decisions
 
-- **Git of the seh directory.** Changes and Worktrees show, in place of their content and in the look of today's no-repository state: "Git of this seh directory is left to seh and to you. Project repositories have their own changes and worktrees." The Changes toolbar, the Worktree selects, counts, commit and Refresh of that repository are not shown. It is plain status text: no alert, no error colour, no button. Task 110 replaces this state when the view has a chosen seh project: Changes and Worktrees then show that project, and Changes keeps the "Git of the seh directory" line of task 110.
+- **Git of the seh directory.** Changes and Worktrees show, in place of their content and in the look of today's no-repository state: "Git of this seh directory is left to seh and to you. Project repositories have their own changes and worktrees." The Changes toolbar, the Worktree selects, counts, commit and Refresh of that repository are not shown. It is plain status text: no alert, no error colour, no button. Task 113 replaces this state when the view has a chosen seh project: Changes and Worktrees then show that project, and Changes keeps the "Git of the seh directory" line of task 113.
 - **Elsewhere.** Files and Terminal say nothing and look as outside a repository.
 - **Text.** New text is in `STRINGS`; a seh directory is not called a "workspace".

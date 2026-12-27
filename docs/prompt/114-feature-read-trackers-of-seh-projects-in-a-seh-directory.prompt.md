@@ -2,7 +2,7 @@
 
 ## Goal
 
-Tracker reading (101) works for every seh project of a seh directory. Spec: `docs/features/111-feature-read-trackers-of-seh-projects-in-a-seh-directory.feature.md`.
+Tracker reading (101) works for every seh project of a seh directory. Spec: `docs/features/114-feature-read-trackers-of-seh-projects-in-a-seh-directory.feature.md`.
 
 ## Order
 
@@ -21,7 +21,7 @@ None.
 
 - `src/main/seh/trackerRunner.ts` (`CallRequest`, `cancel`), `trackerConsent.ts` (`scriptsSignature`, `TrackerSettings`), `trackerService.ts`.
 - `src/renderer/tasks/trackerModel.ts` (`trackerPromptLine`); `TRACKER_LINE` in `src/main/seh/sessionTasks.ts`.
-- The locator and the composed config of `108-feature-show-tasks-of-a-seh-directory-with-several-projects`; the selector and its counts of `114-feature-tasks-tab-for-the-projects-of-a-seh-directory`; dependencies across projects of `109-feature-run-tasks-from-a-seh-directory-with-several-projects`.
+- The locator and the composed config of `110-feature-show-tasks-of-a-seh-directory-with-several-projects`; the selector and its counts of `111-feature-tasks-tab-for-the-projects-of-a-seh-directory`; dependencies across projects of `112-feature-run-tasks-from-a-seh-directory-with-several-projects`.
 - `.seh/scripts/lib-project.sh` — where `--project <name>` goes (right after the script name).
 - Tests: `tests/main/{sehTracker,sehTrackerRunner,sessionTasks}.test.ts`.
 
@@ -32,7 +32,7 @@ Watch for:
 - `TrackerRunner.cancel` works per directory today; projects of one seh directory share the working directory but not the consent.
 - The inserted line quotes a script path relative to the view's directory.
 - `TRACKER_LINE` accepts only `…/jira get <key>` today, with the same key twice. The form with `--project <name>` needs a pattern of its own beside it, with both the project and the key repeated; keep today's for ordinary projects.
-- `.seh/scripts/lib-project.sh` refuses `--project web` when the command runs inside the repository of another project: the line works from the seh directory and from the project itself. It refuses it with `acting project is …` in another project's repository, worktree or task directory, and with `this repository is not a workspace project` in an unregistered one. Decide "may insert" by the locator of 108 and the directory of the harness that `src/main/sessions/insertedPaths.ts` uses.
+- `.seh/scripts/lib-project.sh` refuses `--project web` when the command runs inside the repository of another project: the line works from the seh directory and from the project itself. It refuses it with `acting project is …` in another project's repository, worktree or task directory, and with `this repository is not a workspace project` in an unregistered one. Decide "may insert" by the locator of 110 and the directory of the harness that `src/main/sessions/insertedPaths.ts` uses.
 - `TrackerSettings.consent` tells `needed` from `changed`; in a seh directory both show the same question. Store nothing more for it.
 - `SehTrackerDto` has no address today. Send the text to show (host, and organisation for Azure DevOps), made in the main process from the composed config, not the whole URL.
 

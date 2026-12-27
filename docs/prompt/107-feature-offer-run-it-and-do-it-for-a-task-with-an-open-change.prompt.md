@@ -2,7 +2,7 @@
 
 ## Goal
 
-The Tasks tab offers Run it and Do it for a built task whose spec was changed, marks it in the list and the palette, and shows what was changed. Spec: `docs/features/112-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change.feature.md`.
+The Tasks tab offers Run it and Do it for a built task whose spec was changed, marks it in the list and the palette, and shows what was changed. Spec: `docs/features/107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change.feature.md`.
 
 ## Order
 
@@ -12,7 +12,7 @@ The Tasks tab offers Run it and Do it for a built task whose spec was changed, m
 4. The mark in the list and the palette; the text of the change and the way to the log document.
 5. The guide.
 
-This task comes first; the order is 112, 113, 107, 108, 114, 109, 110, 111. Task 107 changes the same files: do not build them in parallel. Task 113 may run in parallel only while this task does not touch `src/renderer/projects/ProjectsView.tsx`.
+This task comes first; the order is 107, 108, 109, 110, 111, 112, 113, 114. Task 109 changes the same files: do not build them in parallel. Task 108 may run in parallel only while this task does not touch `src/renderer/projects/ProjectsView.tsx`.
 
 ## New dependencies
 

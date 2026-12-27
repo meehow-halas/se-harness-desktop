@@ -1,10 +1,10 @@
 ---
-id: 113-feature-extract-task-running-and-session-takeover-from-projectsview
+id: 108-feature-extract-task-running-and-session-takeover-from-projectsview
 title: Extract task running and session takeover from ProjectsView
 status: todo
 type: feature
 depends: []
-relates: [112-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change, 107-feature-task-actions-without-seh-skills, 100-feature-run-seh-skills-from-the-tasks-tab, 108-feature-show-tasks-of-a-seh-directory-with-several-projects, 109-feature-run-tasks-from-a-seh-directory-with-several-projects, 110-feature-changes-files-and-worktrees-for-the-chosen-seh-project, 114-feature-tasks-tab-for-the-projects-of-a-seh-directory]
+relates: [107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change, 109-feature-task-actions-without-seh-skills, 100-feature-run-seh-skills-from-the-tasks-tab, 110-feature-show-tasks-of-a-seh-directory-with-several-projects, 111-feature-tasks-tab-for-the-projects-of-a-seh-directory, 112-feature-run-tasks-from-a-seh-directory-with-several-projects, 113-feature-changes-files-and-worktrees-for-the-chosen-seh-project]
 tracker:
 ui: false
 ---
@@ -13,7 +13,7 @@ ui: false
 
 ## Abstract
 
-`src/renderer/projects/ProjectsView.tsx` has about 3700 lines and holds the running of task actions and the rules for what a new session takes over from the open one, inside one component. Task 107 changes the first, and tasks 108 to 111 and 114 add a seh project to both. This task moves the two out into modules of their own first, with no change in behaviour, so that the later changes are small and can be tested alone. It is for the engineers who maintain the app.
+`src/renderer/projects/ProjectsView.tsx` has about 3700 lines and holds the running of task actions and the rules for what a new session takes over from the open one, inside one component. Task 109 changes the first, and tasks 110 to 114 add a seh project to both. This task moves the two out into modules of their own first, with no change in behaviour, so that the later changes are small and can be tested alone. It is for the engineers who maintain the app.
 
 ## Requirements
 
@@ -38,7 +38,7 @@ ui: false
 
 ## Architectural decisions
 
-- Before 107, because 107 changes how a task is run and is smaller in a module of its own; 108 to 111 and 114 change one of the two modules later. After 112, or in parallel with it as long as 112 leaves `ProjectsView.tsx` alone.
+- Before 109, because 109 changes how a task is run and is smaller in a module of its own; 110 to 114 change one of the two modules later. After 107, or in parallel with it as long as 107 leaves `ProjectsView.tsx` alone.
 - Two modules, not one: task running depends on tasks and prompts, the takeover on the layout. They meet only where a session starts.
 - No wider split of `ProjectsView.tsx`: it would conflict with other work and is not needed here.
 - No new dependency. No behaviour, config or contract is removed or changed; nothing here is visible to the user.

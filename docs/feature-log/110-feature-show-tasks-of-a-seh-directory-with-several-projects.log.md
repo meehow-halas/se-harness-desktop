@@ -24,3 +24,4 @@
 | 2026-12-27 | architect | summary | Changed and read back; UX sections and `UX:` criteria untouched; status `todo`. The text before this change is in commit 7cdc928.<br>One sentence in "Git of the seh directory" points to 110. Dependencies: 107, 113. |
 | 2026-12-27 | designer | user decision | Q19: the UX side of the final fixes is written. User approval: "Popraw wszystko / Poprawię punkty 1–7 i dodam zdania o review do promptów". |
 | 2026-12-27 | designer | ux change | ux change: the no-git state and its criterion point to 110.<br>D22: the Changes and Worktrees state and its UX criterion point to task 110, which replaces it — follows the changed requirement |
+| 2026-12-27 | claude | renumber | Renumbered by execution order at the user's request (was 108, now 110). Rows above use the old numbers: 107→109, 108→110, 109→112, 110→113, 111→114, 112→107, 113→108, 114→111. |

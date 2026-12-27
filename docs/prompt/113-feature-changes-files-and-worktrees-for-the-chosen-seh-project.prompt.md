@@ -2,7 +2,7 @@
 
 ## Goal
 
-Changes, Worktrees and the marks in Files follow the seh project chosen for the view; the Terminal lists the worktrees of all projects. Spec: `docs/features/110-feature-changes-files-and-worktrees-for-the-chosen-seh-project.feature.md`.
+Changes, Worktrees and the marks in Files follow the seh project chosen for the view; the Terminal lists the worktrees of all projects. Spec: `docs/features/113-feature-changes-files-and-worktrees-for-the-chosen-seh-project.feature.md`.
 
 ## Order
 
@@ -13,7 +13,7 @@ Changes, Worktrees and the marks in Files follow the seh project chosen for the 
 5. Kept state per project; review notes; the missing directory.
 6. The guide.
 
-Build it after `109-feature-run-tasks-from-a-seh-directory-with-several-projects`. 108, 114, 109 and 110 are released together.
+Build it after `112-feature-run-tasks-from-a-seh-directory-with-several-projects`. 110, 111, 112 and 113 are released together.
 
 ## New dependencies
 
@@ -21,7 +21,7 @@ None.
 
 ## Existing code to reuse
 
-- The locator and the composed config of `108-feature-show-tasks-of-a-seh-directory-with-several-projects`, and its state about git of the seh directory; the project choice and selector of `114-feature-tasks-tab-for-the-projects-of-a-seh-directory`; the line about a task of another project of `109-feature-run-tasks-from-a-seh-directory-with-several-projects`; the takeover module of `113-feature-extract-task-running-and-session-takeover-from-projectsview`.
+- The locator and the composed config of `110-feature-show-tasks-of-a-seh-directory-with-several-projects`, and its state about git of the seh directory; the project choice and selector of `111-feature-tasks-tab-for-the-projects-of-a-seh-directory`; the line about a task of another project of `112-feature-run-tasks-from-a-seh-directory-with-several-projects`; the takeover module of `108-feature-extract-task-running-and-session-takeover-from-projectsview`.
 - `src/main/worktrees/viewRoot.ts` (`resolveViewRoot`, key suffix), used by `src/main/changes/ipc.ts`, `src/main/files/ipc.ts` and `src/main/shells/shellService.ts` (`worktreeCwd`).
 - `src/main/worktrees/{ipc,gitWorktrees}.ts`, `src/main/changes/gitChanges.ts` (`readChangeMarks`).
 - `commitAndPush` in `src/main/changes/gitChanges.ts:281-286`: its failed result does not say whether the commit succeeded; the UX toast "Committed, but not pushed" needs that.
@@ -29,12 +29,12 @@ None.
 - `src/renderer/changes/comparisonStore.ts`, `ChangesPanel.tsx`; `src/renderer/files/useChangeMarks.ts`.
 - `viewWorktrees`, `setViewWorktree`, `worktreeItems` in `src/renderer/projects/ProjectsView.tsx`.
 - `src/shared/reviewNotes.ts` (`NoteRef`, `isForeignNote`), `src/renderer/notes/useReviewNotes.ts`.
-- `Select` of `ui/Forms` (flat options today; add groups with a heading, a text for the closed state, and a row that can be focused but not chosen, on top of the option detail of task 114), the "seh project" select and the palette's "Tasks · <name>" heading of task 114, `ForeignWorktreeBar`, the existing toasts.
+- `Select` of `ui/Forms` (flat options today; add groups with a heading, a text for the closed state, and a row that can be focused but not chosen, on top of the option detail of task 111), the "seh project" select and the palette's "Tasks · <name>" heading of task 111, `ForeignWorktreeBar`, the existing toasts.
 - Tests: `tests/main/{viewRoot,viewRootIpc,changeMarks,gitChanges,worktrees,shellService}.test.ts`.
 
 Watch for:
 
-- The tests of 108 for the state in Changes and Worktrees (its criteria 3 and 5) change here as the spec says under "Replaces part of 108"; those for refused commits, marks and dimming stay.
+- The tests of 110 for the state in Changes and Worktrees (its criteria 3 and 5) change here as the spec says under "Replaces part of 110"; those for refused commits, marks and dimming stay.
 - `null` as the worktree means the session's own directory today, in the stored comparison (`''`) and in notes. In a seh directory it needs the project beside it.
 - The git queue key in `src/main/changes/ipc.ts` must differ per repository.
 - The registry can change between the read and a commit: resolve the project again for every call.
@@ -47,6 +47,6 @@ Watch for:
 
 ## What not to change
 
-- The exclusion of the seh directory's repository from `108-feature-show-tasks-of-a-seh-directory-with-several-projects`.
+- The exclusion of the seh directory's repository from `110-feature-show-tasks-of-a-seh-directory-with-several-projects`.
 - What each tab shows and stores in ordinary projects.
 - The Files listing contract, watchers and hidden-files setting.

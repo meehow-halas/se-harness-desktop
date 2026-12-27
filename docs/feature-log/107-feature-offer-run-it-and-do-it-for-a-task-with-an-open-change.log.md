@@ -26,3 +26,4 @@
 | 2026-12-27 | designer | ux change | ux change: UX decisions D22, D23; AC 22 changed, AC 25 (UX) added.<br>D22: order of the lines under the action row, no scroll or shrink, at most 3 names then "and <n> more" — one place for all tasks that add lines<br>D23: seh version line stands below the information line of 107 — one order for the list column |
 | 2026-12-27 | designer | user decision | Q13: the UX side of the critic's findings 1-8 is written. User approval: "Popraw wszystkie / Poprawię 1–8 w specyfikacjach; drobiazgi (nit) pomijam". |
 | 2026-12-27 | designer | ux change | ux change: 3-name limit names both sentences; AC 25 changed.<br>D24: the 3-name limit applies to "Needs … to be done" and "Couldn't check …", ordinary projects too |
+| 2026-12-27 | claude | renumber | Renumbered by execution order at the user's request (was 112, now 107). Rows above use the old numbers: 107→109, 108→110, 109→112, 110→113, 111→114, 112→107, 113→108, 114→111. |

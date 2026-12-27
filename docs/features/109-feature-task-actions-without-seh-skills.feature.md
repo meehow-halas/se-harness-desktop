@@ -1,9 +1,9 @@
 ---
-id: 107-feature-task-actions-without-seh-skills
+id: 109-feature-task-actions-without-seh-skills
 title: Task actions without seh skills
 status: todo
 type: feature
-depends: [112-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change, 113-feature-extract-task-running-and-session-takeover-from-projectsview]
+depends: [107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change, 108-feature-extract-task-running-and-session-takeover-from-projectsview]
 relates: [099-feature-tasks-tab-for-seh-projects, 100-feature-run-seh-skills-from-the-tasks-tab, 101-feature-tracker-only-task-content-in-the-tasks-tab, 102-feature-search-seh-tasks-in-the-command-palette, 105-feature-insert-file-paths-into-the-harness-as-at-references]
 tracker:
 ui: true
@@ -21,7 +21,7 @@ The Tasks tab needs a `harness.config.json`, and its actions insert `/_` command
 
 - seh is present when `.seh/` and `harness.config.json` are both in the directory the project is found by. Then everything works exactly as today. In a linked git worktree without `.seh/`, the `.seh/` at the same place in the repository's main checkout counts.
 - Otherwise the app behaves as if there were no seh. Single skills and agents are not checked.
-- Exception: when the view's directory or any directory above it holds a `seh.workspace.json`, everything stays as it is today, whatever `.seh/` and the config say. seh is installed only beside that file, and an install in a project below it makes seh refuse the whole registry. Task 114 replaces this exception with the rules for such directories.
+- Exception: when the view's directory or any directory above it holds a `seh.workspace.json`, everything stays as it is today, whatever `.seh/` and the config say. seh is installed only beside that file, and an install in a project below it makes seh refuse the whole registry. Task 111 replaces this exception with the rules for such directories.
 
 ### Tasks without seh
 
@@ -38,8 +38,8 @@ The Tasks tab needs a `harness.config.json`, and its actions insert `/_` command
 
 - **Run it**, **Do it** and **Check it** are offered by the same status rules, with the same menu for modes, the same ways of starting a session and the same confirmation that something was inserted. Nothing is sent without the user pressing Enter.
 - They insert the prompts below. A prompt names no skill and no `/` command and refers to no seh role. The words `implementer` and `reviewer` stand only in the log rows, as data.
-- A task with an open change offers **Run it** and **Do it** by the rule of task 112, and their prompts list the changes to build.
-- The log rows are the ones by which task 112 closes an open change, so after Do it or Check it a changed task moves on as it does with seh.
+- A task with an open change offers **Run it** and **Do it** by the rule of task 107, and their prompts list the changes to build.
+- The log rows are the ones by which task 107 closes an open change, so after Do it or Check it a changed task moves on as it does with seh.
 - An unmet dependency, an ended session, a missing workspace and a session that is starting disable an action as today. A missing prompt file or design section does not.
 - A task with a prompt or log but no spec file offers **Run it** only.
 - **Insert prompt** works as today for a prompt file and for a missing one. For a prompt the config keeps in the tracker it is disabled with a reason that names the tracker, because nothing is read from a tracker without seh.
@@ -108,7 +108,7 @@ Variations:
 
 - No prompt file: the `Follow …` sentence is left out.
 - No spec file (Run it): the second line becomes `The spec docs/features/001-login.feature.md does not exist. Write it first, with requirements, acceptance criteria and status "todo", and show it to me for approval before you implement.` The `Follow …` sentence comes after it when there is a prompt file.
-- The task has an open change (Do it and Run it): after the line that begins with `Spec:` comes the line `The spec was changed after the task was built. Changes to build:`, then one line `- <text>` for each open change, with the texts and the order of task 112. Further lines of one change follow it, indented by two spaces. A tab or another control character in a text becomes a space, because such a character makes the app refuse the insertion.
+- The task has an open change (Do it and Run it): after the line that begins with `Spec:` comes the line `The spec was changed after the task was built. Changes to build:`, then one line `- <text>` for each open change, with the texts and the order of task 107. Further lines of one change follow it, indented by two spaces. A tab or another control character in a text becomes a space, because such a character makes the app refuse the insertion.
 - The log is kept in the tracker: every line about the log file and its rows is left out, also the one about the last review.
 - The task's files come from its worktree: a line `Work in <worktree directory>.` follows the first line.
 - With critical questions, a last line: `Ask me only about critical decisions: contradictory requirements, loss of data, a new dependency, or a missing fact that changes behaviour. Decide the rest and record your decisions in the log.`
@@ -132,7 +132,7 @@ Variations:
 
 ### Out of scope
 
-- Directories covered by `seh.workspace.json` (108, 109 and 114); here they only keep today's behaviour. Installing seh from the app. Creating worktrees without seh, or blocking parallel work.
+- Directories covered by `seh.workspace.json` (110, 111 and 112); here they only keep today's behaviour. Installing seh from the app. Creating worktrees without seh, or blocking parallel work.
 - Editing or configuring the prompt texts. Plain prompts where seh is present.
 
 ## Acceptance criteria
@@ -151,7 +151,7 @@ Variations:
 12. A prompt that was not inserted can be copied whole, with its line breaks.
 13. With a tracker configured and no `.seh/`, no consent is asked and no process is started. A task whose status is kept in the tracker offers no actions and says why; its link works.
 14. Creating `.seh/` in an open project with a config switches the actions to commands, and removing it switches them back, without a refresh. Creating the first spec in a project without a config makes the tab appear.
-15. A task with an open change (task 112), without seh: after the row of the Do it prompt, filled in as the prompt says, is added to its log, the change is closed and the task offers Check it. The same after the row of the Check it prompt, for `accepted` and for `rejected`. Each holds for an existing log and for a log file created by the prompt's own instructions, in the app's reading and in the installed `task-state.cjs`. The test takes the rows from the prompt text, not from a copy.
+15. A task with an open change (task 107), without seh: after the row of the Do it prompt, filled in as the prompt says, is added to its log, the change is closed and the task offers Check it. The same after the row of the Check it prompt, for `accepted` and for `rejected`. Each holds for an existing log and for a log file created by the prompt's own instructions, in the app's reading and in the installed `task-state.cjs`. The test takes the rows from the prompt text, not from a copy.
 16. With an open session linked to an unfinished task in the same checkout, also in another subdirectory of it, Run it and Do it of another task show the warning naming that session and task, stay enabled, and insert as usual. No warning: for Check it, when that session has ended, when its task is finished, when it works in another worktree, when it is the session that gets the prompt, and where seh is present.
 17. UX: without seh, outside a directory with seh.workspace.json, the Tasks tab shows the line of its case ("seh is set up here but not installed: …", "seh is installed but not set up: … run /<prefix>setit in a harness.", with "run the seh setup skill" when no prefix is known, or "No seh in this project: …", each with "actions insert a plain prompt"), in the list under the search toolbar and above the seh version line, the banners and "No tasks match", and in the empty state above Refresh; it is not shown with seh, under a registry, with an unreadable config, while loading or when the folder cannot be read.
 18. UX: after a plain prompt is inserted the app announces "Prompt inserted. Press Enter to send it.".
@@ -160,7 +160,7 @@ Variations:
 21. UX: without seh a task whose spec or status is kept in the tracker shows the reason naming the tracker, and its item link, when it has a URL, is in the document head only; the tab has no consent banner, Retry for tracker content, "Show <tracker> item", "Open <KEY>" row or reading menu.
 22. UX: without seh no text of the Tasks tab refers to a "seh project" or a seh script.
 23. UX: when the Tasks tab closes because neither a config nor a spec is left, the message names both.
-24. UX: switching between commands and prompts, or between the cases without seh, without a refresh, keeps the selected task; focus on a control that remains stays, and focus on a control that goes away, including "Copy install command", moves to the selected task's row, else the search field, else Refresh (an action button, its menu, the change list and **Show log** follow task 112); an open tracker item view gives way to the document tabs.
+24. UX: switching between commands and prompts, or between the cases without seh, without a refresh, keeps the selected task; focus on a control that remains stays, and focus on a control that goes away, including "Copy install command", moves to the selected task's row, else the search field, else Refresh (an action button, its menu, the change list and **Show log** follow task 107); an open tracker item view gives way to the document tabs.
 25. UX: without seh, for a task whose prompt is kept in the tracker, "Insert prompt" and its row menu item are disabled with "Prompt is kept in <tracker>", Enter on the row shows that text and inserts nothing, and the Do it and Run it prompts have no `Follow` sentence.
 26. UX: without seh, with a tracker in the config, a task opened by key earlier stays listed, gives the reason naming the tracker and can be removed from the list with Undo.
 27. UX: only with a config and no `.seh/`, "Copy install command" is under the line and reachable by keyboard; a copy shows "Install command copied. Run it in the project folder.", a failure shows the message with the command and a retry.
@@ -178,8 +178,8 @@ Variations:
 - One fact, "seh is present", is decided in the main process and sent with the snapshot. The window chooses between a command and a plain prompt in one place.
 - The log rows are written out in the prompts because an agent without seh cannot know the format, and any other row would leave a changed task on Run it and Do it for good.
 - Warning, not blocking, for two tasks in one checkout: they may touch different files, and only the user knows.
-- The version of seh (task 112) is read from the `.seh/` that counts, also the main checkout's. Without one there is no version to compare.
-- This task comes after 112, which changes the same files, and after 113, which moves task running into a module of its own; it is built in parallel with neither.
+- The version of seh (task 107) is read from the `.seh/` that counts, also the main checkout's. Without one there is no version to compare.
+- This task comes after 107, which changes the same files, and after 108, which moves task running into a module of its own; it is built in parallel with neither.
 - Presence is two paths and nothing finer. A partly installed seh reports its own problem when the command runs.
 - `.seh/` is usually ignored by git, so it is missing in worktrees where the skills still work. That is why the main checkout counts.
 - The config wins over the search for specs, so projects found today are found at the same place.
@@ -187,14 +187,14 @@ Variations:
 - The base branch of Changes (104) still comes from the config when there is one, with or without seh.
 - The review and the repair are often done by two agents that share only the files, so the rejecting row names what is missing and the next prompt points to it.
 - The open changes are written into the prompt because an agent without seh does not know that the log holds them, and the spec alone does not show what is new.
-- Under a registry the exception is one plain look upwards for the file. The exact rules of a seh directory come with task 108; until then the app must only not make things worse.
+- Under a registry the exception is one plain look upwards for the file. The exact rules of a seh directory come with task 110; until then the app must only not make things worse.
 - No new dependency and no migration.
 - **Incompatible changes.** In a project with a config and no `.seh/`, outside a directory with a registry, the actions insert a plain prompt where they inserted a skill command, tracker items are no longer read and consent is no longer asked. The actions also stop being disabled there by a missing prompt file or design section. A project with specs and no config gets a Tasks tab. Nothing changes where seh is present. No config key and no stored data is removed.
 
 ## UX/UI decisions
 
 - **Information line**, one text per case: config without `.seh/`, "seh is set up here but not installed: actions insert a plain prompt."; `.seh/` without a config, "seh is installed but not set up: actions insert a plain prompt. To set it up, run /<prefix>setit in a harness."; neither, "No seh in this project: actions insert a plain prompt." Without a known prefix, "run the seh setup skill" replaces "run /<prefix>setit". No line and no Copy install command in or below a directory that holds `seh.workspace.json`. It is a caption-size muted line (as `.tasks-actions__reason`) with the padding of "No tasks match". In the list it is directly under the search toolbar, above the seh version line, the banners and "No tasks match". In the empty state it is under "No tasks yet. ..." and above Refresh. It is not shown while loading or when the folder cannot be read. It is static text: no banner, no dismiss, not an alert. Hidden with seh present and while the config error is shown (there are no actions then).
-- **Actions:** labels, order, primary button, mode menu and workspace menu do not change. A switch between commands and prompts keeps the selected task, and focus stays on a control that remains. When the focused control goes away, focus moves to the selected task's row, else to the search field, else (empty state) to Refresh. An action button, a menu opened from one, the change list and **Show log** follow the focus rule of task 112 instead, which wins over this one. An open tracker item view closes and the document tabs return.
+- **Actions:** labels, order, primary button, mode menu and workspace menu do not change. A switch between commands and prompts keeps the selected task, and focus stays on a control that remains. When the focused control goes away, focus moves to the selected task's row, else to the search field, else (empty state) to Refresh. An action button, a menu opened from one, the change list and **Show log** follow the focus rule of task 107 instead, which wins over this one. An open tracker item view closes and the document tabs return.
 - **Copy install command:** only in the first case, a compact secondary button under the line, with the command as its tooltip. In the empty state it belongs to the line, and Refresh stays the state's own action. After a copy: "Install command copied. Run it in the project folder." On failure a message that stays until closed: "Could not copy the command npx se-harness install." with "Copy install command" and "Dismiss".
 - **Shared checkout:** a line with the warning icon, in normal text colour, after the reason lines and before the dependency line; it describes **Run it** and **Do it**: "\"<session>\" (task <key>) works in this checkout. The two can overwrite each other's files." With more, the first in sidebar order is named: "\"<session>\" (task <key>) and <n> more sessions work in this checkout. They can overwrite each other's files." (for one more: "and 1 more session work"). When a new session can start in several workspaces and only some collide, there is no line; each colliding item of the workspace menu has the detail "Also used by \"<session>\" (<key>): files can be overwritten". No dialog, toast or live announcement.
 - **Confirmation:** a plain prompt is announced as "Prompt inserted. Press Enter to send it." With seh the current command text stays.
