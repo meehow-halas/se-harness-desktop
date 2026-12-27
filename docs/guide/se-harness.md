@@ -80,7 +80,7 @@ The side pane of a session, workspace or project has a **Tasks** tab when `harne
 - A selected task shows **Spec**, **Prompt**, **Log** and, when `docs/tests/<key>.test.md` exists, **Tests**. Review notes work as in Files.
 - **Run it**, **Do it** and **Check it** put `/_runit`, `/_doit` or `/_checkit` with the task key into the harness input; you press Enter. See [Task actions](#task-actions).
 - **Insert prompt** (open session only) puts a reference to the prompt file into the harness input, without sending it: `@docs/prompt/<key>.prompt.md` in Claude Code and omp, which attach the file when you send it. See [How a file is inserted](files.md#how-a-file-is-inserted).
-- A task bound to Jira or Azure DevOps shows a link to the item. Text or status kept only there is marked so; the app does not call the tracker.
+- A task bound to Jira or Azure DevOps shows a link to the item. Text and status kept only there are read through the project's `.seh/scripts/jira` or `ado` `get`, once you press **Allow reading**; the banner shows the command. Nothing is written to the tracker, and **Stop reading from** in the **Tracker reading** menu takes the consent back. A changed script or tracker address asks again.
 
 In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a task inserts its prompt, Shift+F10 opens the row menu.
 
@@ -169,7 +169,7 @@ These tabs work on the project repositories:
 
 ### Tasks of a seh directory
 
-The **Tasks** tab, **Browse tasks** and the palette's Tasks group show the tasks of one registered project, with that project's statuses and skill prefix. A project where seh is not present is listed too, with the default statuses for what its config does not name. No tracker is read.
+The **Tasks** tab, **Browse tasks** and the palette's Tasks group show the tasks of one registered project, with that project's statuses and skill prefix. A project where seh is not present is listed too, with the default statuses for what its config does not name; nothing is read from a tracker for it. For the other projects see [Trackers in a seh directory](#trackers-in-a-seh-directory).
 
 With two or more projects a **seh project** select stands above the search, and the palette heading reads **Tasks · name**.
 
@@ -188,6 +188,17 @@ With `artifacts`, an archived task whose status is not `done` is listed under it
 - A registered directory that is missing or is not a repository stops seh, so in a project with seh it turns the actions off in every project. A project without seh is stopped only by its own missing directory.
 
 **Dependencies.** A `depends` entry `<project>/<key>` is read in that project. With `artifacts`, `agents.baseBranch` set, all four `agents.git` operations on and seh present in both projects, a dependency that is done in the files while its local task branch holds commits the base branch lacks shows **Merge not checked**. It disables nothing: the app looks at local branches only and does not verify the merge.
+
+#### Trackers in a seh directory
+
+Each project has the tracker of its composed config: the shared one, the shared one with parts changed, another kind, or none (`"tracker": null`). The app reads it with the seh directory's script, run in the seh directory with `--project <name>`. What was read, and the tasks opened by key, belong to one project: the same key in two projects is two items.
+
+- Consent is given per seh directory and tracker address (kind, address and user), **so one consent can cover several projects**. With more than one project registered, the banner and the **Tracker reading** menu name the covered ones. A project that gets a covered address later is covered without a new question.
+- The question shows the host of the address (with the organisation for Azure DevOps) and nothing else of the URL.
+- **Stop reading** applies to every project on that address. A changed, added or removed script in the seh directory's `.seh/scripts` makes every consent there ask again.
+- A consent given before for a single project inside the seh directory does not count here.
+- A dependency in another project is judged by that project's tracker. Without consent it is named as not checked, with the project to choose.
+- **Insert prompt** for a prompt kept in the tracker inserts `Read the implementation prompt of web/ABC-1 (.seh/scripts/jira --project web get ABC-1)`. In a session whose harness works in another project's repository, or in a repository that is not registered, it is disabled with the reason that the prompt can be read only from the seh directory or from that project, because the script refuses the line there.
 
 **Sessions.** A command or plain prompt links and names the session, typed by hand too: `Run app/001 Login`, with the project's name when the registry has more than one. A bare key counts when one project holds it; when several do, nothing is linked and a message says which form to use. A new session keeps the project its task belongs to, also one started by an agent. A session keeps the shown project until you change it: when it works on a task of another one, a notice says so, and **Show <project>** goes there.
 

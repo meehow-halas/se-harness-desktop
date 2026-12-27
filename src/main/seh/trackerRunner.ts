@@ -111,6 +111,10 @@ export interface CallRequest {
   id: string;
   // The seh directory: the script's copy and working directory.
   root: string;
+  // The registered project of a seh directory, named to the script (114).
+  project?: string;
+  // What the consent is tied to, when it is not the directory (114).
+  consent?: string;
   script: 'jira' | 'ado';
   key: string;
   // `--user-request` words, only for a click that names them.
@@ -177,11 +181,13 @@ export class TrackerRunner {
     for (const request of out) request.done(null);
   }
 
-  // Withdrawn consent: queued calls of the directory are forgotten and running ones ended, with no result.
-  cancel(root: string): void {
-    this.forget((request) => request.root === root);
+  // Withdrawn consent: its queued calls are forgotten and running ones ended, with no result. `consent`: a directory,
+  // or the consent of a seh directory's projects.
+  cancel(consent: string): void {
+    const of = (request: CallRequest): boolean => (request.consent ?? request.root) === consent;
+    this.forget(of);
     for (const call of this.running.values()) {
-      if (call.request.root !== root) continue;
+      if (!of(call.request)) continue;
       call.cancelled = true;
       if (call.child !== null) terminate(call.child, this.deps.graceMs ?? KILL_GRACE_MS);
     }
@@ -189,8 +195,8 @@ export class TrackerRunner {
 
   // The app is quitting.
   dispose(): void {
-    const roots = new Set([...this.queue, ...[...this.running.values()].map((c) => c.request)].map((r) => r.root));
-    for (const root of roots) this.cancel(root);
+    const all = new Set([...this.queue, ...[...this.running.values()].map((c) => c.request)].map((r) => r.consent ?? r.root));
+    for (const consent of all) this.cancel(consent);
   }
 
   private pump(): void {
@@ -222,11 +228,12 @@ export class TrackerRunner {
     request.started();
     const file = path.join(request.root, '.seh', 'scripts', request.script);
     const words = request.userRequest === null ? [] : ['--user-request', request.userRequest];
+    const project = request.project === undefined ? [] : ['--project', request.project];
     return new Promise((resolve) => {
       let child: ChildProcess;
       try {
         // A process group of its own, so the last resort reaches everything it started.
-        child = spawn(file, ['get', request.key, ...words], { cwd: request.root, env: this.deps.env(), shell: false, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+        child = spawn(file, [...project, 'get', request.key, ...words], { cwd: request.root, env: this.deps.env(), shell: false, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
       } catch {
         resolve({ ok: false, failure: { kind: 'script-missing', line: null, program: null } });
         return;

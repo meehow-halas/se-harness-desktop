@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { TrackerSettings } from '../../src/main/seh/trackerConsent';
 import { TrackerRunner } from '../../src/main/seh/trackerRunner';
-import { TrackerService } from '../../src/main/seh/trackerService';
+import { TrackerService, type TrackerServiceDeps } from '../../src/main/seh/trackerService';
 import { config, git, spec, write } from './sehProject';
 
 // A seh project bound to a tracker (101) with a stub script in place of `.seh/scripts/jira`: it logs its arguments and
@@ -77,7 +77,7 @@ export function memoryStore(): { values: Map<string, unknown>; settings: Tracker
   };
 }
 
-export function trackerService(settings: TrackerSettings, changed: (scopeKeys: string[]) => void = () => undefined) {
+export function trackerService(settings: TrackerSettings, changed: (scopeKeys: string[]) => void = () => undefined, choose?: TrackerServiceDeps['choose']) {
   const runner = new TrackerRunner({ env: () => process.env });
-  return { runner, service: new TrackerService({ settings, runner, changed, now: () => '2026-12-23T10:00:00.000Z' }) };
+  return { runner, service: new TrackerService({ settings, runner, changed, choose, now: () => '2026-12-23T10:00:00.000Z' }) };
 }

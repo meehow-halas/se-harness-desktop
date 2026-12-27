@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { FileEntryDto, ShellScopeDto } from '../../shared/api';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
 import { shellScopeKey } from '../../shared/shellScope';
@@ -22,7 +22,7 @@ import { matches, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskGroup,
 import { canShowItem, failureLines, failureText, trackerPromptLine, type TrackerPart } from './trackerModel';
 import { FailureBanner, TrackerItemView, TrackerPartView } from './TrackerParts';
 import { PlainNotice, useKeptInPanel } from './PlainNotice';
-import { hasPrompt, noPrompt } from './taskRules';
+import { noPrompt } from './taskRules';
 import { setTasksViewState, tasksViewState, type TasksViewState } from './viewState';
 import type { SehTaskContextState, SehTasksState } from './useSehTasks';
 
@@ -84,7 +84,7 @@ function viewKeyOf(scopeKey: string, snapshot: SehSnapshotDto | null): string {
 }
 
 // Controls with a focus target of their own when they go away (107), and the list, which keeps focus on its rows.
-const OWN_FOCUS = '.tasks-actions, .tasks-changes, .tasks-changes__log, .tasks-list, .tasks-plain';
+const OWN_FOCUS = '.tasks-actions, .tasks-changes, .tasks-changes__log, .tasks-list, .tasks-plain, .tasks-consent';
 const KEPT_FOCUS = ['.tasks-project .select__trigger', '.tasks-list [aria-selected="true"]', '.tasks-toolbar input', '.tasks-panel__state button'];
 
 // When the app takes away the focused control, focus never stays on the body (111).
@@ -253,6 +253,28 @@ function ProblemBanner({ lines, onRetry }: { lines: { id: string; text: string }
   );
 }
 
+// The covered projects (114): plain text, never cut; past six lines it scrolls and is then a tab stop.
+function CoveredNames({ id, text, menu = false }: { id: string; text: string; menu?: boolean }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el !== null) setOverflows(el.scrollHeight > el.clientHeight);
+  });
+  return (
+    <div
+      ref={box}
+      id={id}
+      className={menu ? 'tasks-covered menu__hint' : 'tasks-covered'}
+      tabIndex={overflows ? 0 : undefined}
+      role={overflows ? 'group' : undefined}
+      aria-label={overflows ? STRINGS.tasks.coveredLabel : undefined}
+    >
+      {text}
+    </div>
+  );
+}
+
 // The line about a seh the app may not mirror (107); null when there is nothing to say.
 function sehLine(skew: Snapshot['sehSkew']): string | null {
   if (skew === null) return null;
@@ -352,8 +374,13 @@ function TasksBody({
   const kind: SehDocKind = task === null ? 'spec' : shownView(view.view, task);
   const remote = snapshot.tracker;
   const plain: SehPlain | null = snapshot.plain ?? null;
-  // Nothing is read from a tracker without seh, nor in a seh directory (111).
-  const unreadTracker = plain !== null || seh !== undefined;
+  // Nothing is read from a tracker without seh (109).
+  const unreadTracker = plain !== null;
+  // The names of the projects the consent covers, with more than one registered (114).
+  const covered = remote?.seh?.covered ?? null;
+  // The project whose tracker-kept prompt this session's repository cannot read (114).
+  const only = context.context?.seh?.confinedTo;
+  const refusedFor = session && only !== undefined && seh?.project != null && only !== seh.project ? seh.project : null;
   const allowed = remote?.consent === 'allowed';
   // 101: the press waiting for consent, the tracker view shown in place of local files, and "Open <KEY>".
   const [pending, setPending] = useState<Pending | null>(null);
@@ -365,12 +392,23 @@ function TasksBody({
   const searchRef = useRef<HTMLInputElement | null>(null);
   const refreshRef = useRef<HTMLButtonElement | null>(null);
   const withdrawMenu = useMenu();
+  const consentId = useId();
   // Where focus goes once the target is there: a row just listed, or a control that replaces the pressed one.
   const focusNext = useRef<(() => boolean) | null>(null);
   // Asking for a focus renders once, so it is tried even when nothing else changes.
   const [, setFocusAsked] = useState(0);
   // A selection the app made itself needs no read.
   const skipRead = useRef<string | null>(null);
+  // Another project: nothing of the previous one's reading stays, the same key being two items (114).
+  const [readFor, setReadFor] = useState(viewKey);
+  if (readFor !== viewKey) {
+    setReadFor(viewKey);
+    setPending(null);
+    setItemFor(null);
+    setOpening(null);
+  }
+  const shownKey = useRef(viewKey);
+  shownKey.current = viewKey;
   // What the user looks at now, for an answer that arrives later.
   const where = useRef({ selected: view.selected, search: view.search });
   where.current = { selected: view.selected, search: view.search };
@@ -384,20 +422,23 @@ function TasksBody({
     setOpening(null);
   }, [hasTracker]);
 
+  // In a seh directory also without a tracker: a task can depend on a project that has one (114).
+  const reads = !tasks.switching && (hasTracker || (seh !== undefined && seh.project !== null));
   useEffect(() => {
-    if (!hasTracker) return;
+    if (!reads) return;
     const open: ShellScopeDto = { kind: scope.kind, id: scope.id };
     void window.seh.tasks.trackerRefresh(open).catch(() => undefined);
     return () => void window.seh.tasks.trackerClose(open).catch(() => undefined);
-  }, [scope.kind, scope.id, hasTracker]);
+  }, [scope.kind, scope.id, reads, seh?.project]);
   useEffect(() => {
-    if (!allowed || view.selected === null) return;
+    // Also without consent for this project: a dependency of the task can be in an allowed one.
+    if (!(allowed || seh !== undefined) || tasks.switching || view.selected === null) return;
     if (skipRead.current === view.selected) {
       skipRead.current = null;
       return;
     }
     void window.seh.tasks.trackerRead({ kind: scope.kind, id: scope.id }, view.selected).catch(() => undefined);
-  }, [scope.kind, scope.id, view.selected, allowed]);
+  }, [scope.kind, scope.id, view.selected, allowed, seh?.project, tasks.switching]);
   useLayoutEffect(() => {
     if (focusNext.current?.() === true) focusNext.current = null;
   });
@@ -420,9 +461,13 @@ function TasksBody({
   // A change on disk can move the focused row to another group: focus stays on it.
   // Tracked from events: a removed row leaves focus on the body without any of them.
   const hadFocus = useRef(false);
+  // Whether the focus is in the consent banner (114).
+  const bannerRef = useRef<HTMLDivElement | null>(null);
+  const inBanner = useRef(false);
   useEffect(() => {
     const track = (e: Event): void => {
       hadFocus.current = listRef.current?.contains(e.target as Node) ?? false;
+      inBanner.current = bannerRef.current?.contains(e.target as Node) ?? false;
     };
     document.addEventListener('focusin', track);
     document.addEventListener('pointerdown', track);
@@ -431,6 +476,12 @@ function TasksBody({
       document.removeEventListener('pointerdown', track);
     };
   }, []);
+  // Allowed from another view: the banner with the focus is gone, and the search field takes it (114).
+  useLayoutEffect(() => {
+    if (!inBanner.current || bannerRef.current !== null) return;
+    inBanner.current = false;
+    if (document.activeElement === document.body) searchRef.current?.focus();
+  });
   useLayoutEffect(() => {
     if (!hadFocus.current || document.activeElement !== document.body) return;
     (listRef.current?.querySelector<HTMLElement>('[tabindex="0"]') ?? searchRef.current)?.focus();
@@ -531,7 +582,7 @@ function TasksBody({
     setItemFor(null);
     setOpening(null);
     void window.seh.tasks.trackerWithdraw(target).then(() => tasks.refresh(), () => undefined);
-    toasts.show({ text: STRINGS.tasks.readingOff(name) });
+    toasts.show({ text: covered === null ? STRINGS.tasks.readingOff(name) : STRINGS.tasks.readingOffFor(name, covered) });
     refreshRef.current?.focus();
   }
 
@@ -563,11 +614,14 @@ function TasksBody({
         if (openPending.current) return;
         openPending.current = true;
         const from = { ...where.current };
+        const project = shownKey.current;
         setOpening({ key, pending: true, failure: null, from });
         void window.seh.tasks.trackerOpenKey(target, key, label).then(
           async (result) => {
             await tasks.refresh();
             openPending.current = false;
+            // Another project is shown: the answer is not about it.
+            if (shownKey.current !== project) return;
             const moved = !stayed(from);
             if (!result.ok) {
               setOpening({ key, pending: false, failure: result.failure, from, moved });
@@ -692,7 +746,7 @@ function TasksBody({
   };
 
   function insert(of: SehTaskDto): void {
-    if (!session || !hasPrompt(of, unreadTracker)) return;
+    if (!session || noPrompt(of, unreadTracker, refusedFor) !== null) return;
     if (of.docs.prompt.state === 'file' && of.docs.prompt.absolutePath !== null) {
       onInsert?.([of.docs.prompt.absolutePath]);
       return;
@@ -846,7 +900,7 @@ function TasksBody({
       e.preventDefault();
       select(row.task);
       // The disabled button says why; the key says it too.
-      const reason = session ? noPrompt(row.task, unreadTracker) : null;
+      const reason = session ? noPrompt(row.task, unreadTracker, refusedFor) : null;
       if (reason !== null) toasts.show({ text: reason.text, retry: null });
       else insert(row.task);
     } else if (session && ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) {
@@ -989,6 +1043,7 @@ function TasksBody({
             starting={isStarting(snapshot.root, task.key)}
             plain={plain !== null}
             tasks={snapshot.tasks}
+            refusedFor={refusedFor}
             onRun={(run) => onRun(snapshot, run)}
             onInsertPrompt={() => insert(task)}
             onShowItem={remote === null || !canShowItem(task) ? undefined : { label: STRINGS.tasks.showItem(remote.name), run: (opener) => showItem(task, STRINGS.tasks.showItem(remote.name), opener) }}
@@ -1115,19 +1170,39 @@ function TasksBody({
       {plain === null || snapshot.configError !== null ? null : <PlainNotice plain={plain} seh={plainProject(seh)} />}
       {snapshot.sehSkew === null ? null : <p className="tasks-seh-version">{sehLine(snapshot.sehSkew)}</p>}
       {remote !== null && !allowed && (remote.always || pending !== null) ? (
-        <Banner className="tasks-tracker__banner">
-          <p>
-            {remote.consent === 'changed' ? STRINGS.tasks.consentChanged : STRINGS.tasks.consent(remote.name)} {STRINGS.tasks.consentRuns} <code>{remote.command}</code> {STRINGS.tasks.consentIn(remote.directory)}
-          </p>
-          <Button type="button" className="compact" ref={allowRef} onPress={() => void allow()}>
-            {STRINGS.tasks.allow}
-          </Button>
-          {remote.always ? null : (
-            <Button type="button" className="compact" onPress={notNow}>
-              {STRINGS.tasks.notNow}
+        <div ref={bannerRef} className={remote.seh === undefined ? 'tasks-consent' : 'tasks-consent tasks-consent--seh'}>
+          <Banner className="tasks-tracker__banner">
+            {remote.seh === undefined ? (
+              <p>
+                {remote.consent === 'changed' ? STRINGS.tasks.consentChanged : STRINGS.tasks.consent(remote.name)} {STRINGS.tasks.consentRuns} <code>{remote.command}</code> {STRINGS.tasks.consentIn(remote.directory)}
+              </p>
+            ) : (
+              // One question, whatever made it necessary, with the server and the projects it is about (114).
+              <>
+                <p id={`${consentId}-question`}>{STRINGS.tasks.consent(remote.name)}</p>
+                <p id={`${consentId}-server`}>{STRINGS.tasks.consentServer(remote.seh.server)}</p>
+                {covered === null ? null : <CoveredNames id={`${consentId}-names`} text={STRINGS.tasks.coveredNames(covered)} />}
+                <p>
+                  {STRINGS.tasks.consentRuns} <code>{remote.command}</code> {STRINGS.tasks.consentIn(remote.directory)}
+                </p>
+              </>
+            )}
+            <Button
+              type="button"
+              className="compact"
+              ref={allowRef}
+              aria-describedby={remote.seh === undefined ? undefined : [`${consentId}-question`, `${consentId}-server`, ...(covered === null ? [] : [`${consentId}-names`])].join(' ')}
+              onPress={() => void allow()}
+            >
+              {STRINGS.tasks.allow}
             </Button>
-          )}
-        </Banner>
+            {remote.always ? null : (
+              <Button type="button" className="compact" onPress={notNow}>
+                {STRINGS.tasks.notNow}
+              </Button>
+            )}
+          </Banner>
+        </div>
       ) : null}
       {failures.length === 0 && !(remote !== null && opening?.failure && opening.moved) ? null : (
         <Banner tone="error" role={opening?.failure && opening.moved ? 'alert' : 'status'} className="tasks-tracker__banner">
@@ -1279,8 +1354,8 @@ function TasksBody({
               key: 'insert',
               menuKey: 'I',
               label: STRINGS.tasks.insert,
-              disabled: menuTask === null || !hasPrompt(menuTask, unreadTracker),
-              hint: menuTask === null ? undefined : noPrompt(menuTask, unreadTracker)?.text,
+              disabled: menuTask === null || noPrompt(menuTask, unreadTracker, refusedFor) !== null,
+              hint: menuTask === null ? undefined : noPrompt(menuTask, unreadTracker, refusedFor)?.text,
               onSelect: () => {
                 if (menuTask !== null) insert(menuTask);
               },
@@ -1289,7 +1364,12 @@ function TasksBody({
         />
       ) : null}
       {remote === null ? null : (
-        <Menu menu={withdrawMenu} label={STRINGS.tasks.trackerReading} items={[{ key: 'stop', label: STRINGS.tasks.stopReading(remote.name), onSelect: stopReading }]} />
+        <Menu
+          menu={withdrawMenu}
+          label={STRINGS.tasks.trackerReading}
+          header={covered === null ? undefined : <CoveredNames id={`${consentId}-read-for`} text={STRINGS.tasks.readForNames(covered)} menu />}
+          items={[{ key: 'stop', label: STRINGS.tasks.stopReading(remote.name), onSelect: stopReading, ...(covered === null ? {} : { describedBy: `${consentId}-read-for` }) }]}
+        />
       )}
       {fileNotes.footer}
     </div>

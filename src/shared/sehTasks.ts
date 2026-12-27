@@ -54,6 +54,10 @@ export interface SehTaskDto {
   unreadDepends: string[];
   // Those whose status is the tracker's: they are read beside the task (101).
   trackerDepends: string[];
+  // In a seh directory (114): those whose status is the tracker's of another project, and of them those that are not
+  // checked because reading from its address is not allowed.
+  crossDepends?: { project: string; key: string }[];
+  blockedDepends?: { name: string; project: string; tracker: SehTrackerName }[];
   // Done ones whose pull request may not be merged, by a local sign (112); only in a seh directory.
   unmergedDepends?: string[];
   // The texts of the open changes of a built task (107); empty: none. The actions, the mark and the list come from it.
@@ -103,6 +107,9 @@ export interface SehTrackerDto {
   scripts: string;
   // The source of the key form.
   keyPattern: string;
+  // A seh directory (114): the host of the tracker address (with the organisation for Azure DevOps), and the registry
+  // names of the projects the consent covers, absent with one registered project.
+  seh?: { server: string; covered?: string[] };
 }
 
 export type SehOpenKeyResult = { ok: true; taskKey: string } | { ok: false; failure: SehTrackerFailure };
@@ -211,7 +218,9 @@ export interface SehTaskContextDto {
   // Session view without seh: the checkout of the session that gets the prompt.
   own?: string;
   // Session view in a seh directory (112): the session was not started in it, and the task it last named.
-  seh?: { elsewhere: boolean; named: { project: string; key: string } | null };
+  // `confinedTo` (114): set when the harness works in a repository from which the seh scripts answer for one project
+  // only, or for none (null); absent: for every project.
+  seh?: { elsewhere: boolean; named: { project: string; key: string } | null; confinedTo?: string | null };
 }
 
 // A prompt of a session named keys that several projects of its seh directory hold (112).

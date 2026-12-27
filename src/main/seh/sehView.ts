@@ -1,17 +1,17 @@
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import type { SehCountDto, SehSnapshotDto, SehViewDto } from '../../shared/sehTasks';
+import type { SehCountDto, SehSnapshotDto, SehTrackerDto, SehViewDto } from '../../shared/sehTasks';
 import { readProjectConfig } from './sehComposed';
-import { STEPS, str } from './sehConfigValues';
+import { STEPS, str, type SehTrackerConfig } from './sehConfigValues';
 import { exists, isObject, readJsonFile } from './sehDirectory';
 import { runGit } from '../changes/gitChanges';
-import { isArchivedDone, isTaskKey, localState, NO_SOURCE, readFiles, readSehRepo, readTasks, setupCommand, specStatus, TASK_KINDS, type DependencyState, type Files, type TaskFile, type TaskPlace } from './sehProject';
+import { frontmatter, isArchivedDone, isTaskKey, latest, NO_SOURCE, NOT_READ, readFiles, readSehRepo, readTasks, setupCommand, specStatus, TASK_KINDS, type DependencyState, type Files, type TaskFile, type TaskPlace, type TrackerSource } from './sehProject';
 import { locatePlace, readRegistry, type SehEntry, type SehRegistry } from './sehRegistry';
 import type { SehPrompts } from './sessionTasks';
 import { refusalNote, sehSkew } from './sehVersion';
 
 // The Tasks of a seh directory (111): one registered project at a time, with a light count of each. Read-only; no
-// script runs and no tracker is read.
+// script runs here. What a tracker holds (114) comes from the given hooks.
 
 // The steps a count may be of, the one closest to done first: in review, implemented, in progress.
 const COUNTED_STEPS = [STEPS.indexOf('in review'), STEPS.indexOf('implemented'), STEPS.indexOf('in progress')];
@@ -23,13 +23,27 @@ const problemOf = (registry: SehRegistry, entry: SehEntry) => registry.entryProb
 const gone = (registry: SehRegistry, entry: SehEntry): boolean => !registry.artifacts && problemOf(registry, entry) === 'missing';
 const worktreesOf = async (registry: SehRegistry, entry: SehEntry) => (problemOf(registry, entry) === null ? (await readSehRepo(entry.dir)).worktrees : []);
 
-// The count of one project's tasks, by the status alone: no log, prompt or tracker is read. null: no task to name, or
-// its config or tasks cannot be read.
-export async function readProjectCount(sehDir: string, name: string): Promise<SehCountDto | null> {
+// What the tracker reading of 101 gives the projects of a seh directory (114).
+export interface SehTrackerHooks {
+  source(sehDir: string, entry: SehEntry, config: SehTrackerConfig, idle: boolean): Promise<TrackerSource>;
+  // The consent and command of the shown project; `viewDir`: the view's directory, resolved.
+  describe(sehDir: string, registry: SehRegistry, entry: SehEntry, config: SehTrackerConfig, viewDir: string): Promise<SehTrackerDto>;
+}
+
+// The source of a project's tracker; without seh only the opened keys count (109).
+async function sourceOf(hooks: SehTrackerHooks | undefined, sehDir: string, entry: SehEntry, config: SehTrackerConfig | null | undefined, plain: boolean): Promise<TrackerSource> {
+  if (hooks === undefined || !config) return NO_SOURCE;
+  const held = await hooks.source(sehDir, entry, config, plain);
+  return plain ? { keys: held.keys, read: () => NOT_READ, item: () => NOT_READ } : held;
+}
+
+// The count of one project's tasks, by the status alone: no log or prompt is read, and of a tracker only what was
+// already read. null: no task to name, or its config or tasks cannot be read.
+export async function readProjectCount(sehDir: string, name: string, hooks?: SehTrackerHooks): Promise<SehCountDto | null> {
   const registry = await readRegistry(sehDir);
   const entry = registry.entries.find((e) => e.name === name);
   if (entry === undefined || gone(registry, entry)) return null;
-  const { config, errors } = await readProjectConfig(sehDir, entry);
+  const { config, errors, plain } = await readProjectConfig(sehDir, entry);
   if (errors.length > 0) return null;
   const apart = registry.artifacts;
   const failed: { path: string; reason: string }[] = [];
@@ -43,18 +57,37 @@ export async function readProjectCount(sehDir: string, name: string): Promise<Se
       if (TASK_KINDS.some((kind) => files[kind].has(worktree.name))) sources.set(worktree.name, files);
     }
   }
+  const tracker = config.tracker;
+  const source = await sourceOf(hooks, sehDir, entry, tracker, plain !== null);
+  // The step a tracker-kept status gives, once read; -1 otherwise.
+  const trackerStep = (key: string): number => {
+    const raw = latest({ read: source.read(key), item: source.item(key) })?.status ?? '';
+    return raw === '' ? -1 : (tracker?.statuses.indexOf(raw) ?? -1);
+  };
   const byStep = new Map<number, number>();
+  const add = (step: number): void => void byStep.set(step, (byStep.get(step) ?? 0) + 1);
+  const held = new Set<string>();
   await Promise.all(
     [...sources].map(async ([task, files]) => {
       const specFile = files.spec.get(task);
-      if (specFile === undefined) return;
-      const spec = await readFile(specFile.file, 'utf8').catch(() => null);
-      const status = specStatus(spec, config);
+      const spec = specFile === undefined ? null : await readFile(specFile.file, 'utf8').catch(() => null);
+      const bound = spec === null ? '' : frontmatter(spec, 'tracker');
+      const itemKey = tracker === null ? null : [bound || task].find((k) => tracker.key.test(k)) ?? null;
+      held.add(task);
+      if (itemKey !== null) held.add(itemKey);
+      let status = specStatus(spec, config);
+      if (status.raw === '' && itemKey !== null && tracker?.writes.status && (specFile === undefined || spec !== null)) status = { raw: '', group: trackerStep(itemKey) };
       const present = TASK_KINDS.map((kind) => files[kind].get(task)).filter((f): f is TaskFile => f !== undefined);
-      if (status.group < 0 || isArchivedDone(present.every((f) => f.archived), apart, status)) return;
-      byStep.set(status.group, (byStep.get(status.group) ?? 0) + 1);
+      if (status.group < 0 || isArchivedDone(present.length > 0 && present.every((f) => f.archived), apart, status)) return;
+      add(status.group);
     }),
   );
+  // Tasks opened by key are listed beside the local ones.
+  for (const key of source.keys) {
+    if (tracker === null || !tracker.key.test(key) || held.has(key)) continue;
+    const step = trackerStep(key);
+    if (step >= 0) add(step);
+  }
   const step = COUNTED_STEPS.find((s) => byStep.has(s));
   return step === undefined ? null : { n: byStep.get(step) as number, status: config.groups[step] };
 }
@@ -75,14 +108,16 @@ export interface SehViewOptions {
   project(names: string[]): string | null;
   // Absent: no counts are wanted.
   count?(name: string): Promise<SehCountDto | null>;
+  tracker?: SehTrackerHooks;
 }
 
 // The tasks of one registered project with its composed config, without its dependencies across projects.
-async function readEntry(sehDir: string, registry: SehRegistry, entry: SehEntry, directory: string, qualify?: TaskPlace['qualify']) {
+async function readEntry(sehDir: string, registry: SehRegistry, entry: SehEntry, directory: string, hooks?: SehTrackerHooks, qualify?: TaskPlace['qualify']) {
   const project = await readProjectConfig(sehDir, entry);
   // An unreadable config gives no status strings: one flat list.
   const used = project.errors.length > 0 ? null : project.config;
   const worktrees = await worktreesOf(registry, entry);
+  const source = await sourceOf(hooks, sehDir, entry, used?.tracker, project.plain !== null);
   const read = await readTasks({
     directory,
     viewDir: await realpath(directory).catch(() => directory),
@@ -91,22 +126,22 @@ async function readEntry(sehDir: string, registry: SehRegistry, entry: SehEntry,
     worktrees,
     apart: registry.artifacts,
     plain: project.plain !== null,
-    source: NO_SOURCE,
+    source,
     qualify,
   });
-  return { ...project, used, worktrees, read };
+  return { ...project, used, worktrees, read, source };
 }
 
 type EntryReading = Awaited<ReturnType<typeof readEntry>>;
 
 // Other projects, each read once, for the dependencies that name them (112).
-function readerOfOthers(sehDir: string, registry: SehRegistry, directory: string) {
+function readerOfOthers(sehDir: string, registry: SehRegistry, directory: string, hooks?: SehTrackerHooks) {
   const readings = new Map<string, Promise<EntryReading | null>>();
   return (name: string): Promise<EntryReading | null> => {
     const known = readings.get(name);
     if (known !== undefined) return known;
     const entry = registry.entries.find((e) => e.name === name);
-    const reading = entry === undefined || gone(registry, entry) ? Promise.resolve(null) : readEntry(sehDir, registry, entry, directory);
+    const reading = entry === undefined || gone(registry, entry) ? Promise.resolve(null) : readEntry(sehDir, registry, entry, directory, hooks);
     readings.set(name, reading);
     return reading;
   };
@@ -128,13 +163,13 @@ async function mergeMayBeMissing(entry: SehEntry, config: { baseBranch: string; 
 }
 
 // Every registered project of the seh directory that holds `directory`, to match a prompt against (112).
-export async function readSehPrompts(directory: string): Promise<SehPrompts | null> {
+export async function readSehPrompts(directory: string, hooks?: SehTrackerHooks): Promise<SehPrompts | null> {
   const { sehDir } = await locatePlace(directory);
   if (sehDir === null) return null;
   const registry = await readRegistry(sehDir);
   const projects = await Promise.all(
     registry.entries.map(async (entry) => {
-      const reading = gone(registry, entry) ? null : await readEntry(sehDir, registry, entry, directory);
+      const reading = gone(registry, entry) ? null : await readEntry(sehDir, registry, entry, directory, hooks);
       return { name: entry.name, prefix: reading?.config.prefix ?? '', plain: reading?.plain ?? null, root: entry.taskDir, dir: entry.dir, tasks: reading?.read.tasks ?? [] };
     }),
   );
@@ -166,14 +201,18 @@ export async function readSehViewSnapshot(directory: string, sehDir: string, opt
   });
   if (gone(registry, entry)) return { ...empty, root: entry.taskDir, unreadable: true };
 
-  const others = readerOfOthers(sehDir, registry, directory);
-  const project = await readEntry(sehDir, registry, entry, directory, {
+  const others = readerOfOthers(sehDir, registry, directory, options.tracker);
+  const project = await readEntry(sehDir, registry, entry, directory, options.tracker, {
     project: entry.name,
-    other: async (name, key): Promise<{ state: DependencyState; key: string }> => {
+    other: async (name, key): ReturnType<NonNullable<TaskPlace['qualify']>['other']> => {
       const other = await others(name);
       // A status that cannot be read, also that of an unknown project, disables nothing.
-      const found = other === null || other.used === null ? undefined : other.read.tasks.find((t) => isTaskKey(t, key));
-      return { state: localState(found), key: found?.key ?? key };
+      if (other === null || other.used === null) return { state: 'unread' as DependencyState, key };
+      const { state, basename, trackerKey } = other.read.judge(key);
+      const { allowed } = other.source;
+      const tracker = other.used.tracker;
+      const remote = trackerKey === null || tracker === null || allowed === undefined || other.plain !== null ? {} : { remote: { key: trackerKey, allowed, tracker: tracker.name } };
+      return { state, key: basename, ...remote };
     },
   });
   const { config, errors, plain, sharedMissing, read } = project;
@@ -191,8 +230,14 @@ export async function readSehViewSnapshot(directory: string, sehDir: string, opt
     }
   }
   const home = (await exists(path.join(sehDir, '.seh'))) ? sehDir : null;
+  const trackerConfig = project.used?.tracker ?? null;
+  const tracker =
+    options.tracker === undefined || trackerConfig === null || plain !== null
+      ? null
+      : await options.tracker.describe(sehDir, registry, entry, trackerConfig, await realpath(directory).catch(() => directory));
   return {
     ...empty,
+    tracker,
     root: entry.taskDir,
     prefix: config.prefix,
     groups: project.used?.groups ?? [],

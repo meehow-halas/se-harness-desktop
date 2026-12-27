@@ -9,7 +9,7 @@ import { parseShellScope, shellKey } from '../shells/ipc';
 import type { ShellScope } from '../shells/shellService';
 import { DOC_PATH, isPlain, locateSeh, readSehRepo, readSehSnapshot } from './sehProject';
 import { SehChoices } from './sehChoice';
-import { locatePlace, readRegistry } from './sehRegistry';
+import { confinedTo, locatePlace, readRegistry } from './sehRegistry';
 import { readProjectCount, readSehViewSnapshot } from './sehView';
 import { readProjectConfig } from './sehComposed';
 import { findSehDirectory, inSehRepository } from './sehDirectory';
@@ -26,6 +26,8 @@ export interface SehTasksIpcDeps {
   // A seh directory (112): the sidebar workspace of a session, and the task it last named.
   workspaceOf?(sessionId: string): string | null;
   namedBy?(sessionId: string): { sehDir: string; project: string; key: string } | null;
+  // Where the harness of a session works now, as it reported it; null: not known (114).
+  harnessDirectoryOf?(sessionId: string): string | null;
   // All session ids in sidebar order, for the warning about a shared checkout (109).
   sidebarOrder?(): string[];
   // The workspaces a new session can start in from this view, with their directories (100). Session view: those of the
@@ -54,13 +56,15 @@ function memoryChoices(): SehChoices {
 // of its task worktrees.
 export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps): void {
   const choices = deps.choices ?? memoryChoices();
-  const watches = new SehWatches(
+  const watches: SehWatches = new SehWatches(
     (scopeKey) => {
       void deps.tracker?.configChanged(scopeKey).catch(() => undefined);
       deps.send({ scopeKey });
     },
     (scopeKey, sehDir, names, own) => choices.resolve(scopeKey, sehDir, names, own),
   );
+  // Counts hold what a tracker read gave (114).
+  deps.tracker?.onContent((home) => watches.forgetCounts(home));
   const directoryOf = (scopeValue: unknown): { key: string; directory: string | null } => {
     const scope = parseShellScope(scopeValue);
     return { key: shellKey(scope), directory: deps.rootFor(scope) };
@@ -74,12 +78,11 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     const { key, directory } = directoryOf(scopeValue);
     if (directory === null) return { state: 'none' };
     const { sehDir, project } = await locatePlace(directory);
-    // A seh directory has its own reading (111): no tracker, one registered project.
+    // A seh directory has its own reading (111): one registered project.
     if (sehDir !== null) {
-      return readSehViewSnapshot(directory, sehDir, {
-        project: (names) => choices.resolve(key, sehDir, names, project?.name ?? null),
-        ...(watches.counting(key) ? { count: (name: string) => watches.projectCount(sehDir, name, () => readProjectCount(sehDir, name)) } : {}),
-      });
+      const count = watches.counting(key) ? (name: string) => watches.projectCount(sehDir, name, () => readProjectCount(sehDir, name, deps.tracker?.viewHooks())) : undefined;
+      if (deps.tracker) return deps.tracker.snapshot(directory, key, count);
+      return readSehViewSnapshot(directory, sehDir, { project: (names) => choices.resolve(key, sehDir, names, project?.name ?? null), ...(count ? { count } : {}) });
     }
     return deps.tracker ? deps.tracker.snapshot(directory) : readSehSnapshot(directory);
   });
@@ -172,11 +175,12 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     const elsewhere = (await realpath(directory).catch(() => directory)) !== sehDir;
     const mine = listed.filter((w) => w.id === deps.workspaceOf?.(scope.id));
     const named = deps.namedBy?.(scope.id) ?? null;
+    const only = await confinedTo(sehDir, deps.harnessDirectoryOf?.(scope.id) ?? directory);
     return {
       sessions,
       workspaces: !elsewhere ? [] : mine.length > 0 ? mine : listed,
       ...(plain ? { own: entry.dir } : {}),
-      seh: { elsewhere, named: named === null || named.sehDir !== sehDir ? null : { project: named.project, key: named.key } },
+      seh: { elsewhere, named: named === null || named.sehDir !== sehDir ? null : { project: named.project, key: named.key }, ...(only === undefined ? {} : { confinedTo: only }) },
     };
   }
 
@@ -236,12 +240,12 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
   tracked(IPC.sehTrackerRefresh, undefined, (t, directory, key) => t.refresh(key, directory));
   ipc.handle(IPC.sehTrackerClose, (_e, scopeValue: unknown): void => deps.tracker?.close(shellKey(parseShellScope(scopeValue))));
   tracked(IPC.sehTrackerRead, undefined, (t, directory, key, [taskKey]) => t.open(key, directory, taskKey ?? ''));
-  tracked(IPC.sehTrackerAllow, undefined, (t, directory) => t.allow(directory));
-  tracked(IPC.sehTrackerWithdraw, undefined, (t, directory) => t.withdraw(directory));
+  tracked(IPC.sehTrackerAllow, undefined, (t, directory, key) => t.allow(directory, key));
+  tracked(IPC.sehTrackerWithdraw, undefined, (t, directory, key) => t.withdraw(directory, key));
   tracked(IPC.sehTrackerShow, undefined, (t, directory, key, [taskKey, label]) => t.show(key, directory, taskKey ?? '', label ?? ''));
   tracked<SehOpenKeyResult>(IPC.sehTrackerOpenKey, { ok: false, failure: { kind: 'other', line: null, program: null } }, (t, directory, key, [itemKey, label]) =>
     t.openKey(key, directory, itemKey ?? '', label ?? ''),
   );
-  tracked(IPC.sehTrackerRemoveKey, undefined, (t, directory, _key, [itemKey]) => t.removeKey(directory, itemKey ?? ''));
-  tracked(IPC.sehTrackerRestoreKey, undefined, (t, directory, _key, [itemKey]) => t.restoreKey(directory, itemKey ?? ''));
+  tracked(IPC.sehTrackerRemoveKey, undefined, (t, directory, key, [itemKey]) => t.removeKey(directory, itemKey ?? '', key));
+  tracked(IPC.sehTrackerRestoreKey, undefined, (t, directory, key, [itemKey]) => t.restoreKey(directory, itemKey ?? '', key));
 }

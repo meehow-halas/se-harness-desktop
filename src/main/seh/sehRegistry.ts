@@ -199,3 +199,10 @@ export async function locatePlace(directory: string): Promise<SehPlace> {
   const codeDir = own === undefined ? project.dir : ((await gitPath(real, '--show-toplevel')) ?? project.dir);
   return { sehDir, project, taskDir: project.taskDir === project.dir ? codeDir : project.taskDir, codeDir, commonDir };
 }
+
+// Where the scripts of the seh directory refuse a named project (`.seh/scripts/lib-project.sh`), for a shell in
+// `directory` (114): the one project they answer for there, null for none, undefined for every one.
+export async function confinedTo(sehDir: string, directory: string): Promise<string | null | undefined> {
+  const place = await locatePlace(directory);
+  return place.sehDir === sehDir ? place.project?.name : null;
+}

@@ -291,9 +291,12 @@ export interface MetDependency {
 // How the tasks of a registered project name and read their dependencies (112).
 export interface Qualify {
   project: string;
-  // A task of another project; `key`: its basename when found.
-  other(project: string, key: string): Promise<{ state: DependencyState; key: string }>;
+  // A task of another project; `key`: its basename when found. `remote`: its status is the tracker's (114).
+  other(project: string, key: string): Promise<{ state: DependencyState; key: string; remote?: { key: string; allowed: boolean; tracker: SehTrackerName } }>;
 }
+
+// A dependency in the project that is judged: `trackerKey` when its status is the tracker's.
+export type Judge = (local: string) => { state: DependencyState; basename: string; trackerKey: string | null };
 
 // A dependency blocks only when its status is readable: unknown entries and statuses kept elsewhere do not.
 export function localState(dependency: SehTaskDto | undefined): DependencyState {
@@ -310,13 +313,15 @@ export interface TrackerSource {
   keys: string[];
   read(key: string): SehTrackerReadDto;
   item(key: string): SehTrackerReadDto;
+  // Whether reading is allowed; absent where nothing is read.
+  allowed?: boolean;
 }
 
 export const NOT_READ: SehTrackerReadDto = { reading: false, readAt: null, failure: null, content: null };
 export const NO_SOURCE: TrackerSource = { keys: [], read: () => NOT_READ, item: () => NOT_READ };
 
 // The newer of the two reads of an item.
-function latest(tracker: SehTaskTrackerDto): SehTrackerReadDto['content'] {
+export function latest(tracker: Pick<SehTaskTrackerDto, 'read' | 'item'>): SehTrackerReadDto['content'] {
   const { read, item } = tracker;
   return (item.readAt ?? '') > (read.readAt ?? '') ? (item.content ?? read.content) : (read.content ?? item.content);
 }
@@ -376,7 +381,7 @@ export interface TaskPlace {
 // The tasks of one project.
 export async function readTasks(
   place: TaskPlace,
-): Promise<{ tasks: SehTaskDto[]; folderErrors: { path: string; reason: string }[]; unreadable: boolean; met: Map<SehTaskDto, MetDependency[]> }> {
+): Promise<{ tasks: SehTaskDto[]; folderErrors: { path: string; reason: string }[]; unreadable: boolean; met: Map<SehTaskDto, MetDependency[]>; judge: Judge }> {
   const { directory, viewDir, root, config, apart, plain, source, qualify } = place;
   const met = new Map<SehTaskDto, MetDependency[]>();
   const folderErrors: { path: string; reason: string }[] = [];
@@ -511,6 +516,16 @@ export async function readTasks(
     heldThere.add(task);
     depends.set(task, frontmatterList(spec, 'depends'));
   }
+  const judge: Judge = (local) => {
+    const found = tasks.find((t) => isTaskKey(t, local));
+    const trackerKey = found === undefined ? (tracker?.key.test(local) ? local : null) : heldThere.has(found) && !found.archived ? (found.tracker?.key ?? null) : null;
+    let state = localState(found);
+    if (trackerKey !== null) {
+      const status = source.read(trackerKey).content?.status ?? '';
+      state = status === '' || !tracker?.blocker ? 'unread' : status === tracker.blocker ? 'done' : 'unmet';
+    }
+    return { state, basename: found?.key ?? local, trackerKey };
+  };
   for (const [task, entries] of depends) {
     for (const entry of entries) {
       // In a seh directory `<project>/<key>` is split at the first `/`; an entry without a project is in the task's own.
@@ -520,19 +535,18 @@ export async function readTasks(
       const local = slash < 0 ? entry : entry.slice(slash + 1);
       const name = qualify === undefined ? entry : `${project}/${local}`;
       let state: DependencyState;
-      let basename = local;
+      let basename: string;
       if (qualify !== undefined && project !== qualify.project) {
-        ({ state, key: basename } = await qualify.other(project, local));
-      } else {
-        const found = tasks.find((t) => isTaskKey(t, local));
-        const key = found === undefined ? (tracker?.key.test(local) ? local : null) : heldThere.has(found) && !found.archived ? (found.tracker?.key ?? null) : null;
-        state = localState(found);
-        basename = found?.key ?? local;
-        if (key !== null) {
-          task.trackerDepends.push(key);
-          const status = source.read(key).content?.status ?? '';
-          state = status === '' || !tracker?.blocker ? 'unread' : status === tracker.blocker ? 'done' : 'unmet';
+        const other = await qualify.other(project, local);
+        ({ state, key: basename } = other);
+        if (other.remote !== undefined) {
+          (task.crossDepends ??= []).push({ project, key: other.remote.key });
+          if (!other.remote.allowed) (task.blockedDepends ??= []).push({ name, project, tracker: other.remote.tracker });
         }
+      } else {
+        const own = judge(local);
+        ({ state, basename } = own);
+        if (own.trackerKey !== null) task.trackerDepends.push(own.trackerKey);
       }
       if (state === 'unmet') task.unmetDepends.push(name);
       else if (state === 'unread') task.unreadDepends.push(name);
@@ -541,7 +555,7 @@ export async function readTasks(
   }
   tasks.sort((a, b) => b.key.localeCompare(a.key, 'en', { numeric: true }));
 
-  return { tasks, folderErrors, unreadable: own.readable === 0, met };
+  return { tasks, folderErrors, unreadable: own.readable === 0, met, judge };
 }
 
 export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourceOf): Promise<SehSnapshotDto> {

@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IpcHandleTarget } from '../../src/main/ipc';
 import { registerSehTasksIpc, type SehTasksIpcDeps } from '../../src/main/seh/ipc';
+import { SehChoices } from '../../src/main/seh/sehChoice';
 import type { TaskRun } from '../../src/renderer/tasks/TaskActions';
 import { TasksPanel } from '../../src/renderer/tasks/TasksPanel';
 import { useSehTaskContext, useSehTasks } from '../../src/renderer/tasks/useSehTasks';
@@ -12,6 +13,7 @@ import { ToastProvider } from '../../src/renderer/ui/Toasts';
 import { IPC, type ShellScopeDto } from '../../src/shared/api';
 import type { SehTasksChangedEvent } from '../../src/shared/sehTasks';
 import { git, sehDirectory, tempDir, write } from '../main/sehFixtures';
+import { memoryStore, TRACKER_STATUSES, trackerService } from '../fixtures/sehTracker';
 
 // The Tasks tab on a seh directory (111), over the real main-process handlers and real files.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -26,6 +28,8 @@ let scopeNo = 0;
 let kind: 'workspace' | 'session' = 'workspace';
 let deps: Partial<SehTasksIpcDeps> = {};
 let runs: TaskRun[] = [];
+// The lines the view put into the harness input.
+const sent: string[] = [];
 const scopeNow = (): ShellScopeDto => ({ kind, id: `w${scopeNo}` });
 
 class NoopObserver {
@@ -55,6 +59,12 @@ function stub(): unknown {
     chooseProject: call(IPC.sehTasksChooseProject),
     watchCounts: call(IPC.sehTasksWatchCounts),
     unwatchCounts: call(IPC.sehTasksUnwatchCounts),
+    trackerRefresh: call(IPC.sehTrackerRefresh),
+    trackerClose: call(IPC.sehTrackerClose),
+    trackerRead: call(IPC.sehTrackerRead),
+    trackerAllow: call(IPC.sehTrackerAllow),
+    trackerWithdraw: call(IPC.sehTrackerWithdraw),
+    trackerShow: call(IPC.sehTrackerShow),
     onChanged: (listener: (event: SehTasksChangedEvent) => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -67,7 +77,7 @@ function Host() {
   const scope = scopeNow();
   const tasks = useSehTasks(scope);
   const context = useSehTaskContext(scope, tasks.snapshot, 0);
-  return createElement(TasksPanel, { scope, name: 'Backend', mode: kind === 'session' ? 'session' : 'scope', tasks, context, isStarting: () => false, onRun: (_snapshot: unknown, run: TaskRun) => void runs.push(run), onOpenSession: () => undefined });
+  return createElement(TasksPanel, { scope, name: 'Backend', mode: kind === 'session' ? 'session' : 'scope', tasks, context, isStarting: () => false, onRun: (_snapshot: unknown, run: TaskRun) => void runs.push(run), onOpenSession: () => undefined, onInsertText: (line: string) => void sent.push(line) });
 }
 
 const tick = (): Promise<void> => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
@@ -334,6 +344,7 @@ describe('task actions of a seh directory (112)', () => {
     act(() => button('Run in new session')?.focus());
     // A dependency that is not done: it disables both actions, so there is nothing left to offer.
     task('app', '002-b', 'Other', 'todo');
+    write(root, 'projects/web/docs/features/006-p.feature.md', '---\ntitle: Prompted\nstatus: todo\ntracker: AB-6\n---\n');
     write(root, 'projects/app/docs/features/001-a.feature.md', '---\ntitle: App task\nstatus: todo\ndepends: [002-b]\n---\n');
     act(() => notify());
     await until(() => button('Run in new session') === undefined);
@@ -392,5 +403,95 @@ describe('task actions of a seh directory (112)', () => {
     act(() => notify());
     await until(() => button('Show web') === undefined);
     await until(() => document.activeElement === trigger());
+  });
+});
+
+describe('tracker reading in a seh directory (114)', () => {
+  let tracked: ReturnType<typeof trackerService>;
+  let choices: SehChoices;
+  const jira = (url: string) => ({ kind: 'jira', url, user: 'tester', write: { spec: true, prompt: true, log: true, status: true }, statuses: TRACKER_STATUSES });
+  // What is wired in main: the view is told when something was read.
+  beforeEach(() => {
+    const names = ['app', 'web'];
+    for (const name of names) write(root, `projects/${name}/harness.config.project.json`, { agents: { tracker: jira('https://one.example.invalid') } });
+    write(root, '.seh/VERSION', '4.0.0\n');
+    write(root, 'harness.config.json', { agents: { statuses: { todo: 'todo', 'in progress': 'in progress', implemented: 'implemented', 'in review': 'in review', done: 'done' } } });
+    write(root, '.seh/scripts/jira', '#!/bin/sh\nprintf "OK\\nsummary: %s %s\\nstatus: Backlog\\nBEGIN spec\\nText\\nEND spec\\nBEGIN prompt\\nDo\\nEND prompt\\nBEGIN log\\n\\nEND log\\n" "$2" "$4"\n');
+    fs.chmodSync(`${root}/.seh/scripts/jira`, 0o755);
+    write(root, 'projects/web/docs/features/005-t.feature.md', '---\ntitle: Remote\ntracker: AB-5\n---\n');
+    write(root, 'projects/web/docs/features/006-p.feature.md', '---\ntitle: Prompted\nstatus: todo\ntracker: AB-6\n---\n');
+    write(root, 'projects/app/docs/features/001-a.feature.md', '---\ntitle: App task\nstatus: todo\ndepends: [web/005-t]\n---\n');
+    const chosen = new Map<string, unknown>();
+    choices = new SehChoices({ get: (k, fallback) => chosen.get(k) ?? fallback, set: (k, v) => void chosen.set(k, v) });
+    tracked = trackerService(memoryStore().settings, () => notify(), (scopeKey, sehDir, names, own) => choices.resolve(scopeKey, sehDir, names, own));
+    deps = { tracker: tracked.service, choices };
+    (window as unknown as { seh: unknown }).seh = stub();
+  });
+  afterEach(() => tracked.runner.dispose());
+
+  const banner = (): HTMLElement | null => container.querySelector('.tasks-consent');
+  const button = (name: string): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].find((b) => b.textContent === name);
+
+  it('asks one question with the server, the names and the command, and stops for all of them', async () => {
+    await open(() => banner() !== null);
+    expect([...(banner() as HTMLElement).querySelectorAll('p, .tasks-covered')].map((p) => p.textContent)).toEqual([
+      'Allow reading tasks from Jira?',
+      'Server: one.example.invalid',
+      'Projects (2): app, web',
+      `The app will run .seh/scripts/jira --project app get in ${root}. Nothing is written.`,
+    ]);
+    const allow = button('Allow reading') as HTMLElement;
+    const described = (allow.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+    expect(described).toEqual(['Allow reading tasks from Jira?', 'Server: one.example.invalid', 'Projects (2): app, web']);
+    // The dependency of another project says why it is not checked.
+    await until(() => rows().length > 0);
+    press(container.querySelector('.tasks-row') as Element);
+    await until(() => text().includes("Couldn't check web/005-t: reading from Jira is not allowed. Choose web to allow it."));
+    press(allow);
+    await until(() => banner() === null && !text().includes("Couldn't check"));
+    press(container.querySelector('[aria-label="Tracker reading"]') as Element);
+    await until(() => button('Stop reading from Jira') !== undefined);
+    const stop = button('Stop reading from Jira') as HTMLElement;
+    expect(document.getElementById(stop.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Read for projects (2): app, web');
+    press(stop);
+    await until(() => banner() !== null && text().includes('Reading from Jira is off for 2 projects'));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Refresh tasks');
+  });
+
+  it('names no project with one registered, and the command still names it', async () => {
+    write(root, 'seh.workspace.json', { projects: { app: 'app' }, artifacts: {} });
+    await open(() => banner() !== null);
+    expect(banner()?.querySelector('.tasks-covered')).toBeNull();
+    expect(banner()?.textContent).toContain('.seh/scripts/jira --project app get');
+  });
+
+  it('refuses the tracker-kept prompt of another project in a session that works elsewhere, and takes it back', async () => {
+    kind = 'session';
+    let harness = `${root}/app`;
+    deps = { tracker: tracked.service, choices, harnessDirectoryOf: () => harness };
+    (window as unknown as { seh: unknown }).seh = stub();
+    await open(() => trigger() !== null);
+    await choose('web', () => rows().some((r) => r.includes('006-p')));
+    press([...container.querySelectorAll('.tasks-row')].find((r) => r.textContent?.includes('006-p')) as Element);
+    const reason = 'The prompt of web can be read only from the seh directory or from web.';
+    await until(() => text().includes(reason));
+    expect(button('Insert prompt')?.getAttribute('aria-disabled')).toBe('true');
+    // Enter on the row inserts nothing, and the row menu item says why.
+    const row = [...container.querySelectorAll('.tasks-row')].find((r) => r.textContent?.includes('006-p')) as HTMLElement;
+    const inserted = (): boolean => sent.includes('Read the implementation prompt of web/006-p (.seh/scripts/jira --project web get 006-p)');
+    act(() => void row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    act(() => void row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    await until(() => [...document.querySelectorAll('[role="menuitem"]')].some((i) => i.textContent?.includes('Insert prompt')));
+    const entry = [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent?.includes('Insert prompt')) as HTMLElement;
+    expect(entry.getAttribute('aria-disabled')).toBe('true');
+    expect(entry.querySelector('span')?.title).toBe(reason);
+    expect(inserted()).toBe(false);
+    act(() => void document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    harness = `${root}/web`;
+    act(() => notify());
+    await until(() => !text().includes(reason));
+    expect(button('Insert prompt')?.getAttribute('aria-disabled')).toBeNull();
+    press(button('Insert prompt') as Element);
+    await until(inserted);
   });
 });

@@ -23,6 +23,12 @@ export function reportedDirectory(harness: string, event: string, payload: unkno
 
 export class HarnessDirectories {
   private readonly directories = new Map<string, string>();
+  private readonly listeners: ((sessionId: string) => void)[] = [];
+
+  // Told when the directory of a session becomes another one (114).
+  onChange(listener: (sessionId: string) => void): void {
+    this.listeners.push(listener);
+  }
 
   // Takes every report of the status router. Each hook call is its own process, so two reports sent within milliseconds
   // may swap; the next report (Claude Code's statusline, omp's next event) puts the directory right again.
@@ -34,7 +40,9 @@ export class HarnessDirectories {
     for (const [harness, event] of events) {
       router.subscribe(harness, event, (d) => {
         const directory = reportedDirectory(d.harness, d.event, d.payload);
-        if (directory !== null) this.directories.set(d.sessionId, directory);
+        if (directory === null || this.directories.get(d.sessionId) === directory) return;
+        this.directories.set(d.sessionId, directory);
+        for (const listener of this.listeners) listener(d.sessionId);
       });
     }
   }

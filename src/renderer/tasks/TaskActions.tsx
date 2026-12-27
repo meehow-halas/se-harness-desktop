@@ -33,6 +33,8 @@ interface Props {
   // A seh directory (112).
   seh?: SehViewDto;
   tasks: readonly SehTaskDto[];
+  // The project whose tracker-kept prompt this session cannot read (114).
+  refusedFor?: string | null;
   onRun(run: TaskRun): void;
   onInsertPrompt(): void;
   // "Show <tracker> item" and "Remove from list" (101); absent where they do not apply.
@@ -127,7 +129,7 @@ function ChangeList({ changes, labelledBy }: { changes: readonly string[]; label
   );
 }
 
-export function TaskActions({ task, configUnreadable, context: { context, failed }, session, starting, plain, seh, tasks, onRun, onInsertPrompt, onShowItem, onRemove, onOpenSession, onShowLog, focusFallback }: Props) {
+export function TaskActions({ task, configUnreadable, context: { context, failed }, session, starting, plain, seh, tasks, refusedFor = null, onRun, onInsertPrompt, onShowItem, onRemove, onOpenSession, onShowLog, focusFallback }: Props) {
   const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
   const workspaceMenu = useMenu();
@@ -153,7 +155,7 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
     directoryProblem: problems.length === 0 ? null : STRINGS.tasks.sehDirectoryProblem(problems[0].path, problems[0].why, problems.length - 1),
     startedElsewhere: seh !== undefined && session !== null && context?.seh?.elsewhere === true ? seh.dir.slice(seh.dir.lastIndexOf('/') + 1) : null,
   });
-  const insert = session === null ? null : { label: STRINGS.tasks.insert, reason: noPrompt(task, plain || seh !== undefined) };
+  const insert = session === null ? null : { label: STRINGS.tasks.insert, reason: noPrompt(task, plain, refusedFor) };
   const lines = reasonLines(insert === null ? actions : [...actions, insert]);
   useKeptFocus(root, [workspaceMenu, elsewhereMenu], focusFallback);
   // The actions that only the session's start directory disables (112).
@@ -210,10 +212,25 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
     }
   }
 
-  const unchecked = isFinished(task) ? [] : task.unreadDepends;
+  // Those not checked for want of consent are said apart, with the projects to choose, in registry order (114).
+  const blocked = isFinished(task) ? [] : (task.blockedDepends ?? []);
+  const unchecked = isFinished(task) ? [] : task.unreadDepends.filter((name) => !blocked.some((b) => b.name === name));
   // Said, not a reason: it disables nothing (112).
   const unmerged = !plain && actions.some((a) => a.skill !== 'checkit') ? (task.unmergedDepends ?? []) : [];
-  const dependencyLine = [unchecked.length === 0 ? null : STRINGS.tasks.couldNotCheck(unchecked), unmerged.length === 0 ? null : STRINGS.tasks.mergeNotChecked(unmerged)].filter(Boolean).join('. ');
+  const trackers = [...new Set(blocked.map((b) => b.tracker))];
+  const sentences = [
+    unchecked.length === 0 ? null : STRINGS.tasks.couldNotCheck(unchecked),
+    blocked.length === 0
+      ? null
+      : STRINGS.tasks.blockedDepends(
+          blocked.map((b) => b.name),
+          trackers.length === 1 ? trackers[0] : STRINGS.tasks.theirTrackers,
+          (seh?.projects ?? []).map((p) => p.name).filter((name) => blocked.some((b) => b.project === name)),
+        ),
+    unmerged.length === 0 ? null : STRINGS.tasks.mergeNotChecked(unmerged),
+  ].filter((s): s is string => s !== null);
+  // One plain sentence has no period; the blocked one holds two.
+  const dependencyLine = sentences.length > 1 || blocked.length > 0 ? sentences.map((s) => `${s}.`).join(' ') : (sentences[0] ?? '');
   if (actions.length === 0 && none === null && insert === null && sessions.length === 0 && !onShowItem && !onRemove && dependencyLine === '' && !changed) return null;
   return (
     <>

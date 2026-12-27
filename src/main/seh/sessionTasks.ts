@@ -15,6 +15,8 @@ const SKILL_WORD: Record<SehSkill, string> = { runit: 'Run', doit: 'Do', checkit
 const COMMAND = /^\/(\S+)\s+(\S+)/;
 // The line "Insert prompt" gives for a prompt kept in the tracker (101).
 const TRACKER_LINE = /^Read the implementation prompt of (\S+) \(.*\/(?:jira|ado)'? get \1\)$/;
+// The same line in a seh directory (114): the project and the key, each said twice.
+const SEH_TRACKER_LINE = /^Read the implementation prompt of ([^\s/]+)\/(\S+) \(.*\/(?:jira|ado)'? --project \1 get \2\)$/;
 // The first lines of the plain prompts of a project without seh (109).
 const PLAIN_LINES: readonly (readonly [RegExp, SehSkill])[] = [
   [/^Implement task (.+)\.$/, 'doit'],
@@ -65,7 +67,7 @@ export interface AmbiguousKey {
 }
 
 // Whether a prompt can name a task at all, read from its text alone: the project is read only then.
-function candidate(prompt: string): { plain: { skill: SehSkill; key: string } } | { command: { name: string; key: string; rest: string[] } } | { file: string } | { line: string } | null {
+function candidate(prompt: string): { plain: { skill: SehSkill; key: string } } | { command: { name: string; key: string; rest: string[] } } | { file: string } | { line: string; qualified?: true } | null {
   const line = firstPromptLine(prompt);
   if (line === null) return null;
   for (const [form, skill] of PLAIN_LINES) {
@@ -74,6 +76,8 @@ function candidate(prompt: string): { plain: { skill: SehSkill; key: string } } 
   }
   const inserted = TRACKER_LINE.exec(line);
   if (inserted !== null) return { line: inserted[1] };
+  const named = SEH_TRACKER_LINE.exec(line);
+  if (named !== null) return { line: `${named[1]}/${named[2]}`, qualified: true };
   // The forms sehd inserts: an `@` reference (105) or a plain absolute path.
   const file = leadingReference(line) ?? leadingShellPath(line);
   if (file !== null && file.endsWith('.prompt.md')) return { file };
@@ -174,6 +178,8 @@ export async function taskOfPrompt(directory: string, prompt: string, cwd: strin
   if (snapshot.state !== 'ok') return null;
   const { root, prefix, tasks } = snapshot;
   if ('line' in found) {
+    // A line that names a project is one of a seh directory only.
+    if (found.qualified) return null;
     const task = tasks.find((t) => isTaskKey(t, found.line));
     return task === undefined ? null : { root, task, skill: null };
   }

@@ -2317,6 +2317,13 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 .tasks-tracker__line {
   overflow-wrap: anywhere;
 }
+/* Covered projects of a consent (114): every name can be read. */
+.tasks-consent { flex: none; }
+/* In a seh directory the question, the server, the names and the command each take a line. */
+.tasks-consent--seh .banner__body > p,
+.tasks-consent--seh .tasks-covered { flex-basis: 100%; overflow-wrap: anywhere; }
+.tasks-covered { max-height: 6lh; overflow-y: auto; font: var(--text-caption); overflow-wrap: anywhere; }
+.tasks-covered.menu__hint { max-width: 280px; }
 .tasks-tracker__doc {
   display: flex;
   flex-direction: column;

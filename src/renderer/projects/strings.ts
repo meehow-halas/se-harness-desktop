@@ -467,6 +467,16 @@ export const STRINGS = {
     removedFromList: (key: string): string => `${key} removed from the list`,
     undo: 'Undo',
     couldNotCheck: (keys: readonly string[]): string => `Couldn't check ${fewNames(keys)}`,
+    // Tracker reading in a seh directory (114).
+    consentServer: (server: string): string => `Server: ${server}`,
+    coveredLabel: 'Covered projects',
+    coveredNames: (names: readonly string[]): string => (names.length === 1 ? `Project: ${names[0]}` : `Projects (${names.length}): ${names.join(', ')}`),
+    readForNames: (names: readonly string[]): string => (names.length === 1 ? `Read for project: ${names[0]}` : `Read for projects (${names.length}): ${names.join(', ')}`),
+    readingOffFor: (tracker: string, names: readonly string[]): string => `Reading from ${tracker} is off for ${names.length === 1 ? names[0] : `${names.length} projects`}`,
+    blockedDepends: (keys: readonly string[], tracker: string, projects: readonly string[]): string =>
+      `Couldn't check ${fewNames(keys)}: reading from ${tracker} is not allowed. Choose ${fewNames(projects)} to allow it`,
+    theirTrackers: 'their trackers',
+    promptElsewhere: (project: string): string => `The prompt of ${project} can be read only from the seh directory or from ${project}.`,
     // A seh directory (112).
     mergeNotChecked: (keys: readonly string[]): string => `Merge not checked: ${fewNames(keys)}`,
     sehDirectoryProblem: (path: string, why: 'missing' | 'not-repo', more: number): string =>

@@ -1,7 +1,7 @@
 ---
 id: 114-feature-read-trackers-of-seh-projects-in-a-seh-directory
 title: Read trackers of seh projects in a seh directory
-status: todo
+status: done
 type: feature
 depends: [110-feature-show-tasks-of-a-seh-directory-with-several-projects, 111-feature-tasks-tab-for-the-projects-of-a-seh-directory, 112-feature-run-tasks-from-a-seh-directory-with-several-projects, 113-feature-changes-files-and-worktrees-for-the-chosen-seh-project]
 relates: [101-feature-tracker-only-task-content-in-the-tasks-tab]

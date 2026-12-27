@@ -291,6 +291,12 @@ export class SehWatches {
     return count;
   }
 
+  // What a count is made of changed outside the files (114).
+  forgetCounts(sehDir: string): void {
+    const prefix = projectKey(sehDir, '');
+    for (const key of this.counts.keys()) if (key.startsWith(prefix)) this.counts.delete(key);
+  }
+
   private sync(view: View): Promise<void> {
     view.queue = view.queue.then(() => this.syncNow(view)).catch(() => undefined);
     return view.queue;

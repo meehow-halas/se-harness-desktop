@@ -31,12 +31,11 @@ import { HarnessDirectories, reportedDirectory } from './sessions/harnessDirecto
 import { registerInsertedPathsIpc } from './sessions/insertedPaths';
 import { CommandInserter } from './sessions/insertCommand';
 import { ShellService } from './shells/shellService';
-import { registerShellIpc } from './shells/ipc';
+import { registerShellIpc, shellKey } from './shells/ipc';
 import { registerFilesIpc } from './files/ipc';
 import { registerSehTasksIpc } from './seh/ipc';
 import { SehChoices } from './seh/sehChoice';
 import { locatePlace } from './seh/sehRegistry';
-import { readSehPrompts } from './seh/sehView';
 import { TrackerSettings } from './seh/trackerConsent';
 import { TrackerRunner } from './seh/trackerRunner';
 import { TrackerService } from './seh/trackerService';
@@ -482,16 +481,19 @@ async function bootstrap(): Promise<void> {
   const tracker = new TrackerService({
     settings: new TrackerSettings(new KeyValueStore(db, 'settings')),
     runner: trackerRunner,
+    choose: (scopeKey, sehDir, names, own) => sehChoices.resolve(scopeKey, sehDir, names, own),
     changed: (scopeKeys) => {
       for (const scopeKey of scopeKeys) mainWindow?.webContents.send(IPC.sehTasksChanged, { scopeKey });
     },
   });
+  // The Tasks of a session follow where its harness works (114).
+  harnessDirectories.onChange((sessionId) => mainWindow?.webContents.send(IPC.sehTasksChanged, { scopeKey: shellKey({ kind: 'session', id: sessionId }) }));
   const sessionTaskLinks = new SessionTaskStore(db);
   const sessionTasks = new SessionTasks({
     links: sessionTaskLinks,
     snapshot: (directory) => tracker.snapshot(directory),
-    // In a seh directory a prompt is matched against every registered project; no tracker is read (112).
-    seh: readSehPrompts,
+    // In a seh directory a prompt is matched against every registered project (112), with what was read (114).
+    seh: (directory) => tracker.prompts(directory),
     ambiguous: (sessionId, keys) =>
       mainWindow?.webContents.send(IPC.sehTasksAmbiguous, { sessionName: sessions.get(sessionId)?.name ?? '', keys }),
     startsWith: (sessionId, sehDir, project) => sehChoices.startsWith(sessionId, sehDir, project),
@@ -509,6 +511,7 @@ async function bootstrap(): Promise<void> {
     sessionsOf: (...roots) => sessionTasks.sessionsOf(...roots),
     workspaceOf: (sessionId) => sessions.get(sessionId)?.workspaceId ?? null,
     namedBy: (sessionId) => sessionTasks.namedBy(sessionId),
+    harnessDirectoryOf: (sessionId) => harnessDirectories.get(sessionId),
     sidebarOrder: () => projects.listProjects().flatMap((p) => projects.listWorkspaces(p.id)).flatMap((w) => sessions.list(w.id)).map((s) => s.id),
     workspacesOf: (scope) => {
       const of = (): ReturnType<typeof projects.listWorkspaces> => {

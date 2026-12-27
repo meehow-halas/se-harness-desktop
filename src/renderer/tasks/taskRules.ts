@@ -12,7 +12,7 @@ const DONE_STEP = 4;
 const STEP_SKILLS: readonly (readonly SehSkill[])[] = [['runit', 'doit'], ['runit', 'doit'], ['checkit'], ['checkit']];
 
 // In the order their lines are shown; an action has only the first that applies.
-const REASON_ORDER = ['ended', 'directory', 'workspace', 'depends', 'design', 'prompt', 'starting', 'elsewhere'] as const;
+const REASON_ORDER = ['ended', 'repo', 'directory', 'workspace', 'depends', 'design', 'prompt', 'starting', 'elsewhere'] as const;
 export interface DisabledReason {
   kind: (typeof REASON_ORDER)[number];
   text: string;
@@ -45,8 +45,11 @@ export function hasPrompt(task: SehTaskDto, plain = false): boolean {
   return state === 'file' || (!plain && state === 'tracker' && task.tracker?.writes.prompt === true && trackerPart(task, 'prompt') !== '');
 }
 
-export function noPrompt(task: SehTaskDto, plain = false): DisabledReason | null {
-  if (hasPrompt(task, plain)) return null;
+// `refusedFor` (114): the project whose tracker-kept prompt the session's repository cannot read.
+export function noPrompt(task: SehTaskDto, plain = false, refusedFor: string | null = null): DisabledReason | null {
+  if (hasPrompt(task, plain)) {
+    return refusedFor !== null && task.docs.prompt.state === 'tracker' ? { kind: 'repo', text: STRINGS.tasks.promptElsewhere(refusedFor) } : null;
+  }
   const keptIn = plain && task.docs.prompt.state === 'tracker' ? task.tracker : null;
   return { kind: 'prompt', text: keptIn === null ? STRINGS.tasks.noPromptFile : STRINGS.tasks.promptKept(keptIn.name) };
 }
