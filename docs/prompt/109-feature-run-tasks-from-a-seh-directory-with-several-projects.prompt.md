@@ -8,12 +8,12 @@ Tasks of a seh project can be run, named, linked and checked for dependencies fr
 
 1. Task identity with the project, across the shared types, rows, palette, starting state and links.
 2. Commands, start directory, offered workspaces and the reasons that disable actions; Run in new session.
-3. Plain prompts for projects without seh.
-4. Recognising submitted commands and prompt files; session names; the message for a key held by two projects; the session's project, also for child sessions; the hold after a choice by hand.
+3. Plain prompts for projects without seh, with the information line of 107 and its **Copy install command** for the three cases in a seh directory.
+4. Recognising submitted commands and prompt files; session names; the message for a key held by two projects; the starting project of a session, also of a child session; the line that names the task of another project, with **Show <project>**.
 5. Dependencies across projects.
 6. The guide.
 
-Build it after task 114 and release the two together.
+Build it after task 114. 108, 114, 109 and 110 are released together.
 
 ## New dependencies
 
@@ -21,7 +21,7 @@ None.
 
 ## Existing code to reuse
 
-- The locator and the composed config of `108-feature-show-tasks-of-a-seh-directory-with-several-projects`; the project choice (add to its stored value whether it was made by hand) and the selector of `114-feature-tasks-tab-for-the-projects-of-a-seh-directory`; the task running and takeover modules of `113-feature-extract-task-running-and-session-takeover-from-projectsview`; the plain prompts, their paths and their recognition of `107-feature-task-actions-without-seh-skills`.
+- The locator and the composed config of `108-feature-show-tasks-of-a-seh-directory-with-several-projects` (add `agents.git` to the values it gives and to its contract test); the project choice and the selector of `114-feature-tasks-tab-for-the-projects-of-a-seh-directory`; the task running and takeover modules of `113-feature-extract-task-running-and-session-takeover-from-projectsview`; the plain prompts, their paths, their recognition and the information line of `107-feature-task-actions-without-seh-skills`.
 - `src/renderer/tasks/taskRules.ts` (`taskActions`, `commandText`, `reasonLines`), `TaskActions.tsx`, `tasksModel.ts` (`rowId`), `paletteTasks.ts`.
 - `runTask`, `startForTask`, `startingTaskKey`: in the module of task 113, no longer in `ProjectsView.tsx`; `showPaletteTask` in `src/renderer/projects/ProjectsView.tsx`.
 - `src/main/seh/sessionTasks.ts` (`candidate`, `taskOfPrompt`, `taskSessionName`, `SessionTaskStore`), `src/main/seh/ipc.ts` (`sehTasksContext`), `src/main/sessions/ipc.ts` (`taskOf`).
@@ -29,15 +29,19 @@ None.
 - `localState` and the `depends` loop in `src/main/seh/sehProject.ts`.
 - seh's rules: `.seh/references/orchestration.md` R10 (Project selection, Task names, `depends`, Closed but not done); `.seh/scripts/dep-state`.
 - Tests: `tests/main/{sessionTasks,sehTasks,orchestrationCommands}.test.ts`.
-- UI parts of the **UX/UI decisions**: `reasonLines` and the soft-disabled `SplitButton` in `TaskActions.tsx`; `STRINGS.tasks` in `src/renderer/projects/strings.ts` (`needsDone`, `couldNotCheck`, `noWorkspace`, `workspacesUnread`); the project select and its switching behaviour of 114.
+- UI parts of the **UX/UI decisions**: `reasonLines` and the soft-disabled `SplitButton` in `TaskActions.tsx`; `STRINGS.tasks` in `src/renderer/projects/strings.ts` (`needsDone`, `couldNotCheck`, `noWorkspace`, `workspacesUnread`); the project select of 114.
 
 Watch for:
 
+- An unmet dependency disables Run it and Do it, never Check it (`taskActions` in `src/renderer/tasks/taskRules.ts`). **Run in new session** follows the reason of each action, not one reason for the whole task.
 - `StartSessionInput` and `sessionStart` already take a `directory`.
 - A task key is one path segment. Split a typed key at the first `/` only, and only in a seh directory.
 - With `artifacts` the statuses, `agents.git` and the prefix come from the composed config, not from one file.
+- The start directory of a session is the one stored with it, not the directory the harness reports with a prompt. Compare resolved paths.
+- The last named task of a session is not the newest row of `session_tasks`: a link is stored once, when the task is first named. Keep it in memory.
+- `.seh/references/AGENTS.project.md`: never an install in a project of a workspace. The install command is for the seh directory only.
 - The sign of a missing merge reads local refs only: no fetch, no `gh`.
-- The prompt of a child session may reach the app before or after the session is stored.
+- The project of a child session comes from the prompt given to `start`, so it is known when the session is created; the hook's report of that prompt changes nothing.
 
 ## What not to change
 

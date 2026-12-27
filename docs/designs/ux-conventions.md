@@ -27,6 +27,8 @@ updated: 2026-12-27
 - Dialog actions: Cancel apart on the left, the action on the right — `src/renderer/styles/base.css:752`
 - A change the app makes never leaves focus on the document body: it moves to a named remaining control — `src/renderer/tasks/TasksPanel.tsx:222`
 - A view switch announces its result in a polite status and does not move focus — `src/renderer/worktrees/WorktreeSelect.tsx:95`
+- Messages about a list stand between its toolbar and the list, in this order: quiet muted lines, consent banner, failure banners; several problems of one project share one error banner with one Retry; the list keeps at least 4 rows: a long text scrolls in its own region first, then the column scrolls; nothing is cut or hidden — `src/renderer/tasks/TasksPanel.tsx:818`
+- Lines under an action row, in this order: why the actions differ, why they are disabled (with the control that helps), warnings, what was not checked, then content; one paragraph per kind, at most 3 names then "and <n> more"; these lines never scroll or shrink — `src/renderer/tasks/TaskActions.tsx:115`
 
 ## States and feedback
 

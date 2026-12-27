@@ -12,7 +12,7 @@ The Tasks tab offers Run it and Do it for a built task whose spec was changed, m
 4. The mark in the list and the palette; the text of the change and the way to the log document.
 5. The guide.
 
-This task comes first of 107 to 114. Task 107 changes the same files: do not build them in parallel.
+This task comes first; the order is 112, 113, 107, 108, 114, 109, 110, 111. Task 107 changes the same files: do not build them in parallel. Task 113 may run in parallel only while this task does not touch `src/renderer/projects/ProjectsView.tsx`.
 
 ## New dependencies
 
@@ -31,7 +31,7 @@ Watch for:
 
 - A row counts by its `agent` column and by how an item starts, a close-out by `action` being exactly `implemented`.
 - `src/main/seh/sehWatch.ts` already watches the log folders.
-- Held tracker content outlives a failed re-read but not "Stop reading": check the consent as well as the content.
+- "After **Stop reading** the log is unread" is there already: `TrackerService.snapshot` gives `NOT_READ` for every item without consent, and `withdraw` drops what was held. Build no separate state for it; only test it.
 - `parseLog` also returns the header row of the table as an entry; it matches nothing.
 - Tests of the version must not use only the declared value as a fixture.
 - `runOnly` in `taskRules.ts`: a tracker task without a readable spec offers only Run it. Keep that.
@@ -39,4 +39,5 @@ Watch for:
 ## What not to change
 
 - The actions of other statuses, their order and modes.
+- `src/renderer/projects/ProjectsView.tsx`.
 - `.seh/` and its scripts.

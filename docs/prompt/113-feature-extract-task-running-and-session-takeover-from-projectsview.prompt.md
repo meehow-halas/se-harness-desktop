@@ -10,7 +10,7 @@ Task running and the session takeover leave `src/renderer/projects/ProjectsView.
 2. The takeover.
 3. Task running.
 
-Build it after `107-feature-task-actions-without-seh-skills`, which still changes task running in place, and before `108-feature-show-tasks-of-a-seh-directory-with-several-projects`.
+Build it before `107-feature-task-actions-without-seh-skills`, which changes task running. It may run in parallel with `112-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change` only while 112 does not touch `ProjectsView.tsx`.
 
 ## New dependencies
 
@@ -18,7 +18,7 @@ None.
 
 ## Existing code to reuse
 
-- `src/renderer/projects/ProjectsView.tsx`: `takeoverSource`, `takeoverSourceRef`, `takeOver` (from line 719); `insertTaskCommand`, `runTask`, `startForTask`, `startingTasks`, `showHarnessOf` (from line 2450); `startAndShow`, which both use. Line numbers are from before 107.
+- `src/renderer/projects/ProjectsView.tsx`: `takeoverSource`, `takeoverSourceRef`, `takeOver` (from line 719); `insertTaskCommand`, `runTask`, `startForTask`, `startingTasks`, `showHarnessOf` (from line 2450); `startAndShow`, which both use.
 - `takenOverLayout`, `layoutKey`, `copyExpansion`, `quickStartFor`.
 - Tests: `tests/renderer/{sessionTakeover.dom,tasksPane.dom,projectsViewOwner.dom}.test.ts`.
 

@@ -6,13 +6,13 @@ Tasks are shown in projects without seh, and their actions insert a plain Englis
 
 ## Order
 
-1. Finding the project without a config, "seh is present" and the three cases without it, default statuses, watching.
-2. The prompt texts and the reasons that disable actions, as pure functions.
+1. Finding the project without a config, "seh is present", the three cases without it, the exception under a registry, default statuses, the prefix for the setup command, watching.
+2. The prompt texts, with the open changes, and the reasons that disable actions, as pure functions.
 3. Inserting, paths per session, the copyable message, the information line with Copy install command, the warning about two tasks in one checkout.
 4. Recognising a submitted plain prompt; names and links.
 5. The guide.
 
-Build it after `112-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change`, never in parallel: both change `sehProject.ts`, `sehTasks.ts` and `taskRules.ts`.
+Build it after `112-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change` and `113-feature-extract-task-running-and-session-takeover-from-projectsview`, never in parallel: 112 changes `sehProject.ts`, `sehTasks.ts` and `taskRules.ts` too, and 113 moves task running.
 
 ## New dependencies
 
@@ -22,10 +22,10 @@ None.
 
 - `src/main/seh/sehProject.ts` (`locateSeh`, `readSehConfig`, `readSehSnapshot`, `STEPS`), `sehWatch.ts` (`targets`), `ipc.ts`; `SehSnapshotDto` in `src/shared/sehTasks.ts`.
 - `src/renderer/tasks/taskRules.ts` (`taskActions`, `commandText`, `commandInMessage`, `whyNone`), `TaskActions.tsx`, `TasksPanel.tsx`, `paletteTasks.ts`.
-- `runTask`, `startForTask`, `insertTaskCommand` in `src/renderer/projects/ProjectsView.tsx`; `src/main/sessions/insertCommand.ts`.
+- `runTask`, `startForTask`, `insertTaskCommand`: in the task running module of 113, no longer in `ProjectsView.tsx`; `src/main/sessions/insertCommand.ts`.
 - `src/main/seh/sessionTasks.ts` (`candidate`, `taskOfPrompt`, `taskSessionName`).
 - `src/shared/fileReference.ts` and `src/main/sessions/insertedPaths.ts` — how 105 decides between a relative and an absolute path.
-- The open-change reading and its contract test of task 112, for the criterion about the log rows; `parseLog` and `changeOpen` in `.seh/scripts/task-state.cjs`, in the test only.
+- The open-change reading of task 112 with the texts of the changes, for the prompts; its contract test, for the criterion about the log rows; `parseLog` and `changeOpen` in `.seh/scripts/task-state.cjs`, in the test only.
 - `SehTaskContextDto` (`src/shared/sehTasks.ts`) and `sehTasksContext` in `src/main/seh/ipc.ts` — the open sessions of tasks, for the warning.
 - `src/main/seh/trackerService.ts` — must stay idle without seh.
 - `STRINGS` in `src/renderer/projects/strings.ts`.
@@ -35,7 +35,9 @@ None.
 Watch for:
 
 - `commandInMessage` replaces only the first line break; these prompts have several.
-- A harness may collapse a long paste in its input. Check with real Claude Code and omp that the submitted prompt reaches the app's hook in full, so that the first line is still found: `docs/lessons/general/verification.md`.
+- A harness may collapse a long paste in its input. Do the check of criterion 33 early, with the longest prompt and the method of `docs/lessons/general/verification.md` (real CLI, private tmux, dummy key, unreachable API). When a harness reports a shortened text, stop and report it; do not invent another way to recognise the prompt.
+- `insertCommand` refuses a text with a tab or another control character (`UNSAFE`). Change texts come from a log anyone may write: clean them before they go into a prompt.
+- `.seh/references/AGENTS.project.md` forbids an install in a project of a workspace, and `.seh/scripts/workspace.cjs` refuses the registry for it.
 - `candidate` decides from the text alone whether a project is read. Keep ordinary prompts cheap: only the three first-line forms count.
 - A pasted log row starts with `|`: check that the harness inputs take it as text.
 - A review row counts only when its note begins `review: accepted` or `review: rejected`.
@@ -44,7 +46,7 @@ Watch for:
 
 ## What not to change
 
-- Anything a project with seh present shows, inserts or recognises.
+- Anything a project with seh present shows, inserts or recognises, and anything under a directory with `seh.workspace.json`.
 - `.seh/` and its scripts.
 - The safety check of `insertCommand` and the rule that Enter is never sent.
 - `src/main/db/migrations.ts`.

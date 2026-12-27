@@ -6,10 +6,10 @@ Tracker reading (101) works for every seh project of a seh directory. Spec: `doc
 
 ## Order
 
-1. Consent and signature per seh directory and address, with today's stored values still valid in ordinary projects; the address a project was last covered under, for the choice of the question.
-2. The names of the covered projects in the question and where reading is stopped.
+1. Consent and signature per seh directory and address, with today's stored values still valid in ordinary projects; one question in a seh directory.
+2. The names of the covered projects and the host of the address in the question, the names also where reading is stopped.
 3. Runner calls with the project; held content and stored keys per project.
-4. The inserted prompt line and its recognition.
+4. The inserted prompt line in the exact form of the spec, and its recognition.
 5. Dependencies in other projects and reads after a turn.
 6. The guide.
 
@@ -31,6 +31,10 @@ Watch for:
 - Two projects can now have the very same tracker settings; content and stored keys still belong to one project each.
 - `TrackerRunner.cancel` works per directory today; projects of one seh directory share the working directory but not the consent.
 - The inserted line quotes a script path relative to the view's directory.
+- `TRACKER_LINE` accepts only `…/jira get <key>` today, with the same key twice. The form with `--project <name>` needs a pattern of its own beside it, with both the project and the key repeated; keep today's for ordinary projects.
+- `.seh/scripts/lib-project.sh` refuses `--project web` when the command runs inside the repository of another project: the line works from the seh directory.
+- `TrackerSettings.consent` tells `needed` from `changed`; in a seh directory both show the same question. Store nothing more for it.
+- `SehTrackerDto` has no address today. Send the text to show (host, and organisation for Azure DevOps), made in the main process from the composed config, not the whole URL.
 
 ## What not to change
 
