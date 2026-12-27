@@ -511,6 +511,7 @@ async function bootstrap(): Promise<void> {
     sessionsOf: (...roots) => sessionTasks.sessionsOf(...roots),
     workspaceOf: (sessionId) => sessions.get(sessionId)?.workspaceId ?? null,
     namedBy: (sessionId) => sessionTasks.namedBy(sessionId),
+    itemSessionsOf: (...folders) => sessionTasks.itemSessionsOf(...folders),
     harnessDirectoryOf: (sessionId) => harnessDirectories.get(sessionId),
     sidebarOrder: () => projects.listProjects().flatMap((p) => projects.listWorkspaces(p.id)).flatMap((w) => sessions.list(w.id)).map((s) => s.id),
     workspacesOf: (scope) => {
@@ -554,6 +555,7 @@ async function bootstrap(): Promise<void> {
     },
   }, {
     opened: (id, skill, taskKey, project) => sessionTasks.opened(id, skill, taskKey, project),
+    openedItem: (id, file, project) => sessionTasks.openedItem(id, file, project),
     insert: async (id, text, wait) => {
       if (!commandInserter) throw new Error('Sessions are not ready');
       return commandInserter.insert(id, text, wait);

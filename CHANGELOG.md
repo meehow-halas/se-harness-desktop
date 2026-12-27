@@ -10,6 +10,8 @@
 
 ### Added
 
+- 116-feature-plan-a-parked-backlog-item-from-the-tasks-tab (2026-12-27): Plan it on a parked backlog item in the Tasks tab (with and without seh) inserts a planning request; sessions are named after the item and listed on it.
+- 115-feature-show-parked-backlog-items-in-the-tasks-tab (2026-12-27): Tasks tab lists parked docs/backlog items in a Backlog group (search, read, review notes); status group headings are capitalised.
 - 106-feature-mark-changed-files-in-the-files-tree (2026-12-25): The Files tree marks changed files with the letter chips of Changes and shows on each folder how many changes it holds, following the comparison chosen in Changes.
 - 104-feature-choose-what-changes-compares-with (2026-12-23): The Changes tab names what it compares with and can show uncommitted changes, all changes since a base branch, or one commit, per session and worktree; Push depends on unpushed commits and review notes remember their comparison.
 - `npm run install:app` builds the app from a checkout and installs it on macOS or Linux (2026-12-23).

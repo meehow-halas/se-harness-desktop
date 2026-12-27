@@ -68,6 +68,8 @@ export interface ReviewNotesApi {
   state: NotesState;
   // Returns the seh project the note went to when that is not the shown one, else null.
   add(note: ReviewNote): string | null;
+  // A note that belongs to no seh project, so every project shows it (115: a shared parked item).
+  addShared?(note: ReviewNote): void;
   edit(id: string, text: string): void;
   remove(ids: string[]): void;
   clear(): void;
@@ -182,6 +184,7 @@ export function useReviewNotes(sessionId: string | null, onSaveError: () => void
       apply({ type: 'add', note: { ...note, project: owner } });
       return owner === project ? null : owner;
     },
+    addShared: (note) => apply({ type: 'add', note }),
     edit: (id, text) => apply({ type: 'edit', id, text }),
     remove: (ids) => apply({ type: 'delete', ids }),
     // With a project only its notes are cleared: the others are not on screen.

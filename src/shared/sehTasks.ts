@@ -31,6 +31,28 @@ export type SehStatusDto =
   | { kind: 'tracker'; reading: boolean }
   | { kind: 'unreadable' };
 
+// A parked file of a `docs/backlog/` folder (115). It is not a task.
+export interface SehItemDto {
+  fileName: string;
+  // Relative to the view's directory when under it, else absolute.
+  path: string;
+  absolutePath: string;
+  title: string;
+  // '' without one.
+  type: string;
+  // The `date` as written; null without a valid one.
+  date: string | null;
+  tags: string[];
+  // In a seh directory: from its own backlog, listed with every project.
+  shared: boolean;
+  // The file with its links resolved: what the sessions of the item are linked to (116).
+  realPath: string;
+  // The file cannot be read (116).
+  unreadable?: boolean;
+  // In a seh directory: not in the project's task directory, so seh commits no spec with its path (116).
+  outsideTaskDir?: boolean;
+}
+
 export interface SehTaskDto {
   key: string;
   // null: no readable local title.
@@ -133,6 +155,8 @@ export interface SehViewDto {
   // Its repository (112): absolute, and from the seh directory.
   projectDir: string;
   projectPath: string;
+  // The registry has `artifacts`.
+  artifacts?: boolean;
   // With `artifacts`: `.seh/` and the project's file are there and the shared file is not (112).
   sharedMissing?: boolean;
   registry: { kind: 'empty' | 'invalid'; reason: string; setup: string | null } | null;
@@ -176,6 +200,8 @@ export type SehSnapshotDto =
       groups: string[];
       // Active and archived tasks, newest key first.
       tasks: SehTaskDto[];
+      // The parked items (115), newest first; absent without any.
+      items?: SehItemDto[];
       configError: string | null;
       // Task folders that exist but cannot be read.
       folderErrors: { path: string; reason: string }[];
@@ -208,6 +234,9 @@ export interface SehTaskSessionDto {
   rank?: number;
 }
 
+// An open session that plans a parked item (116). `item`: the item's `realPath`.
+export type SehItemSessionDto = Omit<SehTaskSessionDto, 'taskKey' | 'checkout' | 'rank'> & { item: string };
+
 // What the task actions need beside the files (100).
 export interface SehTaskContextDto {
   sessions: SehTaskSessionDto[];
@@ -215,6 +244,8 @@ export interface SehTaskContextDto {
   // `checkout`, without seh only (109): where a new session would work.
   // `projectId`: in a session view of a seh directory (112), the sidebar project of the workspace.
   workspaces: { id: string; name: string; checkout?: string; projectId?: string }[];
+  // The open sessions of the listed parked items (116).
+  itemSessions?: SehItemSessionDto[];
   // Session view without seh: the checkout of the session that gets the prompt.
   own?: string;
   // Session view in a seh directory (112): the session was not started in it, and the task it last named.

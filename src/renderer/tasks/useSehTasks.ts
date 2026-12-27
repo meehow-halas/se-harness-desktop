@@ -23,7 +23,7 @@ type Snapshot = Extract<SehSnapshotDto, { state: 'ok' }>;
 // The snapshot names its project, so the previous one's rows are never shown under the chosen name.
 function switchingTo(snapshot: Snapshot, name: string): Snapshot {
   const seh = snapshot.seh as NonNullable<Snapshot['seh']>;
-  return { ...snapshot, tracker: null, tasks: [], groups: [], configError: null, folderErrors: [], unreadable: false, seh: { ...seh, project: name, taskDir: '', configErrors: [] } };
+  return { ...snapshot, tracker: null, tasks: [], items: undefined, groups: [], configError: null, folderErrors: [], unreadable: false, seh: { ...seh, project: name, taskDir: '', configErrors: [] } };
 }
 
 export function useSehTasks(scope: ShellScopeDto | null): SehTasksState {

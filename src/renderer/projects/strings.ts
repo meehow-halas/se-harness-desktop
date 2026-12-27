@@ -378,6 +378,13 @@ export const STRINGS = {
     hide: 'Hide tasks',
     browse: 'Browse tasks',
     noSeh: 'No harness.config.json or spec in docs/features here, so there are no tasks.',
+    // Parked items (115).
+    backlog: 'Backlog',
+    sharedChip: 'shared',
+    selectItem: 'Select a backlog item to read it',
+    itemGone: 'This item was moved or removed.',
+    cantReadItem: (reason: string): string => `Can't read this item. ${reason}`,
+    noMatchWithItems: 'No tasks or backlog items match',
     // Projects without seh (109).
     notInstalled: 'seh is set up here but not installed: actions insert a plain prompt.',
     notSetUp: (command: string | null): string =>
@@ -558,6 +565,17 @@ export const STRINGS = {
     sessions: (n: number): string => `Sessions: ${n}`,
     currentSession: (workspace: string): string => `${workspace} · current`,
     commandInserted: 'Command inserted. Press Enter to run it.',
+    // Planning a parked item (116).
+    planIt: 'Plan it',
+    itemUnreadable: "Can't read this item",
+    itemConfigUnreadable: "harness.config.json can't be read",
+    sharedPlan: (project: string): string => `Shared item. The plan is made for ${project}.`,
+    planRefused: (title: string): string => `The plan request for "${title}" was not inserted, the harness does not accept pasted text yet.`,
+    planNotReady: (title: string): string => `The harness did not become ready. The plan request for "${title}" was not inserted.`,
+    copyRequest: 'Copy request',
+    requestCopied: 'Request copied',
+    requestCopyFailed: (title: string): string => `Could not copy the plan request for "${title}".`,
+    requestLong: (prefix: string): string => `The request is long. Claude Code may not start /${prefix}planit from it.`,
     commandRefused: (command: string): string => `The command was not inserted, the harness does not accept pasted text yet: ${command}`,
     notReady: (command: string): string => `The harness did not become ready. Not inserted: ${command}`,
     cantReadConfig: (reason: string): string => `Can't read harness.config.json. ${reason}`,

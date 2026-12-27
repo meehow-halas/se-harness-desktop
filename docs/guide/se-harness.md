@@ -73,9 +73,9 @@ Limit per orchestrator: Settings > Sessions > Agent orchestration, default 10 (s
 
 ## Tasks tab
 
-The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself), or, with no config, when such a directory holds at least one `docs/features/*.feature.md` (see [Projects without seh](#projects-without-seh)). In a [seh directory](#seh-directory-with-several-projects) it shows the tasks of one of its projects (see [Tasks of a seh directory](#tasks-of-a-seh-directory)). Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. The tab changes no file, status or setting: its actions only put a command into a harness input.
+The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself), or, with no config, when such a directory holds at least one `docs/features/*.feature.md` (see [Projects without seh](#projects-without-seh)) or, with neither, at least one [parked item](#backlog). In a [seh directory](#seh-directory-with-several-projects) it shows the tasks of one of its projects (see [Tasks of a seh directory](#tasks-of-a-seh-directory)). Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. The tab changes no file, status or setting: its actions only put a command into a harness input.
 
-- Tasks come from `docs/features`, `docs/prompt` and `docs/feature-log`, grouped by the status strings in `agents.statuses` (with `harness.config.local.json` applied). `done` and **Archived** (`docs/archive`) start collapsed. Search matches the key and the title.
+- Tasks come from `docs/features`, `docs/prompt` and `docs/feature-log`, grouped by the status strings in `agents.statuses` (with `harness.config.local.json` applied). The group names are shown with a capital first letter; commands, prompts, chips and the palette keep the configured strings. `done` and **Archived** (`docs/archive`) start collapsed. Search matches the key and the title.
 - A task with its own seh worktree is read from the worktree and marked **worktree**.
 - A selected task shows **Spec**, **Prompt**, **Log** and, when `docs/tests/<key>.test.md` exists, **Tests**. Review notes work as in Files.
 - **Run it**, **Do it** and **Check it** put `/_runit`, `/_doit` or `/_checkit` with the task key into the harness input; you press Enter. See [Task actions](#task-actions).
@@ -83,6 +83,37 @@ The side pane of a session, workspace or project has a **Tasks** tab when `harne
 - A task bound to Jira or Azure DevOps shows a link to the item. Text and status kept only there are read through the project's `.seh/scripts/jira` or `ado` `get`, once you press **Allow reading**; the banner shows the command. Nothing is written to the tracker, and **Stop reading from** in the **Tracker reading** menu takes the consent back. A changed script or tracker address asks again.
 
 In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a task inserts its prompt, Shift+F10 opens the row menu.
+
+### Backlog
+
+Ideas parked with the `_parkit` skill are listed in a **Backlog** group above the status groups, newest `date` first, and those without a valid date last. A row shows the title (the frontmatter `title`, else the file name without `.md`) and the `type`; search matches the title, the file name and `tags`. The group starts closed when the project has tasks and open when it has none. An item is not a task: it is not counted, and its one action is **Plan it** (below). A selected item shows its file, and review notes work as in a task document.
+
+Listed are the `.md` files directly in `docs/backlog/`, except `README.md`; subfolders and `docs/archive/backlog/` are not.
+
+| Project | Items come from |
+|---------|-----------------|
+| Ordinary project | `docs/backlog/` of the project root the tab uses |
+| Seh directory without `artifacts` | `docs/backlog/` of the seh directory and of the chosen project's registered repository |
+| Seh directory with `artifacts` | the same two, and `docs/backlog/` of the project's task directory |
+
+In a seh directory the items of its own `docs/backlog/` are listed with every project and marked **shared**, because the file does not say which project it is for. A selected shared item stays selected when you choose another project, and its review notes are shown with every project.
+
+A file parked in a task's worktree is not collected from other views. In an ordinary project it is seen only in a view of that worktree; in a seh directory nowhere, because the items come from the registered directory.
+
+#### Plan it
+
+A selected item offers **Plan it**, with **critical questions** or **autonomously** in its menu. It puts a text into the harness input and never presses Enter: into the open session in a session view, into a new session elsewhere. The text names the item by its path, not its content.
+
+| seh | What is inserted |
+|-----|------------------|
+| Present | One line `/<prefix>planit` that asks for a new task from the item and then to close the item, plus the `Mode:` line. In a seh directory it names the chosen project, also for a shared item. |
+| Not present | A plain English prompt: write the spec (`docs/features/<number>-<slug>.feature.md`, one per separate task), then close the item; implement nothing, commit and push nothing. It asks for your approval only in the interactive mode. |
+
+To close an item the agent adds `- YYYY-MM-DD: moved to plan <key>` to its history section and moves the file to the `docs/archive/backlog/` beside its `docs/backlog/`; the app moves nothing. The agent says whether the move is committed; if not, commit it yourself. A plan kept only in the tracker has no file, so it is not listed: type the key the agent gave in search to open it.
+
+A very long text (a long item path) may not start the skill in Claude Code; the app says so after inserting it.
+
+A session started from an item is named `Plan <title>` (`Plan <project>/<title>` with several projects), and so is a session where the text is submitted, unless you named it. The item shows **Sessions: N** with its open sessions; a shared item shows them with every project.
 
 ### Projects without seh
 

@@ -85,10 +85,16 @@ async function killServer(): Promise<void> {
   await waitFor(async () => (await tmuxServer.serverState()) === 'absent');
 }
 
+// The argv file appears complete or not at all: the tests read it as soon as it exists.
+const RECORD_ARGV = [
+  ': > "$STUB_ARGV.tmp"',
+  'for a in "$@"; do printf "%s\\0" "$a" >> "$STUB_ARGV.tmp"; done',
+  'mv "$STUB_ARGV.tmp" "$STUB_ARGV"',
+];
+
 // The standard stub: records its argv and, with STUB_SLEEP, stays alive like a running harness.
 function writeStub(body: string[] = [
-  ': > "$STUB_ARGV"',
-  'for a in "$@"; do printf "%s\\0" "$a" >> "$STUB_ARGV"; done',
+  ...RECORD_ARGV,
   'if [ -n "$STUB_SLEEP" ]; then sleep 1000; fi',
   'exit 0',
 ]): void {
@@ -232,7 +238,7 @@ describe('resume', () => {
     const envFile = path.join(dir, 'flicker');
     writeStub([
       `printf '%s' "$CLAUDE_CODE_NO_FLICKER" > "${envFile}.tmp"; mv "${envFile}.tmp" "${envFile}"`,
-      ': > "$STUB_ARGV"',
+      ...RECORD_ARGV,
       'exit 0',
     ]);
     fs.rmSync(envFile, { force: true });
@@ -254,7 +260,7 @@ describe('resume', () => {
     });
     fs.rmSync(argvFile, { force: true });
     const cwdFile = path.join(dir, 'cwd');
-    fs.writeFileSync(stub, `#!/bin/sh\npwd > "${cwdFile}"\n: > "$STUB_ARGV"\nfor a in "$@"; do printf "%s\\0" "$a" >> "$STUB_ARGV"; done\nexit 0\n`, { mode: 0o755 });
+    writeStub([`pwd > "${cwdFile}"`, ...RECORD_ARGV, 'exit 0']);
     await svc.resume(s.id, { cols: 100, rows: 30 });
     const cwd = await waitFor(async () => fs.existsSync(cwdFile) && fs.readFileSync(cwdFile, 'utf8').trim());
     expect(fs.realpathSync(cwd)).toBe(fs.realpathSync(other));

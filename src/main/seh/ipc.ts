@@ -2,12 +2,13 @@ import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { IPC, type FilePreviewDto } from '../../shared/api';
 import { relativeUnder } from '../../shared/revealPath';
-import type { SehOpenKeyResult, SehPlaceDto, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
+import type { SehItemSessionDto, SehOpenKeyResult, SehPlaceDto, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
 import { readPreview } from '../files/preview';
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope, shellKey } from '../shells/ipc';
 import type { ShellScope } from '../shells/shellService';
-import { DOC_PATH, isPlain, locateSeh, readSehRepo, readSehSnapshot } from './sehProject';
+import { backlogFolder, sehBacklogBases, withItems } from './sehBacklog';
+import { DOC_PATH, isItemName, isPlain, locateSeh, readSehRepo, readSehSnapshot } from './sehProject';
 import { SehChoices } from './sehChoice';
 import { confinedTo, locatePlace, readRegistry } from './sehRegistry';
 import { readProjectCount, readSehViewSnapshot } from './sehView';
@@ -23,6 +24,8 @@ export interface SehTasksIpcDeps {
   rootFor(scope: ShellScope): string | null;
   // The open sessions of the tasks linked under these directories (100, 112).
   sessionsOf(...roots: string[]): SehTaskSessionDto[];
+  // The open sessions of the items in these backlog folders (116).
+  itemSessionsOf?(...folders: string[]): SehItemSessionDto[];
   // A seh directory (112): the sidebar workspace of a session, and the task it last named.
   workspaceOf?(sessionId: string): string | null;
   namedBy?(sessionId: string): { sehDir: string; project: string; key: string } | null;
@@ -53,12 +56,13 @@ function memoryChoices(): SehChoices {
 }
 
 // The seh Tasks pane (099): read-only. A document is read only from a task folder of the scope's seh project or of one
-// of its task worktrees.
+// of its task worktrees, or from a backlog folder of the project (115).
 export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps): void {
   const choices = deps.choices ?? memoryChoices();
   const watches: SehWatches = new SehWatches(
-    (scopeKey) => {
-      void deps.tracker?.configChanged(scopeKey).catch(() => undefined);
+    (scopeKey, itemsOnly) => {
+      // A change of parked items alone reads no tracker and no other project (115).
+      if (!itemsOnly) void deps.tracker?.configChanged(scopeKey).catch(() => undefined);
       deps.send({ scopeKey });
     },
     (scopeKey, sehDir, names, own) => choices.resolve(scopeKey, sehDir, names, own),
@@ -74,9 +78,7 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     const { directory } = directoryOf(scopeValue);
     return directory !== null && ((await locatePlace(directory)).sehDir !== null || (await locateSeh(directory)).root !== null);
   });
-  ipc.handle(IPC.sehTasksList, async (_e, scopeValue: unknown): Promise<SehSnapshotDto> => {
-    const { key, directory } = directoryOf(scopeValue);
-    if (directory === null) return { state: 'none' };
+  async function snapshotOf(key: string, directory: string): Promise<SehSnapshotDto> {
     const { sehDir, project } = await locatePlace(directory);
     // A seh directory has its own reading (111): one registered project.
     if (sehDir !== null) {
@@ -85,6 +87,12 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
       return readSehViewSnapshot(directory, sehDir, { project: (names) => choices.resolve(key, sehDir, names, project?.name ?? null), ...(count ? { count } : {}) });
     }
     return deps.tracker ? deps.tracker.snapshot(directory) : readSehSnapshot(directory);
+  }
+  ipc.handle(IPC.sehTasksList, async (_e, scopeValue: unknown): Promise<SehSnapshotDto> => {
+    const { key, directory } = directoryOf(scopeValue);
+    if (directory === null) return { state: 'none' };
+    // The parked items are read for a view only (115), not for a prompt or a count.
+    return withItems(await snapshotOf(key, directory), directory);
   });
   // Where the view lies in its seh directory (113); no task is read.
   ipc.handle(IPC.sehTasksPlace, async (_e, scopeValue: unknown): Promise<SehPlaceDto | null> => {
@@ -131,7 +139,8 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     // A project moved out of a seh directory it still lies in keeps the links made in its artifacts dir (112).
     const above = await findSehDirectory(path.dirname(root));
     const linked = deps.sessionsOf(root, ...(above === null ? [] : [path.join(above, 'projects', path.basename(root))]));
-    if (!plain) return { sessions: linked, workspaces };
+    const items = await itemSessions([root]);
+    if (!plain) return { sessions: linked, workspaces, ...items };
     const order = deps.sidebarOrder?.() ?? [];
     const sessions = await Promise.all(
       linked.map(async (session, index) => {
@@ -140,8 +149,14 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
         return { ...session, rank: rank < 0 ? order.length + index : rank, ...(dir === null ? {} : { checkout: await checkoutOf(dir) }) };
       }),
     );
-    return { sessions, workspaces, ...(scope.kind === 'session' && directory !== null ? { own: await checkoutOf(directory) } : {}) };
+    return { sessions, workspaces, ...items, ...(scope.kind === 'session' && directory !== null ? { own: await checkoutOf(directory) } : {}) };
   });
+  // The open sessions of the items these directories list (116).
+  async function itemSessions(bases: readonly string[]): Promise<{ itemSessions?: SehItemSessionDto[] }> {
+    const folders = (await Promise.all(bases.map((base) => realpath(backlogFolder(base)).catch(() => null)))).filter((f): f is string => f !== null);
+    const found = folders.length === 0 ? [] : (deps.itemSessionsOf?.(...folders) ?? []);
+    return found.length === 0 ? {} : { itemSessions: found };
+  }
   // The task actions of a seh directory (112): the shown project's sessions and the workspaces of the seh directory.
   async function sehContext(scope: ShellScope, directory: string, sehDir: string, own: string | null): Promise<SehTaskContextDto> {
     const registry = await readRegistry(sehDir);
@@ -170,7 +185,8 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
       if (dir === null || !(await inside(dir))) continue;
       listed.push({ id, name: label, ...(plain ? { checkout: entry.dir } : {}), ...(scope.kind === 'session' && projectId !== undefined ? { projectId } : {}) });
     }
-    if (scope.kind !== 'session') return { sessions, workspaces: listed };
+    const items = await itemSessions(sehBacklogBases(sehDir, [entry]));
+    if (scope.kind !== 'session') return { sessions, workspaces: listed, ...items };
     // The directory the session started in counts, not the one its agent is in now.
     const elsewhere = (await realpath(directory).catch(() => directory)) !== sehDir;
     const mine = listed.filter((w) => w.id === deps.workspaceOf?.(scope.id));
@@ -178,6 +194,7 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     const only = await confinedTo(sehDir, deps.harnessDirectoryOf?.(scope.id) ?? directory);
     return {
       sessions,
+      ...items,
       workspaces: !elsewhere ? [] : mine.length > 0 ? mine : listed,
       ...(plain ? { own: entry.dir } : {}),
       seh: { elsewhere, named: named === null || named.sehDir !== sehDir ? null : { project: named.project, key: named.key }, ...(only === undefined ? {} : { confinedTo: only }) },
@@ -200,6 +217,14 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     }
     // In a seh directory: the task folders of the registered projects and their task worktrees (111).
     const owners = sehDir === null ? [{ taskDir: root as string, dir: root as string }] : (await readRegistry(sehDir)).entries;
+    // A parked item (115): directly in a backlog folder of the project, or of the seh directory.
+    const name = path.basename(file);
+    if (isItemName(name)) {
+      for (const base of sehDir === null ? [root as string] : sehBacklogBases(sehDir, owners)) {
+        const folder = await realpath(backlogFolder(base)).catch(() => null);
+        if (folder === path.dirname(file)) return readPreview(folder, name);
+      }
+    }
     const roots = (await Promise.all(owners.map(async (o) => [o.taskDir, ...(await readSehRepo(o.dir)).worktrees.map((w) => w.root)]))).flat();
     for (const base of roots) {
       const relative = relativeUnder(base, file);

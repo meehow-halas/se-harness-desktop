@@ -1,4 +1,4 @@
-import type { SehSkill, SehTaskDto } from '../../shared/sehTasks';
+import type { SehItemDto, SehSkill, SehTaskDto } from '../../shared/sehTasks';
 import { STRINGS } from '../projects/strings';
 import { trackerPart } from './trackerModel';
 
@@ -102,6 +102,23 @@ export function taskActions(task: SehTaskDto, configUnreadable: boolean, place: 
     return !plain && place.startedElsewhere != null ? { kind: 'elsewhere', text: STRINGS.tasks.startedElsewhere(place.startedElsewhere) } : null;
   };
   return { actions: skills.map((skill) => ({ skill, label: STRINGS.tasks.actions[skill], reason: reasonFor(skill) })), none: null };
+}
+
+export interface ItemReason {
+  kind: 'config' | 'item' | 'ended' | 'directory' | 'workspace' | 'starting' | 'elsewhere';
+  text: string;
+}
+
+// Why "Plan it" of a parked item is disabled (116); only the first that applies.
+export function itemReason(item: Pick<SehItemDto, 'unreadable'>, configUnreadable: boolean, place: ActionPlace): ItemReason | null {
+  if (configUnreadable) return { kind: 'config', text: STRINGS.tasks.itemConfigUnreadable };
+  if (item.unreadable === true) return { kind: 'item', text: STRINGS.tasks.itemUnreadable };
+  if (place.ended) return { kind: 'ended', text: STRINGS.tasks.sessionEnded };
+  if (place.directoryProblem != null) return { kind: 'directory', text: place.directoryProblem };
+  if (place.noWorkspace !== null) return { kind: 'workspace', text: place.noWorkspace };
+  if (place.starting) return { kind: 'starting', text: STRINGS.tasks.startingSession };
+  // A plain prompt needs no skill, so it works wherever the session runs.
+  return place.plain !== true && place.startedElsewhere != null ? { kind: 'elsewhere', text: STRINGS.tasks.startedElsewhere(place.startedElsewhere) } : null;
 }
 
 // One line per distinct reason: "<buttons>: <reason>", or the reason alone when it covers every button shown.

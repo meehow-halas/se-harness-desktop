@@ -71,6 +71,8 @@ function Pane() {
     tasks,
     context: { context: { sessions: linked, workspaces: [] }, failed: false },
     isStarting: () => false,
+    isPlanning: () => false,
+    onPlan: () => undefined,
     onRun: () => undefined,
     onOpenSession: () => undefined,
     onInsert: (paths: string[]) => inserted.push(...paths),

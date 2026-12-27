@@ -3,7 +3,8 @@ import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { SehCountDto } from '../../shared/sehTasks';
 import { findSehDirectory, REGISTRY } from './sehDirectory';
-import { locateSeh, readSehRepo, sehHome } from './sehProject';
+import { sehBacklogBases } from './sehBacklog';
+import { isItemName, locateSeh, readSehRepo, sehHome } from './sehProject';
 import { locatePlace, readRegistry, within, type SehEntry } from './sehRegistry';
 
 // Watches what a Tasks view depends on (099): the config (also one created later), the task folders and the seh
@@ -81,9 +82,9 @@ async function plainTargets(directory: string): Promise<Targets> {
     }
     if (path.dirname(at) === at) break;
   }
-  // Without a config, a first spec or a config may appear in any searched directory (109).
+  // Without a config, a first spec, a first parked item (115) or a config may appear in any searched directory (109).
   if (location.root === null || (await mark(path.join(location.root, 'harness.config.json'))).endsWith(':-')) {
-    for (const at of location.chain) for (const sub of ['docs', 'docs/features']) dirs.add(path.join(at, sub));
+    for (const at of location.chain) for (const sub of ['docs', 'docs/features', 'docs/backlog']) dirs.add(path.join(at, sub));
   }
   if (location.root !== null) {
     const repo = await readSehRepo(location.root);
@@ -139,6 +140,25 @@ async function projectTargets(sehDir: string, name: string): Promise<Targets> {
       marks.push(`worktree:${worktree.name}:${worktree.branch}`);
       if (!registry.artifacts) await addRoot(worktree.root, dirs, marks);
     }
+  }
+  return { dirs: [...dirs], signature: marks.join('\n') };
+}
+
+// The backlog folders of one view (115), apart from the task folders: a change there reads no tasks again for a count.
+async function backlogTargets(bases: readonly string[]): Promise<Targets> {
+  const dirs = new Set<string>();
+  const marks: string[] = [];
+  for (const base of bases) {
+    const folder = path.join(base, 'docs', 'backlog');
+    for (const dir of [base, path.join(base, 'docs'), folder]) dirs.add(dir);
+    let names: string[] = [];
+    try {
+      names = (await readdir(folder)).filter(isItemName).sort();
+    } catch (err) {
+      // A folder that appears empty is no change; one that cannot be read is.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') marks.push(await mark(folder));
+    }
+    for (const name of names) marks.push(await mark(path.join(folder, name)));
   }
   return { dirs: [...dirs], signature: marks.join('\n') };
 }
@@ -223,6 +243,8 @@ interface View {
 }
 
 const projectKey = (sehDir: string, name: string): string => `project:${sehDir}\0${name}`;
+// The folders are in the key: another project or root is another unit.
+const backlogKey = (bases: readonly string[]): string => `backlog:${bases.join('\0')}`;
 
 export class SehWatches {
   private readonly views = new Map<string, View>();
@@ -231,7 +253,7 @@ export class SehWatches {
   private readonly counts = new Map<string, Promise<SehCountDto | null>>();
 
   constructor(
-    private readonly notify: (scopeKey: string) => void,
+    private readonly notify: (scopeKey: string, itemsOnly?: boolean) => void,
     // The project a view in a seh directory shows.
     private readonly chosen: (scopeKey: string, sehDir: string, names: string[], own: string | null) => string | null = (_k, _d, names, own) => own ?? names[0] ?? null,
   ) {}
@@ -306,8 +328,12 @@ export class SehWatches {
     const place = await locatePlace(view.directory);
     const wanted = new Map<string, () => Promise<Targets>>();
     const { sehDir } = place;
-    if (sehDir === null) wanted.set(`plain:${view.directory}`, () => plainTargets(view.directory));
-    else {
+    const backlog = (bases: string[]): void => void wanted.set(backlogKey(bases), () => backlogTargets(bases));
+    if (sehDir === null) {
+      wanted.set(`plain:${view.directory}`, () => plainTargets(view.directory));
+      const { root } = await locateSeh(view.directory);
+      if (root !== null) backlog([root]);
+    } else {
       wanted.set(`dir:${sehDir}`, () => directoryTargets(sehDir));
       const registry = await readRegistry(sehDir);
       const names = registry.entries.map((e) => e.name);
@@ -315,6 +341,8 @@ export class SehWatches {
       for (const name of view.counting > 0 ? names : shown === null ? [] : [shown]) {
         wanted.set(projectKey(sehDir, name), () => projectTargets(sehDir, name));
       }
+      const entry = registry.entries.find((e) => e.name === shown);
+      if (entry !== undefined) backlog(sehBacklogBases(sehDir, [entry]));
     }
     if (this.views.get(view.scopeKey) !== view) return;
     for (const key of view.units) {
@@ -355,11 +383,15 @@ export class SehWatches {
       const prefix = projectKey(key.slice('dir:'.length), '');
       const projects = [...this.units].filter(([k]) => k.startsWith(prefix));
       for (const [k] of projects) this.counts.delete(k);
-      await Promise.all(projects.map(([, u]) => u.watch.refresh(true)));
+      // A directory that came back is watched for items again.
+      const backlogs = [...this.units].filter(([k]) => k.startsWith('backlog:'));
+      await Promise.all([...projects, ...backlogs].map(([, u]) => u.watch.refresh(true)));
     } else this.counts.delete(key);
     for (const view of [...unit.users]) {
       await this.sync(view);
-      if (this.views.get(view.scopeKey) === view) this.notify(view.scopeKey);
+      if (this.views.get(view.scopeKey) !== view) continue;
+      if (key.startsWith('backlog:')) this.notify(view.scopeKey, true);
+      else this.notify(view.scopeKey);
     }
   }
 }

@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import { IPC, type OrchestrationViewDto, type SessionDto, type SessionStatusDto, type SessionStartDto } from '../../shared/api';
 import type { IpcHandleTarget } from '../ipc';
 import type { AttachManager } from './attach';
@@ -80,6 +81,8 @@ export interface OrchestrationIpcPort {
 export interface SessionTaskPort {
   // `project`: in a seh directory (112).
   opened(sessionId: string, skill: SehSkill, taskKey: string, project?: string): Promise<void>;
+  // `file`: the parked item the session was opened from (116).
+  openedItem(sessionId: string, file: string, project: string | null): Promise<void>;
   // Puts a command into the harness input, never with Enter; false when it was not inserted.
   insert(sessionId: string, text: string, wait: boolean): Promise<boolean>;
 }
@@ -90,6 +93,14 @@ function taskOf(value: unknown): { skill: SehSkill; key: string; project?: strin
   if (!isSehSkill(skill) || typeof key !== 'string' || key === '') throw new Error('task must name a skill and a task key');
   if (project !== undefined && typeof project !== 'string') throw new Error('task.project must be a string');
   return { skill, key, ...(project === undefined ? {} : { project }) };
+}
+
+function itemOf(value: unknown): { path: string; project: string | null } | null {
+  if (value === undefined || value === null) return null;
+  const { path, project } = isRecord(value) ? value : {};
+  if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('item must name an absolute path');
+  if (project !== undefined && typeof project !== 'string') throw new Error('item.project must be a string');
+  return { path, project: project ?? null };
 }
 
 // Output and exit events leave through the AttachManager's `emit` (set where it is constructed in main.ts).
@@ -131,6 +142,7 @@ export function registerSessionIpc(
     }
     if (!isSize(dto.cols) || !isSize(dto.rows)) throw new Error('cols and rows must be whole numbers between 1 and 1000');
     const task = taskOf(dto.task);
+    const item = itemOf(dto.item);
     const started = await sessions.start({
       workspaceId: dto.workspaceId,
       name: typeof dto.name === 'string' ? dto.name : undefined,
@@ -139,9 +151,10 @@ export function registerSessionIpc(
       cols: dto.cols,
       rows: dto.rows,
     });
-    if (task === null) return toSessionDto(started);
-    // The session runs already: a name that could not be read from the task is not a failed start.
-    await tasks.opened(started.id, task.skill, task.key, task.project).catch((err: unknown) => console.warn(`Could not name ${started.id} from its task:`, err));
+    const named = task !== null ? tasks.opened(started.id, task.skill, task.key, task.project) : item !== null ? tasks.openedItem(started.id, item.path, item.project) : null;
+    if (named === null) return toSessionDto(started);
+    // The session runs already: a name that could not be read is not a failed start.
+    await named.catch((err: unknown) => console.warn(`Could not name ${started.id} from its ${task !== null ? 'task' : 'item'}:`, err));
     return toSessionDto(sessions.get(started.id) ?? started);
   });
 

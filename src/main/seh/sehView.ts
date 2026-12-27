@@ -191,6 +191,7 @@ export async function readSehViewSnapshot(directory: string, sehDir: string, opt
   }
   const relative = (file: string): string => path.relative(sehDir, file) || '.';
   view.project = entry.name;
+  if (registry.artifacts) view.artifacts = true;
   view.taskDir = relative(entry.taskDir);
   view.projectDir = entry.dir;
   view.projectPath = relative(entry.dir);

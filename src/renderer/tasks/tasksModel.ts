@@ -1,4 +1,4 @@
-import type { SehDocKind, SehSnapshotDto, SehTaskDto } from '../../shared/sehTasks';
+import type { SehDocKind, SehItemDto, SehSnapshotDto, SehTaskDto } from '../../shared/sehTasks';
 import { STRINGS } from '../projects/strings';
 
 // The Tasks list (099): groups, search and the chips of a row. Pure.
@@ -6,6 +6,8 @@ import { STRINGS } from '../projects/strings';
 export type TaskRow =
   | { type: 'group'; id: string; group: string; label: string; count: number; open: boolean }
   | { type: 'task'; id: string; group: string | null; task: SehTaskDto }
+  // A parked item (115).
+  | { type: 'item'; id: string; group: string; item: SehItemDto }
   // "Open <KEY> from <tracker>": the search text is a key no listed task has (101).
   | { type: 'open'; id: string; key: string };
 
@@ -20,6 +22,7 @@ export function openKeyOf(snapshot: Snapshot, search: string): string | null {
 
 export const UNMATCHED_GROUP = 'unmatched';
 export const ARCHIVED_GROUP = 'archived';
+export const BACKLOG_GROUP = 'backlog';
 
 type Snapshot = Extract<SehSnapshotDto, { state: 'ok' }>;
 
@@ -46,6 +49,25 @@ export function matches(task: SehTaskDto, search: string): boolean {
   );
 }
 
+export function itemRowId(item: SehItemDto): string {
+  return `item:${item.absolutePath}`;
+}
+
+export function matchesItem(item: SehItemDto, search: string): boolean {
+  const query = search.trim().toLowerCase();
+  return query === '' || [item.title, item.fileName, ...item.tags].some((text) => text.toLowerCase().includes(query));
+}
+
+// The type, then `shared` (D3).
+export function itemChips(item: SehItemDto, openSessions = 0): string[] {
+  return [...(item.type === '' ? [] : [item.type]), ...(item.shared ? [STRINGS.tasks.sharedChip] : []), ...(openSessions > 0 ? [STRINGS.tasks.sessions(openSessions)] : [])];
+}
+
+// A configured status name as a heading: the first letter capital (D10).
+function heading(name: string): string {
+  return name.replace(/^./u, (first) => first.toUpperCase());
+}
+
 export function rowId(key: string): string {
   return `task:${key}`;
 }
@@ -57,25 +79,38 @@ export function taskRows(
   search: string,
   opened: Record<string, boolean>,
   closedInSearch: Record<string, boolean>,
+  // Whether Backlog is open without a choice of the user.
+  backlogDefault = false,
 ): TaskRow[] {
   const found = snapshot.tasks.filter((t) => matches(t, search));
   const taskRow = (task: SehTaskDto, group: string | null): TaskRow => ({ type: 'task', id: rowId(task.key), group, task });
   const key = openKeyOf(snapshot, search);
   const open: TaskRow[] = key === null ? [] : [{ type: 'open', id: OPEN_ROW_ID, key }];
-  // An unreadable config gives no status strings: one flat list.
-  if (snapshot.groups.length === 0) return [...open, ...found.map((t) => taskRow(t, null))];
   const searching = search.trim() !== '';
+  const isOpen = (group: string, byDefault: boolean): boolean => (searching ? closedInSearch[group] !== true : (opened[group] ?? byDefault));
+  const header = (group: string, label: string, count: number, open: boolean): TaskRow => ({ type: 'group', id: `group:${group}`, group, label, count, open });
+  const items = (snapshot.items ?? []).filter((item) => matchesItem(item, search));
+  const backlogOpen = isOpen(BACKLOG_GROUP, backlogDefault);
+  const backlog: TaskRow[] =
+    items.length === 0
+      ? []
+      : [
+          header(BACKLOG_GROUP, STRINGS.tasks.backlog, items.length, backlogOpen),
+          ...(backlogOpen ? items.map((item): TaskRow => ({ type: 'item', id: itemRowId(item), group: BACKLOG_GROUP, item })) : []),
+        ];
+  // An unreadable config gives no status strings: one flat list.
+  if (snapshot.groups.length === 0) return [...open, ...backlog, ...found.map((t) => taskRow(t, null))];
   const groups = [
-    ...snapshot.groups.map((label, i) => ({ group: `step:${i}`, label })),
+    ...snapshot.groups.map((label, i) => ({ group: `step:${i}`, label: heading(label) })),
     { group: UNMATCHED_GROUP, label: STRINGS.tasks.unmatched },
     { group: ARCHIVED_GROUP, label: STRINGS.tasks.archived },
   ];
-  return [...open, ...groups.flatMap(({ group, label }): TaskRow[] => {
+  return [...open, ...backlog, ...groups.flatMap(({ group, label }): TaskRow[] => {
     const tasks = found.filter((t) => taskGroup(t) === group);
     if (tasks.length === 0) return [];
-    const open = searching ? closedInSearch[group] !== true : (opened[group] ?? startsOpen(group));
-    const header: TaskRow = { type: 'group', id: `group:${group}`, group, label, count: tasks.length, open };
-    return open ? [header, ...tasks.map((t) => taskRow(t, group))] : [header];
+    const open = isOpen(group, startsOpen(group));
+    const top = header(group, label, tasks.length, open);
+    return open ? [top, ...tasks.map((t) => taskRow(t, group))] : [top];
   })];
 }
 

@@ -28,6 +28,7 @@ let runner: ReturnType<typeof useTaskRunner>;
 function view(patch: Partial<TaskRunnerView> = {}): TaskRunnerView {
   return {
     openSessionId: 's1',
+    openSessionProfileId: 'h1',
     knownWorkspaces: () => [workspace],
     listProjectId: 'p1',
     profiles: [{ id: 'h1', name: 'Claude', resolvedPath: '/bin/claude', enabled: true } as TaskRunnerView['profiles'][number]],
