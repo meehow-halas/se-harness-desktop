@@ -59,8 +59,8 @@ export function matchesItem(item: SehItemDto, search: string): boolean {
 }
 
 // The type, then `shared` (D3).
-export function itemChips(item: SehItemDto): string[] {
-  return [...(item.type === '' ? [] : [item.type]), ...(item.shared ? [STRINGS.tasks.sharedChip] : [])];
+export function itemChips(item: SehItemDto, openSessions = 0): string[] {
+  return [...(item.type === '' ? [] : [item.type]), ...(item.shared ? [STRINGS.tasks.sharedChip] : []), ...(openSessions > 0 ? [STRINGS.tasks.sessions(openSessions)] : [])];
 }
 
 // A configured status name as a heading: the first letter capital (D10).

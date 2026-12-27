@@ -72,7 +72,7 @@ describe('the items of an ordinary project', () => {
     item('docs/archive/backlog/gone.md');
     const items = (await list()).items ?? [];
     expect(items.map((i) => i.fileName)).toEqual(['new.md', 'a-old.md', 'b-old.md', 'bad-date.md', 'plain.md']);
-    expect(items[2]).toEqual({ fileName: 'b-old.md', path: 'docs/backlog/b-old.md', absolutePath: path.join(root, 'docs/backlog/b-old.md'), title: 'Old one', type: 'fix', date: '2026-01-02', tags: ['ui', 'later'], shared: false });
+    expect(items[2]).toEqual({ fileName: 'b-old.md', path: 'docs/backlog/b-old.md', absolutePath: path.join(root, 'docs/backlog/b-old.md'), title: 'Old one', type: 'fix', date: '2026-01-02', tags: ['ui', 'later'], shared: false, realPath: path.join(root, 'docs/backlog/b-old.md') });
     expect([items[3].date, items[4].title, items[4].date]).toEqual([null, 'plain', null]);
   });
 

@@ -2,7 +2,7 @@ import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { IPC, type FilePreviewDto } from '../../shared/api';
 import { relativeUnder } from '../../shared/revealPath';
-import type { SehOpenKeyResult, SehPlaceDto, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
+import type { SehItemSessionDto, SehOpenKeyResult, SehPlaceDto, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
 import { readPreview } from '../files/preview';
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope, shellKey } from '../shells/ipc';
@@ -24,6 +24,8 @@ export interface SehTasksIpcDeps {
   rootFor(scope: ShellScope): string | null;
   // The open sessions of the tasks linked under these directories (100, 112).
   sessionsOf(...roots: string[]): SehTaskSessionDto[];
+  // The open sessions of the items in these backlog folders (116).
+  itemSessionsOf?(...folders: string[]): SehItemSessionDto[];
   // A seh directory (112): the sidebar workspace of a session, and the task it last named.
   workspaceOf?(sessionId: string): string | null;
   namedBy?(sessionId: string): { sehDir: string; project: string; key: string } | null;
@@ -137,7 +139,8 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     // A project moved out of a seh directory it still lies in keeps the links made in its artifacts dir (112).
     const above = await findSehDirectory(path.dirname(root));
     const linked = deps.sessionsOf(root, ...(above === null ? [] : [path.join(above, 'projects', path.basename(root))]));
-    if (!plain) return { sessions: linked, workspaces };
+    const items = await itemSessions([root]);
+    if (!plain) return { sessions: linked, workspaces, ...items };
     const order = deps.sidebarOrder?.() ?? [];
     const sessions = await Promise.all(
       linked.map(async (session, index) => {
@@ -146,8 +149,14 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
         return { ...session, rank: rank < 0 ? order.length + index : rank, ...(dir === null ? {} : { checkout: await checkoutOf(dir) }) };
       }),
     );
-    return { sessions, workspaces, ...(scope.kind === 'session' && directory !== null ? { own: await checkoutOf(directory) } : {}) };
+    return { sessions, workspaces, ...items, ...(scope.kind === 'session' && directory !== null ? { own: await checkoutOf(directory) } : {}) };
   });
+  // The open sessions of the items these directories list (116).
+  async function itemSessions(bases: readonly string[]): Promise<{ itemSessions?: SehItemSessionDto[] }> {
+    const folders = (await Promise.all(bases.map((base) => realpath(backlogFolder(base)).catch(() => null)))).filter((f): f is string => f !== null);
+    const found = folders.length === 0 ? [] : (deps.itemSessionsOf?.(...folders) ?? []);
+    return found.length === 0 ? {} : { itemSessions: found };
+  }
   // The task actions of a seh directory (112): the shown project's sessions and the workspaces of the seh directory.
   async function sehContext(scope: ShellScope, directory: string, sehDir: string, own: string | null): Promise<SehTaskContextDto> {
     const registry = await readRegistry(sehDir);
@@ -176,7 +185,8 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
       if (dir === null || !(await inside(dir))) continue;
       listed.push({ id, name: label, ...(plain ? { checkout: entry.dir } : {}), ...(scope.kind === 'session' && projectId !== undefined ? { projectId } : {}) });
     }
-    if (scope.kind !== 'session') return { sessions, workspaces: listed };
+    const items = await itemSessions(sehBacklogBases(sehDir, [entry]));
+    if (scope.kind !== 'session') return { sessions, workspaces: listed, ...items };
     // The directory the session started in counts, not the one its agent is in now.
     const elsewhere = (await realpath(directory).catch(() => directory)) !== sehDir;
     const mine = listed.filter((w) => w.id === deps.workspaceOf?.(scope.id));
@@ -184,6 +194,7 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     const only = await confinedTo(sehDir, deps.harnessDirectoryOf?.(scope.id) ?? directory);
     return {
       sessions,
+      ...items,
       workspaces: !elsewhere ? [] : mine.length > 0 ? mine : listed,
       ...(plain ? { own: entry.dir } : {}),
       seh: { elsewhere, named: named === null || named.sehDir !== sehDir ? null : { project: named.project, key: named.key }, ...(only === undefined ? {} : { confinedTo: only }) },

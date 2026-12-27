@@ -73,7 +73,7 @@ function Host() {
   const context = useSehTaskContext(scope, tasks.snapshot, 0);
   const seh = tasks.snapshot?.state === 'ok' ? tasks.snapshot.seh : undefined;
   const notes = useReviewNotes(mode === 'session' ? scope.id : null, () => undefined, seh?.project ? { project: seh.project, worktree: null, dirs: { [seh.project]: seh.projectDir } } : null);
-  return createElement(TasksPanel, { scope, name: 'Backend', mode: mode === 'session' ? 'session' : 'scope', tasks, context, isStarting: () => false, onRun: () => undefined, onOpenSession: () => undefined, onInsert: (paths: string[]) => void inserted.push(...paths), onInsertText: (line: string) => void inserted.push(line), notes: mode === 'session' ? notes.sessionWide : undefined });
+  return createElement(TasksPanel, { scope, name: 'Backend', mode: mode === 'session' ? 'session' : 'scope', tasks, context, isStarting: () => false, isPlanning: () => false, onPlan: () => undefined, onRun: () => undefined, onOpenSession: () => undefined, onInsert: (paths: string[]) => void inserted.push(...paths), onInsertText: (line: string) => void inserted.push(line), notes: mode === 'session' ? notes.sessionWide : undefined });
 }
 
 const tick = (): Promise<void> => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
@@ -177,7 +177,7 @@ describe('Backlog in an ordinary project', () => {
     expect(text()).toContain('No tasks or backlog items match');
   });
 
-  it('shows a selected item without tabs or actions, and Enter and the menu do nothing more', async () => {
+  it('shows a selected item without tabs, with "Plan it" alone, and Enter and the menu do nothing more', async () => {
     mode = 'session';
     spec('docs/features/001-a.feature.md', 'to do');
     item('docs/backlog/idea.md', 'title: Idea\ndate: 2026-02-03');
@@ -189,7 +189,7 @@ describe('Backlog in an ordinary project', () => {
     expect(container.querySelector('.tasks-doc__item-path')?.textContent).toBe('docs/backlog/idea.md');
     expect(container.querySelector('.tasks-doc__item-date')?.textContent).toBe('2026-02-03');
     expect(container.querySelector('.tasks-doc [role="tab"]')).toBeNull();
-    expect(container.querySelector('.tasks-actions')).toBeNull();
+    expect(all('.tasks-actions button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(['Plan it', 'More Plan it options']);
     press(row('Idea'), 'contextmenu');
     key('F10', { shiftKey: true });
     key('ContextMenu');

@@ -7,7 +7,7 @@ import { SplitButton } from '../ui/SplitButton';
 import type { SehTaskContextState } from './useSehTasks';
 import { Icon } from '../ui/Icon';
 import { collision, type Collision } from './sharedCheckout';
-import { isFinished, noPrompt, reasonLines, taskActions, type TaskMode } from './taskRules';
+import { isFinished, noPrompt, reasonLines, taskActions, type ActionPlace, type TaskMode } from './taskRules';
 
 // The action row of a task's document header (100): the seh actions, "Insert prompt" (session view) and "Sessions: N".
 
@@ -47,12 +47,72 @@ interface Props {
   focusFallback(): HTMLElement | null | undefined;
 }
 
+// Where the actions of a task or a parked item can run (100, 112, 116).
+export function actionPlace(
+  { context, failed }: SehTaskContextState,
+  session: { id: string; ended: boolean } | null,
+  starting: boolean,
+  plain: boolean,
+  seh: SehViewDto | undefined,
+): ActionPlace {
+  // Any registered directory that cannot be used stops seh in every project; a plain prompt needs only its own (112).
+  const problems = seh === undefined ? [] : plain ? seh.directoryErrors.filter((e) => e.path === seh.projectPath && e.why === 'missing') : seh.directoryErrors;
+  return {
+    ended: session?.ended === true,
+    noWorkspace:
+      session === null && (context?.workspaces.length ?? 0) === 0
+        ? context !== null
+          ? STRINGS.tasks[seh !== undefined ? 'noWorkspaceSeh' : plain ? 'noWorkspaceProject' : 'noWorkspace']
+          : failed
+            ? STRINGS.tasks[seh !== undefined ? 'workspacesUnreadSeh' : plain ? 'workspacesUnreadProject' : 'workspacesUnread']
+            : STRINGS.tasks.readingWorkspaces
+        : null,
+    starting,
+    plain,
+    directoryProblem: problems.length === 0 ? null : STRINGS.tasks.sehDirectoryProblem(problems[0].path, problems[0].why, problems.length - 1),
+    startedElsewhere: seh !== undefined && session !== null && context?.seh?.elsewhere === true ? seh.dir.slice(seh.dir.lastIndexOf('/') + 1) : null,
+  };
+}
+
+// "Sessions: N": the only one opens, several are listed (100).
+export function SessionsLink({ sessions, currentId, onOpen }: { sessions: readonly SehTaskSessionDto[]; currentId: string | undefined; onOpen(session: SehTaskSessionDto): void }) {
+  const menu = useMenu();
+  return (
+    <>
+      {sessions.length === 0 ? null : (
+        <Button
+          type="button"
+          variant="link"
+          compact
+          {...(sessions.length > 1 ? { 'aria-haspopup': 'menu' as const, 'aria-expanded': menu.isOpen } : {})}
+          onPress={(e) => {
+            if (sessions.length === 1) onOpen(sessions[0]);
+            else menu.toggleFrom(e.target as HTMLElement);
+          }}
+        >
+          {STRINGS.tasks.sessions(sessions.length)}
+        </Button>
+      )}
+      <Menu
+        menu={menu}
+        label={STRINGS.tasks.sessions(sessions.length)}
+        items={sessions.map((s) => ({
+          key: s.id,
+          label: s.name,
+          detail: s.id === currentId ? STRINGS.tasks.currentSession(s.workspaceName) : s.workspaceName,
+          onSelect: () => onOpen(s),
+        }))}
+      />
+    </>
+  );
+}
+
 // The controls that a change of the log, or of where actions can run, can take away (107, 112).
 const PASSING = '.split-button, .tasks-changes, .tasks-changes__log, .tasks-elsewhere';
 
 // Keeps focus on the actions (107): when the focused one, or the one whose menu is open, goes away, the menu closes and
 // focus moves to the first action shown now. A control that stays keeps it.
-function useKeptFocus(root: { current: HTMLDivElement | null }, menus: readonly ReturnType<typeof useMenu>[], fallback: () => HTMLElement | null | undefined): void {
+export function useKeptFocus(root: { current: HTMLDivElement | null }, menus: readonly ReturnType<typeof useMenu>[], fallback: () => HTMLElement | null | undefined): void {
   const held = useRef<Element | null>(null);
   useEffect(() => {
     const track = (e: Event): void => {
@@ -129,32 +189,16 @@ function ChangeList({ changes, labelledBy }: { changes: readonly string[]; label
   );
 }
 
-export function TaskActions({ task, configUnreadable, context: { context, failed }, session, starting, plain, seh, tasks, refusedFor = null, onRun, onInsertPrompt, onShowItem, onRemove, onOpenSession, onShowLog, focusFallback }: Props) {
+export function TaskActions({ task, configUnreadable, context: state, session, starting, plain, seh, tasks, refusedFor = null, onRun, onInsertPrompt, onShowItem, onRemove, onOpenSession, onShowLog, focusFallback }: Props) {
   const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
+  const { context, failed } = state;
   const workspaceMenu = useMenu();
-  const sessionMenu = useMenu();
   const elsewhereMenu = useMenu();
   // What the workspace being picked will run.
   const [choice, setChoice] = useState<{ skill: SehSkill; mode: TaskMode } | null>(null);
   const workspaces = context?.workspaces ?? [];
-  // Any registered directory that cannot be used stops seh in every project; a plain prompt needs only its own (112).
-  const problems = seh === undefined ? [] : plain ? seh.directoryErrors.filter((e) => e.path === seh.projectPath && e.why === 'missing') : seh.directoryErrors;
-  const { actions, none } = taskActions(task, configUnreadable, {
-    ended: session?.ended === true,
-    noWorkspace:
-      session === null && workspaces.length === 0
-        ? context !== null
-          ? STRINGS.tasks[seh !== undefined ? 'noWorkspaceSeh' : plain ? 'noWorkspaceProject' : 'noWorkspace']
-          : failed
-            ? STRINGS.tasks[seh !== undefined ? 'workspacesUnreadSeh' : plain ? 'workspacesUnreadProject' : 'workspacesUnread']
-            : STRINGS.tasks.readingWorkspaces
-        : null,
-    starting,
-    plain,
-    directoryProblem: problems.length === 0 ? null : STRINGS.tasks.sehDirectoryProblem(problems[0].path, problems[0].why, problems.length - 1),
-    startedElsewhere: seh !== undefined && session !== null && context?.seh?.elsewhere === true ? seh.dir.slice(seh.dir.lastIndexOf('/') + 1) : null,
-  });
+  const { actions, none } = taskActions(task, configUnreadable, actionPlace(state, session, starting, plain, seh));
   const insert = session === null ? null : { label: STRINGS.tasks.insert, reason: noPrompt(task, plain, refusedFor) };
   const lines = reasonLines(insert === null ? actions : [...actions, insert]);
   useKeptFocus(root, [workspaceMenu, elsewhereMenu], focusFallback);
@@ -267,20 +311,7 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
               {STRINGS.tasks.removeFromList}
             </Button>
           )}
-          {sessions.length === 0 ? null : (
-            <Button
-              type="button"
-              variant="link"
-              compact
-              {...(sessions.length > 1 ? { 'aria-haspopup': 'menu' as const, 'aria-expanded': sessionMenu.isOpen } : {})}
-              onPress={(e) => {
-                if (sessions.length === 1) onOpenSession(sessions[0]);
-                else sessionMenu.toggleFrom(e.target as HTMLElement);
-              }}
-            >
-              {STRINGS.tasks.sessions(sessions.length)}
-            </Button>
-          )}
+          <SessionsLink sessions={sessions} currentId={session?.id} onOpen={onOpenSession} />
         </div>
         {logLine === null ? null : (
           <p id={`${id}-log`} className="tasks-actions__reason">
@@ -353,16 +384,6 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
               item('autonomous', STRINGS.tasks.autonomously(label), { danger: true, separatorBefore: true }),
             ];
           })}
-        />
-        <Menu
-          menu={sessionMenu}
-          label={STRINGS.tasks.sessions(sessions.length)}
-          items={sessions.map((s) => ({
-            key: s.id,
-            label: s.name,
-            detail: s.id === session?.id ? STRINGS.tasks.currentSession(s.workspaceName) : s.workspaceName,
-            onSelect: () => onOpenSession(s),
-          }))}
         />
       </div>
       {changed ? (

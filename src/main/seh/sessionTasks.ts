@@ -1,15 +1,17 @@
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { isSehSkill, type SehPlain, type SehSkill, type SehSnapshotDto, type SehTaskDto, type SehTaskSessionDto } from '../../shared/sehTasks';
+import { isSehSkill, type SehItemSessionDto, type SehPlain, type SehSkill, type SehSnapshotDto, type SehTaskDto, type SehTaskSessionDto } from '../../shared/sehTasks';
+import { submittedItem, type SubmittedItem } from '../../shared/itemPrompt';
 import { relativeUnder } from '../../shared/revealPath';
 import { leadingReference, resolveReference } from '../../shared/fileReference';
 import { leadingShellPath } from '../../shared/shellQuote';
 import type { Db } from '../db/database';
 import { cutName, firstPromptLine, TASK_NAME_MAX_LENGTH } from '../sessions/sessionName';
 import type { SessionStore } from '../sessions/sessionStore';
+import { itemAt, itemOfPrompt, type PlannedItem } from './sehItems';
 import { isTaskKey, readSehRepo, readSehSnapshot } from './sehProject';
 
-// Session names from seh tasks and which sessions worked on a task (100).
+// Session names from seh tasks and which sessions worked on a task (100), and the same for parked items (116).
 
 const SKILL_WORD: Record<SehSkill, string> = { runit: 'Run', doit: 'Do', checkit: 'Check' };
 const COMMAND = /^\/(\S+)\s+(\S+)/;
@@ -67,9 +69,11 @@ export interface AmbiguousKey {
 }
 
 // Whether a prompt can name a task at all, read from its text alone: the project is read only then.
-function candidate(prompt: string): { plain: { skill: SehSkill; key: string } } | { command: { name: string; key: string; rest: string[] } } | { file: string } | { line: string; qualified?: true } | null {
+function candidate(prompt: string): { item: SubmittedItem } | { plain: { skill: SehSkill; key: string } } | { command: { name: string; key: string; rest: string[] } } | { file: string } | { line: string; qualified?: true } | null {
   const line = firstPromptLine(prompt);
   if (line === null) return null;
+  const item = submittedItem(line);
+  if (item !== null) return { item };
   for (const [form, skill] of PLAIN_LINES) {
     const key = form.exec(line)?.[1];
     if (key !== undefined) return { plain: { skill, key } };
@@ -114,7 +118,7 @@ async function taskOfFile(file: string, root: string, repo: string, tasks: reado
 export async function sehTaskOfPrompt(seh: SehPrompts, prompt: string, cwd: string | null): Promise<{ found: PromptTask | null; ambiguous: AmbiguousKey[] }> {
   const none = { found: null, ambiguous: [] };
   const read = candidate(prompt);
-  if (read === null || ('command' in read && !isSkillCommand(read.command.name))) return none;
+  if (read === null || 'item' in read || ('command' in read && !isSkillCommand(read.command.name))) return none;
   const taskIn = (project: SehPromptProject, task: SehTaskDto, skill: SehSkill | null): PromptTask => ({
     root: project.root,
     task,
@@ -167,7 +171,7 @@ export async function sehTaskOfPrompt(seh: SehPrompts, prompt: string, cwd: stri
 // the harness worked when it took the prompt, the base of a relative reference (null: not reported).
 export async function taskOfPrompt(directory: string, prompt: string, cwd: string | null, read: ReadSnapshot = readSehSnapshot): Promise<PromptTask | null> {
   const found = candidate(prompt);
-  if (found === null) return null;
+  if (found === null || 'item' in found) return null;
   let named: string | null = null;
   if ('file' in found) {
     named = resolveReference(found.file, cwd);
@@ -219,19 +223,30 @@ export class SessionTaskStore {
     return this.db.prepare('SELECT seh_root AS root, task_key AS taskKey FROM session_tasks WHERE session_id = ?').all(sessionId) as { root: string; taskKey: string }[];
   }
 
-  // The running, not archived sessions of a seh project's tasks, oldest first. A project of a seh directory has its
-  // links under more than one directory, because its files can move (112).
-  openSessions(...roots: string[]): SehTaskSessionDto[] {
-    const rows = this.db
+  // The running, not archived sessions linked under these directories, oldest first.
+  private running(roots: readonly string[]): (SehTaskSessionDto & { folder: string })[] {
+    return this.db
       .prepare(
-        `SELECT t.task_key AS taskKey, s.id, s.name, s.workspace_id AS workspaceId, w.name AS workspaceName, w.project_id AS projectId
+        `SELECT t.seh_root AS folder, t.task_key AS taskKey, s.id, s.name, s.workspace_id AS workspaceId, w.name AS workspaceName, w.project_id AS projectId
            FROM session_tasks t
            JOIN sessions s ON s.id = t.session_id
            JOIN workspaces w ON w.id = s.workspace_id
           WHERE t.seh_root IN (${roots.map(() => '?').join(', ')}) AND s.status = 'running' AND s.deleted_at IS NULL AND w.deleted_at IS NULL
           ORDER BY s.created_at, s.id`,
       )
-      .all(...roots) as SehTaskSessionDto[];
+      .all(...roots) as (SehTaskSessionDto & { folder: string })[];
+  }
+
+  // The sessions of the items in these backlog folders (116). An item's link is kept like a task's, under its folder and
+  // by its file name; equal file names in two backlogs are two items.
+  openItemSessions(...folders: string[]): SehItemSessionDto[] {
+    return this.running(folders).map(({ taskKey, folder, ...session }) => ({ ...session, item: path.join(folder, taskKey) }));
+  }
+
+  // The sessions of a seh project's tasks. A project of a seh directory has its links under more than one directory,
+  // because its files can move (112).
+  openSessions(...roots: string[]): SehTaskSessionDto[] {
+    const rows = this.running(roots).map(({ folder: _folder, ...session }) => session);
     return [...new Map(rows.map((r) => [`${r.id}\0${r.taskKey}`, r])).values()];
   }
 }
@@ -310,9 +325,34 @@ export class SessionTasks {
     });
   }
 
+  // A session was opened from a parked item: its name and link, and in a seh directory its project (116).
+  openedItem(sessionId: string, file: string, project: string | null): Promise<void> {
+    return this.enqueue(sessionId, async () => {
+      const directory = this.deps.directoryOf(sessionId);
+      if (directory === null) return;
+      const item = await itemAt(directory, file, project);
+      if (item === null) return;
+      if (item.seh !== null) this.deps.startsWith?.(sessionId, item.seh.dir, item.seh.project);
+      if (this.applyItem(sessionId, item)) this.deps.changed();
+    });
+  }
+
+  // Never names a task, so no notice about one comes or goes (116).
+  private applyItem(sessionId: string, { folder, fileName, title, seh }: PlannedItem): boolean {
+    const name = cutName(`Plan ${seh?.several ? `${seh.project}/` : ''}${title}`, TASK_NAME_MAX_LENGTH);
+    const linked = this.deps.links.link(sessionId, folder, fileName, this.deps.now?.() ?? new Date().toISOString());
+    const named = this.deps.names.setCommandName(sessionId, name);
+    return named || linked;
+  }
+
   private async handle(sessionId: string, prompt: string, cwd: string | null): Promise<void> {
     const directory = this.deps.directoryOf(sessionId);
     const read = candidate(prompt);
+    if (directory !== null && read !== null && 'item' in read) {
+      const item = await itemOfPrompt(directory, read.item, cwd).catch(() => null);
+      if (item === null ? this.deps.autoName(sessionId, prompt) : this.applyItem(sessionId, item)) this.deps.changed();
+      return;
+    }
     let found: PromptTask | null = null;
     if (directory !== null && read !== null && !('command' in read && !isSkillCommand(read.command.name))) {
       const seh = (await this.deps.seh?.(directory).catch(() => null)) ?? null;
@@ -376,5 +416,9 @@ export class SessionTasks {
 
   sessionsOf(...roots: string[]): SehTaskSessionDto[] {
     return this.deps.links.openSessions(...roots);
+  }
+
+  itemSessionsOf(...folders: string[]): SehItemSessionDto[] {
+    return this.deps.links.openItemSessions(...folders);
   }
 }

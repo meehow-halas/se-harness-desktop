@@ -37,6 +37,8 @@ function order(a: SehItemDto, b: SehItemDto): number {
 async function readItems(
   bases: readonly { base: string; shared: boolean }[],
   directory: string,
+  // In a seh directory: the project's task directory.
+  taskDir: string | null,
 ): Promise<{ items: SehItemDto[]; errors: { path: string; reason: string }[] }> {
   const viewDir = await realpath(directory).catch(() => directory);
   const items: SehItemDto[] = [];
@@ -45,8 +47,9 @@ async function readItems(
   for (const { base, shared } of bases) {
     const folder = backlogFolder(base);
     let names: string[];
+    let real: string;
     try {
-      const real = await realpath(folder);
+      real = await realpath(folder);
       if (seen.has(real)) continue;
       seen.add(real);
       names = (await readdir(folder, { withFileTypes: true })).filter((e) => e.isFile() && isItemName(e.name)).map((e) => e.name);
@@ -57,7 +60,11 @@ async function readItems(
     for (const fileName of names) {
       const file = path.join(folder, fileName);
       // An item that cannot be read is still listed; its document says why.
-      const text = await readFile(file, 'utf8').catch(() => '');
+      let unreadable = false;
+      const text = await readFile(file, 'utf8').catch(() => {
+        unreadable = true;
+        return '';
+      });
       const relative = relativeUnder(viewDir, file);
       items.push({
         fileName,
@@ -68,6 +75,9 @@ async function readItems(
         date: validDate(frontmatter(text, 'date')),
         tags: frontmatterList(text, 'tags'),
         shared,
+        realPath: path.join(real, fileName),
+        ...(unreadable ? { unreadable } : {}),
+        ...(taskDir === null || base === taskDir ? {} : { outsideTaskDir: true }),
       });
     }
   }
@@ -83,7 +93,7 @@ export async function withItems(snapshot: SehSnapshotDto, directory: string): Pr
     seh === undefined
       ? [{ base: root, shared: false }]
       : sehBacklogBases(seh.dir, [{ dir: seh.projectDir, taskDir: root }]).map((base) => ({ base, shared: base === seh.dir }));
-  const { items, errors } = await readItems(bases, directory);
+  const { items, errors } = await readItems(bases, directory, seh === undefined ? null : root);
   const said = seh === undefined ? errors : errors.map((e) => ({ ...e, path: path.relative(seh.dir, e.path) }));
   return { ...snapshot, folderErrors: [...snapshot.folderErrors, ...said], ...(items.length === 0 ? {} : { items }) };
 }

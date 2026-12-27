@@ -17,6 +17,7 @@ import { SearchField, Select } from '../ui/Forms';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { TabPanelBox, Tabs } from '../ui/Tabs';
+import { ItemActions, type ItemRun } from './ItemActions';
 import { TaskActions, type TaskRun } from './TaskActions';
 import { BACKLOG_GROUP, itemChips, itemRowId, matches, matchesItem, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskGroup, taskRows, type TaskRow } from './tasksModel';
 import { canShowItem, failureLines, failureText, trackerPromptLine, type TrackerPart } from './trackerModel';
@@ -67,6 +68,9 @@ interface PanelProps {
   // Whether a new session of this task is starting.
   isStarting(root: string, taskKey: string): boolean;
   onRun(snapshot: Snapshot, run: TaskRun): void;
+  // "Plan it" of a parked item (116), and whether a new session of that item is starting.
+  isPlanning(item: SehItemDto): boolean;
+  onPlan(snapshot: Snapshot, run: ItemRun): void;
   onOpenSession(session: SehTaskSessionDto): void;
   // Inserts absolute paths into the harness input; present only in session mode.
   onInsert?(absolutePaths: string[]): void;
@@ -332,6 +336,8 @@ function TasksBody({
   ended = false,
   isStarting,
   onRun,
+  isPlanning,
+  onPlan,
   onOpenSession,
   snapshot,
   onInsert,
@@ -1101,6 +1107,19 @@ function TasksBody({
                 {parkedItem.date === null ? null : <span className="tasks-doc__item-date">{parkedItem.date}</span>}
               </span>
             </div>
+            <ItemActions
+              key={`${viewKey}:${parkedItem.absolutePath}`}
+              item={parkedItem}
+              configUnreadable={snapshot.configError !== null}
+              context={context}
+              session={session ? { id: scope.id, ended } : null}
+              starting={isPlanning(parkedItem)}
+              plain={plain !== null}
+              seh={seh}
+              onRun={(run) => onPlan(snapshot, run)}
+              onOpenSession={onOpenSession}
+              focusFallback={() => listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')}
+            />
             <div className="tasks-doc__panel">{previewer(itemRowId(parkedItem), entry, STRINGS.tasks.cantReadItem)}</div>
           </>
         )
@@ -1408,7 +1427,7 @@ function TasksBody({
                 onContextMenu={(e) => e.preventDefault()}
               >
                 <span className="files-row__name">{row.item.title}</span>
-                {itemChips(row.item).map((chip, i) => (
+                {itemChips(row.item, context.context?.itemSessions?.filter((s) => s.item === row.item.realPath).length).map((chip, i) => (
                   <span key={i} className="chip">
                     {chip}
                   </span>

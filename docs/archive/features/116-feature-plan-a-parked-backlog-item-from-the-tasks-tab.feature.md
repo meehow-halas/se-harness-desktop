@@ -1,7 +1,7 @@
 ---
 id: 116-feature-plan-a-parked-backlog-item-from-the-tasks-tab
 title: Plan a parked backlog item from the Tasks tab
-status: todo
+status: done
 type: feature
 depends: [115-feature-show-parked-backlog-items-in-the-tasks-tab, 109-feature-task-actions-without-seh-skills, 112-feature-run-tasks-from-a-seh-directory-with-several-projects]
 relates: [100-feature-run-seh-skills-from-the-tasks-tab, 114-feature-read-trackers-of-seh-projects-in-a-seh-directory]

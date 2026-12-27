@@ -31,6 +31,7 @@ import { rowId } from '../tasks/tasksModel';
 import type { TaskRun } from '../tasks/TaskActions';
 import { useSehTaskContext, useSehTasks } from '../tasks/useSehTasks';
 import { useTaskRunner } from '../tasks/useTaskRunner';
+import type { ItemRun } from '../tasks/ItemActions';
 import { ARTIFACT_DRAG_TYPE, parseDraggedRefs, referenceText } from '../../shared/artifacts';
 import { SessionChangesPane } from '../notes/SessionChangesPane';
 import { focusChangesList } from '../changes/listFocus';
@@ -2497,6 +2498,7 @@ export function ProjectsView() {
   }
   const taskRunner = useTaskRunner({
     openSessionId: openSession?.id ?? null,
+    openSessionProfileId: openSession?.harnessProfileId ?? null,
     knownWorkspaces: () => [...workspaces, ...Object.values(readWorkspaces).flat()],
     listProjectId: shellView?.scope.kind === 'project' ? shellView.scope.id : null,
     profiles,
@@ -2512,6 +2514,8 @@ export function ProjectsView() {
     onRevealed: () => setTaskReveal(null),
     context: sehContext,
     isStarting: taskRunner.isStarting,
+    isPlanning: taskRunner.isPlanning,
+    onPlan: (snapshot: Extract<SehSnapshotDto, { state: 'ok' }>, run: ItemRun) => void taskRunner.runItem(snapshot, run),
     onRun: (snapshot: Extract<SehSnapshotDto, { state: 'ok' }>, run: TaskRun) => {
       const { seh } = snapshot;
       const of = seh === undefined || seh.project === null ? undefined : { dir: seh.dir, projectDir: seh.projectDir, project: seh.project };

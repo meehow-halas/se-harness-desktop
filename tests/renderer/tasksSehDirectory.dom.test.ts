@@ -77,7 +77,7 @@ function Host() {
   const scope = scopeNow();
   const tasks = useSehTasks(scope);
   const context = useSehTaskContext(scope, tasks.snapshot, 0);
-  return createElement(TasksPanel, { scope, name: 'Backend', mode: kind === 'session' ? 'session' : 'scope', tasks, context, isStarting: () => false, onRun: (_snapshot: unknown, run: TaskRun) => void runs.push(run), onOpenSession: () => undefined, onInsertText: (line: string) => void sent.push(line) });
+  return createElement(TasksPanel, { scope, name: 'Backend', mode: kind === 'session' ? 'session' : 'scope', tasks, context, isStarting: () => false, isPlanning: () => false, onPlan: () => undefined, onRun: (_snapshot: unknown, run: TaskRun) => void runs.push(run), onOpenSession: () => undefined, onInsertText: (line: string) => void sent.push(line) });
 }
 
 const tick = (): Promise<void> => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));

@@ -528,6 +528,8 @@ export interface SessionStartDto {
   // Opened from a seh task's action (100): the session is named after the task and counted as one of its sessions.
   // `project`: the seh project of the task in a seh directory (112).
   task?: { skill: SehSkill; key: string; project?: string };
+  // Opened from a parked item (116): the session is named after it and linked to it.
+  item?: { path: string; project?: string };
   cols: number;
   rows: number;
 }
