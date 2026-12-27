@@ -1,4 +1,4 @@
-import type { SehTasksChangedEvent } from '../shared/sehTasks';
+import type { SehAmbiguousEvent, SehTasksChangedEvent } from '../shared/sehTasks';
 import type { ComparisonDto } from '../shared/changes';
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { QuitChoice, QuitRequest } from '../shared/lifecycle';
@@ -164,6 +164,11 @@ const api: SehApi = {
       const wrapped = (_event: IpcRendererEvent, payload: SehTasksChangedEvent): void => listener(payload);
       ipcRenderer.on(IPC.sehTasksChanged, wrapped);
       return () => ipcRenderer.removeListener(IPC.sehTasksChanged, wrapped);
+    },
+    onAmbiguous: (listener) => {
+      const wrapped = (_event: IpcRendererEvent, payload: SehAmbiguousEvent): void => listener(payload);
+      ipcRenderer.on(IPC.sehTasksAmbiguous, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sehTasksAmbiguous, wrapped);
     },
   },
   artifacts: {

@@ -26,6 +26,8 @@ export interface SehProjectConfig {
   errors: SehConfigError[];
   // Why seh is not present for the project (109); null when it is.
   plain: SehPlain['reason'] | null;
+  // With `artifacts`: seh and the project's file are there, the shared file is not (112).
+  sharedMissing: boolean;
 }
 
 type Json = Record<string, unknown>;
@@ -108,6 +110,12 @@ export async function readProjectConfig(sehDir: string, project: Pick<SehProject
   let merged: Json;
   let projectData: Json | null;
   let installed = true;
+  // `agents.git` is merged over every file that sets it (112).
+  let git: unknown;
+  const addGit = (data: Json | null): void => {
+    const own = objectOr(data?.agents).git;
+    if (own !== undefined) git = merge(git, own);
+  };
   const locals: Layer[] = [directoryFile(LOCAL)];
   if (apart) {
     const sharedData = await read(directoryFile(CONFIG));
@@ -115,6 +123,8 @@ export async function readProjectConfig(sehDir: string, project: Pick<SehProject
     const old = projectFile(CONFIG);
     if (projectData === null && (await exists(old.file))) errors.push({ ...old, reason: `is an old full config; ${PROJECT} is expected.` });
     installed = sharedData !== null;
+    addGit(sharedData);
+    addGit(projectData);
     const shared = objectOr(sharedData?.agents);
     const own = objectOr(projectData?.agents);
     apply(projectFile(PROJECT), () => projectTracker(shared.tracker, projectData === null || !has(projectData, 'agents') ? undefined : projectData.agents));
@@ -129,13 +139,15 @@ export async function readProjectConfig(sehDir: string, project: Pick<SehProject
     projectData = await read(projectFile(CONFIG));
     merged = projectData ?? {};
     tracker = objectOr(merged.agents).tracker;
+    addGit(merged);
   }
   for (const layer of locals) {
     const data = await read(layer);
+    addGit(data);
     if (data !== null) apply(layer, () => localTracker(tracker, data));
   }
 
-  const values = configValues({ ...merged, agents: { ...objectOr(merged.agents), tracker: errors.length > 0 ? undefined : tracker } });
+  const values = configValues({ ...merged, agents: { ...objectOr(merged.agents), git, tracker: errors.length > 0 ? undefined : tracker } });
   const seh = await exists(path.join(sehDir, '.seh'));
   const plain = seh && projectData !== null && installed ? null : seh ? 'not-set-up' : projectData !== null ? 'not-installed' : 'absent';
   if (errors.length > 0) {
@@ -143,7 +155,7 @@ export async function readProjectConfig(sehDir: string, project: Pick<SehProject
     for (const error of errors) error.reason += note;
   }
   // Without seh, a step the config does not name has the seh default (109).
-  return { config: plain === null ? values : { ...values, groups: values.groups.map((name, i) => name || STEPS[i]) }, errors, plain };
+  return { config: plain === null ? values : { ...values, groups: values.groups.map((name, i) => name || STEPS[i]) }, errors, plain, sharedMissing: seh && projectData !== null && !installed };
 }
 
 export interface SehDirectoryReading {

@@ -77,7 +77,9 @@ describe('the snapshot of a seh directory', () => {
     for (const name of ['001-a', 'other']) git(path.join(root, 'app'), 'worktree', 'add', '-q', '-b', name, path.join(root, 'app', '.git', 'seh-worktrees', name));
     const snapshot = await list('root');
     expect(keys(snapshot)).toEqual(['001-a']);
-    expect(snapshot.tasks[0].worktree).toEqual({ branch: '001-a' });
+    // No `.seh/` here, so a plain prompt would name the worktree (112).
+    const tree = path.join(root, 'app', '.git', 'seh-worktrees', '001-a');
+    expect(snapshot.tasks[0].worktree).toEqual({ branch: '001-a', dir: tree, checkout: tree });
     expect(snapshot.tasks[0].docs.spec.state).toBe('file');
   });
 
@@ -116,7 +118,7 @@ describe('the snapshot of a seh directory', () => {
     task('app', '001-a', 'todo');
     rmSync(path.join(root, 'harness.config.json'));
     const snapshot = await list('root');
-    expect([snapshot.configError, snapshot.tasks[0].status, snapshot.plain]).toEqual([null, { kind: 'group', group: 0, raw: 'todo' }, undefined]);
+    expect([snapshot.configError, snapshot.tasks[0].status, snapshot.plain?.reason]).toEqual([null, { kind: 'group', group: 0, raw: 'todo' }, 'not-installed']);
   });
 
   it('says what is wrong with the registry and with a registered directory', async () => {

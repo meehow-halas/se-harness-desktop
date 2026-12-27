@@ -133,6 +133,8 @@ export const IPC = {
   sehTasksViewing: 'seh-tasks:viewing',
   sehTasksUnwatch: 'seh-tasks:unwatch',
   sehTasksChanged: 'seh-tasks:changed',
+  // A prompt named a key that several seh projects hold (112).
+  sehTasksAmbiguous: 'seh-tasks:ambiguous',
   // Tracker reads of the Tasks pane (101).
   sehTrackerRefresh: 'seh-tracker:refresh',
   sehTrackerClose: 'seh-tracker:close',
@@ -518,7 +520,8 @@ export interface SessionStartDto {
   // Empty or missing: the workspace's directory (or the project's).
   directory?: string | null;
   // Opened from a seh task's action (100): the session is named after the task and counted as one of its sessions.
-  task?: { skill: SehSkill; key: string };
+  // `project`: the seh project of the task in a seh directory (112).
+  task?: { skill: SehSkill; key: string; project?: string };
   cols: number;
   rows: number;
 }

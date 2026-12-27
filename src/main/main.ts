@@ -36,7 +36,7 @@ import { registerFilesIpc } from './files/ipc';
 import { registerSehTasksIpc } from './seh/ipc';
 import { SehChoices } from './seh/sehChoice';
 import { locatePlace } from './seh/sehRegistry';
-import { readSehViewSnapshot } from './seh/sehView';
+import { readSehPrompts } from './seh/sehView';
 import { TrackerSettings } from './seh/trackerConsent';
 import { TrackerRunner } from './seh/trackerRunner';
 import { TrackerService } from './seh/trackerService';
@@ -489,12 +489,13 @@ async function bootstrap(): Promise<void> {
   const sessionTaskLinks = new SessionTaskStore(db);
   const sessionTasks = new SessionTasks({
     links: sessionTaskLinks,
-    // In a seh directory no tracker is read (111).
-    snapshot: async (directory) => {
-      const { sehDir, project } = await locatePlace(directory);
-      if (sehDir === null) return tracker.snapshot(directory);
-      return readSehViewSnapshot(directory, sehDir, { project: (names) => project?.name ?? names[0] ?? null });
-    },
+    snapshot: (directory) => tracker.snapshot(directory),
+    // In a seh directory a prompt is matched against every registered project; no tracker is read (112).
+    seh: readSehPrompts,
+    ambiguous: (sessionId, keys) =>
+      mainWindow?.webContents.send(IPC.sehTasksAmbiguous, { sessionName: sessions.get(sessionId)?.name ?? '', keys }),
+    startsWith: (sessionId, sehDir, project) => sehChoices.startsWith(sessionId, sehDir, project),
+    shownBy: (sessionId, sehDir) => sehChoices.shownBy(sessionId, sehDir),
     names: tileSessions,
     autoName: (sessionId, prompt) => sessions.autoNameFromPrompt(sessionId, prompt),
     directoryOf: (sessionId) => shells.cwdFor({ kind: 'session', id: sessionId }),
@@ -505,12 +506,18 @@ async function bootstrap(): Promise<void> {
     tracker,
     choices: sehChoices,
     rootFor: (scope) => shells.cwdFor(scope),
-    sessionsOf: (root) => sessionTasks.sessionsOf(root),
+    sessionsOf: (...roots) => sessionTasks.sessionsOf(...roots),
+    workspaceOf: (sessionId) => sessions.get(sessionId)?.workspaceId ?? null,
+    namedBy: (sessionId) => sessionTasks.namedBy(sessionId),
     sidebarOrder: () => projects.listProjects().flatMap((p) => projects.listWorkspaces(p.id)).flatMap((w) => sessions.list(w.id)).map((s) => s.id),
     workspacesOf: (scope) => {
-      if (scope.kind === 'session') return [];
-      const listed = scope.kind === 'project' ? projects.listWorkspaces(scope.id) : [projects.getWorkspace(scope.id)].filter((w) => w !== null);
-      return listed.map(({ id, name }) => ({ id, name, directory: shells.cwdFor({ kind: 'workspace', id }) }));
+      const of = (): ReturnType<typeof projects.listWorkspaces> => {
+        if (scope.kind === 'project') return projects.listWorkspaces(scope.id);
+        if (scope.kind === 'workspace') return [projects.getWorkspace(scope.id)].filter((w) => w !== null);
+        const workspace = projects.getWorkspace(sessions.get(scope.id)?.workspaceId ?? '');
+        return workspace ? projects.listWorkspaces(workspace.projectId) : [];
+      };
+      return of().map(({ id, name, projectId }) => ({ id, name, projectId, directory: shells.cwdFor({ kind: 'workspace', id }) }));
     },
     send: (event) => mainWindow?.webContents.send(IPC.sehTasksChanged, event),
   });
@@ -543,7 +550,7 @@ async function bootstrap(): Promise<void> {
       await wake.sendNow(id);
     },
   }, {
-    opened: (id, skill, taskKey) => sessionTasks.opened(id, skill, taskKey),
+    opened: (id, skill, taskKey, project) => sessionTasks.opened(id, skill, taskKey, project),
     insert: async (id, text, wait) => {
       if (!commandInserter) throw new Error('Sessions are not ready');
       return commandInserter.insert(id, text, wait);
@@ -636,6 +643,7 @@ async function bootstrap(): Promise<void> {
     // The pending count is shown by the tiles: every queue change refreshes the session list.
     changed: () => mainWindow?.webContents.send(IPC.sessionsChanged),
     stoppingForRestart: (sessionId) => sessions.isStoppingForRestart(sessionId),
+    started: (childId, callerId, prompt) => sessionTasks.startedBy(childId, callerId, prompt),
   });
   const commands = orchestration;
   // Wake delivery (016): paste into an idle orchestrator with an empty input line; the pattern comes from each adapter file.

@@ -54,6 +54,8 @@ export interface SehTaskDto {
   unreadDepends: string[];
   // Those whose status is the tracker's: they are read beside the task (101).
   trackerDepends: string[];
+  // Done ones whose pull request may not be merged, by a local sign (112); only in a seh directory.
+  unmergedDepends?: string[];
   // The texts of the open changes of a built task (107); empty: none. The actions, the mark and the list come from it.
   changes: string[];
   // Set when the log of such a task was not read, so a change may be open (107).
@@ -121,6 +123,11 @@ export interface SehViewDto {
   project: string | null;
   // Its task directory, from the seh directory.
   taskDir: string;
+  // Its repository (112): absolute, and from the seh directory.
+  projectDir: string;
+  projectPath: string;
+  // With `artifacts`: `.seh/` and the project's file are there and the shared file is not (112).
+  sharedMissing?: boolean;
   registry: { kind: 'empty' | 'invalid'; reason: string; setup: string | null } | null;
   // What is wrong with the config of the shown project; files from the seh directory.
   configErrors: { file: string; reason: string }[];
@@ -189,9 +196,18 @@ export interface SehTaskContextDto {
   sessions: SehTaskSessionDto[];
   // Project view: its workspaces that belong to the same seh project. Workspace view: the workspace. Session view: none.
   // `checkout`, without seh only (109): where a new session would work.
-  workspaces: { id: string; name: string; checkout?: string }[];
+  // `projectId`: in a session view of a seh directory (112), the sidebar project of the workspace.
+  workspaces: { id: string; name: string; checkout?: string; projectId?: string }[];
   // Session view without seh: the checkout of the session that gets the prompt.
   own?: string;
+  // Session view in a seh directory (112): the session was not started in it, and the task it last named.
+  seh?: { elsewhere: boolean; named: { project: string; key: string } | null };
+}
+
+// A prompt of a session named keys that several projects of its seh directory hold (112).
+export interface SehAmbiguousEvent {
+  sessionName: string;
+  keys: { key: string; projects: string[] }[];
 }
 
 export interface SehTasksApi {
@@ -210,6 +226,7 @@ export interface SehTasksApi {
   // The session on screen: a new session in the same seh directory starts with its project.
   viewing(sessionId: string | null): Promise<void>;
   onChanged(listener: (event: SehTasksChangedEvent) => void): () => void;
+  onAmbiguous(listener: (event: SehAmbiguousEvent) => void): () => void;
   // Tracker reads (101). The panel opened or "Refresh tasks": what needs the tracker is read in the background.
   trackerRefresh(scope: ShellScopeDto): Promise<void>;
   // The panel closed: calls not started are dropped.

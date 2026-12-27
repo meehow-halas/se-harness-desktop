@@ -1,7 +1,7 @@
 ---
 id: 112-feature-run-tasks-from-a-seh-directory-with-several-projects
 title: Run tasks from a seh directory with several projects
-status: todo
+status: done
 type: feature
 depends: [108-feature-extract-task-running-and-session-takeover-from-projectsview, 109-feature-task-actions-without-seh-skills, 110-feature-show-tasks-of-a-seh-directory-with-several-projects, 111-feature-tasks-tab-for-the-projects-of-a-seh-directory]
 relates: [016-agent-session-orchestration, 100-feature-run-seh-skills-from-the-tasks-tab, 102-feature-search-seh-tasks-in-the-command-palette, 107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change]

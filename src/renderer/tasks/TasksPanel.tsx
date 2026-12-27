@@ -84,7 +84,7 @@ function viewKeyOf(scopeKey: string, snapshot: SehSnapshotDto | null): string {
 }
 
 // Controls with a focus target of their own when they go away (107), and the list, which keeps focus on its rows.
-const OWN_FOCUS = '.tasks-actions, .tasks-changes, .tasks-changes__log, .tasks-list';
+const OWN_FOCUS = '.tasks-actions, .tasks-changes, .tasks-changes__log, .tasks-list, .tasks-plain';
 const KEPT_FOCUS = ['.tasks-project .select__trigger', '.tasks-list [aria-selected="true"]', '.tasks-toolbar input', '.tasks-panel__state button'];
 
 // When the app takes away the focused control, focus never stays on the body (111).
@@ -163,7 +163,8 @@ export function TasksPanel(props: PanelProps) {
   }, [inSeh, kind, id]);
   useFocusInPanel();
   useFallbackToast(snapshot, switching);
-  useKeptInPanel(snapshot?.state === 'ok' ? (snapshot.plain?.reason ?? 'seh') : null);
+  // A config error hides the line about seh as well (112).
+  useKeptInPanel(snapshot?.state === 'ok' ? (snapshot.configError !== null ? 'config' : (snapshot.plain?.reason ?? 'seh')) : null);
   // A picked task that is gone is said in the body, also when it was the last one (102).
   const picked = useRef<{ scopeKey: string; taskKey: string } | null>(null);
   const scopeKey = shellScopeKey(props.scope);
@@ -204,7 +205,7 @@ export function TasksPanel(props: PanelProps) {
   }
   const problems = problemLines(snapshot, error).length > 0;
   if (!selector && snapshot.tasks.length === 0 && !problems && picked.current?.scopeKey !== scopeKey) {
-    const plain = snapshot.plain === undefined ? null : <PlainNotice plain={snapshot.plain} />;
+    const plain = snapshot.plain === undefined ? null : <PlainNotice plain={snapshot.plain} seh={plainProject(seh)} />;
     return <State text={seh === undefined ? STRINGS.tasks.empty : STRINGS.tasks.sehEmptyProject(seh.taskDir)} plain={plain} note={sehLine(snapshot.sehSkew)} action={STRINGS.tasks.refreshShort} onAction={() => void refresh()} />;
   }
   return <TasksBody key={shellScopeKey(props.scope)} {...props} snapshot={snapshot} />;
@@ -279,6 +280,13 @@ function State({ text, plain = null, note = null, action, onAction, alert = fals
     </div>
   );
 }
+
+function plainProject(seh: Snapshot['seh']): { project: string; sharedMissing?: boolean } | undefined {
+  return seh === undefined || seh.project === null ? undefined : { project: seh.project, sharedMissing: seh.sharedMissing };
+}
+
+// The notices about a task of another project that were announced (112): once for each session and task.
+const saidNamed = new Set<string>();
 
 // The whole selected value, for a trigger that cuts it (111).
 function projectTitle(seh: NonNullable<Snapshot['seh']>): string {
@@ -444,6 +452,35 @@ function TasksBody({
     if (chosen.current === null || tasks.switching || seh?.project !== chosen.current) return;
     setAnnouncement(STRINGS.tasks.sehShowing(chosen.current));
     chosen.current = null;
+  }, [seh?.project, tasks.switching, snapshot]);
+
+  // The session works on a task of a project that is not the shown one (112).
+  const last = context.context?.seh?.named ?? null;
+  const named = session && seh !== undefined && !tasks.switching && last !== null && last.project !== seh.project && seh.projects.some((p) => p.name === last.project) ? last : null;
+  const namedName = named === null ? null : `${named.project}/${named.key}`;
+  useEffect(() => {
+    if (namedName === null || saidNamed.has(`${scope.id}\0${namedName}`)) return;
+    saidNamed.add(`${scope.id}\0${namedName}`);
+    setAnnouncement(STRINGS.tasks.sessionWorksOn(namedName));
+  }, [scope.id, namedName]);
+  // "Show <project>": that project, with the named task selected once its tasks are read.
+  const toShow = useRef<{ project: string; key: string } | null>(null);
+  function showNamed(of: { project: string; key: string }): void {
+    setTasksViewState(`${key}\0${of.project}`, { selected: of.key, search: '', closedInSearch: {} });
+    toShow.current = of;
+    chosen.current = of.project;
+    setAnnouncement('');
+    panelRef.current?.querySelector<HTMLElement>('.tasks-project .select__trigger')?.focus();
+    tasks.choose(of.project);
+  }
+  useEffect(() => {
+    const wanted = toShow.current;
+    if (wanted === null || tasks.switching || seh?.project !== wanted.project) return;
+    const found = snapshot.tasks.find((t) => t.key === wanted.key);
+    toShow.current = null;
+    if (found === undefined) return;
+    patch({ opened: { ...view.opened, [taskGroup(found)]: true } });
+    setFocusId(rowId(found.key));
   }, [seh?.project, tasks.switching, snapshot]);
 
   function select(next: SehTaskDto): void {
@@ -943,10 +980,10 @@ function TasksBody({
             {link(task)}
           </div>
           <TaskActions
-            key={task.key}
+            key={`${viewKey}:${task.key}`}
             task={task}
             configUnreadable={snapshot.configError !== null}
-            promptOnly={seh !== undefined}
+            seh={seh}
             context={context}
             session={session ? { id: scope.id, ended } : null}
             starting={isStarting(snapshot.root, task.key)}
@@ -1028,6 +1065,14 @@ function TasksBody({
           />
         </div>
       ) : null}
+      {named === null ? null : (
+        <div className="tasks-named">
+          <p>{STRINGS.tasks.sessionWorksOn(namedName as string)}</p>
+          <Button type="button" compact onPress={() => showNamed(named)}>
+            {STRINGS.tasks.showProject(named.project)}
+          </Button>
+        </div>
+      )}
       <div className="tasks-toolbar">
         <div className="tasks-toolbar__search" onKeyDownCapture={onSearchKey}>
           <SearchField
@@ -1067,7 +1112,7 @@ function TasksBody({
           </Button>
         ) : null}
       </div>
-      {plain === null || snapshot.configError !== null ? null : <PlainNotice plain={plain} />}
+      {plain === null || snapshot.configError !== null ? null : <PlainNotice plain={plain} seh={plainProject(seh)} />}
       {snapshot.sehSkew === null ? null : <p className="tasks-seh-version">{sehLine(snapshot.sehSkew)}</p>}
       {remote !== null && !allowed && (remote.always || pending !== null) ? (
         <Banner className="tasks-tracker__banner">

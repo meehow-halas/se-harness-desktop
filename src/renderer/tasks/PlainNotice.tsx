@@ -6,23 +6,34 @@ import { useToasts } from '../ui/Toasts';
 
 // Why seh is not used (109): one static line, and after a fresh clone the command that installs it, to copy.
 
-function text(plain: SehPlain): string {
+// The project of a seh directory the line is about (112).
+export interface PlainProject {
+  project: string;
+  sharedMissing?: boolean;
+}
+
+function text(plain: SehPlain, seh: PlainProject | undefined): string {
+  if (seh !== undefined) {
+    if (plain.reason === 'not-installed') return STRINGS.tasks.sehNotInstalled(seh.project);
+    if (plain.reason === 'absent') return STRINGS.tasks.sehAbsent(seh.project);
+    return seh.sharedMissing ? STRINGS.tasks.sehSharedMissing(plain.setup) : STRINGS.tasks.sehNotSetUp(seh.project, plain.setup);
+  }
   if (plain.reason === 'not-installed') return STRINGS.tasks.notInstalled;
   return plain.reason === 'not-set-up' ? STRINGS.tasks.notSetUp(plain.setup) : STRINGS.tasks.absent;
 }
 
-export function PlainNotice({ plain }: { plain: SehPlain }) {
+export function PlainNotice({ plain, seh }: { plain: SehPlain; seh?: PlainProject }) {
   const toasts = useToasts();
   const command = STRINGS.tasks.installCommand;
   const copy = (): void => {
     void window.seh.clipboard.writeText(command).then(
-      () => toasts.show({ text: STRINGS.tasks.installCopied, retry: null }),
+      () => toasts.show({ text: seh === undefined ? STRINGS.tasks.installCopied : STRINGS.tasks.sehInstallCopied, retry: null }),
       () => toasts.add({ text: STRINGS.tasks.installCopyFailed(command), sticky: true, pinned: true, action: { label: STRINGS.tasks.copyInstall, run: copy } }),
     );
   };
   return (
     <div className="tasks-plain">
-      <p>{text(plain)}</p>
+      <p>{text(plain, seh)}</p>
       {plain.reason !== 'not-installed' ? null : (
         <Button type="button" compact title={command} onPress={copy}>
           {STRINGS.tasks.copyInstall}

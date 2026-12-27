@@ -4,13 +4,14 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IpcHandleTarget } from '../../src/main/ipc';
-import { registerSehTasksIpc } from '../../src/main/seh/ipc';
+import { registerSehTasksIpc, type SehTasksIpcDeps } from '../../src/main/seh/ipc';
+import type { TaskRun } from '../../src/renderer/tasks/TaskActions';
 import { TasksPanel } from '../../src/renderer/tasks/TasksPanel';
 import { useSehTaskContext, useSehTasks } from '../../src/renderer/tasks/useSehTasks';
 import { ToastProvider } from '../../src/renderer/ui/Toasts';
 import { IPC, type ShellScopeDto } from '../../src/shared/api';
 import type { SehTasksChangedEvent } from '../../src/shared/sehTasks';
-import { sehDirectory, tempDir, write } from '../main/sehFixtures';
+import { git, sehDirectory, tempDir, write } from '../main/sehFixtures';
 
 // The Tasks tab on a seh directory (111), over the real main-process handlers and real files.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,6 +22,11 @@ let container: HTMLDivElement;
 let notify: () => void;
 let unwatch: () => Promise<unknown>;
 let scopeNo = 0;
+// The session view of 112: its kind, what main knows about the session, and the runs asked for.
+let kind: 'workspace' | 'session' = 'workspace';
+let deps: Partial<SehTasksIpcDeps> = {};
+let runs: TaskRun[] = [];
+const scopeNow = (): ShellScopeDto => ({ kind, id: `w${scopeNo}` });
 
 class NoopObserver {
   observe(): void {}
@@ -35,10 +41,10 @@ function stub(): unknown {
   const listeners = new Set<(event: SehTasksChangedEvent) => void>();
   const main = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
   const ipc: IpcHandleTarget = { handle: (channel, listener) => void main.set(channel, listener) };
-  registerSehTasksIpc(ipc, { rootFor: () => root, sessionsOf: () => [], workspacesOf: () => [], send: (e) => listeners.forEach((l) => l(e)) });
+  registerSehTasksIpc(ipc, { rootFor: () => root, sessionsOf: () => [], workspacesOf: () => [], send: (e) => listeners.forEach((l) => l(e)), ...deps });
   const call = (channel: string) => async (...args: unknown[]) => main.get(channel)?.(undefined, ...args);
-  const scope = { kind: 'workspace', id: `w${scopeNo}` };
-  notify = () => listeners.forEach((l) => l({ scopeKey: `workspace:w${scopeNo}` }));
+  const scope = scopeNow();
+  notify = () => listeners.forEach((l) => l({ scopeKey: `${kind}:w${scopeNo}` }));
   unwatch = () => call(IPC.sehTasksUnwatch)(scope);
   const tasks: Record<string, unknown> = {
     list: call(IPC.sehTasksList),
@@ -58,10 +64,10 @@ function stub(): unknown {
 }
 
 function Host() {
-  const scope: ShellScopeDto = { kind: 'workspace', id: `w${scopeNo}` };
+  const scope = scopeNow();
   const tasks = useSehTasks(scope);
   const context = useSehTaskContext(scope, tasks.snapshot, 0);
-  return createElement(TasksPanel, { scope, name: 'Backend', mode: 'scope', tasks, context, isStarting: () => false, onRun: () => undefined, onOpenSession: () => undefined });
+  return createElement(TasksPanel, { scope, name: 'Backend', mode: kind === 'session' ? 'session' : 'scope', tasks, context, isStarting: () => false, onRun: (_snapshot: unknown, run: TaskRun) => void runs.push(run), onOpenSession: () => undefined });
 }
 
 const tick = (): Promise<void> => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
@@ -97,6 +103,9 @@ async function choose(name: string, expected: () => boolean): Promise<void> {
 
 beforeEach(() => {
   scopeNo += 1;
+  kind = 'workspace';
+  deps = {};
+  runs = [];
   root = tempDir();
   sehDirectory(root, true);
   write(root, 'harness.config.json', { agents: {} });
@@ -225,7 +234,7 @@ describe('the seh project selector', () => {
     expect(container.querySelector('button')?.textContent).toBe('Retry');
   });
 
-  it('shows a task with an open change with its mark, the changes and no action or explanation', async () => {
+  it('shows a task with an open change with its mark, the changes and the actions that build it', async () => {
     write(root, 'projects/app/docs/feature-log/001-a.log.md', '| date | agent | action | note |\n|---|---|---|---|\n| 2026-12-01 | implementer | implemented | done |\n| 2026-12-02 | architect | spec change | spec change: wider |\n');
     await open(() => container.querySelector('.tasks-row') !== null);
     press(container.querySelector('.tasks-row') as Element);
@@ -233,6 +242,155 @@ describe('the seh project selector', () => {
     expect([...container.querySelectorAll('.tasks-row .chip')].map((c) => c.textContent)).toContain('changed');
     expect(container.textContent).toContain('Changes to build');
     expect(container.textContent).toContain('Show log');
-    for (const absent of ['Run it', 'Do it', 'Check it', 'Copy install command']) expect(container.textContent).not.toContain(absent);
+    expect([...container.querySelectorAll('.tasks-actions .split-button__main')].map((b) => b.textContent)).toEqual(['Run it', 'Do it']);
+  });
+});
+
+describe('task actions of a seh directory (112)', () => {
+  const button = (label: string): HTMLButtonElement | undefined =>
+    [...document.querySelectorAll<HTMLButtonElement>('button, [role="menuitem"]')].find((b) => b.textContent?.trim().startsWith(label));
+
+  const select = async (): Promise<void> => {
+    // Main is stubbed again: the test has set what it answers by now.
+    (window as unknown as { seh: unknown }).seh = stub();
+    await open(() => rows().length > 0);
+    press(container.querySelector('.tasks-row') as Element);
+  };
+
+  it('offers a new session when this one was started elsewhere, in the chosen workspace', async () => {
+    kind = 'session';
+    deps = {
+      rootFor: () => `${root}/app`,
+      workspaceOf: () => 'w1',
+      workspacesOf: () => [{ id: 'w1', name: 'Backend', directory: root, projectId: 'p1' }],
+    };
+    // seh installed: its commands need a session started in the seh directory.
+    fs.mkdirSync(`${root}/.seh`);
+    write(root, 'harness.config.json', { agents: { statuses: { todo: 'todo', done: 'done' } } });
+    task('app', '001-a', 'App task', 'todo');
+    await select();
+    await until(() => button('Run in new session') !== undefined && text().includes('seh works only in a session started in'));
+    expect(button('Run it')?.getAttribute('aria-disabled')).toBe('true');
+    press(button('Run in new session') as Element);
+    await until(() => document.querySelector('[role="menuitem"]') !== null);
+    press(document.querySelector('[role="menuitem"]') as Element);
+    expect(runs.map((r) => [r.task.key, r.skill, r.workspaceId, r.projectId])).toEqual([['001-a', 'runit', 'w1', 'p1']]);
+  });
+
+  it('says which project the session works on, and shows it', async () => {
+    kind = 'session';
+    deps = { rootFor: () => root, namedBy: () => ({ sehDir: root, project: 'web', key: '002-w' }) };
+    (window as unknown as { seh: unknown }).seh = stub();
+    await open(() => text().includes('This session works on web/002-w.'));
+    expect(rows()).toEqual(['001-a App task']);
+    press(button('Show web') as Element);
+    await until(() => rows().includes('002-w Web task') && !text().includes('This session works on'));
+    expect(container.querySelector('.tasks-list [aria-selected="true"]')?.textContent).toContain('002-w');
+  });
+
+  it('disables every action of a project whose directory is gone', async () => {
+    fs.rmSync(`${root}/app`, { recursive: true, force: true });
+    task('app', '001-a', 'App task', 'todo');
+    await select();
+    await until(() => button('Run it') !== undefined);
+    expect([button('Run it')?.getAttribute('aria-disabled'), button('Do it')?.getAttribute('aria-disabled')]).toEqual(['true', 'true']);
+  });
+
+  const installed = (): void => {
+    fs.mkdirSync(`${root}/.seh`);
+    write(root, 'harness.config.json', { agents: { baseBranch: 'main', statuses: { todo: 'todo', done: 'done' } } });
+  };
+  const described = (of: HTMLElement | undefined): string =>
+    (of?.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+  const inSession = (workspaces: { id: string; name: string; directory: string }[]): void => {
+    kind = 'session';
+    installed();
+    deps = { rootFor: () => `${root}/app`, workspaceOf: () => 'w1', workspacesOf: () => workspaces.map((w) => ({ ...w, projectId: 'p1' })) };
+    task('app', '001-a', 'App task', 'todo');
+  };
+  const shown = async (label: string): Promise<void> => {
+    await select();
+    await until(() => button(label) !== undefined);
+  };
+
+  it('ties the directory problem to the buttons as their description', async () => {
+    installed();
+    fs.rmSync(`${root}/web`, { recursive: true, force: true });
+    task('app', '001-a', 'App task', 'todo');
+    await shown('Run it');
+    expect(described(button('Run it'))).toContain('web: Directory not found');
+  });
+
+  it('says that no workspace belongs to the seh directory', async () => {
+    inSession([{ id: 'w1', name: 'Out', directory: '/' }]);
+    await shown('Run in new session');
+    expect(button('Run in new session')?.getAttribute('aria-disabled')).toBe('true');
+    expect(text()).toContain('No workspace belongs to this seh directory');
+  });
+
+  it('moves focus to the first action when "Run in new session" goes away, without changing the selected task', async () => {
+    inSession([{ id: 'w1', name: 'Backend', directory: root }]);
+    await shown('Run in new session');
+    act(() => button('Run in new session')?.focus());
+    // A dependency that is not done: it disables both actions, so there is nothing left to offer.
+    task('app', '002-b', 'Other', 'todo');
+    write(root, 'projects/app/docs/features/001-a.feature.md', '---\ntitle: App task\nstatus: todo\ndepends: [002-b]\n---\n');
+    act(() => notify());
+    await until(() => button('Run in new session') === undefined);
+    await until(() => (document.activeElement?.textContent ?? '').startsWith('Run it'));
+    expect(container.querySelector('.tasks-list [aria-selected="true"]')?.textContent).toContain('001-a');
+  });
+
+  it('moves focus to the selected row when the install command goes away', async () => {
+    task('app', '001-a', 'App task', 'todo');
+    await select();
+    await until(() => button('Copy install command') !== undefined);
+    act(() => button('Copy install command')?.focus());
+    installed();
+    act(() => notify());
+    await until(() => button('Copy install command') === undefined);
+    await until(() => document.activeElement?.closest('.tasks-list') !== null && document.activeElement !== document.body);
+    expect(document.activeElement?.textContent).toContain('001-a');
+  });
+
+  it('names a dependency of another project, and says that its merge was not checked', async () => {
+    installed();
+    const web = `${root}/web`;
+    write(root, 'projects/web/harness.config.project.json', { agents: { baseBranch: 'main' } });
+    write(root, 'projects/app/docs/features/002-d.feature.md', '---\ntitle: Waits\nstatus: todo\ndepends: [web/001-x, web/002-w]\n---\n');
+    task('web', '001-x', 'Done there', 'done');
+    git(web, 'checkout', '-q', '-b', '001-x');
+    git(web, 'commit', '-q', '--allow-empty', '-m', 'work');
+    git(web, 'checkout', '-q', 'main');
+    deps = { workspacesOf: () => [{ id: 'w1', name: 'Backend', directory: root }] };
+    await select();
+    await until(() => text().includes('Needs web/002-w to be done') && text().includes('Merge not checked: web/001-x'));
+    expect(text()).toContain('Needs web/002-w to be done');
+    expect(text()).not.toContain('Merge not checked: web/001-x, web/002-w');
+  });
+
+  it('moves focus to the selected row when a config error hides the install command', async () => {
+    task('app', '001-a', 'App task', 'todo');
+    await select();
+    await until(() => button('Copy install command') !== undefined);
+    act(() => button('Copy install command')?.focus());
+    write(root, 'harness.config.local.json', '{');
+    act(() => notify());
+    await until(() => button('Copy install command') === undefined);
+    await until(() => document.activeElement?.closest('.tasks-list') !== null && document.activeElement !== document.body);
+  });
+
+  it('moves focus to the project select when the notice about another project goes by itself', async () => {
+    kind = 'session';
+    let named = { sehDir: root, project: 'web', key: '002-w' };
+    deps = { rootFor: () => root, namedBy: () => named };
+    await select();
+    await until(() => button('Show web') !== undefined);
+    act(() => button('Show web')?.focus());
+    named = { sehDir: root, project: 'app', key: '001-a' };
+    task('app', '003-c', 'New', 'todo');
+    act(() => notify());
+    await until(() => button('Show web') === undefined);
+    await until(() => document.activeElement === trigger());
   });
 });

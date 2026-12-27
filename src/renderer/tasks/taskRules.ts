@@ -12,7 +12,7 @@ const DONE_STEP = 4;
 const STEP_SKILLS: readonly (readonly SehSkill[])[] = [['runit', 'doit'], ['runit', 'doit'], ['checkit'], ['checkit']];
 
 // In the order their lines are shown; an action has only the first that applies.
-const REASON_ORDER = ['ended', 'workspace', 'depends', 'design', 'prompt', 'starting'] as const;
+const REASON_ORDER = ['ended', 'directory', 'workspace', 'depends', 'design', 'prompt', 'starting', 'elsewhere'] as const;
 export interface DisabledReason {
   kind: (typeof REASON_ORDER)[number];
   text: string;
@@ -33,6 +33,10 @@ export interface ActionPlace {
   starting: boolean;
   // seh is not present (109): the actions insert a plain prompt, so only what the files themselves say gates them.
   plain?: boolean;
+  // A seh directory (112): a registered directory that cannot be used.
+  directoryProblem?: string | null;
+  // Session view of a seh directory: its name, when the session was not started in it.
+  startedElsewhere?: string | null;
 }
 
 // A prompt kept in the tracker counts unless it was read and is empty (101); without seh nothing reads it (109).
@@ -84,12 +88,15 @@ export function taskActions(task: SehTaskDto, configUnreadable: boolean, place: 
   const skills = task.status.kind === 'group' && !unwritten && !runOnly(task) ? STEP_SKILLS[task.changes.length > 0 ? 0 : task.status.group] : (['runit'] as const);
   const reasonFor = (skill: SehSkill): DisabledReason | null => {
     if (place.ended) return { kind: 'ended', text: STRINGS.tasks.sessionEnded };
+    if (place.directoryProblem != null) return { kind: 'directory', text: place.directoryProblem };
     if (place.noWorkspace !== null) return { kind: 'workspace', text: place.noWorkspace };
     if (skill !== 'checkit' && task.unmetDepends.length > 0) return { kind: 'depends', text: STRINGS.tasks.needsDone(task.unmetDepends) };
     if (!plain && skill === 'doit' && task.needsDesign) return { kind: 'design', text: STRINGS.tasks.needsDesign };
     const prompt = !plain && skill === 'doit' ? noPrompt(task) : null;
     if (prompt !== null) return prompt;
-    return place.starting ? { kind: 'starting', text: STRINGS.tasks.startingSession } : null;
+    if (place.starting) return { kind: 'starting', text: STRINGS.tasks.startingSession };
+    // A plain prompt needs no skill, so it works wherever the session runs.
+    return !plain && place.startedElsewhere != null ? { kind: 'elsewhere', text: STRINGS.tasks.startedElsewhere(place.startedElsewhere) } : null;
   };
   return { actions: skills.map((skill) => ({ skill, label: STRINGS.tasks.actions[skill], reason: reasonFor(skill) })), none: null };
 }

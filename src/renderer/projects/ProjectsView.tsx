@@ -1965,6 +1965,13 @@ export function ProjectsView() {
       }),
     [],
   );
+  // A prompt named a task key that several seh projects hold (112): the message stays until it is closed.
+  useEffect(
+    () => window.seh.tasks.onAmbiguous((event) => void toasts.add({ text: STRINGS.tasks.ambiguousKey(event.sessionName, event.keys), sticky: true, pinned: true })),
+    // The toast API is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   // A session ended or was lost in main (exit, reconciliation): reload the lists so its tile and open view update.
   useEffect(() => window.seh.sessions.onChanged(() => setSessionsReload((n) => n + 1)), []);
   // Sessions archived to make room for a new one (045): a toast names the workspace; "Show archive" opens the Archive tab.
@@ -2462,7 +2469,11 @@ export function ProjectsView() {
     onRevealed: () => setTaskReveal(null),
     context: sehContext,
     isStarting: taskRunner.isStarting,
-    onRun: (snapshot: Extract<SehSnapshotDto, { state: 'ok' }>, run: TaskRun) => void taskRunner.runTask(snapshot.root, snapshot.prefix, run, snapshot.plain === undefined ? undefined : snapshot),
+    onRun: (snapshot: Extract<SehSnapshotDto, { state: 'ok' }>, run: TaskRun) => {
+      const { seh } = snapshot;
+      const of = seh === undefined || seh.project === null ? undefined : { dir: seh.dir, projectDir: seh.projectDir, project: seh.project };
+      void taskRunner.runTask(snapshot.root, snapshot.prefix, run, snapshot.plain === undefined ? undefined : snapshot, of);
+    },
     onOpenSession: (target: SehTaskSessionDto) => void openTaskSession(target),
   };
 

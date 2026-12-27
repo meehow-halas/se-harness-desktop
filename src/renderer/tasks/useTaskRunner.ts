@@ -33,13 +33,18 @@ interface Inserted {
 
 type Snapshot = Extract<SehSnapshotDto, { state: 'ok' }>;
 
+// The seh directory and project of the task (112).
+export type TaskSeh = Pick<NonNullable<Snapshot['seh']>, 'dir' | 'projectDir'> & { project: string };
+
 // The plain prompt for a session: its paths are those the session's harness can open.
-async function plainText(snapshot: Snapshot, task: SehTaskDto, skill: SehSkill, mode: TaskMode, sessionId: string): Promise<string> {
-  const files = promptFiles(snapshot.root, task);
-  const absolute = [files.spec, ...(files.prompt === null ? [] : [files.prompt]), ...(files.log === null ? [] : [files.log])];
+async function plainText(snapshot: Snapshot, task: SehTaskDto, skill: SehSkill, mode: TaskMode, sessionId: string, seh?: TaskSeh): Promise<string> {
+  const files = promptFiles(snapshot.root, task, seh !== undefined && seh.projectDir !== snapshot.root);
+  // In a seh directory the task files and the code are in different places, so the code directory is always named (112).
+  const codeDir = task.worktree?.dir ?? seh?.projectDir ?? null;
+  const absolute = [files.spec, ...(files.prompt === null ? [] : [files.prompt]), ...(files.log === null ? [] : [files.log]), ...(seh === undefined || codeDir === null ? [] : [codeDir])];
   const [spec, ...rest] = await window.seh.sessions.promptPaths(sessionId, absolute).catch(() => absolute);
   return plainPrompt({
-    key: task.key,
+    key: seh === undefined ? task.key : `${seh.project}/${task.key}`,
     skill,
     mode,
     statuses: snapshot.groups,
@@ -47,7 +52,7 @@ async function plainText(snapshot: Snapshot, task: SehTaskDto, skill: SehSkill, 
     hasSpec: task.docs.spec.state !== 'missing',
     prompt: files.prompt === null ? null : (rest.shift() ?? null),
     log: files.log === null ? null : (rest.shift() ?? null),
-    workIn: task.worktree?.dir ?? null,
+    workIn: seh === undefined ? codeDir : (rest.shift() ?? null),
     changes: task.changes,
   });
 }
@@ -95,9 +100,9 @@ export function useTaskRunner(view: TaskRunnerView) {
   }
 
   // The new session of a task action: started as "+" does, but a harness that cannot start is a message, not the dialog.
-  async function startForTask(workspaceId: string, task: { skill: SehSkill; key: string }): Promise<SessionDto | null> {
+  async function startForTask(workspaceId: string, task: { skill: SehSkill; key: string; project?: string }, listed: string | null, directory?: string): Promise<SessionDto | null> {
     const known = view.knownWorkspaces().find((w) => w.id === workspaceId);
-    const projectId = view.listProjectId;
+    const projectId = listed ?? view.listProjectId;
     const ws = known ?? (projectId === null ? undefined : (await window.seh.projects.listWorkspaces(projectId).catch(() => [])).find((w) => w.id === workspaceId));
     if (ws === undefined) {
       toasts.show({ text: STRINGS.sessionNotStarted(STRINGS.tasks.workspaceGone), retry: null, sticky: true });
@@ -108,17 +113,18 @@ export function useTaskRunner(view: TaskRunnerView) {
       view.showStartFailure(ws, ws.directoryMissing ? STRINGS.directoryMissing : STRINGS.tasks.harnessMissing(view.profileName(ws.harnessProfileId)));
       return null;
     }
-    return view.startAndShow(ws, { ...plan.input, task });
+    // In a seh directory a task's session starts there, whatever directory its workspace has (112).
+    return view.startAndShow(ws, { ...plan.input, task, ...(directory === undefined ? {} : { directory }) });
   }
 
   // A task action (100): into the open session, or into a new one in the chosen workspace.
   // `plain`: the snapshot of a project without seh (109).
-  async function runTask(sehRoot: string, prefix: string, { task, skill, mode, workspaceId }: TaskRun, plain?: Snapshot): Promise<void> {
+  async function runTask(sehRoot: string, prefix: string, { task, skill, mode, workspaceId, projectId }: TaskRun, plain?: Snapshot, seh?: TaskSeh): Promise<void> {
     // The one place where a command or a plain prompt is chosen (109).
     const textFor = async (sessionId: string): Promise<Inserted> =>
       plain === undefined
-        ? { text: commandText(prefix, skill, task.key, mode), taskKey: null }
-        : { text: await plainText(plain, task, skill, mode, sessionId), taskKey: task.key };
+        ? { text: commandText(prefix, skill, seh === undefined ? task.key : `${seh.project}/${task.key}`, mode), taskKey: null }
+        : { text: await plainText(plain, task, skill, mode, sessionId, seh), taskKey: seh === undefined ? task.key : `${seh.project}/${task.key}` };
     if (workspaceId === null) {
       if (view.openSessionId !== null) await insertTaskCommand(view.openSessionId, await textFor(view.openSessionId), false);
       return;
@@ -128,7 +134,7 @@ export function useTaskRunner(view: TaskRunnerView) {
     startingTasksRef.current.add(key);
     setStartingTasks([...startingTasksRef.current]);
     try {
-      const session = await startForTask(workspaceId, { skill, key: task.key });
+      const session = await startForTask(workspaceId, { skill, key: task.key, ...(seh === undefined ? {} : { project: seh.project }) }, projectId ?? null, seh?.dir);
       if (session !== null) await insertTaskCommand(session.id, await textFor(session.id), true);
     } finally {
       startingTasksRef.current.delete(key);

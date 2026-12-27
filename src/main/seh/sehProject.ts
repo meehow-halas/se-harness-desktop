@@ -279,8 +279,24 @@ export function isTaskKey(task: SehTaskDto, name: string): boolean {
   return task.key === name || task.tracker?.key === name;
 }
 
+export type DependencyState = 'done' | 'unmet' | 'unread';
+
+// A done dependency of a task in a seh directory (112): its project and basename.
+export interface MetDependency {
+  name: string;
+  project: string;
+  key: string;
+}
+
+// How the tasks of a registered project name and read their dependencies (112).
+export interface Qualify {
+  project: string;
+  // A task of another project; `key`: its basename when found.
+  other(project: string, key: string): Promise<{ state: DependencyState; key: string }>;
+}
+
 // A dependency blocks only when its status is readable: unknown entries and statuses kept elsewhere do not.
-function localState(dependency: SehTaskDto | undefined): 'done' | 'unmet' | 'unread' {
+export function localState(dependency: SehTaskDto | undefined): DependencyState {
   if (dependency === undefined) return 'unread';
   if (dependency.archived) return 'done';
   const { status } = dependency;
@@ -353,11 +369,16 @@ export interface TaskPlace {
   // Without seh (109).
   plain: boolean;
   source: TrackerSource;
+  // A seh directory (112).
+  qualify?: Qualify;
 }
 
 // The tasks of one project.
-export async function readTasks(place: TaskPlace): Promise<{ tasks: SehTaskDto[]; folderErrors: { path: string; reason: string }[]; unreadable: boolean }> {
-  const { directory, viewDir, root, config, apart, plain, source } = place;
+export async function readTasks(
+  place: TaskPlace,
+): Promise<{ tasks: SehTaskDto[]; folderErrors: { path: string; reason: string }[]; unreadable: boolean; met: Map<SehTaskDto, MetDependency[]> }> {
+  const { directory, viewDir, root, config, apart, plain, source, qualify } = place;
+  const met = new Map<SehTaskDto, MetDependency[]>();
   const folderErrors: { path: string; reason: string }[] = [];
   const own = await readFiles(root, folderErrors);
   const trees = new Map<string, { worktree: SehWorktree; files: Files | null }>();
@@ -492,21 +513,35 @@ export async function readTasks(place: TaskPlace): Promise<{ tasks: SehTaskDto[]
   }
   for (const [task, entries] of depends) {
     for (const entry of entries) {
-      const found = tasks.find((t) => isTaskKey(t, entry));
-      const key = found === undefined ? (tracker?.key.test(entry) ? entry : null) : heldThere.has(found) && !found.archived ? (found.tracker?.key ?? null) : null;
-      let state = localState(found);
-      if (key !== null) {
-        task.trackerDepends.push(key);
-        const status = source.read(key).content?.status ?? '';
-        state = status === '' || !tracker?.blocker ? 'unread' : status === tracker.blocker ? 'done' : 'unmet';
+      // In a seh directory `<project>/<key>` is split at the first `/`; an entry without a project is in the task's own.
+      const slash = qualify === undefined ? -1 : entry.indexOf('/');
+      // '' outside a seh directory, where it is not used.
+      const project = slash < 0 ? (qualify?.project ?? '') : entry.slice(0, slash);
+      const local = slash < 0 ? entry : entry.slice(slash + 1);
+      const name = qualify === undefined ? entry : `${project}/${local}`;
+      let state: DependencyState;
+      let basename = local;
+      if (qualify !== undefined && project !== qualify.project) {
+        ({ state, key: basename } = await qualify.other(project, local));
+      } else {
+        const found = tasks.find((t) => isTaskKey(t, local));
+        const key = found === undefined ? (tracker?.key.test(local) ? local : null) : heldThere.has(found) && !found.archived ? (found.tracker?.key ?? null) : null;
+        state = localState(found);
+        basename = found?.key ?? local;
+        if (key !== null) {
+          task.trackerDepends.push(key);
+          const status = source.read(key).content?.status ?? '';
+          state = status === '' || !tracker?.blocker ? 'unread' : status === tracker.blocker ? 'done' : 'unmet';
+        }
       }
-      if (state === 'unmet') task.unmetDepends.push(entry);
-      else if (state === 'unread') task.unreadDepends.push(entry);
+      if (state === 'unmet') task.unmetDepends.push(name);
+      else if (state === 'unread') task.unreadDepends.push(name);
+      else if (qualify !== undefined) met.set(task, [...(met.get(task) ?? []), { name, project, key: basename }]);
     }
   }
   tasks.sort((a, b) => b.key.localeCompare(a.key, 'en', { numeric: true }));
 
-  return { tasks, folderErrors, unreadable: own.readable === 0 };
+  return { tasks, folderErrors, unreadable: own.readable === 0, met };
 }
 
 export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourceOf): Promise<SehSnapshotDto> {
@@ -529,7 +564,7 @@ export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourc
     }
     // Without seh, a step the config does not name has the seh default (109).
     if (config !== null && !present) config = { ...config, groups: config.groups.map((name, i) => name || STEPS[i]) };
-  } else config = { groups: [...STEPS], prefix: '', baseBranch: '', designer: false, tracker: null };
+  } else config = { groups: [...STEPS], prefix: '', baseBranch: '', designer: false, tracker: null, git: { worktree: true, commit: true, push: true, pr: true } };
   const plain: SehPlain | null = present
     ? null
     : { reason: hasConfig ? 'not-installed' : home !== null ? 'not-set-up' : 'absent', setup: await setupCommand(config?.prefix ?? '', home) };

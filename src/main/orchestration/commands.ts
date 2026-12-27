@@ -48,6 +48,8 @@ export interface OrchestrationPorts {
   maxChildren(): number;
   // The working directory a session starts in (its own, else its workspace's, else its project's).
   directoryOf(session: Session): string | null;
+  // A child was started with this prompt (112); absent: nothing follows from it.
+  started?(childId: string, callerId: string, prompt: string): Promise<void>;
   // True when the folder holds the app's Cursor hook entries (010). A Cursor child without them starts with Status off.
   cursorHooksInstalled(directory: string): boolean;
   // The wake queue of an orchestrator changed (the window shows the pending count again).
@@ -232,6 +234,8 @@ export class OrchestrationCommands {
     });
     // Linked after the start: a failed link leaves a running child that is not counted against the limit (known gap).
     this.ports.links.link(child.id, callerId, templated ? null : request.prompt);
+    // The child runs already: a project that could not be told is not a failed start.
+    await this.ports.started?.(child.id, callerId, request.prompt ?? '').catch((err: unknown) => console.warn(`Could not set the seh project of ${child.id}:`, err));
     if (!statusOff) return { id: child.id, name: child.name };
     return {
       id: child.id,

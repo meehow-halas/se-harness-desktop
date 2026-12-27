@@ -450,6 +450,29 @@ export const STRINGS = {
     removedFromList: (key: string): string => `${key} removed from the list`,
     undo: 'Undo',
     couldNotCheck: (keys: readonly string[]): string => `Couldn't check ${fewNames(keys)}`,
+    // A seh directory (112).
+    mergeNotChecked: (keys: readonly string[]): string => `Merge not checked: ${fewNames(keys)}`,
+    sehDirectoryProblem: (path: string, why: 'missing' | 'not-repo', more: number): string =>
+      `${path}: ${why === 'missing' ? 'Directory not found' : 'Not a git repository'}${more === 0 ? '' : ` … and ${more} more directory ${more === 1 ? 'problem' : 'problems'}`}`,
+    startedElsewhere: (directory: string): string => `seh works only in a session started in ${directory}.`,
+    runInNewSession: 'Run in new session',
+    noWorkspaceSeh: 'No workspace belongs to this seh directory',
+    workspacesUnreadSeh: "Can't read the workspaces of this seh directory",
+    sehNotInstalled: (project: string): string => `seh is set up for ${project} but not installed in the seh directory: actions insert a plain prompt.`,
+    sehInstallCopied: 'Install command copied. Run it in the seh directory.',
+    sehNotSetUp: (project: string, command: string | null): string =>
+      `seh is installed but not set up for ${project}: actions insert a plain prompt. To set it up, ${command === null ? 'run the seh setup skill' : `run ${command}`} in a harness in the seh directory.`,
+    sehSharedMissing: (command: string | null): string =>
+      `seh is installed but not set up in the seh directory: actions insert a plain prompt. To set it up, ${command === null ? 'run the seh setup skill' : `run ${command}`} in a harness there.`,
+    sehAbsent: (project: string): string => `No seh for ${project}: actions insert a plain prompt.`,
+    sessionWorksOn: (task: string): string => `This session works on ${task}.`,
+    showProject: (name: string): string => `Show ${name}`,
+    ambiguousKey: (session: string, keys: readonly { key: string; projects: readonly string[] }[]): string => {
+      const said = keys.map((k) => `${k.key} is in ${k.projects.slice(0, -1).join(', ')} and ${k.projects[k.projects.length - 1]}.`).join(' ');
+      const [first] = keys;
+      const form = keys.length === 1 && first.projects.length === 2 ? `${first.projects[0]}/${first.key} or ${first.projects[1]}/${first.key}` : '<project>/<key>';
+      return `${said} Session "${session}" was not linked to ${keys.length === 1 ? 'it' : 'them'}. Write ${form}.`;
+    },
     failures: {
       consent: (tracker: string): string => `Reading from ${tracker} is not allowed`,
       credentials: (tracker: string): string => `No ${tracker} credentials`,

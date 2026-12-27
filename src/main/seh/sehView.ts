@@ -3,9 +3,11 @@ import path from 'node:path';
 import type { SehCountDto, SehSnapshotDto, SehViewDto } from '../../shared/sehTasks';
 import { readProjectConfig } from './sehComposed';
 import { STEPS, str } from './sehConfigValues';
-import { isObject, readJsonFile } from './sehDirectory';
-import { NO_SOURCE, readFiles, readSehRepo, readTasks, setupCommand, specStatus, isArchivedDone, TASK_KINDS, type Files, type TaskFile } from './sehProject';
-import { readRegistry, type SehEntry, type SehRegistry } from './sehRegistry';
+import { exists, isObject, readJsonFile } from './sehDirectory';
+import { runGit } from '../changes/gitChanges';
+import { isArchivedDone, isTaskKey, localState, NO_SOURCE, readFiles, readSehRepo, readTasks, setupCommand, specStatus, TASK_KINDS, type DependencyState, type Files, type TaskFile, type TaskPlace } from './sehProject';
+import { locatePlace, readRegistry, type SehEntry, type SehRegistry } from './sehRegistry';
+import type { SehPrompts } from './sessionTasks';
 import { refusalNote, sehSkew } from './sehVersion';
 
 // The Tasks of a seh directory (111): one registered project at a time, with a light count of each. Read-only; no
@@ -75,13 +77,77 @@ export interface SehViewOptions {
   count?(name: string): Promise<SehCountDto | null>;
 }
 
+// The tasks of one registered project with its composed config, without its dependencies across projects.
+async function readEntry(sehDir: string, registry: SehRegistry, entry: SehEntry, directory: string, qualify?: TaskPlace['qualify']) {
+  const project = await readProjectConfig(sehDir, entry);
+  // An unreadable config gives no status strings: one flat list.
+  const used = project.errors.length > 0 ? null : project.config;
+  const worktrees = await worktreesOf(registry, entry);
+  const read = await readTasks({
+    directory,
+    viewDir: await realpath(directory).catch(() => directory),
+    root: entry.taskDir,
+    config: used,
+    worktrees,
+    apart: registry.artifacts,
+    plain: project.plain !== null,
+    source: NO_SOURCE,
+    qualify,
+  });
+  return { ...project, used, worktrees, read };
+}
+
+type EntryReading = Awaited<ReturnType<typeof readEntry>>;
+
+// Other projects, each read once, for the dependencies that name them (112).
+function readerOfOthers(sehDir: string, registry: SehRegistry, directory: string) {
+  const readings = new Map<string, Promise<EntryReading | null>>();
+  return (name: string): Promise<EntryReading | null> => {
+    const known = readings.get(name);
+    if (known !== undefined) return known;
+    const entry = registry.entries.find((e) => e.name === name);
+    const reading = entry === undefined || gone(registry, entry) ? Promise.resolve(null) : readEntry(sehDir, registry, entry, directory);
+    readings.set(name, reading);
+    return reading;
+  };
+}
+
+// The local sign that a done dependency may not be merged (112): its task branch still holds commits that the local base
+// branch does not. Local refs only; nothing is said when it cannot be told or when git or `pr` is off in its project.
+async function mergeMayBeMissing(entry: SehEntry, config: { baseBranch: string; git: Record<string, boolean> }, key: string): Promise<boolean> {
+  if (config.baseBranch === '' || Object.values(config.git).some((on) => !on)) return false;
+  const listed = await runGit(entry.dir, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
+  if (!listed.ok) return false;
+  // The task's branch is its basename, or `<basename>-N` when an earlier one was closed.
+  const branches = listed.stdout.split('\n').filter((b) => b === key || (b.startsWith(`${key}-`) && /^\d+$/.test(b.slice(key.length + 1))));
+  for (const branch of branches) {
+    const ahead = await runGit(entry.dir, ['rev-list', '--count', `refs/heads/${config.baseBranch}..refs/heads/${branch}`]);
+    if (ahead.ok && Number(ahead.stdout.trim()) > 0) return true;
+  }
+  return false;
+}
+
+// Every registered project of the seh directory that holds `directory`, to match a prompt against (112).
+export async function readSehPrompts(directory: string): Promise<SehPrompts | null> {
+  const { sehDir } = await locatePlace(directory);
+  if (sehDir === null) return null;
+  const registry = await readRegistry(sehDir);
+  const projects = await Promise.all(
+    registry.entries.map(async (entry) => {
+      const reading = gone(registry, entry) ? null : await readEntry(sehDir, registry, entry, directory);
+      return { name: entry.name, prefix: reading?.config.prefix ?? '', plain: reading?.plain ?? null, root: entry.taskDir, dir: entry.dir, tasks: reading?.read.tasks ?? [] };
+    }),
+  );
+  return { sehDir, projects };
+}
+
 export async function readSehViewSnapshot(directory: string, sehDir: string, options: SehViewOptions): Promise<Snapshot> {
   const registry = await readRegistry(sehDir);
   const skew = await sehSkew(sehDir);
   const names = registry.entries.map((e) => e.name);
   const name = registry.problem === null ? options.project(names) : null;
   const entry = registry.entries.find((e) => e.name === name);
-  const view: SehViewDto = { dir: sehDir, projects: [], project: null, taskDir: '', registry: null, configErrors: [], directoryErrors: [] };
+  const view: SehViewDto = { dir: sehDir, projects: [], project: null, taskDir: '', projectDir: '', projectPath: '', registry: null, configErrors: [], directoryErrors: [] };
   const empty: Snapshot = { state: 'ok', root: sehDir, prefix: '', groups: [], tasks: [], configError: null, folderErrors: [], tracker: null, sehSkew: skew, unreadable: false, seh: view };
   if (entry === undefined) {
     const kind = registry.problem === null ? 'empty' : 'invalid';
@@ -91,6 +157,8 @@ export async function readSehViewSnapshot(directory: string, sehDir: string, opt
   const relative = (file: string): string => path.relative(sehDir, file) || '.';
   view.project = entry.name;
   view.taskDir = relative(entry.taskDir);
+  view.projectDir = entry.dir;
+  view.projectPath = relative(entry.dir);
   view.projects = await Promise.all(names.map(async (n) => ({ name: n, count: options.count ? await options.count(n) : null })));
   view.directoryErrors = registry.entries.flatMap((e) => {
     const why = problemOf(registry, e);
@@ -98,28 +166,40 @@ export async function readSehViewSnapshot(directory: string, sehDir: string, opt
   });
   if (gone(registry, entry)) return { ...empty, root: entry.taskDir, unreadable: true };
 
-  const { config, errors } = await readProjectConfig(sehDir, entry);
-  view.configErrors = errors.map((e) => ({ file: relative(e.file), reason: sentence(e.reason) }));
-  // An unreadable config gives no status strings: one flat list.
-  const used = errors.length > 0 ? null : config;
-  const read = await readTasks({
-    directory,
-    viewDir: await realpath(directory).catch(() => directory),
-    root: entry.taskDir,
-    config: used,
-    worktrees: await worktreesOf(registry, entry),
-    apart: registry.artifacts,
-    plain: false,
-    source: NO_SOURCE,
+  const others = readerOfOthers(sehDir, registry, directory);
+  const project = await readEntry(sehDir, registry, entry, directory, {
+    project: entry.name,
+    other: async (name, key): Promise<{ state: DependencyState; key: string }> => {
+      const other = await others(name);
+      // A status that cannot be read, also that of an unknown project, disables nothing.
+      const found = other === null || other.used === null ? undefined : other.read.tasks.find((t) => isTaskKey(t, key));
+      return { state: localState(found), key: found?.key ?? key };
+    },
   });
+  const { config, errors, plain, sharedMissing, read } = project;
+  view.configErrors = errors.map((e) => ({ file: relative(e.file), reason: sentence(e.reason) }));
+  if (sharedMissing) view.sharedMissing = true;
+  // With `artifacts` seh also needs a done dependency's pull request merged; said only with a local sign (112).
+  if (registry.artifacts && plain === null) {
+    for (const [task, met] of read.met) {
+      for (const dependency of met) {
+        const own = registry.entries.find((e) => e.name === dependency.project);
+        const settings = dependency.project === entry.name ? project : await others(dependency.project);
+        if (own === undefined || settings === null || settings.plain !== null || problemOf(registry, own) !== null) continue;
+        if (await mergeMayBeMissing(own, settings.config, dependency.key)) task.unmergedDepends = [...(task.unmergedDepends ?? []), dependency.name];
+      }
+    }
+  }
+  const home = (await exists(path.join(sehDir, '.seh'))) ? sehDir : null;
   return {
     ...empty,
     root: entry.taskDir,
     prefix: config.prefix,
-    groups: used?.groups ?? [],
+    groups: project.used?.groups ?? [],
     tasks: read.tasks,
     configError: view.configErrors[0]?.reason ?? null,
     folderErrors: read.folderErrors.map((e) => ({ ...e, path: relative(e.path) })),
     unreadable: read.unreadable,
+    ...(plain === null ? {} : { plain: { reason: plain, setup: await setupCommand(config.prefix || (await sharedPrefix(sehDir)), home) } }),
   };
 }

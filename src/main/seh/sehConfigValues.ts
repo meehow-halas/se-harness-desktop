@@ -7,6 +7,10 @@ export const STEPS = ['todo', 'in progress', 'implemented', 'in review', 'done']
 // The same steps in `agents.tracker.statuses`.
 const TRACKER_STEPS = ['todo', 'inProgress', 'codeReview', 'inReview', 'done'] as const;
 
+// Each needs the ones before it.
+export const GIT_OPS = ['worktree', 'commit', 'push', 'pr'] as const;
+export type GitOp = (typeof GIT_OPS)[number];
+
 export const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 // Objects merge deeply; anything else, arrays included, replaces (the rule of `.seh/scripts/config`).
@@ -37,6 +41,8 @@ export interface SehConfig {
   baseBranch: string;
   designer: boolean;
   tracker: SehTrackerConfig | null;
+  // `agents.git` (112): seh's operations.
+  git: Record<GitOp, boolean>;
 }
 
 export const writesAny = (writes: SehTaskTrackerDto['writes']): boolean => writes.spec || writes.prompt || writes.log || writes.status;
@@ -71,6 +77,12 @@ function trackerOf(value: unknown): SehConfig['tracker'] {
   };
 }
 
+// Without `agents.git` every operation is on, and a partial block keeps the others on.
+function gitOf(value: unknown): Record<GitOp, boolean> {
+  const set = isObject(value) ? value : {};
+  return Object.fromEntries(GIT_OPS.map((op) => [op, !(op in set) || set[op] === true])) as Record<GitOp, boolean>;
+}
+
 export function configValues(merged: unknown): SehConfig {
   const agents = isObject(merged) && isObject(merged.agents) ? merged.agents : {};
   const statuses = isObject(agents.statuses) ? agents.statuses : {};
@@ -81,5 +93,6 @@ export function configValues(merged: unknown): SehConfig {
     baseBranch: str(agents.baseBranch),
     designer: isObject(agents.designer) && agents.designer.enabled === true,
     tracker: trackerOf(agents.tracker),
+    git: gitOf(agents.git),
   };
 }

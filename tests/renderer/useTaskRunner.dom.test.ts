@@ -184,3 +184,46 @@ describe('running a task action (100, 108)', () => {
     expect(inserted).toEqual([['new1', '/runit 002-login', true]]);
   });
 });
+
+// In a seh directory the task files and the code are in different places (112).
+describe('a plain prompt of a seh directory', () => {
+  const file = (state: 'file' | 'missing', absolutePath: string | null) => ({ state, path: null, absolutePath });
+  const seh = { dir: '/seh', projectDir: '/code/app', project: 'app' };
+  const snapshot = { state: 'ok', root: '/seh/projects/app', groups: ['todo', 'in progress', 'implemented', 'in review', 'done'] } as Parameters<typeof runner.runTask>[3];
+  const task = (prompt: 'file' | 'missing', worktree: TaskRun['task']['worktree']) =>
+    ({
+      key: '002-login',
+      tracker: null,
+      worktree,
+      changes: [],
+      docs: { spec: file('file', '/t/spec.md'), prompt: file(prompt, prompt === 'file' ? '/t/prompt.md' : null), log: file('file', '/t/log.md') },
+    }) as unknown as TaskRun['task'];
+
+  it.each([
+    ['file', null, '/code/app'],
+    ['missing', { branch: '002-login', dir: '/code/wt', checkout: '/code/app' }, '/code/wt'],
+  ] as const)('writes every path as the harness opens it, and names the code directory (prompt %s)', async (prompt, worktree, work) => {
+    (window.seh.sessions as unknown as { promptPaths: unknown }).promptPaths = async (_id: string, paths: string[]) => paths.map((p) => `@${p}`);
+    render(view());
+    await act(async () => runner.runTask('/seh/projects/app', '', run({ task: task(prompt, worktree), skill: 'doit', workspaceId: null }), snapshot, seh));
+    const lines = inserted[0][1].split('\n');
+    expect(lines.slice(0, 3)).toEqual([
+      'Implement task app/002-login.',
+      `Work in @${work}.`,
+      `Spec: @/t/spec.md.${prompt === 'file' ? ' Follow @/t/prompt.md.' : ''}`,
+    ]);
+    expect(lines).toContain('If @/t/log.md exists, read the last review in it. If that review rejected the work, fix what it names.');
+  });
+
+  it('inserts a command with the project in the key', async () => {
+    render(view());
+    await act(async () => runner.runTask('/seh/projects/app', '_', run({ workspaceId: null }), undefined, seh));
+    expect(inserted[0][1]).toBe('/_runit app/002-login');
+  });
+
+  it('starts the session in the seh directory', async () => {
+    render(view());
+    await act(async () => runner.runTask('/seh/projects/app', '', run(), undefined, seh));
+    expect(started[0][1]).toMatchObject({ directory: '/seh', task: { skill: 'runit', key: '002-login', project: 'app' } });
+  });
+});

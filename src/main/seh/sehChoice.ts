@@ -22,6 +22,16 @@ export class SehChoices {
     this.open = sessionId;
   }
 
+  // The project the session holds, when it has one.
+  shownBy(sessionId: string, sehDir: string): string | null {
+    return this.held(`session:${sessionId}`, sehDir);
+  }
+
+  // A session started for a task starts with its project (112), before the rules of `created`; not the last choice.
+  startsWith(sessionId: string, sehDir: string, name: string): void {
+    this.hold(`session:${sessionId}`, sehDir, name);
+  }
+
   private held(scopeKey: string, sehDir: string): string | null {
     const value = this.store.get(sehProjectKey(scopeKey), null);
     return isObject(value) && value.dir === sehDir && typeof value.name === 'string' ? value.name : null;

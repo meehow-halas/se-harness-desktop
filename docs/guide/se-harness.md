@@ -160,7 +160,7 @@ The **base branch** of a project's repository comes from its composed config. A 
 
 ### Tasks of a seh directory
 
-The **Tasks** tab, **Browse tasks** and the palette's Tasks group show the tasks of one registered project, with that project's statuses and skill prefix. A project where seh is not present is listed too, with the default statuses for what its config does not name. There are no task actions there yet: only **Insert prompt** (for a prompt file), the **changed** mark, **Changes to build** and **Show log**. No tracker is read.
+The **Tasks** tab, **Browse tasks** and the palette's Tasks group show the tasks of one registered project, with that project's statuses and skill prefix. A project where seh is not present is listed too, with the default statuses for what its config does not name. No tracker is read.
 
 With two or more projects a **seh project** select stands above the search, and the palette heading reads **Tasks · name**.
 
@@ -169,6 +169,18 @@ With two or more projects a **seh project** select stands above the search, and 
 - When the chosen project leaves the registry, the view falls back to the last chosen one, else the first, and says so.
 
 With `artifacts`, an archived task whose status is not `done` is listed under its status, not under **Archived**, and a task with a worktree is marked **worktree** while its documents are read from the task directory. An empty or unreadable registry is said in the tab; a registered directory that is missing or is not a repository is named above the list.
+
+**Actions.** **Run it**, **Do it** and **Check it** work as in an ordinary project, with these differences:
+
+- A command names the project with the key, `/_runit app/001-login`, with that project's skill prefix.
+- A new session of a task starts in the seh directory, whatever directory its workspace has. The workspaces offered are those whose directory belongs to the seh directory.
+- seh commands work only in a session started in the seh directory. In another session the actions are off, and **Run in new session** starts one that does. Plain prompts need no particular directory.
+- A project where seh is not present gets plain prompts that name the task as `<project>/<key>`, the files in the task directory and the code directory to work in. The notice says why, and its install command is for the seh directory.
+- A registered directory that is missing or is not a repository stops seh, so in a project with seh it turns the actions off in every project. A project without seh is stopped only by its own missing directory.
+
+**Dependencies.** A `depends` entry `<project>/<key>` is read in that project. With `artifacts`, `agents.baseBranch` set, all four `agents.git` operations on and seh present in both projects, a dependency that is done in the files while its local task branch holds commits the base branch lacks shows **Merge not checked**. It disables nothing: the app looks at local branches only and does not verify the merge.
+
+**Sessions.** A command or plain prompt links and names the session, typed by hand too: `Run app/001 Login`, with the project's name when the registry has more than one. A bare key counts when one project holds it; when several do, nothing is linked and a message says which form to use. A new session keeps the project its task belongs to, also one started by an agent. A session keeps the shown project until you change it: when it works on a task of another one, a notice says so, and **Show <project>** goes there.
 
 ## Where things live
 

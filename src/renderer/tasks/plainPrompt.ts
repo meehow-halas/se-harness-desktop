@@ -30,8 +30,9 @@ export interface PromptFiles {
   log: string | null;
 }
 
-export function promptFiles(root: string, task: SehTaskDto): PromptFiles {
-  const place = task.worktree?.dir ?? root;
+// `apart`: the task files are not in the repository (112), so a worktree holds none.
+export function promptFiles(root: string, task: SehTaskDto, apart = false): PromptFiles {
+  const place = apart ? root : (task.worktree?.dir ?? root);
   const { spec, prompt, log } = task.docs;
   return {
     spec: spec.absolutePath ?? `${place}/docs/features/${task.key}.feature.md`,

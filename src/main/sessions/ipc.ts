@@ -78,16 +78,18 @@ export interface OrchestrationIpcPort {
 
 // Sessions opened from a seh task's action (100): the name and the link to the task.
 export interface SessionTaskPort {
-  opened(sessionId: string, skill: SehSkill, taskKey: string): Promise<void>;
+  // `project`: in a seh directory (112).
+  opened(sessionId: string, skill: SehSkill, taskKey: string, project?: string): Promise<void>;
   // Puts a command into the harness input, never with Enter; false when it was not inserted.
   insert(sessionId: string, text: string, wait: boolean): Promise<boolean>;
 }
 
-function taskOf(value: unknown): { skill: SehSkill; key: string } | null {
+function taskOf(value: unknown): { skill: SehSkill; key: string; project?: string } | null {
   if (value === undefined || value === null) return null;
-  const { skill, key } = isRecord(value) ? value : {};
+  const { skill, key, project } = isRecord(value) ? value : {};
   if (!isSehSkill(skill) || typeof key !== 'string' || key === '') throw new Error('task must name a skill and a task key');
-  return { skill, key };
+  if (project !== undefined && typeof project !== 'string') throw new Error('task.project must be a string');
+  return { skill, key, ...(project === undefined ? {} : { project }) };
 }
 
 // Output and exit events leave through the AttachManager's `emit` (set where it is constructed in main.ts).
@@ -139,7 +141,7 @@ export function registerSessionIpc(
     });
     if (task === null) return toSessionDto(started);
     // The session runs already: a name that could not be read from the task is not a failed start.
-    await tasks.opened(started.id, task.skill, task.key).catch((err: unknown) => console.warn(`Could not name ${started.id} from its task:`, err));
+    await tasks.opened(started.id, task.skill, task.key, task.project).catch((err: unknown) => console.warn(`Could not name ${started.id} from its task:`, err));
     return toSessionDto(sessions.get(started.id) ?? started);
   });
 
