@@ -17,7 +17,8 @@ export interface ChangeEntryDto {
   removed: number | null;
 }
 
-export type ChangesStateDto = 'ok' | 'no-repo' | 'no-git' | 'error';
+// `seh-dir`: the repository of a seh directory, left to seh and the user (110).
+export type ChangesStateDto = 'ok' | 'no-repo' | 'no-git' | 'error' | 'seh-dir';
 export type GitOperationDto = 'merge' | 'rebase' | null;
 
 // What the list is compared with (104). 'uncommitted': the working tree against HEAD. 'all': the working tree against

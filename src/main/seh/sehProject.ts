@@ -4,7 +4,11 @@ import type { SehDocDto, SehDocKind, SehPlain, SehSnapshotDto, SehStatusDto, Seh
 import { relativeUnder } from '../../shared/revealPath';
 import { parseWorktreePorcelain } from '../../shared/worktrees';
 import { runGit } from '../changes/gitChanges';
+import { configValues, merge, STEPS, str, type SehConfig, type SehTrackerConfig } from './sehConfigValues';
+import { readProjectConfig } from './sehComposed';
+import { isObject, isSehDirectory, REGISTRY } from './sehDirectory';
 import { openChanges } from './sehLog';
+import { locatePlace } from './sehRegistry';
 import { sehSkew } from './sehVersion';
 
 // Reads a seh project (099): the config, the task files and the task worktrees. Read-only; no `.seh` script runs here.
@@ -13,12 +17,8 @@ import { sehSkew } from './sehVersion';
 const CONFIG = 'harness.config.json';
 const LOCAL_CONFIG = 'harness.config.local.json';
 // A directory that holds it, and everything below, keeps the behaviour of before 109.
-const REGISTRY = 'seh.workspace.json';
-const STEPS = ['todo', 'in progress', 'implemented', 'in review', 'done'] as const;
 // The steps of a built task, where a change may be open (107): `implemented` and `in review`.
 const BUILT_STEPS: readonly number[] = [STEPS.indexOf('implemented'), STEPS.indexOf('in review')];
-// The same steps in `agents.tracker.statuses`.
-const TRACKER_STEPS = ['todo', 'inProgress', 'codeReview', 'inReview', 'done'] as const;
 const TRACKER_STEP_KINDS = { spec: 'spec', prompt: 'prompt', log: 'log' } as const;
 
 const FOLDERS: Record<SehDocKind, { dir: string; suffix: string }> = {
@@ -32,10 +32,6 @@ const TASK_KINDS = ['spec', 'prompt', 'log'] as const;
 // The only files a Tasks preview may read, relative to a project root.
 export const DOC_PATH = /^docs\/(archive\/)?(features|prompt|feature-log|tests)\/[^/]+\.md$/;
 
-type Json = Record<string, unknown>;
-
-const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const codeOf = (err: unknown): string => (isObject(err) ? str(err.code) : '');
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -142,6 +138,8 @@ async function readPlaces(root: string): Promise<{ commonDir: string | null; rec
   const rev = await runGit(root, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir']);
   if (!rev.ok) return { commonDir: null, records: [], main: null, inside: '' };
   const [top, common] = rev.stdout.split('\n');
+  // A seh directory's own repository is asked for nothing: no worktrees, no main checkout (110).
+  if (await isSehDirectory(await realpath(top))) return { commonDir: null, records: [], main: null, inside: '' };
   const commonDir = await realpath(common);
   const inside = path.relative(await realpath(top), root);
   const list = await runGit(root, ['worktree', 'list', '--porcelain']);
@@ -190,68 +188,6 @@ async function setupCommand(prefix: string, home: string | null): Promise<string
   return /^[A-Za-z0-9_.:-]+$/.test(known) ? `/${known}setit` : null;
 }
 
-// Objects merge deeply; anything else, arrays included, replaces (the rule of `.seh/scripts/config`).
-function merge(base: unknown, over: unknown): unknown {
-  if (!isObject(base) || !isObject(over)) return over;
-  const out: Json = { ...base };
-  for (const [name, value] of Object.entries(over)) out[name] = name in base ? merge(base[name], value) : value;
-  return out;
-}
-
-export interface SehTrackerConfig {
-  name: SehTrackerName;
-  script: 'jira' | 'ado';
-  writes: SehTaskTrackerDto['writes'];
-  key: RegExp;
-  url(key: string): string | null;
-  // The tracker's status names in step order; '' for an unmapped step.
-  statuses: string[];
-  blocker: string;
-  // What consent is tied to: kind, address and user.
-  address: string[];
-}
-
-export interface SehConfig {
-  groups: string[];
-  prefix: string;
-  // `agents.baseBranch`; '' when unset (git disabled for seh).
-  baseBranch: string;
-  designer: boolean;
-  tracker: SehTrackerConfig | null;
-}
-
-export const writesAny = (writes: SehTaskTrackerDto['writes']): boolean => writes.spec || writes.prompt || writes.log || writes.status;
-
-function trackerOf(value: unknown): SehConfig['tracker'] {
-  if (!isObject(value)) return null;
-  const write = isObject(value.write) ? value.write : {};
-  const mapped = isObject(value.statuses) ? value.statuses : {};
-  const writes = { spec: write.spec === true, prompt: write.prompt === true, log: write.log === true, status: write.status === true };
-  const shared = { writes, statuses: TRACKER_STEPS.map((step) => str(mapped[step])), blocker: str(mapped.blocker) };
-  const slashless = (v: unknown): string => str(v).replace(/\/+$/, '');
-  if (value.kind === 'ado') {
-    const org = slashless(value.organizationUrl);
-    const project = str(value.project);
-    return {
-      ...shared,
-      name: 'Azure DevOps',
-      script: 'ado',
-      address: ['ado', org, project, str(value.user)],
-      key: /^\d+$/,
-      url: (key) => (/^https?:\/\//.test(org) && project !== '' ? `${org}/${encodeURIComponent(project)}/_workitems/edit/${encodeURIComponent(key)}` : null),
-    };
-  }
-  const base = slashless(value.url);
-  return {
-    ...shared,
-    name: 'Jira',
-    script: 'jira',
-    address: ['jira', base, str(value.user)],
-    key: /^[A-Z][A-Z0-9_]*-\d+$/,
-    url: (key) => (/^https?:\/\//.test(base) ? `${base}/browse/${encodeURIComponent(key)}` : null),
-  };
-}
-
 export async function readSehConfig(root: string): Promise<SehConfig> {
   const read = async (name: string): Promise<unknown> => {
     try {
@@ -261,24 +197,24 @@ export async function readSehConfig(root: string): Promise<SehConfig> {
       throw new Error(err instanceof SyntaxError ? `${name} is not valid JSON.` : messageOf(err));
     }
   };
-  const merged = merge(await read(CONFIG), await read(LOCAL_CONFIG));
-  const agents = isObject(merged) && isObject(merged.agents) ? merged.agents : {};
-  const statuses = isObject(agents.statuses) ? agents.statuses : {};
-  const seh = isObject(merged) && isObject(merged.seh) ? merged.seh : {};
-  return {
-    groups: STEPS.map((step) => str(statuses[step])),
-    prefix: str(seh.generatedPrefix),
-    baseBranch: str(agents.baseBranch),
-    designer: isObject(agents.designer) && agents.designer.enabled === true,
-    tracker: trackerOf(agents.tracker),
-  };
+  return configValues(merge(await read(CONFIG), await read(LOCAL_CONFIG)));
 }
 
 // The configured base branch of the seh project a directory belongs to (104); null without a project, a readable config
 // or a value.
 export async function readBaseBranch(directory: string): Promise<string | null> {
+  // A registered project of a seh directory has its composed config (110).
+  const { sehDir, project, codeDir } = await locatePlace(directory);
+  if (sehDir !== null && project !== null) {
+    try {
+      return (await readProjectConfig(sehDir, project, codeDir ?? project.dir)).config.baseBranch || null;
+    } catch {
+      return null;
+    }
+  }
   const { root } = await locateSeh(directory);
-  if (root === null) return null;
+  // The shared config of a seh directory is no project's: it gives no base branch.
+  if (root === null || (await isSehDirectory(root))) return null;
   try {
     return (await readSehConfig(root)).baseBranch || null;
   } catch {

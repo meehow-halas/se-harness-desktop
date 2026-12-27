@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { SehOpenKeyResult, SehSnapshotDto, SehTaskDto, SehTrackerReadDto } from '../../shared/sehTasks';
-import { isTaskKey, locateSeh, NOT_READ, readSehConfig, readSehSnapshot, writesAny, type SehTrackerConfig, type TrackerSource } from './sehProject';
+import { writesAny, type SehTrackerConfig } from './sehConfigValues';
+import { isTaskKey, locateSeh, NOT_READ, readSehConfig, readSehSnapshot, type TrackerSource } from './sehProject';
 import { scriptsSignature, type ConsentState, type TrackerSettings } from './trackerConsent';
 import type { CallResult, TrackerRunner } from './trackerRunner';
 

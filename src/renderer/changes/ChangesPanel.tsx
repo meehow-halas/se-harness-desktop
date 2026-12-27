@@ -1077,8 +1077,8 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
 
   const shownComparison = comparison ?? UNCOMMITTED;
   const compareValue = comparisonText(shownComparison, last?.defaultBase ?? null);
-  // Without a repository or git none of the row's controls works.
-  const noGit = last !== null && (last.state === 'no-repo' || last.state === 'no-git');
+  // Without a repository or git none of the row's controls works; a seh directory's own repository is not shown (110).
+  const noGit = last !== null && (last.state === 'no-repo' || last.state === 'no-git' || last.state === 'seh-dir');
   const offerAll = ok && snap.issue === null && shownComparison.view === 'uncommitted' && (snap.commitCount ?? 0) > 0;
 
   return (
@@ -1131,6 +1131,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       {snap === null ? <p className="changes-panel__state">{STRINGS.changes.loading}</p> : null}
       {snap !== null && snap.state === 'no-repo' ? <p className="changes-panel__state">{STRINGS.changes.noRepo}</p> : null}
       {snap !== null && snap.state === 'no-git' ? <p className="changes-panel__state">{STRINGS.changes.noGit}</p> : null}
+      {snap !== null && snap.state === 'seh-dir' ? <p role="status" className="changes-panel__state">{STRINGS.worktrees.sehDirGit}</p> : null}
       {snap !== null && snap.state === 'error' ? (
         <div className="changes-panel__state" role="alert">
           <p>{STRINGS.changes.error(snap.message ?? '')}</p>

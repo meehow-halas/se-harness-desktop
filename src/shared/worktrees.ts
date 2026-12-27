@@ -1,7 +1,8 @@
 // The Worktrees pane (051): the git worktrees of a session's repository. Shared by the main process (git), the renderer
 // (panel) and the tests. Pure functions only.
 
-export type WorktreesStateDto = 'ok' | 'no-repo' | 'no-git' | 'error';
+// `seh-dir`: as for Changes (110).
+export type WorktreesStateDto = 'ok' | 'no-repo' | 'no-git' | 'error' | 'seh-dir';
 
 export interface WorktreeEntryDto {
   // The worktree's absolute directory, as git lists it.

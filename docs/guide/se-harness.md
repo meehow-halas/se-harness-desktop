@@ -73,7 +73,7 @@ Limit per orchestrator: Settings > Sessions > Agent orchestration, default 10 (s
 
 ## Tasks tab
 
-The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself), or, with no config, when such a directory holds at least one `docs/features/*.feature.md` (see [Projects without seh](#projects-without-seh)). Multi-project seh workspaces (`seh.workspace.json`) are not supported: under one, the tab behaves as with seh and needs the config. Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. The tab changes no file, status or setting: its actions only put a command into a harness input.
+The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself), or, with no config, when such a directory holds at least one `docs/features/*.feature.md` (see [Projects without seh](#projects-without-seh)). The tab does not yet read the projects of a [seh directory](#seh-directory-with-several-projects): under a `seh.workspace.json` it behaves as with seh and needs the config. Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. The tab changes no file, status or setting: its actions only put a command into a harness input.
 
 - Tasks come from `docs/features`, `docs/prompt` and `docs/feature-log`, grouped by the status strings in `agents.statuses` (with `harness.config.local.json` applied). `done` and **Archived** (`docs/archive`) start collapsed. Search matches the key and the title.
 - A task with its own seh worktree is read from the worktree and marked **worktree**.
@@ -136,6 +136,27 @@ The log is read where it is kept: the task's log file, or the tracker once it is
 #### Another seh version
 
 The app mirrors the rules of seh 4.0.0. When `.seh/VERSION` of the project has a newer major version, or is missing or unreadable in an existing `.seh/`, the tab says so in one line. Nothing is disabled: seh checks its own rules when a command runs.
+
+## Seh directory with several projects
+
+seh can live in a directory of its own that serves one or more project repositories, listed in `seh.workspace.json` (the registry). A directory with a registry is such a **seh directory** when it has no `.git`, or when it is a git repository whose registry has the `artifacts` key or is not valid JSON. A git repository whose registry has no `artifacts` key is an ordinary directory, and the app looks further up.
+
+A seh project is the project repository itself, a task worktree of it, or its task directory. A repository below the seh directory that is not registered is an ordinary project.
+
+| | With `artifacts` | Without it |
+|---|---|---|
+| Seh directory | a git repository with the seh files | a directory with the registry, usually with `.seh/` |
+| Task directory (config and `docs/`) | `<artifacts.dir>/<name>` (`artifacts.dir` defaults to `projects`) | the project repository |
+| Project repository | code only | code and task files |
+
+The app reads these config files itself, later ones winning; it runs no project script for it:
+
+- With `artifacts`: `harness.config.json` in the seh directory (shared), `harness.config.project.json` in the task directory, then the optional `harness.config.local.json` (seh directory) and `harness.config.project.local.json` (task directory).
+- Without it: the project's `harness.config.json`, then the seh directory's `harness.config.local.json`.
+
+The **base branch** of a project's repository comes from its composed config. A changed file counts from the next read.
+
+**Git of the seh directory is left to seh and to you**, also with `artifacts.commit` off and while the registry cannot be read. In its repository **Changes** and **Worktrees** say so, Files marks and dims nothing, and the app commits and pushes nothing there. Commit the seh files yourself when seh does not. Project repositories have their own changes and worktrees as usual.
 
 ## Where things live
 

@@ -23,7 +23,7 @@ In a git repository the tree marks what changed.
 - A session's Files follows the comparison chosen in Changes for the same worktree: uncommitted changes by default, all changes against a base, or one commit. A workspace or project Files always shows uncommitted changes. If the chosen branch or commit is gone, Files marks by the replacement Changes would use.
 - Hover a mark to see the status, or how many files are changed and deleted, and the comparison.
 - The marks refresh as often as Changes does, and with **Refresh**.
-- Outside a repository, without git, or when git fails, there are no marks.
+- Outside a repository, without git, or when git fails, there are no marks. The repository of a [seh directory](se-harness.md#seh-directory-with-several-projects) counts as outside a repository: no marks, and ignored files are not dimmed.
 
 ## Item menu
 

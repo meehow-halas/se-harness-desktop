@@ -193,6 +193,8 @@ export const STRINGS = {
     missingBadge: 'missing',
     detached: (hash: string): string => (hash === '' ? 'detached' : `detached ${hash}`),
     notRepo: 'This directory is not in a git repository.',
+    // The repository of a seh directory (110), also shown by the Changes tab.
+    sehDirGit: 'Git of this seh directory is left to seh and to you. Project repositories have their own changes and worktrees.',
     gitMissing: 'git is not installed.',
     empty: 'No worktrees in this repository.',
     readError: 'Could not read worktrees.',

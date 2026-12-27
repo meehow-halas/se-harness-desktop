@@ -98,24 +98,27 @@ export function WorktreesPanel({
 
   return (
     <div className="worktrees-panel">
-      <header className="worktrees-panel__head">
-        <span className="worktrees-panel__count">{countText}</span>
-        <span className="worktrees-panel__spacer" />
-        <Button
-          ref={refreshButton}
-          iconOnly
-          compact
-          aria-label={STRINGS.worktrees.refresh}
-          title={STRINGS.worktrees.refresh}
-          aria-disabled={busy}
-          aria-busy={busy}
-          onPress={() => {
-            if (!busy) void run();
-          }}
-        >
-          <Icon name="refresh" />
-        </Button>
-      </header>
+      {/* A seh directory's own repository has no count and no Refresh (110). */}
+      {snap?.state === 'seh-dir' ? null : (
+        <header className="worktrees-panel__head">
+          <span className="worktrees-panel__count">{countText}</span>
+          <span className="worktrees-panel__spacer" />
+          <Button
+            ref={refreshButton}
+            iconOnly
+            compact
+            aria-label={STRINGS.worktrees.refresh}
+            title={STRINGS.worktrees.refresh}
+            aria-disabled={busy}
+            aria-busy={busy}
+            onPress={() => {
+              if (!busy) void run();
+            }}
+          >
+            <Icon name="refresh" />
+          </Button>
+        </header>
+      )}
       <div className="worktrees-panel__body">
         {failed ? (
           <Banner tone="error" role="alert">
@@ -134,6 +137,11 @@ export function WorktreesPanel({
         {snap !== null && snap.state === 'no-repo' ? (
           <div role="status" className="worktrees-panel__state">
             <p>{STRINGS.worktrees.notRepo}</p>
+          </div>
+        ) : null}
+        {snap !== null && snap.state === 'seh-dir' ? (
+          <div role="status" className="worktrees-panel__state">
+            <p>{STRINGS.worktrees.sehDirGit}</p>
           </div>
         ) : null}
         {snap !== null && snap.state === 'no-git' ? (

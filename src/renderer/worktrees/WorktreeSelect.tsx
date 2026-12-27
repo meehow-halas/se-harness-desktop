@@ -67,13 +67,14 @@ export function WorktreeSelect({
   }, [shown?.path ?? null]);
 
   // A chosen worktree that the list no longer holds: the caller resets the view and shows the alert.
-  const vanished = value !== null && snap !== null && snap.state === 'ok' && chosen === null;
+  // A worktree chosen before the repository became a seh directory's own (110) is gone from the view too.
+  const vanished = value !== null && snap !== null && ((snap.state === 'ok' && chosen === null) || snap.state === 'seh-dir');
   useEffect(() => {
     if (vanished) onVanished?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vanished]);
 
-  // No list at all: the select is hidden for a non-repository, disabled with the message otherwise (D9).
+  // No list at all: the select is hidden for a non-repository and a seh directory's own one (110), disabled with the message otherwise (D9).
   const unavailable = failed || (snap !== null && snap.state !== 'ok');
   // A row action asked for focus on this select (D12): it is taken only once the select is enabled, so a disabled
   // trigger never consumes the request.
@@ -83,7 +84,7 @@ export function WorktreeSelect({
     rootRef.current?.querySelector<HTMLElement>('button.select__trigger')?.focus();
   }, [enabled, scope.id]);
 
-  if (snap !== null && snap.state === 'no-repo') return null;
+  if (snap !== null && (snap.state === 'no-repo' || snap.state === 'seh-dir')) return null;
   const errorText = unavailable ? (snap?.state === 'no-git' ? STRINGS.worktrees.gitMissing : STRINGS.worktreeView.error) : null;
 
   // A user choice: the current entry (or nothing) is the session's root; any other entry is that worktree.

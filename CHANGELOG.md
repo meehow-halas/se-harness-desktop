@@ -20,6 +20,7 @@
 
 ### Changed
 
+- 110-feature-show-tasks-of-a-seh-directory-with-several-projects (2026-12-27): A seh directory with several projects is recognised: each project's composed config and base branch are read, and Changes and Worktrees leave the git of the seh directory to seh and the user; incompatible: there the app no longer shows, dims, commits or pushes that repository.
 - 109-feature-task-actions-without-seh-skills (2026-12-27): Without seh the Tasks tab lists a project's tasks and its actions insert plain English prompts, says why, offers the install command and warns about two tasks in one checkout; incompatible: with a config and no .seh/, actions no longer insert skill commands or read the tracker.
 - 108-feature-extract-task-running-and-session-takeover-from-projectsview (2026-12-27): Task running and session takeover moved out of ProjectsView into modules of their own (useTaskRunner, useSessionTakeover), with no change in behaviour.
 - 107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change (2026-12-27): A built task (implemented or in review) with an open spec or UX change offers Run it and Do it instead of Check it, is marked changed in the list and palette, and shows the changes; the Tasks tab says when the project's seh is newer than the app knows.

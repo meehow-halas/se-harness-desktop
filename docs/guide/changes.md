@@ -1,6 +1,6 @@
 # Changes
 
-The **Changes** panel in a session's side pane shows what changed in the git repository of the session's folder, as diffs. It never runs `git fetch`: remote branches are as they were after your last fetch.
+The **Changes** panel in a session's side pane shows what changed in the git repository of the session's folder, as diffs. It never runs `git fetch`: remote branches are as they were after your last fetch. The repository of a [seh directory](se-harness.md#seh-directory-with-several-projects) is not shown: a short note says that its git is left to seh and to you.
 
 ## Choose what to compare
 
@@ -13,7 +13,7 @@ The first row picks the **Worktree**. The button under it names the comparison a
 | **Compare against** | A list of branches. The picked one becomes the base, and All changes opens against it |
 | **Commits** | The commits the base does not have. The picked one shows only its own changes |
 
-- The default base is `agents.baseBranch` from `harness.config.json`, else the remote's default branch, else `main` or `master`. The branch on `origin` is preferred to the local one. With none of them, pick a base under **Compare against**.
+- The default base is `agents.baseBranch` from `harness.config.json` (for a project of a [seh directory](se-harness.md#seh-directory-with-several-projects), from its composed config), else the remote's default branch, else `main` or `master`. The branch on `origin` is preferred to the local one. With none of them, pick a base under **Compare against**.
 - The choice is remembered for each worktree of a session, also after a restart.
 - When a chosen branch or commit no longer exists, a message names it and says what the panel uses now: **Uncommitted**, or the default base if the branch was only the picked base.
 - Next to the button are the number of files and the total of added and removed lines. Files without a line count, such as binary ones, are not in the total; its tooltip says how many.

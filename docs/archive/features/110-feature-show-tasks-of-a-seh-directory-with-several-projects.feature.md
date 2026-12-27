@@ -1,7 +1,7 @@
 ---
 id: 110-feature-show-tasks-of-a-seh-directory-with-several-projects
 title: Recognise a seh directory with several projects
-status: todo
+status: done
 type: feature
 depends: [108-feature-extract-task-running-and-session-takeover-from-projectsview, 109-feature-task-actions-without-seh-skills]
 relates: [111-feature-tasks-tab-for-the-projects-of-a-seh-directory, 112-feature-run-tasks-from-a-seh-directory-with-several-projects, 113-feature-changes-files-and-worktrees-for-the-chosen-seh-project, 099-feature-tasks-tab-for-seh-projects, 104-feature-choose-what-changes-compares-with, 106-feature-mark-changed-files-in-the-files-tree]

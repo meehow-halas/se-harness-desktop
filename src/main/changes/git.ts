@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { isSehDirectory } from '../seh/sehDirectory';
 
 // The git runner (050). System git through execFile with argument arrays: never a shell string. Every call has a timeout
 // and a bounded output; the terminal prompt is off so a push cannot wait for input.
@@ -48,10 +49,14 @@ function isNoRepo(stderr: string): boolean {
   return /not a git repository|cannot change to/i.test(stderr);
 }
 
-// The repository root of a folder, or why there is none.
-export async function repoRoot(cwd: string): Promise<{ ok: true; top: string } | { ok: false; state: 'no-repo' | 'no-git' | 'error'; message: string | null }> {
+// The repository root of a folder, or why there is none. `seh-dir`: the repository of a seh directory, whose git the
+// app leaves to seh and the user (110).
+export async function repoRoot(cwd: string): Promise<{ ok: true; top: string } | { ok: false; state: 'no-repo' | 'no-git' | 'error' | 'seh-dir'; message: string | null }> {
   const res = await runGit(cwd, ['rev-parse', '--show-toplevel']);
-  if (res.ok) return { ok: true, top: res.stdout.trim() };
+  if (res.ok) {
+    const top = res.stdout.trim();
+    return (await isSehDirectory(top)) ? { ok: false, state: 'seh-dir', message: null } : { ok: true, top };
+  }
   if (res.reason === 'missing') return { ok: false, state: 'no-git', message: null };
   if (isNoRepo(res.stderr)) return { ok: false, state: 'no-repo', message: null };
   return { ok: false, state: 'error', message: res.stderr || null };
