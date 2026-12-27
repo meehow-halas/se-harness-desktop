@@ -112,6 +112,13 @@ export const STRINGS = {
     openInTerminal: 'Open in terminal',
     change: 'Change',
     target: (branch: string, path: string): string => `Target: ${branch} in ${path}`,
+    // A seh project's view (113).
+    projectTarget: (project: string, branch: string, path: string): string => `Target: ${project} · ${branch} in ${path}`,
+    foreignProject: (branch: string, project: string): string => `Viewing worktree ${branch}, not the ${project} directory`,
+    backToProject: (project: string): string => `Back to ${project} directory`,
+    foreignOfProject: (branch: string, project: string): string => `Viewing worktree ${branch} of ${project}, not this session's directory`,
+    sessionDirectory: (path: string): string => `Session directory — ${path}`,
+    closedOfProject: (project: string, option: string): string => `${project}: ${option}`,
     locked: 'This worktree is locked',
   },
   // The Artifacts pane (075): the agents' kept notes, plans and reports, read-only.
@@ -397,6 +404,16 @@ export const STRINGS = {
     loading: 'Loading tasks…',
     // A seh directory (111).
     sehProject: 'seh project',
+    // Changes, Files and Worktrees (113).
+    sehNoteSaved: (name: string) => `Note saved for seh project ${name}.`,
+    sehShowingProject: (name: string): string => `Showing seh project ${name}`,
+    sehChanged: (n: number): { text: string; spoken: string } => ({ text: `${n} changed`, spoken: n === 1 ? '1 changed file' : `${n} changed files` }),
+    sehGit: (project: string | null): string =>
+      `Git of the seh directory is left to seh and to you.${project === null ? '' : ` These are the changes of ${project}.`}`,
+    sehCommitDone: (project: string, done: string): string => `${project}: ${done}`,
+    sehCommittedNotPushed: (message: string): string => `Committed, but not pushed. ${message}`,
+    sehGitFailed: (message: string): string => `Git failed. ${message}`,
+    paletteWorktrees: (name: string): string => `Worktrees · ${name}`,
     sehShowing: (name: string): string => `Showing tasks of ${name}`,
     sehGone: (old: string, shown: string): string => `${old} is no longer a seh project here. Showing ${shown}.`,
     sehCount: (n: number, status: string): string => `${n} ${status}`,

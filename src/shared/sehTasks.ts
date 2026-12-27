@@ -135,6 +135,16 @@ export interface SehViewDto {
   directoryErrors: { path: string; why: 'missing' | 'not-repo' }[];
 }
 
+// Where a view of a seh directory lies (113), for Changes, Files and Worktrees.
+export interface SehPlaceDto {
+  // The view's directory belongs to the repository of the seh directory.
+  ownRepo: boolean;
+  // By project name: whether Files shows the view's own directory for it, not the project's directory.
+  filesOwn: Record<string, boolean>;
+  // By project name: the project's directory with links resolved (Files does not follow links).
+  dirs: Record<string, string>;
+}
+
 // The ui_state record of a view's chosen seh project (111); `scopeKey` is `<kind>:<id>`.
 export function sehProjectKey(scopeKey: string): string {
   return `seh.project.${scopeKey}`;
@@ -225,6 +235,8 @@ export interface SehTasksApi {
   unwatchCounts(scope: ShellScopeDto): Promise<void>;
   // The session on screen: a new session in the same seh directory starts with its project.
   viewing(sessionId: string | null): Promise<void>;
+  // null: the view belongs to no seh directory.
+  place(scope: ShellScopeDto): Promise<SehPlaceDto | null>;
   onChanged(listener: (event: SehTasksChangedEvent) => void): () => void;
   onAmbiguous(listener: (event: SehAmbiguousEvent) => void): () => void;
   // Tracker reads (101). The panel opened or "Refresh tasks": what needs the tracker is read in the background.

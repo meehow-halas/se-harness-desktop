@@ -24,11 +24,13 @@ export function CommandPalette(props: {
   tasksStatus?: 'loading' | 'ready' | 'error';
   // The name of the Tasks group where it says which seh project it lists (111).
   tasksHeading?: string;
+  // In a seh directory with several projects (113): whose worktrees these are.
+  worktreesHeading?: string;
   onRetry(): void;
   onRun(item: PaletteItem): void;
   onClose(): void;
 }) {
-  const { items, status, openSessionId = null, worktreesStatus = 'ready', tasksStatus = 'ready', tasksHeading, onRetry, onRun, onClose } = props;
+  const { items, status, openSessionId = null, worktreesStatus = 'ready', tasksStatus = 'ready', tasksHeading, worktreesHeading, onRetry, onRun, onClose } = props;
   const [query, setQuery] = useState('');
   const [pinned, setPinned] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -59,7 +61,8 @@ export function CommandPalette(props: {
     };
   }, []);
 
-  const headingOf = (group: string): string => (group === 'Tasks' ? (tasksHeading ?? group) : group);
+  const fullHeading = (group: string): string | undefined => (group === 'Tasks' ? tasksHeading : group === 'Worktrees' ? worktreesHeading : undefined);
+  const headingOf = (group: string): string => fullHeading(group) ?? group;
 
   const sections = useMemo(() => filterPalette(items, query, expanded), [items, query, expanded]);
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
@@ -171,7 +174,7 @@ export function CommandPalette(props: {
           {flat.length === 0 && !loading ? <p className="palette__empty">{`No results for "${query}".`}</p> : null}
           {sections.map((section) => (
             <div key={section.group} role="group" aria-label={headingOf(section.group)}>
-              <div className="palette__group" aria-hidden="true" title={section.group === 'Tasks' ? tasksHeading : undefined}>
+              <div className="palette__group" aria-hidden="true" title={fullHeading(section.group)}>
                 {headingOf(section.group)}
               </div>
               {section.items.map((item, at) => {

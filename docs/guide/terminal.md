@@ -12,6 +12,15 @@ When a shell starts, it opens in the first folder that is set, in this order:
 
 If that folder no longer exists, the Terminal shows an error and does not start.
 
+## Worktrees in a seh directory
+
+The Terminal has no project choice. In a session, its **Worktree** select lists the worktrees of all registered projects, grouped by project.
+
+- **Session directory** is offered when your session's folder is in no project's worktree.
+- With two or more projects the closed select and the bar above the terminal name the project of the chosen worktree.
+- A project whose worktrees cannot be read is listed with the reason and cannot be chosen.
+- Choosing a worktree opens the terminal there and changes no project choice.
+
 ## Screen reader mode
 
 **Settings > Sessions > Terminal > Screen reader mode for terminals** turns it on if your system does not report assistive technology.

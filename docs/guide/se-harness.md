@@ -156,7 +156,16 @@ The app reads these config files itself, later ones winning; it runs no project 
 
 The **base branch** of a project's repository comes from its composed config. A changed file counts from the next read.
 
-**Git of the seh directory is left to seh and to you**, also with `artifacts.commit` off and while the registry cannot be read. In its repository **Changes** and **Worktrees** say so, Files marks and dims nothing, and the app commits and pushes nothing there. Commit the seh files yourself when seh does not. Project repositories have their own changes and worktrees as usual.
+**Git of the seh directory is left to seh and to you**, also with `artifacts.commit` off and while the registry cannot be read. The app reads, marks and dims nothing of that repository and commits and pushes nothing there. Commit the seh files yourself when seh does not.
+
+### Changes, Files, Worktrees and Terminal
+
+These tabs work on the project repositories:
+
+- [Changes](changes.md#in-a-seh-directory), [Files](files.md#in-a-seh-directory), **Worktrees** and the palette's Worktrees group follow the chosen project, the same one as Tasks. With two or more projects each has the **seh project** select, and the palette heading reads **Worktrees · name**.
+- Changes counts the uncommitted files of each project in the select.
+- The [Terminal](terminal.md#worktrees-in-a-seh-directory) lists the worktrees of all projects.
+- A missing project directory is named in Changes and Worktrees.
 
 ### Tasks of a seh directory
 

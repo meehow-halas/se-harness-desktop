@@ -8,6 +8,8 @@ import {
   Label,
   ListBox,
   ListBoxItem,
+  ListBoxSection,
+  Header,
   NumberField as AriaNumberField,
   Popover,
   SearchField as AriaSearchField,
@@ -105,6 +107,75 @@ export interface SelectOption {
   disabled?: boolean;
   // A second fact beside the label (111): `text` is shown after "·", `spoken` is read after a comma.
   detail?: { text: string; spoken: string };
+  // Options with the same group stand together under it as a heading (113).
+  group?: string;
+  // What the closed select shows for this option, when that differs from its text in the list (113).
+  closed?: string;
+  // A row that can be focused but not chosen: the arrow keys reach it, Enter, Space and a click do nothing (113).
+  inert?: boolean;
+  // The accessible name of an inert row.
+  spoken?: string;
+}
+
+// A row that is reached and not chosen: react-aria has only rows that are both or neither, so its presses are stopped
+// before they reach the list.
+function InertRow({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    const row = ref.current?.closest<HTMLElement>('[role="option"]');
+    if (!row) return;
+    row.setAttribute('aria-disabled', 'true');
+    const stop = (e: Event): void => {
+      if (e.type.startsWith('key') && (e as globalThis.KeyboardEvent).key !== 'Enter' && (e as globalThis.KeyboardEvent).key !== ' ') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    const events = ['keydown', 'keyup', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click'];
+    for (const name of events) row.addEventListener(name, stop, true);
+    return () => {
+      for (const name of events) row.removeEventListener(name, stop, true);
+    };
+  }, []);
+  return <span ref={ref}>{children}</span>;
+}
+
+function optionItem(option: SelectOption, wrap: boolean): ReactElement {
+  const text = option.detail === undefined ? option.label : `${option.label} · ${option.detail.text}`;
+  return (
+    <ListBoxItem
+      key={option.id}
+      id={option.id}
+      textValue={option.label}
+      isDisabled={option.disabled}
+      className={[wrap || option.inert ? 'list-item list-item--wrap' : 'list-item', option.inert ? 'list-item--inert' : null].filter(Boolean).join(' ')}
+      {...(option.detail !== undefined ? { 'aria-label': `${option.label}, ${option.detail.spoken}` } : option.spoken === undefined ? {} : { 'aria-label': option.spoken })}
+    >
+      {option.inert ? <InertRow>{text}</InertRow> : text}
+    </ListBoxItem>
+  );
+}
+
+// The options in order, each run of one group under its heading.
+function optionRows(options: readonly SelectOption[], wrap: boolean): ReactElement[] {
+  const rows: ReactElement[] = [];
+  for (let i = 0; i < options.length; ) {
+    const group = options[i].group;
+    if (group === undefined) {
+      rows.push(optionItem(options[i], wrap));
+      i += 1;
+      continue;
+    }
+    let end = i;
+    while (end < options.length && options[end].group === group) end += 1;
+    rows.push(
+      <ListBoxSection key={`group:${group}`} id={`group:${group}`} className="list-section">
+        <Header className="list-section__head">{group}</Header>
+        {options.slice(i, end).map((o) => optionItem(o, wrap))}
+      </ListBoxSection>,
+    );
+    i = end;
+  }
+  return rows;
 }
 
 function DetailedValue({ label, detail }: { label: string; detail: { text: string; spoken: string } }) {
@@ -128,7 +199,7 @@ function TriggerTooltip({ text, children }: { text: string | undefined; children
 }
 
 // A select with the app's chevron at md padding (023 R23). The list opens in a popover as wide as the field.
-export function Select(props: FieldShellProps & { id: string; selectedKey: string | null; onSelectionChange(key: string): void; options: readonly SelectOption[]; placeholder?: string; disabled?: boolean; triggerTitle?: string; wrapOptions?: boolean }) {
+export function Select(props: FieldShellProps & { id: string; selectedKey: string | null; onSelectionChange(key: string): void; options: readonly SelectOption[]; placeholder?: string; disabled?: boolean; triggerTitle?: string; wrapOptions?: boolean; onOpenChange?(open: boolean): void }) {
   const { id, selectedKey, onSelectionChange, options, label, hint, error, hideLabel, className, placeholder, disabled, triggerTitle, wrapOptions = false } = props;
   const selected = options.find((o) => o.id === selectedKey);
   return (
@@ -142,11 +213,14 @@ export function Select(props: FieldShellProps & { id: string; selectedKey: strin
       isDisabled={disabled}
       placeholder={placeholder}
       className={['field', 'select', className].filter(Boolean).join(' ')}
+      onOpenChange={props.onOpenChange}
     >
       <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
       <TriggerTooltip text={triggerTitle}>
         <Button className="select__trigger">
-          {selected?.detail === undefined ? (
+          {selected?.closed !== undefined ? (
+            <SelectValue className="select__value">{() => selected.closed}</SelectValue>
+          ) : selected?.detail === undefined ? (
             <SelectValue className="select__value" />
           ) : (
             <SelectValue className="select__value select__value--detail">{() => <DetailedValue label={selected.label} detail={selected.detail as { text: string; spoken: string }} />}</SelectValue>
@@ -158,18 +232,7 @@ export function Select(props: FieldShellProps & { id: string; selectedKey: strin
       {error ? <FieldError className="field-error">{error}</FieldError> : null}
       <Popover className="list-popover" placement="bottom start">
         <ListBox className="list-box">
-          {options.map((option) => (
-            <ListBoxItem
-              key={option.id}
-              id={option.id}
-              textValue={option.label}
-              isDisabled={option.disabled}
-              className={wrapOptions ? 'list-item list-item--wrap' : 'list-item'}
-              {...(option.detail === undefined ? {} : { 'aria-label': `${option.label}, ${option.detail.spoken}` })}
-            >
-              {option.detail === undefined ? option.label : `${option.label} · ${option.detail.text}`}
-            </ListBoxItem>
-          ))}
+          {optionRows(options, wrapOptions)}
         </ListBox>
       </Popover>
     </AriaSelect>

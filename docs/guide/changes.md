@@ -1,6 +1,17 @@
 # Changes
 
-The **Changes** panel in a session's side pane shows what changed in the git repository of the session's folder, as diffs. It never runs `git fetch`: remote branches are as they were after your last fetch. The repository of a [seh directory](se-harness.md#seh-directory-with-several-projects) is not shown: a short note says that its git is left to seh and to you.
+The **Changes** panel in a session's side pane shows what changed in the git repository of the session's folder, as diffs. It never runs `git fetch`: remote branches are as they were after your last fetch. The repository of a [seh directory](se-harness.md#seh-directory-with-several-projects) is never shown.
+
+## In a seh directory
+
+Changes shows the repository of one registered project, chosen as in [Tasks](se-harness.md#tasks-of-a-seh-directory). With two or more projects the **seh project** select stands first; choosing there changes the project of Tasks, Files and Worktrees too.
+
+- A project starts at your session's folder when that lies in the project's directory or one of its worktrees, else at the project's directory. Another project starts again at its own.
+- In the select each project carries the number of files with uncommitted changes in its starting place, such as **web · 3 changed**. Zero, and a project that cannot be read, show no number. Worktrees are not counted. The numbers are read when Changes opens, when the window gets focus, when you open the select, after a project change and after a commit.
+- The comparison, expanded files, review notes, the commit message and a commit in progress belong to their project. A commit or push that ends while another project is shown says so in a message.
+- A note written in Files on a file in another project's directory belongs to that project: it is listed when that project is shown, and a message says so.
+- When your session's folder belongs to the seh directory's own repository, a line says that its git is left to seh and to you.
+- With an empty or unreadable registry Changes says why.
 
 ## Choose what to compare
 
@@ -26,6 +37,7 @@ With the keyboard: Up and Down move, Right or Enter opens a list, typing searche
 
 - Commit takes all uncommitted files. In another comparison the form says how many there are.
 - Push needs a remote, an upstream branch and commits the upstream does not have. It works also when nothing is uncommitted.
+- In a seh directory with several projects the form names the project: **Target: web · main in /path**.
 
 ## Review notes
 

@@ -1,7 +1,7 @@
 ---
 id: 113-feature-changes-files-and-worktrees-for-the-chosen-seh-project
 title: Changes, Files and Worktrees for the chosen seh project
-status: todo
+status: done
 type: feature
 depends: [110-feature-show-tasks-of-a-seh-directory-with-several-projects, 111-feature-tasks-tab-for-the-projects-of-a-seh-directory, 112-feature-run-tasks-from-a-seh-directory-with-several-projects]
 relates: [050-feature-session-changes-tab, 058-feature-session-review-notes-changes, 061-feature-worktree-view-files-changes, 095-command-palette-cleanup-and-worktree-switching, 104-feature-choose-what-changes-compares-with, 106-feature-mark-changed-files-in-the-files-tree]

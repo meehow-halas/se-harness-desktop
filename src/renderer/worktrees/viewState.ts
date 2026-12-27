@@ -57,6 +57,10 @@ export function setArtifactsPreview(key: string, preview: string | null): void {
 // A new session in the same directory starts with the source's expansion, not its previews (091). Both keys are a
 // session's own-directory view (`session:<id>`). The setters copy the arrays, so the two views stay independent.
 export function copyExpansion(fromKey: string, toKey: string): void {
+  // In a seh directory each project has views of its own (113).
+  for (const store of [filesStore, changesStore] as Map<string, unknown>[]) {
+    for (const [key, value] of [...store]) if (key.startsWith(`${fromKey}\u0000p:`)) store.set(toKey + key.slice(fromKey.length), structuredClone(value));
+  }
   setFilesFolders(toKey, filesViewState(fromKey).folders);
   setArtifactsFolders(toKey, artifactsViewState(fromKey).folders);
   setChangesExpanded(toKey, changesExpanded(fromKey));

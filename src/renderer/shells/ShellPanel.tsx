@@ -6,7 +6,9 @@ import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { STRINGS } from '../projects/strings';
 import { shellScopeKey } from '../../shared/shellScope';
-import { ChosenWorktreeNote, WorktreeSelect } from '../worktrees/WorktreeSelect';
+import { ChosenWorktreeNote, ForeignWorktreeBar, WorktreeSelect } from '../worktrees/WorktreeSelect';
+import type { SehPick } from '../seh/sehPick';
+import { TerminalWorktrees } from './TerminalWorktrees';
 
 // Message without the IPC wrapper Electron adds to a rejected invoke.
 function reasonOf(err: unknown): string {
@@ -28,20 +30,25 @@ export function ShellPanel({
   onWorktreeVanished,
   keepFocus = false,
   onAttached,
+  seh = null,
+  worktreeProject = null,
 }: {
   scope: ShellScopeDto;
   name: string;
   screenReaderMode: boolean;
   onHide(): void;
   worktree?: string | null;
-  onWorktreeChange?(path: string | null): void;
+  onWorktreeChange?(path: string | null, project?: string | null): void;
   vanished?: boolean;
   onWorktreeVanished?(): void;
   // The terminal attaches without taking focus (091); `onAttached` says that decision has been made.
   keepFocus?: boolean;
   onAttached?(): void;
+  // A session in a seh directory (113): the select lists every project's worktrees, and the chosen one names its project.
+  seh?: SehPick;
+  worktreeProject?: string | null;
 }) {
-  const target: ShellScopeDto = { kind: scope.kind, id: scope.id, worktree };
+  const target: ShellScopeDto = { kind: scope.kind, id: scope.id, worktree, ...(worktree !== null && worktreeProject !== null ? { project: worktreeProject } : {}) };
   const [attempt, setAttempt] = useState(0);
   const [exitCode, setExitCode] = useState<number | null>(null);
   const [started, setStarted] = useState(false);
@@ -90,7 +97,7 @@ export function ShellPanel({
 
   return (
     <>
-      {scope.kind === 'session' && onWorktreeChange !== undefined && onWorktreeVanished !== undefined ? (
+      {scope.kind === 'session' && seh === null && onWorktreeChange !== undefined && onWorktreeVanished !== undefined ? (
         <WorktreeSelect
           scope={{ kind: scope.kind, id: scope.id }}
           value={worktree}
@@ -100,7 +107,20 @@ export function ShellPanel({
           onVanished={onWorktreeVanished}
         />
       ) : null}
-      {scope.kind === 'session' && onWorktreeChange !== undefined ? (
+      {scope.kind === 'session' && seh?.state === 'ready' && onWorktreeChange !== undefined && onWorktreeVanished !== undefined ? (
+        <TerminalWorktrees
+          scope={{ kind: scope.kind, id: scope.id }}
+          names={seh.names}
+          value={worktree}
+          project={worktreeProject}
+          onChange={onWorktreeChange}
+          vanishedNotice={vanished}
+          onVanished={onWorktreeVanished}
+        />
+      ) : null}
+      {/* Without a usable registry there is no list; a shell in another worktree still leads back. */}
+      {seh?.state === 'registry' && worktree !== null && onWorktreeChange !== undefined ? <ForeignWorktreeBar branch={worktree} onBack={() => onWorktreeChange(null)} /> : null}
+      {scope.kind === 'session' && seh === null && onWorktreeChange !== undefined ? (
         <ChosenWorktreeNote worktree={worktree} entry={viewEntry} onBack={() => onWorktreeChange(null)} />
       ) : null}
       {failure !== null ? (

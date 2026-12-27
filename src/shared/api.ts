@@ -56,6 +56,7 @@ export const IPC = {
   changesStatus: 'changes:status',
   changesDiff: 'changes:diff',
   changesMarks: 'changes:marks',
+  changesCounts: 'changes:counts',
   changesBranches: 'changes:branches',
   changesCommits: 'changes:commits',
   changesCommit: 'changes:commit',
@@ -131,6 +132,7 @@ export const IPC = {
   sehTasksWatchCounts: 'seh-tasks:watchCounts',
   sehTasksUnwatchCounts: 'seh-tasks:unwatchCounts',
   sehTasksViewing: 'seh-tasks:viewing',
+  sehTasksPlace: 'seh-tasks:place',
   sehTasksUnwatch: 'seh-tasks:unwatch',
   sehTasksChanged: 'seh-tasks:changed',
   // A prompt named a key that several seh projects hold (112).
@@ -349,6 +351,8 @@ export interface ShellScopeDto {
   id: string;
   // A worktree of the session's repository (061): the shell runs there and is a shell of its own. Absolute path, or null/absent.
   worktree?: string | null;
+  // The seh project the view shows (113), by its registry name. Absent in an ordinary project.
+  project?: string;
 }
 export type ShellStateDto = 'absent' | 'running' | 'exited';
 export interface ShellStartDto {
@@ -411,6 +415,8 @@ export interface ChangesApi {
   status(scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto): Promise<ChangesSnapshotDto>;
   // The changed files of the comparison for the Files tree (106); null when there is nothing to mark.
   marks(scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto): Promise<ChangeMarksDto | null>;
+  // Uncommitted files in the starting place of each seh project (113); null where it cannot be read.
+  counts(scope: ShellScopeDto): Promise<Record<string, number | null>>;
   diff(scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null, comparison?: ComparisonDto): Promise<ChangeDiffDto>;
   // The branches a comparison can use as its base (104).
   branches(scope: ShellScopeDto, worktree?: string | null): Promise<BranchListDto>;

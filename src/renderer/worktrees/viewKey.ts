@@ -4,7 +4,8 @@ import type { ShellScopeDto } from '../../shared/api';
 // process keys its watchers and git queue the same way, with the validated real path; an unchosen worktree keeps the
 // scope's plain key, as before.
 export function viewScopeKey(scope: ShellScopeDto, worktree: string | null | undefined): string {
-  const base = `${scope.kind}:${scope.id}`;
+  // The project comes first, as in the main process (113).
+  const base = `${scope.kind}:${scope.id}${scope.project === undefined ? '' : `\u0000p:${scope.project}`}`;
   return worktree ? `${base}\u0000wt:${worktree}` : base;
 }
 

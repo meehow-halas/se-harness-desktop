@@ -18,7 +18,9 @@ export interface ChangeEntryDto {
 }
 
 // `seh-dir`: the repository of a seh directory, left to seh and the user (110).
-export type ChangesStateDto = 'ok' | 'no-repo' | 'no-git' | 'error' | 'seh-dir';
+// `project-missing`, `project-not-repo`: the directory of the named seh project (113); `message` is its path from the
+// seh directory.
+export type ChangesStateDto = 'ok' | 'no-repo' | 'no-git' | 'error' | 'seh-dir' | 'project-missing' | 'project-not-repo';
 export type GitOperationDto = 'merge' | 'rebase' | null;
 
 // What the list is compared with (104). 'uncommitted': the working tree against HEAD. 'all': the working tree against
@@ -159,7 +161,8 @@ export type ChangeActionCode =
   | 'no-remote'
   | 'git';
 
-export type ChangeActionResultDto = { ok: true } | { ok: false; code: ChangeActionCode; message: string };
+// `committed`: of Commit + Push, the commit succeeded and the push did not (113).
+export type ChangeActionResultDto = { ok: true } | { ok: false; code: ChangeActionCode; message: string; committed?: boolean };
 
 // Diffs above this many bytes are not sent: a placeholder with the size is shown (050 cost guard).
 export const DIFF_BYTE_LIMIT = 512 * 1024;

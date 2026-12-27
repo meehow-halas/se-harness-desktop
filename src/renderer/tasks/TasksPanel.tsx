@@ -129,7 +129,7 @@ function useFocusInPanel(): void {
 
 // The chosen project left the registry while the tab is open: said once (111), however many views showed it.
 const saidGone = new Set<string>();
-function useFallbackToast(snapshot: SehSnapshotDto | null, switching: boolean): void {
+export function useFallbackToast(snapshot: SehSnapshotDto | null, switching: boolean): void {
   const toasts = useToasts();
   const shown = useRef<{ dir: string; project: string } | null>(null);
   useEffect(() => {

@@ -9,13 +9,16 @@ import { treeMarks, type TreeMarks } from './filesModel';
 // The change marks of one Files tree (106), refreshed at the pace of Changes. A session's tree follows the comparison
 // chosen in Changes, which it only reads; a workspace or project tree shows the uncommitted changes. The panel is one
 // instance per view key, so marks of another scope or worktree are never shown.
-export function useChangeMarks(scope: ShellScopeDto, worktree: string | null, session: boolean): { marks: TreeMarks | null; refresh(): void } {
+export function useChangeMarks(scope: ShellScopeDto, worktree: string | null, session: boolean, enabled = true): { marks: TreeMarks | null; refresh(): void } {
   const [marks, setMarks] = useState<TreeMarks | null>(null);
   const gateRef = useRef<RefreshGate | null>(null);
-  const { kind, id } = scope;
+  const { kind, id, project } = scope;
 
   useEffect(() => {
-    const target: ShellScopeDto = { kind, id };
+    // Marks of another project are never shown under this one (113).
+    setMarks(null);
+    if (!enabled) return;
+    const target: ShellScopeDto = { kind, id, ...(project === undefined ? {} : { project }) };
     let stopped = false;
     // The last read as text: an equal one causes no render.
     let shown = 'null';
@@ -26,7 +29,7 @@ export function useChangeMarks(scope: ShellScopeDto, worktree: string | null, se
       shown = text;
       setMarks(next === null ? null : treeMarks(next));
     };
-    const wantedNow = (): Promise<ComparisonDto> => (session ? readComparison(id, worktree) : Promise.resolve(UNCOMMITTED));
+    const wantedNow = (): Promise<ComparisonDto> => (session ? readComparison(id, worktree, project) : Promise.resolve(UNCOMMITTED));
     const polling = startRefreshPolling(async () => {
       const wanted = await wantedNow();
       if (stopped) return;
@@ -47,7 +50,7 @@ export function useChangeMarks(scope: ShellScopeDto, worktree: string | null, se
       polling.stop();
       gateRef.current = null;
     };
-  }, [kind, id, worktree, session]);
+  }, [kind, id, project, worktree, session, enabled]);
 
   const refresh = useCallback(() => gateRef.current?.now(), []);
   return { marks, refresh };

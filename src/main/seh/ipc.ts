@@ -2,7 +2,7 @@ import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { IPC, type FilePreviewDto } from '../../shared/api';
 import { relativeUnder } from '../../shared/revealPath';
-import type { SehOpenKeyResult, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
+import type { SehOpenKeyResult, SehPlaceDto, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
 import { readPreview } from '../files/preview';
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope, shellKey } from '../shells/ipc';
@@ -12,7 +12,8 @@ import { SehChoices } from './sehChoice';
 import { locatePlace, readRegistry } from './sehRegistry';
 import { readProjectCount, readSehViewSnapshot } from './sehView';
 import { readProjectConfig } from './sehComposed';
-import { findSehDirectory } from './sehDirectory';
+import { findSehDirectory, inSehRepository } from './sehDirectory';
+import { viewProject } from '../worktrees/viewProject';
 import { runGit } from '../changes/gitChanges';
 import { SehWatches } from './sehWatch';
 import type { TrackerService } from './trackerService';
@@ -81,6 +82,18 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
       });
     }
     return deps.tracker ? deps.tracker.snapshot(directory) : readSehSnapshot(directory);
+  });
+  // Where the view lies in its seh directory (113); no task is read.
+  ipc.handle(IPC.sehTasksPlace, async (_e, scopeValue: unknown): Promise<SehPlaceDto | null> => {
+    const { directory } = directoryOf(scopeValue);
+    if (directory === null) return null;
+    const { sehDir } = await locatePlace(directory);
+    if (sehDir === null) return null;
+    const registry = await readRegistry(sehDir);
+    const filesOwn = await Promise.all(
+      registry.entries.map(async ({ name }): Promise<[string, boolean]> => [name, (await viewProject(directory, name, { sehDir, registry })).filesOwn]),
+    );
+    return { ownRepo: await inSehRepository(directory), filesOwn: Object.fromEntries(filesOwn), dirs: Object.fromEntries(registry.entries.map(({ name, dir }) => [name, dir])) };
   });
   ipc.handle(IPC.sehTasksContext, async (_e, scopeValue: unknown): Promise<SehTaskContextDto> => {
     const scope = parseShellScope(scopeValue);

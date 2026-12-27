@@ -2,7 +2,9 @@
 // (panel) and the tests. Pure functions only.
 
 // `seh-dir`: as for Changes (110).
-export type WorktreesStateDto = 'ok' | 'no-repo' | 'no-git' | 'error' | 'seh-dir';
+// `project-missing`, `project-not-repo`: the directory of the named seh project (113); `message` is its path from the
+// seh directory.
+export type WorktreesStateDto = 'ok' | 'no-repo' | 'no-git' | 'error' | 'seh-dir' | 'project-missing' | 'project-not-repo';
 
 export interface WorktreeEntryDto {
   // The worktree's absolute directory, as git lists it.
@@ -26,6 +28,9 @@ export interface WorktreesSnapshotDto {
   // The git error text for the error state; null otherwise.
   message: string | null;
   entries: WorktreeEntryDto[];
+  // For a named seh project (113): the view's own directory, and the listed paths of the entry that is the starting
+  // place of Changes and of the one that is the project's directory.
+  seh?: { own: string; start: string | null; dir: string | null };
 }
 
 export const EMPTY_WORKTREES: WorktreesSnapshotDto = { state: 'ok', message: null, entries: [] };

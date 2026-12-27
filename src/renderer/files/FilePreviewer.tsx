@@ -392,7 +392,10 @@ export function FilePreviewer({
   }
 
   async function displayPath(absolute: string): Promise<string> {
-    const rel = await window.seh.files.relativeTo(scopeRef.current, absolute, worktree).catch(() => null);
+    // In a seh view the agent reads the path from its own directory, whatever Files shows (113).
+    const { kind, id, project } = scopeRef.current;
+    const asked = project === undefined ? window.seh.files.relativeTo(scopeRef.current, absolute, worktree) : window.seh.files.relativeTo({ kind, id }, absolute, null);
+    const rel = await asked.catch(() => null);
     return rel ?? absolute;
   }
 
@@ -492,14 +495,15 @@ export function FilePreviewer({
     if (current === undefined || composer === null || composer === undefined) return;
     const note: ReviewNote = { id: crypto.randomUUID(), text: current.draft, refs: composer.refs, worktree };
     const list = [...current.state.notes, note];
-    current.add(note);
+    const owner = current.add(note);
+    const elsewhere = owner === null ? null : STRINGS.tasks.sehNoteSaved(owner);
     current.setDraft('');
     current.setComposer(null);
     composerAnchorRef.current = null;
-    setNoteNotice(null);
+    setNoteNotice(elsewhere);
     if (!insert || onInsertText === undefined) return;
     const result = insertNotesThroughGate(list, inputStatus, onInsertText, current.markInserted);
-    setNoteNotice(result.warning?.text ?? null);
+    setNoteNotice(result.warning?.text ?? elsewhere);
   }
 
   function cancelNote(): void {

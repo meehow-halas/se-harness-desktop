@@ -124,6 +124,7 @@ const api: SehApi = {
   changes: {
     status: (scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto) =>
       ipcRenderer.invoke(IPC.changesStatus, scope, worktree ?? null, comparison ?? null),
+    counts: (scope) => ipcRenderer.invoke(IPC.changesCounts, scope),
     marks: (scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto) =>
       ipcRenderer.invoke(IPC.changesMarks, scope, worktree ?? null, comparison ?? null),
     diff: (scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null, comparison?: ComparisonDto) =>
@@ -160,6 +161,7 @@ const api: SehApi = {
     watchCounts: (scope) => ipcRenderer.invoke(IPC.sehTasksWatchCounts, scope),
     unwatchCounts: (scope) => ipcRenderer.invoke(IPC.sehTasksUnwatchCounts, scope),
     viewing: (sessionId) => ipcRenderer.invoke(IPC.sehTasksViewing, sessionId),
+    place: (scope) => ipcRenderer.invoke(IPC.sehTasksPlace, scope),
     onChanged: (listener) => {
       const wrapped = (_event: IpcRendererEvent, payload: SehTasksChangedEvent): void => listener(payload);
       ipcRenderer.on(IPC.sehTasksChanged, wrapped);
