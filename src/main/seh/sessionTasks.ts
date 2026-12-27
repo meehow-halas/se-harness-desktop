@@ -15,6 +15,12 @@ const SKILL_WORD: Record<SehSkill, string> = { runit: 'Run', doit: 'Do', checkit
 const COMMAND = /^\/(\S+)\s+(\S+)/;
 // The line "Insert prompt" gives for a prompt kept in the tracker (101).
 const TRACKER_LINE = /^Read the implementation prompt of (\S+) \(.*\/(?:jira|ado)'? get \1\)$/;
+// The first lines of the plain prompts of a project without seh (109).
+const PLAIN_LINES: readonly (readonly [RegExp, SehSkill])[] = [
+  [/^Implement task (.+)\.$/, 'doit'],
+  [/^Review task (.+) against its spec\.$/, 'checkit'],
+  [/^Complete task (.+) from implementation to review\.$/, 'runit'],
+];
 const PROMPT_FILE = /^docs\/(?:archive\/)?prompt\/([^/]+)\.prompt\.md$/;
 
 // "Run 100 <title>", "Run ABC-7 <title>", or without a skill (a prompt path) "100 <title>".
@@ -33,9 +39,13 @@ export interface PromptTask {
 }
 
 // Whether a prompt can name a task at all, read from its text alone: the project is read only then.
-function candidate(prompt: string): { command: { name: string; key: string } } | { file: string } | { line: string } | null {
+function candidate(prompt: string): { plain: { skill: SehSkill; key: string } } | { command: { name: string; key: string } } | { file: string } | { line: string } | null {
   const line = firstPromptLine(prompt);
   if (line === null) return null;
+  for (const [form, skill] of PLAIN_LINES) {
+    const key = form.exec(line)?.[1];
+    if (key !== undefined) return { plain: { skill, key } };
+  }
   const inserted = TRACKER_LINE.exec(line);
   if (inserted !== null) return { line: inserted[1] };
   // The forms sehd inserts: an `@` reference (105) or a plain absolute path.
@@ -74,8 +84,15 @@ export async function taskOfPrompt(directory: string, prompt: string, cwd: strin
     const task = tasks.find((t) => isTaskKey(t, found.line));
     return task === undefined ? null : { root, task, skill: null };
   }
+  if ('plain' in found) {
+    // Only where seh is not present: elsewhere the line is an ordinary prompt.
+    const task = snapshot.plain === undefined ? undefined : tasks.find((t) => isTaskKey(t, found.plain.key));
+    return task === undefined ? null : { root, task, skill: found.plain.skill };
+  }
   if ('command' in found) {
     const { name, key } = found.command;
+    // Without a config there is no seh here, so no seh command either.
+    if (snapshot.plain !== undefined && snapshot.plain.reason !== 'not-installed') return null;
     const skill = name.startsWith(prefix) ? name.slice(prefix.length) : '';
     const task = tasks.find((t) => isTaskKey(t, key));
     return isSehSkill(skill) && task !== undefined ? { root, task, skill } : null;

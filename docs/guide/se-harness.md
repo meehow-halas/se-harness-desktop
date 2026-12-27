@@ -73,7 +73,7 @@ Limit per orchestrator: Settings > Sessions > Agent orchestration, default 10 (s
 
 ## Tasks tab
 
-The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself). Multi-project seh workspaces (`seh.workspace.json`) are not supported. Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. The tab changes no file, status or setting: its actions only put a command into a harness input.
+The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself), or, with no config, when such a directory holds at least one `docs/features/*.feature.md` (see [Projects without seh](#projects-without-seh)). Multi-project seh workspaces (`seh.workspace.json`) are not supported: under one, the tab behaves as with seh and needs the config. Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. The tab changes no file, status or setting: its actions only put a command into a harness input.
 
 - Tasks come from `docs/features`, `docs/prompt` and `docs/feature-log`, grouped by the status strings in `agents.statuses` (with `harness.config.local.json` applied). `done` and **Archived** (`docs/archive`) start collapsed. Search matches the key and the title.
 - A task with its own seh worktree is read from the worktree and marked **worktree**.
@@ -84,7 +84,26 @@ The side pane of a session, workspace or project has a **Tasks** tab when `harne
 
 In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a task inserts its prompt, Shift+F10 opens the row menu.
 
+### Projects without seh
+
+seh is present when both `.seh/` and `harness.config.json` are in the project directory. In a linked git worktree without `.seh/`, the `.seh/` at the same place in the main checkout counts. Otherwise the tab says why in one line and the actions insert a plain English prompt instead of a skill command:
+
+| Line | What is there |
+|------|---------------|
+| seh is set up here but not installed | a config, no `.seh/`, as after a fresh clone (`.seh/` is usually ignored by git). **Copy install command** copies `npx se-harness install`; run it in the project folder. The app runs nothing. |
+| seh is installed but not set up | `.seh/`, no config. Run the setup skill (`/_setit`, with your prefix) in a harness. |
+| No seh in this project | neither |
+
+- Statuses come from the config. With no config, and for a step the config does not name, they are `todo`, `in progress`, `implemented`, `in review` and `done`.
+- **Run it**, **Do it** and **Check it** follow the same status rules and modes. The prompt names the spec, prompt and log files, the status names and the rows to add to the log; it lists the open changes of a changed task, and asks the agent not to commit or push. A task with a prompt or log but no spec file offers **Run it** only: the agent writes the spec first and asks you to approve it.
+- A missing prompt file or design section disables nothing. An unfinished `depends` entry, an ended session and a starting session do.
+- If a prompt cannot be inserted, **Copy prompt** in the message copies all of it.
+- Nothing is read from a tracker. A task whose spec or status is kept there has no actions; its link works. **Insert prompt** is off for a prompt kept there.
+- Without seh no task has its own checkout: two tasks in one checkout can overwrite each other's files. The app warns before **Run it** and **Do it** when another open session of an unfinished task works in the same checkout.
+
 ### Task actions
+
+The table and the notes below are about projects where seh is present.
 
 | Status | Actions |
 |--------|---------|

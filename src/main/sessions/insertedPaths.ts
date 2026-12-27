@@ -29,18 +29,53 @@ export async function insertedPathText(builtIn: BuiltInKind | null, directory: s
   );
 }
 
+// The real path of a file that may not exist yet: that of its nearest existing folder plus the rest.
+async function realOfNew(file: string): Promise<string> {
+  const rest: string[] = [];
+  for (let at = path.resolve(file); ; at = path.dirname(at)) {
+    try {
+      return path.join(await realpath(at), ...rest);
+    } catch {
+      if (path.dirname(at) === at) return path.resolve(file);
+      rest.unshift(path.basename(at));
+    }
+  }
+}
+
+// Paths for a plain prompt (109): relative when inside the harness's current directory, else absolute, unquoted.
+export async function promptPathTexts(directory: string | null, absolutePaths: readonly string[]): Promise<string[]> {
+  const root = directory === null ? null : await realpath(directory).catch(() => null);
+  return Promise.all(
+    absolutePaths.map(async (file) => {
+      const real = await realOfNew(file);
+      return (root === null ? null : relativeUnder(root, real)) || path.resolve(file);
+    }),
+  );
+}
+
 export interface InsertedPathsDeps {
   // The kind of the session's harness, null for a custom one. Throws for a session that does not exist.
   builtInOf(sessionId: string): BuiltInKind | null;
   directoryOf(sessionId: string): string | null;
+  // Where the session was started, the base while its harness has reported no directory (109).
+  startDirectoryOf(sessionId: string): string | null;
+}
+
+function requestOf(id: unknown, paths: unknown): { id: string; paths: string[] } {
+  if (typeof id !== 'string' || id === '') throw new Error('A session id is required');
+  if (!Array.isArray(paths) || paths.length === 0 || !paths.every((p): p is string => typeof p === 'string' && p.startsWith('/'))) {
+    throw new Error('A list of absolute paths is required');
+  }
+  return { id, paths };
 }
 
 export function registerInsertedPathsIpc(ipc: IpcHandleTarget, deps: InsertedPathsDeps): void {
-  ipc.handle(IPC.sessionInsertedPathText, (_e, id: unknown, paths: unknown): Promise<string> => {
-    if (typeof id !== 'string' || id === '') throw new Error('A session id is required');
-    if (!Array.isArray(paths) || paths.length === 0 || !paths.every((p): p is string => typeof p === 'string' && p.startsWith('/'))) {
-      throw new Error('A list of absolute paths is required');
-    }
+  ipc.handle(IPC.sessionPromptPaths, (_e, idValue: unknown, pathsValue: unknown): Promise<string[]> => {
+    const { id, paths } = requestOf(idValue, pathsValue);
+    return promptPathTexts(deps.directoryOf(id) ?? deps.startDirectoryOf(id), paths);
+  });
+  ipc.handle(IPC.sessionInsertedPathText, (_e, idValue: unknown, pathsValue: unknown): Promise<string> => {
+    const { id, paths } = requestOf(idValue, pathsValue);
     return insertedPathText(deps.builtInOf(id), deps.directoryOf(id), paths);
   });
 }

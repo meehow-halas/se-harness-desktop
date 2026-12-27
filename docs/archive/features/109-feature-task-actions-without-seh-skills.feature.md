@@ -1,7 +1,7 @@
 ---
 id: 109-feature-task-actions-without-seh-skills
 title: Task actions without seh skills
-status: todo
+status: done
 type: feature
 depends: [107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change, 108-feature-extract-task-running-and-session-takeover-from-projectsview]
 relates: [099-feature-tasks-tab-for-seh-projects, 100-feature-run-seh-skills-from-the-tasks-tab, 101-feature-tracker-only-task-content-in-the-tasks-tab, 102-feature-search-seh-tasks-in-the-command-palette, 105-feature-insert-file-paths-into-the-harness-as-at-references]

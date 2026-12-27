@@ -31,15 +31,21 @@ export interface ActionPlace {
   noWorkspace: string | null;
   // A new session of this task is starting.
   starting: boolean;
+  // seh is not present (109): the actions insert a plain prompt, so only what the files themselves say gates them.
+  plain?: boolean;
 }
 
-// A prompt kept in the tracker counts unless it was read and is empty (101).
-export function hasPrompt(task: SehTaskDto): boolean {
+// A prompt kept in the tracker counts unless it was read and is empty (101); without seh nothing reads it (109).
+export function hasPrompt(task: SehTaskDto, plain = false): boolean {
   const { state } = task.docs.prompt;
-  return state === 'file' || (state === 'tracker' && task.tracker?.writes.prompt === true && trackerPart(task, 'prompt') !== '');
+  return state === 'file' || (!plain && state === 'tracker' && task.tracker?.writes.prompt === true && trackerPart(task, 'prompt') !== '');
 }
 
-export const noPrompt = (task: SehTaskDto): DisabledReason | null => (hasPrompt(task) ? null : { kind: 'prompt', text: STRINGS.tasks.noPromptFile });
+export function noPrompt(task: SehTaskDto, plain = false): DisabledReason | null {
+  if (hasPrompt(task, plain)) return null;
+  const keptIn = plain && task.docs.prompt.state === 'tracker' ? task.tracker : null;
+  return { kind: 'prompt', text: keptIn === null ? STRINGS.tasks.noPromptFile : STRINGS.tasks.promptKept(keptIn.name) };
+}
 
 // A tracker item with a status seh does not map, or without a spec yet: seh finds the stage itself (101).
 function runOnly(task: SehTaskDto): boolean {
@@ -51,9 +57,16 @@ export function isFinished(task: SehTaskDto): boolean {
 }
 
 // Why a task offers no actions; null when it does, and for a finished task, which says nothing.
-function whyNone(task: SehTaskDto, configUnreadable: boolean): string | null {
+function whyNone(task: SehTaskDto, configUnreadable: boolean, plain: boolean): string | null {
   const text = STRINGS.tasks.noActions;
   if (configUnreadable) return text.config;
+  if (plain) {
+    // Nothing is read from a tracker without seh, and a task with no spec file yet can still be run (109).
+    const tracker = task.tracker;
+    if (tracker !== null && (tracker.writes.spec || task.byKey)) return text.kept('spec', tracker.name);
+    if (tracker?.writes.status) return text.kept('status', tracker.name);
+    if (task.docs.spec.state === 'missing' && task.status.kind !== 'unreadable') return null;
+  }
   if (task.docs.spec.state === 'missing' && task.status.kind !== 'unreadable') return text.spec;
   if (task.status.kind === 'unreadable') return text.unreadable;
   if (task.status.kind === 'unknown' && task.status.tracker !== true) return text.unknown(task.status.raw);
@@ -62,17 +75,19 @@ function whyNone(task: SehTaskDto, configUnreadable: boolean): string | null {
 
 export function taskActions(task: SehTaskDto, configUnreadable: boolean, place: ActionPlace): { actions: TaskAction[]; none: string | null } {
   if (isFinished(task)) return { actions: [], none: null };
-  const none = whyNone(task, configUnreadable);
+  const plain = place.plain === true;
+  const none = whyNone(task, configUnreadable, plain);
   if (none !== null) return { actions: [], none };
   // A status kept in the tracker is not known here: runit finds the stage itself.
   // A built task with an open change offers what `todo` offers: the change is built before it is checked (107).
-  const skills = task.status.kind === 'group' && !runOnly(task) ? STEP_SKILLS[task.changes.length > 0 ? 0 : task.status.group] : (['runit'] as const);
+  const unwritten = plain && task.docs.spec.state === 'missing';
+  const skills = task.status.kind === 'group' && !unwritten && !runOnly(task) ? STEP_SKILLS[task.changes.length > 0 ? 0 : task.status.group] : (['runit'] as const);
   const reasonFor = (skill: SehSkill): DisabledReason | null => {
     if (place.ended) return { kind: 'ended', text: STRINGS.tasks.sessionEnded };
     if (place.noWorkspace !== null) return { kind: 'workspace', text: place.noWorkspace };
     if (skill !== 'checkit' && task.unmetDepends.length > 0) return { kind: 'depends', text: STRINGS.tasks.needsDone(task.unmetDepends) };
-    if (skill === 'doit' && task.needsDesign) return { kind: 'design', text: STRINGS.tasks.needsDesign };
-    const prompt = skill === 'doit' ? noPrompt(task) : null;
+    if (!plain && skill === 'doit' && task.needsDesign) return { kind: 'design', text: STRINGS.tasks.needsDesign };
+    const prompt = !plain && skill === 'doit' ? noPrompt(task) : null;
     if (prompt !== null) return prompt;
     return place.starting ? { kind: 'starting', text: STRINGS.tasks.startingSession } : null;
   };

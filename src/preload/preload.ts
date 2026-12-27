@@ -237,6 +237,7 @@ const api: SehApi = {
     rename: (sessionId: string, name: string) => ipcRenderer.invoke(IPC.sessionRename, sessionId, name),
     insertCommand: (sessionId: string, text: string, wait: boolean) => ipcRenderer.invoke(IPC.sessionInsertCommand, sessionId, text, wait),
     insertedPathText: (sessionId: string, absolutePaths: string[]) => ipcRenderer.invoke(IPC.sessionInsertedPathText, sessionId, absolutePaths),
+    promptPaths: (sessionId: string, absolutePaths: string[]) => ipcRenderer.invoke(IPC.sessionPromptPaths, sessionId, absolutePaths),
     sendNow: (sessionId: string) => ipcRenderer.invoke(IPC.sessionSendNow, sessionId),
     open: (sessionId: string, cols: number, rows: number) => ipcRenderer.invoke(IPC.sessionOpen, sessionId, cols, rows),
     input: (sessionId: string, data: string) => ipcRenderer.send(IPC.sessionInput, sessionId, data),

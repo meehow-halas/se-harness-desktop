@@ -13,7 +13,7 @@ import type {
   WorkspaceDto,
 } from '../../shared/api';
 import type { OpenRequestDto } from '../../shared/notifications';
-import type { SehTaskSessionDto } from '../../shared/sehTasks';
+import type { SehSnapshotDto, SehTaskSessionDto } from '../../shared/sehTasks';
 import { SessionStatusBadge } from '../status/StatusBadge';
 import { sessionStatusView } from '../status/sessionStatus';
 import { staleById, statusById } from '../status/snapshot';
@@ -2455,7 +2455,7 @@ export function ProjectsView() {
     onRevealed: () => setTaskReveal(null),
     context: sehContext,
     isStarting: taskRunner.isStarting,
-    onRun: (sehRoot: string, prefix: string, run: TaskRun) => void taskRunner.runTask(sehRoot, prefix, run),
+    onRun: (snapshot: Extract<SehSnapshotDto, { state: 'ok' }>, run: TaskRun) => void taskRunner.runTask(snapshot.root, snapshot.prefix, run, snapshot.plain === undefined ? undefined : snapshot),
     onOpenSession: (target: SehTaskSessionDto) => void openTaskSession(target),
   };
 

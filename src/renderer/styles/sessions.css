@@ -2209,6 +2209,33 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   margin: 0;
   font: var(--text-caption);
 }
+/* Two tasks in one checkout (109): normal text colour, the icon marks it. */
+.tasks-actions__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0;
+  font: var(--text-caption);
+}
+.tasks-actions__warning svg {
+  flex: none;
+}
+/* Why seh is not used (109): the line and, after a clone, its button. */
+.tasks-plain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+.tasks-panel__state .tasks-plain {
+  align-items: center;
+}
+.tasks-plain p {
+  margin: 0;
+}
 /* Changes to build (107): direct children of the task view, so a short pane takes from the list first. */
 .tasks-changes__heading,
 .tasks-changes__log {

@@ -55,7 +55,9 @@ export class TrackerService {
   async snapshot(directory: string): Promise<SehSnapshotDto> {
     let state: ConsentState = 'needed';
     let tracker: SehTrackerConfig | null = null;
-    const snapshot = await readSehSnapshot(directory, async (root, config): Promise<TrackerSource> => {
+    const snapshot = await readSehSnapshot(directory, async (root, config, idle): Promise<TrackerSource> => {
+      // Without seh there is nothing to read with and nothing to ask consent for (109).
+      if (idle) return { keys: this.deps.settings.keys(root), read: () => NOT_READ, item: () => NOT_READ };
       tracker = config;
       state = await this.consent(root, config);
       const allowed = state === 'allowed';
@@ -73,7 +75,7 @@ export class TrackerService {
       };
     });
     const config = tracker as SehTrackerConfig | null;
-    if (snapshot.state !== 'ok' || config === null) return snapshot;
+    if (snapshot.state !== 'ok' || snapshot.plain !== undefined || config === null) return snapshot;
     const location = await locateSeh(directory);
     const scripts = path.relative(location.dir, path.join(snapshot.root, '.seh', 'scripts'));
     return {

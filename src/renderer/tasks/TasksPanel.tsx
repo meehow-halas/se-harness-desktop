@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import type { FileEntryDto, ShellScopeDto } from '../../shared/api';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
 import { shellScopeKey } from '../../shared/shellScope';
-import type { SehDocKind, SehSnapshotDto, SehTaskDto, SehTaskSessionDto, SehTrackerFailure } from '../../shared/sehTasks';
+import type { SehDocKind, SehPlain, SehSnapshotDto, SehTaskDto, SehTaskSessionDto, SehTrackerFailure } from '../../shared/sehTasks';
 import { FilePreviewer, type PreviewSource } from '../files/FilePreviewer';
 import { FilesSplit } from '../files/FilesSplit';
 import type { SourceState } from '../files/filesStale';
@@ -21,7 +21,8 @@ import { TaskActions, type TaskRun } from './TaskActions';
 import { matches, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskGroup, taskRows, type TaskRow } from './tasksModel';
 import { canShowItem, failureLines, failureText, trackerPromptLine, type TrackerPart } from './trackerModel';
 import { FailureBanner, TrackerItemView, TrackerPartView } from './TrackerParts';
-import { hasPrompt } from './taskRules';
+import { PlainNotice, useKeptInPanel } from './PlainNotice';
+import { hasPrompt, noPrompt } from './taskRules';
 import { setTasksViewState, tasksViewState, type TasksViewState } from './viewState';
 import type { SehTaskContextState, SehTasksState } from './useSehTasks';
 
@@ -65,7 +66,7 @@ interface PanelProps {
   ended?: boolean;
   // Whether a new session of this task is starting.
   isStarting(root: string, taskKey: string): boolean;
-  onRun(root: string, prefix: string, run: TaskRun): void;
+  onRun(snapshot: Snapshot, run: TaskRun): void;
   onOpenSession(session: SehTaskSessionDto): void;
   // Inserts absolute paths into the harness input; present only in session mode.
   onInsert?(absolutePaths: string[]): void;
@@ -78,6 +79,7 @@ interface PanelProps {
 
 export function TasksPanel(props: PanelProps) {
   const { snapshot, error, refresh } = props.tasks;
+  useKeptInPanel(snapshot?.state === 'ok' ? (snapshot.plain?.reason ?? 'seh') : null);
   // A picked task that is gone is said in the body, also when it was the last one (102).
   const picked = useRef<{ scopeKey: string; taskKey: string } | null>(null);
   const scopeKey = shellScopeKey(props.scope);
@@ -101,7 +103,8 @@ export function TasksPanel(props: PanelProps) {
     return <State text={reason} action={STRINGS.tasks.retry} onAction={() => void refresh()} alert />;
   }
   if (snapshot.tasks.length === 0 && snapshot.folderErrors.length === 0 && snapshot.configError === null && picked.current?.scopeKey !== scopeKey) {
-    return <State text={STRINGS.tasks.empty} note={sehLine(snapshot.sehSkew)} action={STRINGS.tasks.refreshShort} onAction={() => void refresh()} />;
+    const plain = snapshot.plain === undefined ? null : <PlainNotice plain={snapshot.plain} />;
+    return <State text={STRINGS.tasks.empty} plain={plain} note={sehLine(snapshot.sehSkew)} action={STRINGS.tasks.refreshShort} onAction={() => void refresh()} />;
   }
   return <TasksBody key={shellScopeKey(props.scope)} {...props} snapshot={snapshot} />;
 }
@@ -112,12 +115,22 @@ function sehLine(skew: Snapshot['sehSkew']): string | null {
   return skew.version === null ? STRINGS.tasks.sehUnknown : STRINGS.tasks.sehNewer(skew.version);
 }
 
-function State({ text, note = null, action, onAction, alert = false }: { text: string; note?: string | null; action: string; onAction(): void; alert?: boolean }) {
+interface StateProps {
+  text: string;
+  plain?: ReactNode;
+  note?: string | null;
+  action: string;
+  onAction(): void;
+  alert?: boolean;
+}
+
+function State({ text, plain = null, note = null, action, onAction, alert = false }: StateProps) {
   return (
     <div className="tasks-panel tasks-panel__state tasks-panel--no-rows" role={alert ? 'alert' : 'status'}>
       <p>{text}</p>
+      {plain}
       {note === null ? null : <p className="tasks-seh-version">{note}</p>}
-      <Button type="button" className="compact" onPress={onAction}>
+      <Button type="button" className="compact" data-action="refresh" onPress={onAction}>
         {action}
       </Button>
     </div>
@@ -168,6 +181,7 @@ function TasksBody({
   const task = view.selected === null ? null : (snapshot.tasks.find((t) => t.key === view.selected) ?? null);
   const kind: SehDocKind = task === null ? 'spec' : shownView(view.view, task);
   const remote = snapshot.tracker;
+  const plain: SehPlain | null = snapshot.plain ?? null;
   const allowed = remote?.consent === 'allowed';
   // 101: the press waiting for consent, the tracker view shown in place of local files, and "Open <KEY>".
   const [pending, setPending] = useState<Pending | null>(null);
@@ -190,6 +204,13 @@ function TasksBody({
   where.current = { selected: view.selected, search: view.search };
   const target: ShellScopeDto = { kind: scope.kind, id: scope.id };
   const hasTracker = remote !== null;
+  // Without a tracker to read, its item view gives way to the document tabs (109).
+  useEffect(() => {
+    if (hasTracker) return;
+    setItemFor(null);
+    setPending(null);
+    setOpening(null);
+  }, [hasTracker]);
 
   useEffect(() => {
     if (!hasTracker) return;
@@ -457,7 +478,7 @@ function TasksBody({
   };
 
   function insert(of: SehTaskDto): void {
-    if (!session || !hasPrompt(of)) return;
+    if (!session || !hasPrompt(of, plain !== null)) return;
     if (of.docs.prompt.state === 'file' && of.docs.prompt.absolutePath !== null) {
       onInsert?.([of.docs.prompt.absolutePath]);
       return;
@@ -611,7 +632,8 @@ function TasksBody({
       e.preventDefault();
       select(row.task);
       // The disabled button says why; the key says it too.
-      if (session && !hasPrompt(row.task)) toasts.show({ text: STRINGS.tasks.noPromptFile, retry: null });
+      const reason = session ? noPrompt(row.task, plain !== null) : null;
+      if (reason !== null) toasts.show({ text: reason.text, retry: null });
       else insert(row.task);
     } else if (session && ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) {
       e.preventDefault();
@@ -666,6 +688,14 @@ function TasksBody({
       );
     }
     const item = of.docs[kind].state === 'tracker' ? of.tracker : null;
+    if (plain !== null && item !== null && kind !== 'tests') {
+      return (
+        <div className="tasks-doc__message">
+          <p>{STRINGS.tasks.partKept(kind, item.name)}</p>
+          {link(of)}
+        </div>
+      );
+    }
     if (item === null || kind === 'tests' || remote === null) {
       return (
         <div className="tasks-doc__message">
@@ -740,7 +770,9 @@ function TasksBody({
             context={context}
             session={session ? { id: scope.id, ended } : null}
             starting={isStarting(snapshot.root, task.key)}
-            onRun={(run) => onRun(snapshot.root, snapshot.prefix, run)}
+            plain={plain !== null}
+            tasks={snapshot.tasks}
+            onRun={(run) => onRun(snapshot, run)}
             onInsertPrompt={() => insert(task)}
             onShowItem={remote === null || !canShowItem(task) ? undefined : { label: STRINGS.tasks.showItem(remote.name), run: (opener) => showItem(task, STRINGS.tasks.showItem(remote.name), opener) }}
             onRemove={task.byKey ? () => removeByKey(task) : undefined}
@@ -753,7 +785,7 @@ function TasksBody({
             }}
             focusFallback={() => (itemFor?.key === task.key ? backRef.current : panelRef.current?.querySelector<HTMLElement>('.tasks-doc__views [role="tab"][aria-selected="true"]'))}
           />
-          {itemFor?.key === task.key && task.tracker !== null ? (
+          {itemFor?.key === task.key && task.tracker !== null && remote !== null ? (
             <TrackerItemView
               item={task.tracker}
               view={view.view}
@@ -828,6 +860,7 @@ function TasksBody({
           </Button>
         ) : null}
       </div>
+      {plain === null || snapshot.configError !== null ? null : <PlainNotice plain={plain} />}
       {snapshot.sehSkew === null ? null : <p className="tasks-seh-version">{sehLine(snapshot.sehSkew)}</p>}
       {remote !== null && !allowed && (remote.always || pending !== null) ? (
         <Banner className="tasks-tracker__banner">
@@ -844,7 +877,7 @@ function TasksBody({
           )}
         </Banner>
       ) : null}
-      {failures.length === 0 && !(opening?.failure && opening.moved) ? null : (
+      {failures.length === 0 && !(remote !== null && opening?.failure && opening.moved) ? null : (
         <Banner tone="error" role={opening?.failure && opening.moved ? 'alert' : 'status'} className="tasks-tracker__banner">
           {opening?.failure && opening.moved && remote !== null ? <p>{failureText(opening.failure, remote.name, opening.key)}</p> : null}
           {failures.map((failure) => (
@@ -993,8 +1026,8 @@ function TasksBody({
               key: 'insert',
               menuKey: 'I',
               label: STRINGS.tasks.insert,
-              disabled: menuTask === null || !hasPrompt(menuTask),
-              hint: menuTask !== null && !hasPrompt(menuTask) ? STRINGS.tasks.noPromptFile : undefined,
+              disabled: menuTask === null || !hasPrompt(menuTask, plain !== null),
+              hint: menuTask === null ? undefined : noPrompt(menuTask, plain !== null)?.text,
               onSelect: () => {
                 if (menuTask !== null) insert(menuTask);
               },

@@ -33,6 +33,8 @@ export function git(cwd: string, ...args: string[]): void {
 export function sehRepo(dir: string): string {
   const root = path.join(dir, 'my-project');
   write(root, 'harness.config.json', config());
+  // seh is present (109): without `.seh/` the actions would insert plain prompts. Git keeps no empty directory.
+  write(root, '.seh/VERSION', '4.0.0\n');
   write(root, 'docs/features/002-login.feature.md', spec('Login screen', 'Nowe'));
   write(root, 'docs/prompt/002-login.prompt.md', '# Prompt\n\nImplement login.\n');
   write(root, 'docs/features/010-search.feature.md', spec('Search box', 'W toku'));

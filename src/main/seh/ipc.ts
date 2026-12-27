@@ -7,7 +7,8 @@ import { readPreview } from '../files/preview';
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope, shellKey } from '../shells/ipc';
 import type { ShellScope } from '../shells/shellService';
-import { DOC_PATH, locateSeh, readSehRepo, readSehSnapshot } from './sehProject';
+import { DOC_PATH, isPlain, locateSeh, readSehRepo, readSehSnapshot } from './sehProject';
+import { runGit } from '../changes/gitChanges';
 import { SehWatches } from './sehWatch';
 import type { TrackerService } from './trackerService';
 
@@ -16,11 +17,20 @@ export interface SehTasksIpcDeps {
   rootFor(scope: ShellScope): string | null;
   // The open sessions of the tasks of the seh project at `root` (100).
   sessionsOf(root: string): SehTaskSessionDto[];
+  // All session ids in sidebar order, for the warning about a shared checkout (109).
+  sidebarOrder?(): string[];
   // The workspaces a new session can start in from this view, with their directories (100).
   workspacesOf(scope: ShellScope): { id: string; name: string; directory: string | null }[];
   send(event: SehTasksChangedEvent): void;
   // Tracker reads (101); absent: nothing is read from a tracker.
   tracker?: TrackerService;
+}
+
+// The top directory of the checkout a directory belongs to; outside git the directory itself.
+async function readCheckout(directory: string): Promise<string> {
+  const top = await runGit(directory, ['rev-parse', '--show-toplevel']);
+  const found = top.ok ? top.stdout.replace(/\n$/, '') : directory;
+  return realpath(found).catch(() => found);
 }
 
 // The seh Tasks pane (099): read-only. A document is read only from a task folder of the scope's seh project or of one
@@ -47,8 +57,17 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
   ipc.handle(IPC.sehTasksContext, async (_e, scopeValue: unknown): Promise<SehTaskContextDto> => {
     const scope = parseShellScope(scopeValue);
     const directory = deps.rootFor(scope);
-    const root = directory === null ? null : (await locateSeh(directory)).root;
-    if (root === null) return { sessions: [], workspaces: [] };
+    const location = directory === null ? null : await locateSeh(directory);
+    const root = location?.root ?? null;
+    if (location === null || root === null) return { sessions: [], workspaces: [] };
+    // Without seh nothing gives a task its own checkout, so where each session works is reported (109).
+    const plain = await isPlain(location);
+    const checkouts = new Map<string, Promise<string>>();
+    const checkoutOf = (dir: string): Promise<string> => {
+      const known = checkouts.get(dir) ?? readCheckout(dir);
+      checkouts.set(dir, known);
+      return known;
+    };
     // Several workspaces usually share one directory: it is looked up once.
     const roots = new Map<string, Promise<string | null>>();
     const rootOf = (dir: string): Promise<string | null> => {
@@ -58,9 +77,18 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     };
     const workspaces: SehTaskContextDto['workspaces'] = [];
     for (const { id, name, directory: dir } of deps.workspacesOf(scope)) {
-      if (dir !== null && (await rootOf(dir)) === root) workspaces.push({ id, name });
+      if (dir !== null && (await rootOf(dir)) === root) workspaces.push({ id, name, ...(plain ? { checkout: await checkoutOf(dir) } : {}) });
     }
-    return { sessions: deps.sessionsOf(root), workspaces };
+    if (!plain) return { sessions: deps.sessionsOf(root), workspaces };
+    const order = deps.sidebarOrder?.() ?? [];
+    const sessions = await Promise.all(
+      deps.sessionsOf(root).map(async (session, index) => {
+        const dir = deps.rootFor({ kind: 'session', id: session.id });
+        const rank = order.indexOf(session.id);
+        return { ...session, rank: rank < 0 ? order.length + index : rank, ...(dir === null ? {} : { checkout: await checkoutOf(dir) }) };
+      }),
+    );
+    return { sessions, workspaces, ...(scope.kind === 'session' && directory !== null ? { own: await checkoutOf(directory) } : {}) };
   });
   ipc.handle(IPC.sehTasksReadDoc, async (_e, scopeValue: unknown, absValue: unknown): Promise<FilePreviewDto> => {
     const { directory } = directoryOf(scopeValue);

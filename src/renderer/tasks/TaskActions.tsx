@@ -5,6 +5,8 @@ import { Button } from '../ui/Button';
 import { Menu, useMenu } from '../ui/Menu';
 import { SplitButton } from '../ui/SplitButton';
 import type { SehTaskContextState } from './useSehTasks';
+import { Icon } from '../ui/Icon';
+import { collision, type Collision } from './sharedCheckout';
 import { isFinished, noPrompt, reasonLines, taskActions, type TaskMode } from './taskRules';
 
 // The action row of a task's document header (100): the seh actions, "Insert prompt" (session view) and "Sessions: N".
@@ -24,6 +26,9 @@ interface Props {
   // The open session in a session view; null in workspace and project views.
   session: { id: string; ended: boolean } | null;
   starting: boolean;
+  // seh is not present (109); `tasks` are the project's, for the warning about a shared checkout.
+  plain: boolean;
+  tasks: readonly SehTaskDto[];
   onRun(run: TaskRun): void;
   onInsertPrompt(): void;
   // "Show <tracker> item" and "Remove from list" (101); absent where they do not apply.
@@ -110,7 +115,7 @@ function ChangeList({ changes, labelledBy }: { changes: readonly string[]; label
   );
 }
 
-export function TaskActions({ task, configUnreadable, context: { context, failed }, session, starting, onRun, onInsertPrompt, onShowItem, onRemove, onOpenSession, onShowLog, focusFallback }: Props) {
+export function TaskActions({ task, configUnreadable, context: { context, failed }, session, starting, plain, tasks, onRun, onInsertPrompt, onShowItem, onRemove, onOpenSession, onShowLog, focusFallback }: Props) {
   const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
   const workspaceMenu = useMenu();
@@ -120,10 +125,18 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
   const workspaces = context?.workspaces ?? [];
   const { actions, none } = taskActions(task, configUnreadable, {
     ended: session?.ended === true,
-    noWorkspace: session === null && workspaces.length === 0 ? (context !== null ? STRINGS.tasks.noWorkspace : failed ? STRINGS.tasks.workspacesUnread : STRINGS.tasks.readingWorkspaces) : null,
+    noWorkspace:
+      session === null && workspaces.length === 0
+        ? context !== null
+          ? STRINGS.tasks[plain ? 'noWorkspaceProject' : 'noWorkspace']
+          : failed
+            ? STRINGS.tasks[plain ? 'workspacesUnreadProject' : 'workspacesUnread']
+            : STRINGS.tasks.readingWorkspaces
+        : null,
     starting,
+    plain,
   });
-  const insert = session === null ? null : { label: STRINGS.tasks.insert, reason: noPrompt(task) };
+  const insert = session === null ? null : { label: STRINGS.tasks.insert, reason: noPrompt(task, plain) };
   const lines = reasonLines(insert === null ? actions : [...actions, insert]);
   useKeptFocus(root, workspaceMenu, focusFallback);
   const changed = task.changes.length > 0;
@@ -135,11 +148,33 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
         ? STRINGS.tasks.logNotReadTracker(task.tracker?.name ?? '')
         : STRINGS.tasks.logNotReadFile;
   const logLine = changed ? STRINGS.tasks.changedLine : unread;
+  // Two tasks in one checkout (109): only before "Run it" and "Do it", and only without seh.
+  const warns = plain && actions.some((a) => a.skill !== 'checkit');
+  const collisionIn = (checkout: string | undefined): Collision | null => (warns ? collision(tasks, context?.sessions ?? [], task.worktree?.checkout ?? checkout, session?.id ?? null) : null);
+  const places = workspaces.map((w) => ({ id: w.id, found: collisionIn(w.checkout) }));
+  // One line when every place a prompt can go to collides; with only some, their menu items say it.
+  const shared =
+    session !== null
+      ? collisionIn(context?.own)
+      : places.length > 0 && places.every((p) => p.found !== null)
+        ? places.map((p) => p.found as Collision).sort((a, b) => (a.first.rank ?? 0) - (b.first.rank ?? 0))[0]
+        : null;
+  const sharedText =
+    shared === null
+      ? null
+      : shared.more === 0
+        ? STRINGS.tasks.sharedCheckout(shared.first.name, shared.first.taskKey)
+        : STRINGS.tasks.sharedCheckoutMore(shared.first.name, shared.first.taskKey, shared.more);
+  const sharedDetail = (workspaceId: string): { detail?: string } => {
+    const found = shared === null && choice !== null && choice.skill !== 'checkit' ? places.find((p) => p.id === workspaceId)?.found : null;
+    return found ? { detail: STRINGS.tasks.sharedCheckoutItem(found.first.name, found.first.taskKey) } : {};
+  };
   // The ids in the order the lines are shown.
   const describedBy = (text: string | undefined, skill?: SehSkill): string | undefined => {
     const index = lines.findIndex((l) => l.text === text);
     const described = skill !== undefined && logLine !== null && (changed || skill === 'checkit');
-    return [described ? `${id}-log` : null, index < 0 ? null : `${id}-${index}`].filter(Boolean).join(' ') || undefined;
+    const sharing = skill !== undefined && skill !== 'checkit' && sharedText !== null;
+    return [described ? `${id}-log` : null, index < 0 ? null : `${id}-${index}`, sharing ? `${id}-shared` : null].filter(Boolean).join(' ') || undefined;
   };
   // A task opened by key that got local files keeps the sessions linked to its key.
   const sessions = context?.sessions.filter((s) => s.taskKey === task.key || s.taskKey === task.tracker?.key) ?? [];
@@ -215,6 +250,12 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
             {line}
           </p>
         ))}
+        {sharedText === null ? null : (
+          <p id={`${id}-shared`} className="tasks-actions__warning">
+            <Icon name="warning" />
+            <span>{sharedText}</span>
+          </p>
+        )}
         {unchecked.length === 0 ? null : <p className="tasks-actions__reason">{STRINGS.tasks.couldNotCheck(unchecked)}</p>}
         <Menu
           menu={workspaceMenu}
@@ -223,6 +264,7 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
           items={workspaces.map((w) => ({
             key: w.id,
             label: w.name,
+            ...sharedDetail(w.id),
             onSelect: () => {
               if (choice !== null) onRun({ task, ...choice, workspaceId: w.id });
             },

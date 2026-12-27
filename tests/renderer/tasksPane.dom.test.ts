@@ -6,15 +6,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerSehTasksIpc } from '../../src/main/seh/ipc';
 import type { IpcHandleTarget } from '../../src/main/ipc';
-import { insertedPathText } from '../../src/main/sessions/insertedPaths';
+import { insertedPathText, promptPathTexts } from '../../src/main/sessions/insertedPaths';
 import { ProjectsView } from '../../src/renderer/projects/ProjectsView';
 import { memoryStore, trackerService } from '../fixtures/sehTracker';
 import { layoutKey, type PaneKind } from '../../src/renderer/shells/sessionLayout';
 import { ToastProvider } from '../../src/renderer/ui/Toasts';
 import { IPC, type ProjectDto, type SessionDto, type SessionStartDto, type WorkspaceDto } from '../../src/shared/api';
 import { reviewNotesKey } from '../../src/shared/reviewNotes';
-import type { SehTasksChangedEvent, SehTaskSessionDto } from '../../src/shared/sehTasks';
-import { config, sehRepo, spec, tempDir, write } from '../fixtures/sehProject';
+import type { SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../src/shared/sehTasks';
+import { config, git, sehRepo, spec, tempDir, write } from '../fixtures/sehProject';
 
 // 099 in the real ProjectsView, over the real main-process handlers and a real project folder.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,6 +45,17 @@ let started: SessionStartDto[];
 let startAnswer: () => Promise<SessionDto>;
 let harnessFocused: number;
 let sessionsChanged: () => void;
+// 109: what went to the clipboard, and whether writing it fails.
+let copied: string[];
+let copyFails: boolean;
+let trackerKeys: string[];
+let contextPatch: (context: SehTaskContextDto) => SehTaskContextDto;
+
+// The keys opened by key earlier (101), for whatever project is read.
+function trackerSettings(): ReturnType<typeof memoryStore>['settings'] {
+  const { settings } = memoryStore();
+  return Object.assign(settings, { keys: () => trackerKeys, removeKey: (_root: string, key: string) => void (trackerKeys = trackerKeys.filter((k) => k !== key)), addKey: (_root: string, key: string) => void (trackerKeys = [...new Set([...trackerKeys, key])]) });
+}
 
 function stubSeh(): unknown {
   const listeners = new Set<(event: SehTasksChangedEvent) => void>();
@@ -55,7 +66,7 @@ function stubSeh(): unknown {
     sessionsOf: () => taskSessions,
     workspacesOf: (scope) => (scope.kind === 'session' ? [] : spaces.map((w) => ({ id: w.id, name: w.name, directory: cwd }))),
     send: (event) => listeners.forEach((l) => l(event)),
-    tracker: trackerService(memoryStore().settings).service,
+    tracker: trackerService(trackerSettings()).service,
   });
   const call = (channel: string) => async (...args: unknown[]) => main.get(channel)?.(undefined, ...args);
   const handlers: Record<string, Record<string, unknown>> = {
@@ -68,6 +79,7 @@ function stubSeh(): unknown {
         inserted.push([id, text, wait]);
         return insertAnswer();
       },
+      promptPaths: (_id: string, paths: string[]) => promptPathTexts(cwd, paths),
       // The harness works in the project folder (105).
       insertedPathText: (_id: string, paths: string[]) => insertedPathText('claude-code', repo, paths),
       start: async (input: SessionStartDto) => {
@@ -77,6 +89,12 @@ function stubSeh(): unknown {
       onChanged: (listener: () => void) => {
         sessionsChanged = listener;
         return () => undefined;
+      },
+    },
+    clipboard: {
+      writeText: async (text: string) => {
+        if (copyFails) throw new Error('no clipboard');
+        copied.push(text);
       },
     },
     harness: { list: async () => [{ id: 'h1', name: 'Claude', available: true }] },
@@ -90,8 +108,10 @@ function stubSeh(): unknown {
     tasks: {
       has: call(IPC.sehTasksHas),
       list: call(IPC.sehTasksList),
-      context: (scope: unknown) => contextGate.then(() => call(IPC.sehTasksContext)(scope)),
+      context: (scope: unknown) => contextGate.then(() => call(IPC.sehTasksContext)(scope)).then((context) => contextPatch(context as SehTaskContextDto)),
       readDoc: call(IPC.sehTasksReadDoc),
+      trackerRemoveKey: call(IPC.sehTrackerRemoveKey),
+      trackerRestoreKey: call(IPC.sehTrackerRestoreKey),
       watch: call(IPC.sehTasksWatch),
       unwatch: call(IPC.sehTasksUnwatch),
       onChanged: (listener: (event: SehTasksChangedEvent) => void) => {
@@ -152,6 +172,10 @@ beforeEach(() => {
   started = [];
   startAnswer = async () => fresh;
   harnessFocused = 0;
+  copied = [];
+  copyFails = false;
+  trackerKeys = [];
+  contextPatch = (context) => context;
   vi.stubGlobal('IntersectionObserver', NoopObserver);
   vi.stubGlobal('ResizeObserver', NoopObserver);
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false }));
@@ -287,10 +311,12 @@ describe('the Tasks tab (099)', () => {
     await until(() => expect(rows()[0]).toBe('Nowe2'));
     await until(() => expect(document.activeElement).toBe(row('010-search')));
     expect(row('010-search')?.getAttribute('aria-selected')).toBe('true');
+    // Specs alone keep the tab (109): they go too.
     fs.rmSync(path.join(repo, 'harness.config.json'));
+    fs.rmSync(path.join(repo, 'docs/features'), { recursive: true });
     await until(() => expect(selectedTab()).toBe('Terminal'));
     expect(tabs()).not.toContain('Tasks');
-    expect(document.body.textContent).toContain('No harness.config.json in this directory, so there are no tasks.');
+    expect(document.body.textContent).toContain('No harness.config.json or spec in docs/features here, so there are no tasks.');
   });
 
   it('outside a seh directory shows a stored Tasks layout as Terminal silently, and the chord only says why', async () => {
@@ -299,9 +325,9 @@ describe('the Tasks tab (099)', () => {
     await openSession();
     await until(() => expect(selectedTab()).toBe('Terminal'));
     expect(tabs()).not.toContain('Tasks');
-    expect(document.body.textContent).not.toContain('No harness.config.json');
+    expect(document.body.textContent).not.toContain('No harness.config.json or spec');
     await chord();
-    await until(() => expect(document.body.textContent).toContain('No harness.config.json in this directory, so there are no tasks.'));
+    await until(() => expect(document.body.textContent).toContain('No harness.config.json or spec in docs/features here, so there are no tasks.'));
     expect(selectedTab()).toBe('Terminal');
   });
 
@@ -348,7 +374,7 @@ describe('the Tasks tab (099)', () => {
     cwd = dir;
     await openApp();
     await chord();
-    await until(() => expect(document.body.textContent).toContain('No harness.config.json in this directory, so there are no tasks.'));
+    await until(() => expect(document.body.textContent).toContain('No harness.config.json or spec in docs/features here, so there are no tasks.'));
     expect(container.querySelector('.side-pane')).toBeNull();
     expect(container.querySelector('.tasks-panel')).toBeNull();
   });
@@ -697,6 +723,224 @@ describe('the task actions (100)', () => {
     expect(items().map((m) => m.textContent)).toEqual(['owner-taskBackend · current', 'Check 002 Login screenBackend']);
     await click(item('Check 002'));
     await until(() => expect(container.textContent).toContain('Run 002 Login screen'));
+  }, 30_000);
+});
+
+describe('tasks without seh (109)', () => {
+  const lines = (): string[] => [...container.querySelectorAll('.tasks-actions__reason, .tasks-actions__none')].map((l) => l.textContent ?? '');
+  const off = (el: Element | null | undefined): boolean => el?.getAttribute('aria-disabled') === 'true';
+  const info = (): string | null => container.querySelector('.tasks-plain p')?.textContent ?? null;
+  const warning = (): string | null => container.querySelector('.tasks-actions__warning')?.textContent ?? null;
+  const toasts = (): string[] => [...document.body.querySelectorAll('.toast__text')].map((n) => n.textContent ?? '');
+  const inBody = (text: string): HTMLButtonElement | undefined => [...document.body.querySelectorAll('button')].find((b) => b.textContent === text);
+  const items = (): HTMLElement[] => [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  const announced = (): string => [...document.body.querySelectorAll('[aria-live]')].map((n) => n.textContent).join(' ');
+  const noSeh = (): void => fs.rmSync(path.join(repo, '.seh'), { recursive: true });
+  const linked: SehTaskSessionDto = { taskKey: '010-search', id: 's9', name: 'Do 010 Search box', workspaceId: 'w1', workspaceName: 'Backend', projectId: 'p1' };
+
+  async function choose(key: string): Promise<void> {
+    await until(() => expect(row(key)).toBeDefined());
+    await click(row(key));
+  }
+  async function inSession(key: string): Promise<void> {
+    await openSession();
+    await chord();
+    await choose(key);
+  }
+
+  it('shows the line of each case, copies the install command only, and switches without a refresh', async () => {
+    noSeh();
+    await inSession('002-login');
+    expect(info()).toBe('seh is set up here but not installed: actions insert a plain prompt.');
+    await click(button('Copy install command'));
+    expect(copied).toEqual(['npx se-harness install']);
+    await until(() => expect(toasts()).toContain('Install command copied. Run it in the project folder.'));
+    copyFails = true;
+    await click(button('Copy install command'));
+    await until(() => expect(toasts()).toContain('Could not copy the command npx se-harness install.'));
+    act(() => button('Copy install command')?.focus());
+    write(repo, '.seh/VERSION', '4.0.0\n');
+    await until(() => expect(info()).toBeNull());
+    await until(() => expect(document.activeElement).toBe(row('002-login')));
+    expect(row('002-login')?.getAttribute('aria-selected')).toBe('true');
+    fs.rmSync(path.join(repo, 'harness.config.json'));
+    await until(() => expect(info()).toBe('seh is installed but not set up: actions insert a plain prompt. To set it up, run the seh setup skill in a harness.'));
+    write(repo, '.seh/PREFIX', 'z-\n');
+    await until(() => expect(info()).toContain('run /z-setit in a harness.'));
+    expect(button('Copy install command')).toBeUndefined();
+    noSeh();
+    await until(() => expect(info()).toBe('No seh in this project: actions insert a plain prompt.'));
+    expect(tabs()).toContain('Tasks');
+  }, 30_000);
+
+  it('inserts a plain prompt with paths from the session directory, and offers to copy one that did not go in', async () => {
+    noSeh();
+    await inSession('002-login');
+    await click(button('Do it'));
+    await until(() => expect(announced()).toContain('Prompt inserted. Press Enter to send it.'));
+    const [, text] = inserted[0];
+    // The session works in `frontend/`, so the project's files are outside it.
+    expect(text.split('\n').slice(0, 2)).toEqual(['Implement task 002-login.', `Spec: ${repo}/docs/features/002-login.feature.md. Follow ${repo}/docs/prompt/002-login.prompt.md.`]);
+    expect(text).toContain(`${repo}/docs/feature-log/002-login.log.md`);
+    insertAnswer = async () => false;
+    await click(button('Do it'));
+    await until(() => expect(toasts()).toContain('The prompt for 002-login was not inserted, the harness does not accept pasted text yet.'));
+    copyFails = true;
+    await click(inBody('Copy prompt'));
+    await until(() => expect(toasts()).toContain('Could not copy the prompt for 002-login.'));
+    copyFails = false;
+    await click(inBody('Copy prompt'));
+    await until(() => expect(toasts()).toContain('Prompt copied'));
+    expect(copied).toEqual([text]);
+  }, 30_000);
+
+  it('gives the reason for what the tracker keeps, with no tracker controls', async () => {
+    write(repo, 'harness.config.json', config({ tracker: { kind: 'jira', url: 'https://acme.example', write: { spec: false, prompt: true, log: false, status: false } } }));
+    write(repo, 'docs/features/040-bound.feature.md', spec('Bound', 'Nowe', 'tracker: ABC-4\n'));
+    write(repo, 'docs/features/041-kept.feature.md', spec('Kept', 'Nowe', 'tracker: ABC-5\n'));
+    noSeh();
+    await inSession('040-bound');
+    expect(off(button('Insert prompt'))).toBe(true);
+    expect(lines()).toEqual(['Insert prompt: Prompt is kept in Jira']);
+    await press(row('040-bound') as Element, { key: 'Enter' });
+    await until(() => expect(toasts()).toContain('Prompt is kept in Jira'));
+    expect(inserted).toEqual([]);
+    expect(button('Open ABC-4')).toBeDefined();
+    expect(button('Show Jira item')).toBeUndefined();
+    expect(button('Allow reading')).toBeUndefined();
+    await click(button('Do it'));
+    await until(() => expect(inserted.length).toBe(1));
+    expect(inserted[0][1]).not.toContain('Follow');
+    write(repo, 'harness.config.json', config({ tracker: { kind: 'jira', url: 'https://acme.example', write: { spec: false, prompt: false, log: false, status: true } } }));
+    write(repo, 'docs/features/041-kept.feature.md', '---\ntitle: Kept\ntracker: ABC-5\n---\n\nText\n');
+    await choose('041-kept');
+    await until(() => expect(lines()).toContain('No actions: the status is kept in Jira'));
+    expect(row('041-kept')?.textContent).toContain('status not read');
+    expect(container.textContent).not.toContain('seh script');
+  }, 30_000);
+
+  it('warns about another task in the same checkout, and only there', async () => {
+    noSeh();
+    taskSessions = [linked];
+    await inSession('002-login');
+    await until(() => expect(warning()).toBe('"Do 010 Search box" (task 010-search) works in this checkout. The two can overwrite each other\'s files.'));
+    const run = button('Run it');
+    expect(off(run)).toBe(false);
+    expect(run?.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.textContent)).toContain(warning());
+    taskSessions = [linked, { ...linked, id: 's8', name: 'other' }];
+    await act(async () => sessionsChanged());
+    await until(() => expect(warning()).toContain('and 1 more session work in this checkout. They can'));
+    // The session that gets the prompt, and a finished task, warn of nothing.
+    taskSessions = [{ ...linked, id: 's1' }, { ...linked, id: 's7', taskKey: '001-setup' }];
+    await act(async () => sessionsChanged());
+    await until(() => expect(warning()).toBeNull());
+    write(repo, 'docs/features/050-built.feature.md', spec('Built', 'Gotowe kodowo'));
+    taskSessions = [linked];
+    await act(async () => sessionsChanged());
+    await choose('050-built');
+    expect(button('Check it')).toBeDefined();
+    expect(warning()).toBeNull();
+    write(repo, '.seh/VERSION', '4.0.0\n');
+    await choose('002-login');
+    await until(() => expect(info()).toBeNull());
+    expect(warning()).toBeNull();
+  }, 30_000);
+
+  it('shows the line in the empty state above Refresh, and not with a config error', async () => {
+    noSeh();
+    fs.rmSync(path.join(repo, 'docs'), { recursive: true });
+    await openSession();
+    await chord();
+    await until(() => expect(info()).toBe('seh is set up here but not installed: actions insert a plain prompt.'));
+    expect([...container.querySelectorAll('.tasks-panel__state button')].map((b) => b.textContent)).toEqual(['Copy install command', 'Refresh']);
+    act(() => button('Copy install command')?.focus());
+    write(repo, '.seh/VERSION', '4.0.0\n');
+    await until(() => expect(info()).toBeNull());
+    await until(() => expect(document.activeElement).toBe(button('Refresh')));
+    noSeh();
+    write(repo, 'harness.config.json', '{');
+    await until(() => expect(container.textContent).toContain('harness.config.json is not valid JSON'));
+    expect(info()).toBeNull();
+  }, 30_000);
+
+  it('inserts for a new session in another directory, naming the worktree', async () => {
+    const tree = path.join(repo, '.git', 'seh-worktrees', '002-login');
+    git(repo, 'worktree', 'add', '-q', '-b', '002-login', tree);
+    noSeh();
+    spaces = [backend, { ...backend, id: 'w2', name: 'Elsewhere' }];
+    cwd = repo;
+    taskSessions = [linked];
+    await openApp();
+    await chord();
+    await choose('002-login');
+    await until(() => expect(off(container.querySelector('.split-button__main'))).toBe(false));
+    await click(button('Do it'));
+    await until(() => expect(items().map((m) => m.textContent)).toEqual(['Backend', 'Elsewhere']));
+    // The task has its own worktree: the session at the project root is not in it.
+    expect(warning()).toBeNull();
+    await click(items()[0]);
+    await until(() => expect(inserted.length).toBe(1));
+    // The new session starts in the project root (`cwd`), so the worktree's files are below it.
+    expect(inserted[0][1].split('\n').slice(0, 3)).toEqual([
+      'Implement task 002-login.',
+      `Work in ${tree}.`,
+      'Spec: .git/seh-worktrees/002-login/docs/features/002-login.feature.md. Follow .git/seh-worktrees/002-login/docs/prompt/002-login.prompt.md.',
+    ]);
+  }, 30_000);
+
+  it('puts the warning into the menu items when only some workspaces collide', async () => {
+    noSeh();
+    spaces = [backend, { ...backend, id: 'w2', name: 'Elsewhere' }];
+    cwd = repo;
+    taskSessions = [linked];
+    // Another checkout for the second workspace than the linked session's.
+    contextPatch = (context) => ({ ...context, workspaces: context.workspaces.map((w) => (w.id === 'w2' ? { ...w, checkout: '/elsewhere' } : w)) });
+    await openApp();
+    await chord();
+    await choose('002-login');
+    await until(() => expect(off(container.querySelector('.split-button__main'))).toBe(false));
+    expect(warning()).toBeNull();
+    await click(button('Run it'));
+    await until(() => expect(items().map((m) => m.textContent)).toEqual(['BackendAlso used by "Do 010 Search box" (010-search): files can be overwritten', 'Elsewhere']));
+  }, 30_000);
+
+  it('shows what the tracker keeps in the document and the row menu, and removes a task opened by key with Undo', async () => {
+    write(repo, 'harness.config.json', config({ tracker: { kind: 'jira', url: 'https://acme.example', write: { spec: true, prompt: true, log: false, status: false } } }));
+    write(repo, 'docs/features/041-kept.feature.md', '---\ntitle: Kept\ntracker: ABC-5\nstatus: Nowe\n---\n');
+    trackerKeys = ['ABC-9'];
+    noSeh();
+    await inSession('041-kept');
+    await click([...container.querySelectorAll('.tasks-doc [role="tab"]')].find((t) => t.textContent === 'Spec'));
+    await until(() => expect(container.querySelector('.tasks-doc__message')?.textContent).toContain('The spec is kept in Jira.'));
+    expect(button('Retry')).toBeUndefined();
+    await act(async () => void row('041-kept')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+    await settle();
+    expect(off(items()[0])).toBe(true);
+    expect(items()[0].querySelector('span')?.title).toBe('Prompt is kept in Jira');
+    await press(document.activeElement as Element, { key: 'Escape' });
+    await choose('ABC-9');
+    await until(() => expect(lines()).toContain('No actions: the spec is kept in Jira'));
+    await click(button('Remove from list'));
+    await until(() => expect(row('ABC-9')).toBeUndefined());
+    await click(inBody('Undo'));
+    await until(() => expect(row('ABC-9')).toBeDefined());
+  }, 30_000);
+
+  it('speaks of no seh project', async () => {
+    noSeh();
+    cwd = repo;
+    spaces = [];
+    await openApp();
+    await chord();
+    await choose('002-login');
+    await until(() => expect(lines()).toEqual(['No workspace belongs to this project']));
+  }, 30_000);
+
+  it('inserts the prompt file as before', async () => {
+    noSeh();
+    await inSession('002-login');
+    await click(button('Insert prompt'));
+    await until(() => expect(pasted.join("")).toContain("docs/prompt/002-login.prompt.md"));
   }, 30_000);
 });
 

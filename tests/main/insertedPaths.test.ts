@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { insertedPathText, registerInsertedPathsIpc } from '../../src/main/sessions/insertedPaths';
+import { insertedPathText, promptPathTexts, registerInsertedPathsIpc } from '../../src/main/sessions/insertedPaths';
 import { IPC } from '../../src/shared/api';
 
 // Real directories: "inside" is decided on real paths.
@@ -70,6 +70,7 @@ describe('the insertedPathText request (105)', () => {
           return id === 'custom' ? null : 'omp';
         },
         directoryOf: (id) => (id === 'in-wt' ? at('wt') : id === 'in-repo' ? at('repo') : null),
+        startDirectoryOf: () => null,
       },
     );
     return async (...args) => (await handlers.get(IPC.sessionInsertedPathText)?.({}, ...args)) as string;
@@ -89,5 +90,22 @@ describe('the insertedPathText request (105)', () => {
     await expect(ask('gone', ['/a'])).rejects.toThrow('does not exist');
     for (const paths of [[], ['a.ts'], [7], '/a', undefined]) await expect(ask('new', paths)).rejects.toThrow('absolute paths');
     await expect(ask('', ['/a'])).rejects.toThrow('session id');
+  });
+});
+
+describe('paths of a plain prompt (109)', () => {
+  it('are relative inside the harness directory, also for a file and folder not there yet, else absolute and unquoted', async () => {
+    const files = [at('wt/src/a.ts'), at('wt/docs/new/001 a.log.md'), at('repo/x.md')];
+    expect(await promptPathTexts(at('wt'), files)).toEqual(['src/a.ts', 'docs/new/001 a.log.md', files[2]]);
+    expect(await promptPathTexts(null, files)).toEqual(files);
+  });
+
+  it('use the directory the session started in while its harness has reported none', async () => {
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
+    registerInsertedPathsIpc(
+      { handle: (channel, listener) => void handlers.set(channel, listener) },
+      { builtInOf: () => 'omp', directoryOf: () => null, startDirectoryOf: () => at('wt') },
+    );
+    expect(await handlers.get(IPC.sessionPromptPaths)?.({}, 'new', [at('wt/src/a.ts')])).toEqual(['src/a.ts']);
   });
 });

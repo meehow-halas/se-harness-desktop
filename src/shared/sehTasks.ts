@@ -38,7 +38,8 @@ export interface SehTaskDto {
   status: SehStatusDto;
   archived: boolean;
   // The task's own seh worktree, when its files come from there.
-  worktree: { branch: string } | null;
+  // `dir`: the project inside it, `checkout`: its top directory; both only without seh (109).
+  worktree: { branch: string; dir?: string; checkout?: string } | null;
   // The bound tracker item. `url` is null when the config gives none.
   tracker: SehTaskTrackerDto | null;
   // Opened by its tracker key, with no local file (101).
@@ -104,6 +105,13 @@ export interface SehTrackerDto {
 
 export type SehOpenKeyResult = { ok: true; taskKey: string } | { ok: false; failure: SehTrackerFailure };
 
+// A project without seh (109): the actions insert a plain prompt. `not-installed`: a config and no `.seh/`;
+// `not-set-up`: `.seh/` and no config; `absent`: neither. `setup`: the setup command, when its prefix is known.
+export interface SehPlain {
+  reason: 'not-installed' | 'not-set-up' | 'absent';
+  setup: string | null;
+}
+
 export type SehSnapshotDto =
   | { state: 'none' }
   | {
@@ -125,6 +133,8 @@ export type SehSnapshotDto =
       sehSkew: { version: string | null } | null;
       // True when no active task folder could be read.
       unreadable: boolean;
+      // Set only when seh is not present (109).
+      plain?: SehPlain;
     };
 
 export interface SehTasksChangedEvent {
@@ -139,13 +149,19 @@ export interface SehTaskSessionDto {
   workspaceId: string;
   workspaceName: string;
   projectId: string;
+  // Without seh (109): the checkout the session's directory belongs to, and its place in the sidebar.
+  checkout?: string;
+  rank?: number;
 }
 
 // What the task actions need beside the files (100).
 export interface SehTaskContextDto {
   sessions: SehTaskSessionDto[];
   // Project view: its workspaces that belong to the same seh project. Workspace view: the workspace. Session view: none.
-  workspaces: { id: string; name: string }[];
+  // `checkout`, without seh only (109): where a new session would work.
+  workspaces: { id: string; name: string; checkout?: string }[];
+  // Session view without seh: the checkout of the session that gets the prompt.
+  own?: string;
 }
 
 export interface SehTasksApi {

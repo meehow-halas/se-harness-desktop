@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 import type { HarnessProfileDto, SessionDto, SessionStartDto, WorkspaceDto } from '../../shared/api';
-import type { SehSkill } from '../../shared/sehTasks';
+import type { SehSkill, SehSnapshotDto, SehTaskDto } from '../../shared/sehTasks';
 import { STRINGS } from '../projects/strings';
 import { quickStartFor } from '../sessions/quickStart';
 import { viewportCells } from '../sessions/viewportCells';
 import { useToasts } from '../ui/Toasts';
+import { plainPrompt, promptFiles } from './plainPrompt';
 import type { TaskRun } from './TaskActions';
-import { commandInMessage, commandText } from './taskRules';
+import { commandInMessage, commandText, type TaskMode } from './taskRules';
 
 // What running a task action needs from the view that holds the sessions.
 export interface TaskRunnerView {
@@ -23,6 +24,34 @@ export interface TaskRunnerView {
   announce: (text: string) => void;
 }
 
+// The text an action inserts: a seh command, or without seh a plain prompt (109).
+interface Inserted {
+  text: string;
+  // Set for a plain prompt.
+  taskKey: string | null;
+}
+
+type Snapshot = Extract<SehSnapshotDto, { state: 'ok' }>;
+
+// The plain prompt for a session: its paths are those the session's harness can open.
+async function plainText(snapshot: Snapshot, task: SehTaskDto, skill: SehSkill, mode: TaskMode, sessionId: string): Promise<string> {
+  const files = promptFiles(snapshot.root, task);
+  const absolute = [files.spec, ...(files.prompt === null ? [] : [files.prompt]), ...(files.log === null ? [] : [files.log])];
+  const [spec, ...rest] = await window.seh.sessions.promptPaths(sessionId, absolute).catch(() => absolute);
+  return plainPrompt({
+    key: task.key,
+    skill,
+    mode,
+    statuses: snapshot.groups,
+    spec,
+    hasSpec: task.docs.spec.state !== 'missing',
+    prompt: files.prompt === null ? null : (rest.shift() ?? null),
+    log: files.log === null ? null : (rest.shift() ?? null),
+    workIn: task.worktree?.dir ?? null,
+    changes: task.changes,
+  });
+}
+
 const startingTaskKey = (sehRoot: string, taskKey: string): string => `${sehRoot}\n${taskKey}`;
 
 // The task actions of the Tasks tab (100).
@@ -36,18 +65,33 @@ export function useTaskRunner(view: TaskRunnerView) {
   const [startingTasks, setStartingTasks] = useState<readonly string[]>([]);
   const startingTasksRef = useRef(new Set<string>());
 
-  // Puts a task command into a session's harness input, never with Enter (100). `starting`: a new session, once ready.
-  async function insertTaskCommand(sessionId: string, command: string, starting: boolean): Promise<void> {
-    const inserted = await window.seh.sessions.insertCommand(sessionId, command, starting).catch(() => false);
+  // A prompt that did not go in is too long to show (109): the message offers to copy it, and again if that fails.
+  function offerPrompt(message: string, text: string, taskKey: string): void {
+    const copy = (): void => {
+      void window.seh.clipboard.writeText(text).then(
+        () => toasts.show({ text: STRINGS.tasks.promptCopied, retry: null }),
+        () => offerPrompt(STRINGS.tasks.promptCopyFailed(taskKey), text, taskKey),
+      );
+    };
+    toasts.add({ text: message, sticky: true, pinned: true, action: { label: STRINGS.tasks.copyPrompt, run: copy } });
+  }
+
+  // Puts a task command or prompt into a session's harness input, never with Enter (100). `starting`: a new session, once ready.
+  async function insertTaskCommand(sessionId: string, { text, taskKey }: Inserted, starting: boolean): Promise<void> {
+    const inserted = await window.seh.sessions.insertCommand(sessionId, text, starting).catch(() => false);
     if (!inserted) {
-      const shown = commandInMessage(command);
+      if (taskKey !== null) {
+        offerPrompt(starting ? STRINGS.tasks.promptNotReady(taskKey) : STRINGS.tasks.promptRefused(taskKey), text, taskKey);
+        return;
+      }
+      const shown = commandInMessage(text);
       toasts.add({ text: starting ? STRINGS.tasks.notReady(shown) : STRINGS.tasks.commandRefused(shown), sticky: true, pinned: true });
       return;
     }
     showHarnessRef.current(sessionId);
     // Cleared first: the same words twice are announced twice.
     view.announce('');
-    requestAnimationFrame(() => view.announce(STRINGS.tasks.commandInserted));
+    requestAnimationFrame(() => view.announce(taskKey === null ? STRINGS.tasks.commandInserted : STRINGS.tasks.promptInserted));
   }
 
   // The new session of a task action: started as "+" does, but a harness that cannot start is a message, not the dialog.
@@ -68,10 +112,15 @@ export function useTaskRunner(view: TaskRunnerView) {
   }
 
   // A task action (100): into the open session, or into a new one in the chosen workspace.
-  async function runTask(sehRoot: string, prefix: string, { task, skill, mode, workspaceId }: TaskRun): Promise<void> {
-    const command = commandText(prefix, skill, task.key, mode);
+  // `plain`: the snapshot of a project without seh (109).
+  async function runTask(sehRoot: string, prefix: string, { task, skill, mode, workspaceId }: TaskRun, plain?: Snapshot): Promise<void> {
+    // The one place where a command or a plain prompt is chosen (109).
+    const textFor = async (sessionId: string): Promise<Inserted> =>
+      plain === undefined
+        ? { text: commandText(prefix, skill, task.key, mode), taskKey: null }
+        : { text: await plainText(plain, task, skill, mode, sessionId), taskKey: task.key };
     if (workspaceId === null) {
-      if (view.openSessionId !== null) await insertTaskCommand(view.openSessionId, command, false);
+      if (view.openSessionId !== null) await insertTaskCommand(view.openSessionId, await textFor(view.openSessionId), false);
       return;
     }
     const key = startingTaskKey(sehRoot, task.key);
@@ -80,7 +129,7 @@ export function useTaskRunner(view: TaskRunnerView) {
     setStartingTasks([...startingTasksRef.current]);
     try {
       const session = await startForTask(workspaceId, { skill, key: task.key });
-      if (session !== null) await insertTaskCommand(session.id, command, true);
+      if (session !== null) await insertTaskCommand(session.id, await textFor(session.id), true);
     } finally {
       startingTasksRef.current.delete(key);
       setStartingTasks([...startingTasksRef.current]);

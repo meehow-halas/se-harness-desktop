@@ -1,7 +1,7 @@
 import { watch, type FSWatcher } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { locateSeh, readSehRepo } from './sehProject';
+import { locateSeh, readSehRepo, sehHome } from './sehProject';
 
 // Watches what a Tasks view depends on (099): the config (also one created later), the task folders and the seh
 // worktrees. Folders are watched, not recursively; a change is reported only when the watched files really differ.
@@ -37,7 +37,11 @@ async function mark(file: string): Promise<string> {
 async function targets(directory: string): Promise<Targets> {
   const location = await locateSeh(directory);
   const dirs = new Set(location.chain);
-  const marks: string[] = [`root:${location.root ?? ''}`];
+  const marks: string[] = [`root:${location.root ?? ''}`, `registry:${location.registry}`];
+  // Without a config, a first spec or a config may appear in any searched directory (109).
+  if (location.root === null || (await mark(path.join(location.root, 'harness.config.json'))).endsWith(':-')) {
+    for (const at of location.chain) for (const sub of ['docs', 'docs/features']) dirs.add(path.join(at, sub));
+  }
   if (location.root !== null) {
     const repo = await readSehRepo(location.root);
     const roots = [location.root, ...repo.worktrees.map((w) => w.root)];
@@ -45,6 +49,16 @@ async function targets(directory: string): Promise<Targets> {
       dirs.add(repo.commonDir);
       dirs.add(path.join(repo.commonDir, 'seh-worktrees'));
     }
+    // `.seh/` decides between commands and plain prompts, also the main checkout's (109).
+    const home = await sehHome(location.root, repo.main);
+    marks.push(`seh:${home ?? ''}`);
+    for (const at of [location.root, repo.main]) {
+      if (at === null) continue;
+      dirs.add(at);
+      dirs.add(path.join(at, '.seh'));
+      marks.push(await mark(path.join(at, '.seh/PREFIX')));
+    }
+    if (repo.main !== null) marks.push(await mark(path.join(repo.main, '.seh/VERSION')));
     for (const root of roots) {
       for (const name of ['harness.config.json', 'harness.config.local.json', '.seh/VERSION']) marks.push(await mark(path.join(root, name)));
       for (const sub of DOC_DIRS) {

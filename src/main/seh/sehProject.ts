@@ -1,6 +1,6 @@
-import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { SehDocDto, SehDocKind, SehSnapshotDto, SehStatusDto, SehTaskDto, SehTaskTrackerDto, SehTrackerName, SehTrackerReadDto } from '../../shared/sehTasks';
+import type { SehDocDto, SehDocKind, SehPlain, SehSnapshotDto, SehStatusDto, SehTaskDto, SehTaskTrackerDto, SehTrackerName, SehTrackerReadDto } from '../../shared/sehTasks';
 import { relativeUnder } from '../../shared/revealPath';
 import { parseWorktreePorcelain } from '../../shared/worktrees';
 import { runGit } from '../changes/gitChanges';
@@ -12,6 +12,8 @@ import { sehSkew } from './sehVersion';
 
 const CONFIG = 'harness.config.json';
 const LOCAL_CONFIG = 'harness.config.local.json';
+// A directory that holds it, and everything below, keeps the behaviour of before 109.
+const REGISTRY = 'seh.workspace.json';
 const STEPS = ['todo', 'in progress', 'implemented', 'in review', 'done'] as const;
 // The steps of a built task, where a change may be open (107): `implemented` and `in review`.
 const BUILT_STEPS: readonly number[] = [STEPS.indexOf('implemented'), STEPS.indexOf('in review')];
@@ -46,22 +48,55 @@ async function exists(file: string): Promise<boolean> {
   }
 }
 
+async function isDirectory(file: string): Promise<boolean> {
+  try {
+    return (await stat(file)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+// One look upwards for the registry file, readable or not.
+async function underRegistry(directory: string): Promise<boolean> {
+  for (let at = directory; ; at = path.dirname(at)) {
+    try {
+      await lstat(path.join(at, REGISTRY));
+      return true;
+    } catch {
+      if (path.dirname(at) === at) return false;
+    }
+  }
+}
+
+async function hasSpec(directory: string): Promise<boolean> {
+  const { dir, suffix } = FOLDERS.spec;
+  try {
+    const entries = await readdir(path.join(directory, 'docs', dir), { withFileTypes: true });
+    return entries.some((e) => e.isFile() && e.name.endsWith(suffix) && e.name.length > suffix.length);
+  } catch {
+    return false;
+  }
+}
+
 export interface SehLocation {
   // The view's directory, resolved.
   dir: string;
   // The directories searched for the config, the view's directory first, up to the git repository root.
   chain: string[];
-  // The directory that holds the config; null when the view is not in a seh project.
+  // The directory that holds the config, or with none the specs (109); null when there are no tasks.
   root: string | null;
+  // Under a directory with `seh.workspace.json`.
+  registry: boolean;
 }
 
-// The nearest config from `directory` up to its git repository root; outside git only the directory itself counts.
+// The nearest config from `directory` up to its git repository root, else the nearest directory with a spec (109);
+// outside git only the directory itself counts.
 export async function locateSeh(directory: string): Promise<SehLocation> {
   let dir: string;
   try {
     dir = await realpath(directory);
   } catch {
-    return { dir: directory, chain: [directory], root: null };
+    return { dir: directory, chain: [directory], root: null, registry: false };
   }
   const chain: string[] = [];
   let inGit = false;
@@ -74,10 +109,14 @@ export async function locateSeh(directory: string): Promise<SehLocation> {
     if (path.dirname(at) === at) break;
   }
   const searched = inGit ? chain : [dir];
+  const registry = await underRegistry(dir);
   for (const at of searched) {
-    if (await exists(path.join(at, CONFIG))) return { dir, chain: searched, root: at };
+    if (await exists(path.join(at, CONFIG))) return { dir, chain: searched, root: at, registry };
   }
-  return { dir, chain: searched, root: null };
+  for (const at of registry ? [] : searched) {
+    if (await hasSpec(at)) return { dir, chain: searched, root: at, registry };
+  }
+  return { dir, chain: searched, root: null, registry };
 }
 
 export interface SehWorktree {
@@ -86,24 +125,37 @@ export interface SehWorktree {
   branch: string;
   // The project root inside the worktree.
   root: string;
+  // The worktree's own top directory.
+  top: string;
 }
 
 export interface SehRepo {
   commonDir: string | null;
   worktrees: SehWorktree[];
+  // The project root at the same place in the repository's main checkout; null when `root` is that one.
+  main: string | null;
 }
 
 // The seh task worktrees of the repository that holds `root`: those under `<git common dir>/seh-worktrees/`.
-export async function readSehRepo(root: string): Promise<SehRepo> {
+// The git facts of `root`: the repository's listing, and the same place as `root` in its main checkout.
+async function readPlaces(root: string): Promise<{ commonDir: string | null; records: ReturnType<typeof parseWorktreePorcelain>; main: string | null; inside: string }> {
   const rev = await runGit(root, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir']);
-  if (!rev.ok) return { commonDir: null, worktrees: [] };
+  if (!rev.ok) return { commonDir: null, records: [], main: null, inside: '' };
   const [top, common] = rev.stdout.split('\n');
   const commonDir = await realpath(common);
   const inside = path.relative(await realpath(top), root);
   const list = await runGit(root, ['worktree', 'list', '--porcelain']);
-  if (!list.ok) return { commonDir, worktrees: [] };
+  if (!list.ok) return { commonDir, records: [], main: null, inside };
+  const records = parseWorktreePorcelain(list.stdout);
+  const mainTop = records.length === 0 ? null : await realpath(records[0].path).catch(() => null);
+  return { commonDir, records, main: mainTop === null ? null : path.join(mainTop, inside), inside };
+}
+
+export async function readSehRepo(root: string): Promise<SehRepo> {
+  const { commonDir, records, main, inside } = await readPlaces(root);
+  if (commonDir === null) return { commonDir: null, worktrees: [], main: null };
   const worktrees: SehWorktree[] = [];
-  for (const record of parseWorktreePorcelain(list.stdout)) {
+  for (const record of records) {
     let real: string;
     try {
       real = await realpath(record.path);
@@ -112,9 +164,30 @@ export async function readSehRepo(root: string): Promise<SehRepo> {
     }
     if (path.dirname(real) !== path.join(commonDir, 'seh-worktrees')) continue;
     const name = path.basename(real);
-    worktrees.push({ name, branch: record.branch ?? name, root: path.join(real, inside) });
+    worktrees.push({ name, branch: record.branch ?? name, root: path.join(real, inside), top: real });
   }
-  return { commonDir, worktrees };
+  return { commonDir, worktrees, main: main === root ? null : main };
+}
+
+// The directory whose `.seh/` counts for the project at `root`: its own, else in a linked worktree the main checkout's.
+export async function sehHome(root: string, main: string | null): Promise<string | null> {
+  if (await isDirectory(path.join(root, '.seh'))) return root;
+  return main !== null && (await isDirectory(path.join(main, '.seh'))) ? main : null;
+}
+
+// Whether the project is one without seh (109): `.seh/` or the config is missing, outside a registry.
+export async function isPlain(location: SehLocation): Promise<boolean> {
+  const { root, registry } = location;
+  if (root === null || registry) return false;
+  if (!(await exists(path.join(root, CONFIG)))) return true;
+  return (await sehHome(root, null)) === null && (await sehHome(root, (await readPlaces(root)).main)) === null;
+}
+
+// The setup command, when a prefix for it is known.
+async function setupCommand(prefix: string, home: string | null): Promise<string | null> {
+  let known = prefix;
+  if (known === '' && home !== null) known = (await readFile(path.join(home, '.seh', 'PREFIX'), 'utf8').catch(() => '')).trim();
+  return /^[A-Za-z0-9_.:-]+$/.test(known) ? `/${known}setit` : null;
 }
 
 // Objects merge deeply; anything else, arrays included, replaces (the rule of `.seh/scripts/config`).
@@ -332,24 +405,36 @@ async function readChanges(task: SehTaskDto, logFile: TaskFile | undefined): Pro
   }
 }
 
-export type TrackerSourceOf = (root: string, config: SehTrackerConfig) => Promise<TrackerSource>;
+// `idle`: nothing is read from the tracker, only the keys opened by key are wanted (109).
+export type TrackerSourceOf = (root: string, config: SehTrackerConfig, idle: boolean) => Promise<TrackerSource>;
 
 export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourceOf): Promise<SehSnapshotDto> {
   const location = await locateSeh(directory);
   const root = location.root;
   if (root === null) return { state: 'none' };
 
+  const hasConfig = await exists(path.join(root, CONFIG));
+  const repo = await readSehRepo(root);
+  const home = await sehHome(root, location.registry ? null : repo.main);
+  const present = location.registry || (hasConfig && home !== null);
+
   let config: SehConfig | null = null;
   let configError: string | null = null;
-  try {
-    config = await readSehConfig(root);
-  } catch (err) {
-    configError = messageOf(err);
-  }
+  if (hasConfig) {
+    try {
+      config = await readSehConfig(root);
+    } catch (err) {
+      configError = messageOf(err);
+    }
+    // Without seh, a step the config does not name has the seh default (109).
+    if (config !== null && !present) config = { ...config, groups: config.groups.map((name, i) => name || STEPS[i]) };
+  } else config = { groups: [...STEPS], prefix: '', baseBranch: '', designer: false, tracker: null };
+  const plain: SehPlain | null = present
+    ? null
+    : { reason: hasConfig ? 'not-installed' : home !== null ? 'not-set-up' : 'absent', setup: await setupCommand(config?.prefix ?? '', home) };
 
   const folderErrors: { path: string; reason: string }[] = [];
   const own = await readFiles(root, folderErrors);
-  const repo = await readSehRepo(root);
   const trees = new Map<string, { worktree: SehWorktree; files: Files }>();
   for (const worktree of repo.worktrees) {
     const { files } = await readFiles(worktree.root, null);
@@ -371,7 +456,8 @@ export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourc
   };
 
   const tracker = config?.tracker ?? null;
-  const source = tracker === null || sourceOf === undefined ? NO_SOURCE : await sourceOf(root, tracker);
+  const held = tracker === null || sourceOf === undefined ? NO_SOURCE : await sourceOf(root, tracker, plain !== null);
+  const source: TrackerSource = plain === null ? held : { keys: held.keys, read: () => NOT_READ, item: () => NOT_READ };
   const trackerDto = (key: string): SehTaskTrackerDto | null =>
     tracker === null ? null : { key, name: tracker.name, url: tracker.url(key), writes: tracker.writes, read: source.read(key), item: source.item(key) };
   const trackerStatus = (item: SehTaskTrackerDto): SehStatusDto => {
@@ -434,7 +520,7 @@ export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourc
       title: (spec === null ? '' : frontmatter(spec, 'title')) || (item === null ? '' : (latest(item)?.summary ?? '')) || null,
       status,
       archived: present.every((f) => f.archived),
-      worktree: tree ? { branch: tree.worktree.branch } : null,
+      worktree: tree ? { branch: tree.worktree.branch, ...(plain === null ? {} : { dir: tree.worktree.root, checkout: tree.worktree.top }) } : null,
       tracker: item,
       byKey: false,
       docs,
@@ -494,5 +580,5 @@ export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourc
   }
   tasks.sort((a, b) => b.key.localeCompare(a.key, 'en', { numeric: true }));
 
-  return { state: 'ok', root, prefix: config?.prefix ?? '', groups: config?.groups ?? [], tasks, configError, folderErrors, tracker: null, sehSkew: await sehSkew(root), unreadable: own.readable === 0 };
+  return { state: 'ok', root, prefix: config?.prefix ?? '', groups: config?.groups ?? [], tasks, configError, folderErrors, tracker: null, sehSkew: await sehSkew(home ?? root), unreadable: own.readable === 0, ...(plain === null ? {} : { plain }) };
 }

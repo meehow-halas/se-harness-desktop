@@ -8,6 +8,7 @@ import { insertedPathText } from '../../src/main/sessions/insertedPaths';
 import { deriveAutoName } from '../../src/main/sessions/sessionName';
 import { SessionStore } from '../../src/main/sessions/sessionStore';
 import { quotePathForShell } from '../../src/shared/shellQuote';
+import payloads from '../fixtures/plainPromptPayloads.json';
 import { git, sehRepo, spec, STATUSES, tempDir, write } from '../fixtures/sehProject';
 
 let dir: string;
@@ -273,4 +274,53 @@ it('keeps the sessions of a task over a restart, without ended and archived ones
   db.close();
   open();
   expect(tasks.sessionsOf(repo)).toEqual([{ taskKey: '002-login', id: 'a', name: 'Run 002 Login screen', workspaceId: 'w1', workspaceName: 'Backend', projectId: 'p1' }]);
+});
+
+describe('session names from plain prompts (109)', () => {
+  const PLAIN: [string, string][] = [
+    ['Implement task 002-login.', 'Do 002 Login screen'],
+    ['Review task 002-login against its spec.', 'Check 002 Login screen'],
+    ['Complete task ABC-7 from implementation to review.', 'Run ABC-7 Bound work'],
+  ];
+
+  it('names and links from the first line, typed or inserted, only without seh', async () => {
+    addSession('s0');
+    await tasks.onPrompt('s0', 'Implement task 002-login.\nSpec: x.');
+    expect(nameOf('s0')).toBe('Implement task 002-login.');
+    expect(counted('002-login')).toEqual([]);
+    fs.rmSync(path.join(repo, '.seh'), { recursive: true });
+    for (const [index, [line, name]] of PLAIN.entries()) {
+      const id = `p${index}`;
+      addSession(id);
+      await tasks.onPrompt(id, `${line}\nSpec: docs/features/x.feature.md.\nDo not commit or push.`);
+      expect(nameOf(id)).toBe(name);
+    }
+    expect(counted('002-login')).toEqual(['p0', 'p1']);
+    expect(counted('030-bound')).toEqual(['p2']);
+    addSession('u');
+    await tasks.onPrompt('u', 'Implement task 999-nope.');
+    expect(nameOf('u')).toBe('Implement task 999-nope.');
+  });
+
+  it('knows no seh command where there is no config', async () => {
+    fs.rmSync(path.join(repo, '.seh'), { recursive: true });
+    fs.rmSync(path.join(repo, 'harness.config.json'));
+    addSession('c');
+    await tasks.onPrompt('c', '/doit 002-login');
+    expect(counted('002-login')).toEqual([]);
+  });
+});
+
+// What Claude Code 2.1.357 and omp 19.8.9 reported for a "Run it" prompt with open changes, pasted by the app's own tmux
+// commands and submitted; both showed it shortened in their input (109, AC 33).
+describe('the reported long prompt (109)', () => {
+  it.each(Object.entries(payloads))('is recognised as reported by %s', async (_harness, payload) => {
+    write(repo, 'docs/features/001-login.feature.md', spec('Login', 'Nowe'));
+    fs.rmSync(path.join(repo, '.seh'), { recursive: true });
+    expect(payload.prompt).toContain('- a second change\n  over two lines MARKER_CHANGE_TWO');
+    expect(payload.prompt.trimEnd().endsWith('record your decisions in the log.')).toBe(true);
+    addSession('s1');
+    await tasks.onPrompt('s1', payload.prompt, payload.cwd);
+    expect(nameOf('s1')).toBe('Run 001 Login');
+  });
 });

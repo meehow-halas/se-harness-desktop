@@ -494,6 +494,7 @@ async function bootstrap(): Promise<void> {
     tracker,
     rootFor: (scope) => shells.cwdFor(scope),
     sessionsOf: (root) => sessionTasks.sessionsOf(root),
+    sidebarOrder: () => projects.listProjects().flatMap((p) => projects.listWorkspaces(p.id)).flatMap((w) => sessions.list(w.id)).map((s) => s.id),
     workspacesOf: (scope) => {
       if (scope.kind === 'session') return [];
       const listed = scope.kind === 'project' ? projects.listWorkspaces(scope.id) : [projects.getWorkspace(scope.id)].filter((w) => w !== null);
@@ -543,6 +544,7 @@ async function bootstrap(): Promise<void> {
       return profiles.get(session.harnessProfileId)?.builtIn ?? null;
     },
     directoryOf: (id) => harnessDirectories.get(id),
+    startDirectoryOf: (id) => shells.cwdFor({ kind: 'session', id }),
   });
   // Soft delete (014): scrollback stored first, then the tmux session removed, then the session is marked deleted.
   const sessionStore = new SessionStore(db);
