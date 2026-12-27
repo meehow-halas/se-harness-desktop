@@ -7,11 +7,13 @@ Changes, Worktrees and the marks in Files follow the seh project chosen for the 
 ## Order
 
 1. The view root with a project: resolving and refusing, for Changes, Files, Worktrees and terminals.
-2. Changes, with commit and push bound to what was shown; base branch.
-3. Worktrees tab, selects and palette group; the project choice in the session's Terminal.
+2. Changes, with commit and push bound to what was shown; base branch; the numbers per project; the line about git of the seh directory.
+3. Worktrees tab, selects and palette group; the project choice in the session's Terminal and the text about the shell that stayed.
 4. The Files root for the chosen project; marks across repositories; reveal.
 5. Kept state per project; review notes; the missing directory.
 6. The guide.
+
+Build it after `109-feature-run-tasks-from-a-seh-directory-with-several-projects`.
 
 ## New dependencies
 
@@ -19,7 +21,7 @@ None.
 
 ## Existing code to reuse
 
-- The locator, the composed config and the project choice of `108-feature-show-tasks-of-a-seh-directory-with-several-projects`.
+- The locator and the composed config of `108-feature-show-tasks-of-a-seh-directory-with-several-projects`, and its state about git of the seh directory; the project choice and selector of `114-feature-tasks-tab-for-the-projects-of-a-seh-directory`; the switches of `109-feature-run-tasks-from-a-seh-directory-with-several-projects`; the takeover module of `113-feature-extract-task-running-and-session-takeover-from-projectsview`.
 - `src/main/worktrees/viewRoot.ts` (`resolveViewRoot`, key suffix), used by `src/main/changes/ipc.ts`, `src/main/files/ipc.ts` and `src/main/shells/shellService.ts` (`worktreeCwd`).
 - `src/main/worktrees/{ipc,gitWorktrees}.ts`, `src/main/changes/gitChanges.ts` (`readChangeMarks`).
 - `commitAndPush` in `src/main/changes/gitChanges.ts:281-286`: its failed result does not say whether the commit succeeded; the UX toast "Committed, but not pushed" needs that.
@@ -27,7 +29,7 @@ None.
 - `src/renderer/changes/comparisonStore.ts`, `ChangesPanel.tsx`; `src/renderer/files/useChangeMarks.ts`.
 - `viewWorktrees`, `setViewWorktree`, `worktreeItems` in `src/renderer/projects/ProjectsView.tsx`.
 - `src/shared/reviewNotes.ts` (`NoteRef`, `isForeignNote`), `src/renderer/notes/useReviewNotes.ts`.
-- `Select` of `ui/Forms`, the "seh project" select and the palette's "Tasks · <name>" heading of task 108, `ForeignWorktreeBar`, the existing toasts.
+- `Select` of `ui/Forms`, the "seh project" select and the palette's "Tasks · <name>" heading of task 114, `ForeignWorktreeBar`, the existing toasts.
 - Tests: `tests/main/{viewRoot,viewRootIpc,changeMarks,gitChanges,worktrees,shellService}.test.ts`.
 
 Watch for:

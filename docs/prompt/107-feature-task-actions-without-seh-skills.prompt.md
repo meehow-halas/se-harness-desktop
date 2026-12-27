@@ -6,11 +6,13 @@ Tasks are shown in projects without seh, and their actions insert a plain Englis
 
 ## Order
 
-1. Finding the project without a config, "seh is present", default statuses, watching.
+1. Finding the project without a config, "seh is present" and the three cases without it, default statuses, watching.
 2. The prompt texts and the reasons that disable actions, as pure functions.
-3. Inserting, paths per session, the copyable message, the information line.
+3. Inserting, paths per session, the copyable message, the information line with Copy install command, the warning about two tasks in one checkout.
 4. Recognising a submitted plain prompt; names and links.
 5. The guide.
+
+Build it after `112-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change`, never in parallel: both change `sehProject.ts`, `sehTasks.ts` and `taskRules.ts`.
 
 ## New dependencies
 
@@ -23,6 +25,8 @@ None.
 - `runTask`, `startForTask`, `insertTaskCommand` in `src/renderer/projects/ProjectsView.tsx`; `src/main/sessions/insertCommand.ts`.
 - `src/main/seh/sessionTasks.ts` (`candidate`, `taskOfPrompt`, `taskSessionName`).
 - `src/shared/fileReference.ts` and `src/main/sessions/insertedPaths.ts` — how 105 decides between a relative and an absolute path.
+- The open-change reading and its contract test of task 112, for the criterion about the log rows; `parseLog` and `changeOpen` in `.seh/scripts/task-state.cjs`, in the test only.
+- `SehTaskContextDto` (`src/shared/sehTasks.ts`) and `sehTasksContext` in `src/main/seh/ipc.ts` — the open sessions of tasks, for the warning.
 - `src/main/seh/trackerService.ts` — must stay idle without seh.
 - `STRINGS` in `src/renderer/projects/strings.ts`.
 - UX: toast actions (`src/renderer/ui/Toasts.tsx`), `window.seh.clipboard.writeText`, `.files-panel__notice` and `.tasks-actions__reason` in `src/renderer/styles/sessions.css`.
@@ -33,6 +37,8 @@ Watch for:
 - `commandInMessage` replaces only the first line break; these prompts have several.
 - A harness may collapse a long paste in its input. Check with real Claude Code and omp that the submitted prompt reaches the app's hook in full, so that the first line is still found: `docs/lessons/general/verification.md`.
 - `candidate` decides from the text alone whether a project is read. Keep ordinary prompts cheap: only the three first-line forms count.
+- A pasted log row starts with `|`: check that the harness inputs take it as text.
+- A review row counts only when its note begins `review: accepted` or `review: rejected`.
 - The action's paths depend on the session that gets the prompt; `docs.*.path` in the snapshot is relative to the view.
 - Without a config the watcher has no root today, so `docs/features` along the searched directories is not watched. `fs.watch` tests: `docs/lessons/typescript/fs-watch-tests.md`.
 
