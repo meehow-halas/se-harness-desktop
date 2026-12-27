@@ -17,10 +17,13 @@ export function parseShellScope(value: unknown): ShellScope {
   const scope = value as Partial<Record<keyof ShellScopeDto, unknown>>;
   if (!KINDS.some((kind) => kind === scope.kind)) throw new Error('The shell scope kind is not known');
   if (typeof scope.id !== 'string' || scope.id === '') throw new Error('A shell scope id is required');
+  const project = scope.project;
+  if (project !== undefined && (typeof project !== 'string' || project === '')) throw new Error('The project must be a name');
+  const base = { kind: scope.kind as ShellScope['kind'], id: scope.id, ...(project === undefined ? {} : { project }) };
   const worktree = scope.worktree;
-  if (worktree === undefined || worktree === null) return { kind: scope.kind as ShellScope['kind'], id: scope.id };
+  if (worktree === undefined || worktree === null) return base;
   if (typeof worktree !== 'string' || !worktree.startsWith('/')) throw new Error('The worktree must be an absolute path');
-  return { kind: scope.kind as ShellScope['kind'], id: scope.id, worktree };
+  return { ...base, worktree };
 }
 
 // The optional directory for a new shell (046): an absolute path, or nothing (the scope's own cwd).

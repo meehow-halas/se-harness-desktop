@@ -73,3 +73,17 @@ describe('copyExpansion (091)', () => {
     expect(view.filesViewState('session:a').preview).not.toBeNull();
   });
 });
+
+describe('copyExpansion in a seh directory (113)', () => {
+  it('copies each project view to the same project of the new session', () => {
+    view.setFilesFolders('session:s\u0000p:app', ['src']);
+    view.setChangesExpanded('session:s\u0000p:web', ['src/w']);
+
+    view.copyExpansion('session:s', 'session:t');
+
+    expect(view.filesViewState('session:t\u0000p:app').folders).toEqual(['src']);
+    expect(view.changesExpanded('session:t\u0000p:web')).toEqual(['src/w']);
+    expect(view.filesViewState('session:t\u0000p:web').folders).toEqual([]);
+    expect(view.filesViewState('session:t').folders).toEqual([]);
+  });
+});

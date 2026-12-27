@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import type { ShellScopeKind } from '../../shared/api';
-import { resolveViewRoot } from '../worktrees/viewRoot';
+import { resolveView } from '../worktrees/viewRoot';
 import { buildSessionCommand } from '../sessions/command';
 import { SERVER_OPTIONS } from '../sessions/sessionService';
 import type { TmuxServer } from '../sessions/tmuxServer';
@@ -14,6 +14,8 @@ export interface ShellScope {
   id: string;
   // A worktree (061): the requested path, validated when a shell starts. Absent: the scope's own shell.
   worktree?: string | null;
+  // The seh project that lists the worktree (113).
+  project?: string;
 }
 
 export type ShellState = 'absent' | 'running' | 'exited';
@@ -160,7 +162,7 @@ export class ShellService {
   private async worktreeCwd(scope: ShellScope): Promise<string> {
     const defaultRoot = this.cwdFor(scope);
     if (defaultRoot === null || defaultRoot === '') throw new Error('No directory set');
-    return (await resolveViewRoot(defaultRoot, scope.worktree)).root;
+    return (await resolveView(defaultRoot, scope.project, scope.worktree, 'repo')).root;
   }
 
   // The server-wide window-style paints every cell of a session with the app theme's terminal colours. A shell's window

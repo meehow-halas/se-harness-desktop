@@ -23,19 +23,22 @@ async function recordOf(sessionId: string): Promise<Record<string, ComparisonDto
   return record;
 }
 
-export async function readComparison(sessionId: string, worktree: string | null): Promise<ComparisonDto> {
+// Inside the record: the worktree path, preceded by the seh project's name in a seh view (113).
+const inRecord = (worktree: string | null, project: string | undefined): string => (project === undefined ? (worktree ?? '') : `${project}\0${worktree ?? ''}`);
+
+export async function readComparison(sessionId: string, worktree: string | null, project?: string): Promise<ComparisonDto> {
   try {
-    return (await recordOf(sessionId))[worktree ?? ''] ?? UNCOMMITTED;
+    return (await recordOf(sessionId))[inRecord(worktree, project)] ?? UNCOMMITTED;
   } catch {
     return UNCOMMITTED;
   }
 }
 
 // A refused save keeps the choice while the app runs.
-export async function saveComparison(sessionId: string, worktree: string | null, comparison: ComparisonDto): Promise<void> {
+export async function saveComparison(sessionId: string, worktree: string | null, comparison: ComparisonDto, project?: string): Promise<void> {
   try {
     const record = await recordOf(sessionId);
-    record[worktree ?? ''] = comparison;
+    record[inRecord(worktree, project)] = comparison;
     const value: JsonValue = Object.fromEntries(
       Object.entries(record).map(([key, { view, base, commit }]) => [key, { view, base, commit: commit === null ? null : { ...commit } }]),
     );

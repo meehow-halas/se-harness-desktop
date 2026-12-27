@@ -28,7 +28,10 @@ import { mayOpenComposer } from '../notes/editorGuard';
 import type { ComposerState, ReviewNotesApi } from '../notes/useReviewNotes';
 import { viewScopeKey } from '../worktrees/viewKey';
 import { changesExpanded, setChangesExpanded } from '../worktrees/viewState';
-import { ChosenWorktreeNote, WorktreeSelect } from '../worktrees/WorktreeSelect';
+import { ChosenWorktreeNote, WorktreeSelect, type ViewPlace } from '../worktrees/WorktreeSelect';
+import { isProjectOnScreen, ProjectSelect, sayOutcome, SehNamedNotice, SehRegistryState, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
+import { useCommitState, type ActionKind } from '../seh/commitState';
+import { useProjectCounts } from '../seh/useCounts';
 import { shortHead, type WorktreeEntryDto } from '../../shared/worktrees';
 
 // The Changes pane (050): git changed files of the session's repository as an accordion, with a diff per item, in the
@@ -39,7 +42,6 @@ import { shortHead, type WorktreeEntryDto } from '../../shared/worktrees';
 // the pane is shown; nothing runs when it is hidden.
 
 type DiffState = { status: 'loading' } | { status: 'ready'; diff: ChangeDiffDto } | { status: 'error'; message: string };
-type ActionKind = 'commit' | 'push' | 'commitPush';
 type FormKind = 'commit' | 'commitPush' | 'push';
 
 const COMPOSER_WIDTH = 320;
@@ -211,14 +213,32 @@ export interface ChangesPanelProps {
   // The session's live status string, for the insertion gate.
   inputStatus: string | undefined;
   onInsertText(text: string): void;
+  // A view in a seh directory (113): the scope then names the shown project.
+  seh?: SehPick;
 }
 
 // One instance per view key (062): a new scope or worktree is a new mount, so no expansion of another view shows here.
 export function ChangesPanel(props: ChangesPanelProps) {
+  const { seh = null, name } = props;
+  // Until the project is known, and without a usable registry, there is no repository to read.
+  if (seh?.state === 'loading' || seh?.state === 'registry') {
+    return (
+      <div className="changes-panel" aria-label={STRINGS.changes.region(name)} data-seh-view={`${props.scope.kind}:${props.scope.id}`}>
+        {seh.state === 'loading' ? (
+          <p className="changes-panel__state" role="status">{STRINGS.changes.loading}</p>
+        ) : (
+          <SehRegistryState pick={seh} note={seh.ownRepo ? STRINGS.worktrees.sehDirGit : null} />
+        )}
+      </div>
+    );
+  }
   return <ChangesPanelBody key={viewScopeKey(props.scope, props.worktree ?? null)} {...props} />;
 }
 
-function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNotice = false, onWorktreeVanished, name, onReveal, onOpenArtifact, notes, inputStatus, onInsertText }: ChangesPanelProps) {
+function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNotice = false, onWorktreeVanished, name, onReveal, onOpenArtifact, notes, inputStatus, onInsertText, seh = null }: ChangesPanelProps) {
+  const pick = seh?.state === 'ready' ? seh : null;
+  const project = scope.project;
+  const view = `${scope.kind}:${scope.id}`;
   // The chosen comparison (104); null until the stored one is read. The ref is what a running read is checked against.
   const [comparison, setComparison] = useState<ComparisonDto | null>(null);
   const comparisonRef = useRef<ComparisonDto | null>(null);
@@ -258,10 +278,6 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   // The files expanded in this view are remembered per view key (062); a path no longer listed is dropped by refresh.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(changesExpanded(viewScopeKey(scope, worktree))));
   const [diffs, setDiffs] = useState<Record<string, DiffState>>({});
-  const [message, setMessage] = useState('');
-  const [form, setForm] = useState<FormKind | null>(null);
-  const [busy, setBusy] = useState<ActionKind | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
   const [capNote, setCapNote] = useState<string | null>(null);
   const [focusIndex, setFocusIndex] = useState(0);
@@ -271,7 +287,6 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const compareTrigger = useRef<HTMLButtonElement | null>(null);
   const expandedRef = useRef(expanded);
   const diffsRef = useRef(diffs);
-  const busyRef = useRef<ActionKind | null>(null);
   const countRef = useRef<number | null>(null);
   const gateRef = useRef<RefreshGate | null>(null);
   const scopeRef = useRef(scope);
@@ -279,6 +294,11 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const scopeKey = viewScopeKey(scope, worktree);
   // The worktree entry the select shows (061): the target line of the commit and push form.
   const [viewEntry, setViewEntry] = useState<WorktreeEntryDto | null>(null);
+  const [viewPlace, setViewPlace] = useState<ViewPlace | undefined>(undefined);
+  const commit = useCommitState(scopeKey, project !== undefined);
+  const { message, form, busy, error: actionError } = commit.state;
+  const setMessage = (next: string): void => commit.set({ message: next });
+  const { counts, reload: recount } = useProjectCounts(scope, pick !== null && pick.names.length > 1);
   const menuState = useMenu();
 
   useEffect(() => {
@@ -314,7 +334,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   // The stored comparison is read once per mount; a choice made meanwhile wins.
   const storedRead = useRef<Promise<void> | null>(null);
   function readStored(): Promise<void> {
-    storedRead.current ??= readComparison(scope.id, worktree).then((stored) => {
+    storedRead.current ??= readComparison(scope.id, worktree, project).then((stored) => {
       if (comparisonRef.current === null) applyComparison(stored);
     });
     return storedRead.current;
@@ -348,7 +368,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     if (comparisonRef.current !== null && sameComparison(comparisonRef.current, next)) return;
     announceChoice.current = true;
     applyComparison(next);
-    void saveComparison(scope.id, worktree, next);
+    void saveComparison(scope.id, worktree, next, project);
     gateRef.current?.now();
   }
 
@@ -370,9 +390,20 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
         showNotice(goneText(next.gone, shown, next.defaultBase));
         shown = next.gone.next;
         applyComparison(shown);
-        void saveComparison(target.id, worktree, shown);
+        void saveComparison(target.id, worktree, shown, target.project);
       }
       setHeld({ of: shown, snap: next });
+      // A project switch is announced with its data, or with why it could not be read (113).
+      const switched = takeShownAnnouncement(`${target.kind}:${target.id}`);
+      if (switched !== null) {
+        const problem =
+          next.state === 'error'
+            ? STRINGS.changes.error(next.message ?? '')
+            : next.state === 'project-missing' || next.state === 'project-not-repo'
+              ? STRINGS.tasks.sehDirectoryError(next.message ?? '', next.state === 'project-missing' ? 'missing' : 'not-repo')
+              : null;
+        setAnnounce(problem ?? switched);
+      }
       if (next.state !== 'ok') return;
       const count = next.entries.length;
       if (announceChoice.current) {
@@ -509,7 +540,10 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   // The display path: relative to the session's folder when the file is inside it, else absolute (Requirements > Paths).
   async function displayPath(absolute: string): Promise<string> {
     try {
-      return (await window.seh.files.relativeTo(scopeRef.current, absolute, worktree)) ?? absolute;
+      // In a seh view the agent reads the path from its own directory, whatever this view shows (113).
+      const { kind, id } = scopeRef.current;
+      const rel = project === undefined ? await window.seh.files.relativeTo(scopeRef.current, absolute, worktree) : await window.seh.files.relativeTo({ kind, id }, absolute, null);
+      return rel ?? absolute;
     } catch {
       return absolute;
     }
@@ -930,44 +964,54 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   }, [loaded]);
 
   // Runs one action. The buttons are disabled while it runs; a success clears the message, a failure keeps it.
-  async function runAction(kind: ActionKind): Promise<boolean> {
-    if (busyRef.current !== null || last === null) return false;
-    busyRef.current = kind;
-    setBusy(kind);
-    setActionError(null);
+  async function runAction(kind: ActionKind): Promise<void> {
+    if (commit.read().busy !== null || last === null) return;
+    const text = commit.read().message;
+    commit.set({ busy: kind, error: null });
     const target = scopeRef.current;
     let result: ChangeActionResultDto;
     try {
-      if (kind === 'commit') result = await window.seh.changes.commit(target, message, worktree);
+      if (kind === 'commit') result = await window.seh.changes.commit(target, text, worktree);
       else if (kind === 'push') result = await window.seh.changes.push(target, worktree);
-      else result = await window.seh.changes.commitAndPush(target, message, worktree);
+      else result = await window.seh.changes.commitAndPush(target, text, worktree);
     } catch (err) {
       result = { ok: false, code: 'git', message: err instanceof Error ? err.message : String(err) };
     }
-    busyRef.current = null;
-    setBusy(null);
-    if (result.ok) {
-      setMessage('');
-      setForm(null);
-      setAnnounce(kind === 'commit' ? STRINGS.changes.committed : kind === 'push' ? STRINGS.changes.pushed : STRINGS.changes.committedAndPushed);
-      requestAnimationFrame(() => optionsTrigger.current?.focus());
-    } else {
-      setActionError(result.message);
-      setAnnounce(STRINGS.changes.actionFailed(result.message));
-    }
+    // Ended while its project is not shown: a toast says how (113).
+    const away = project !== undefined && !isProjectOnScreen(view, project);
+    const done = kind === 'commit' ? STRINGS.changes.committed : kind === 'push' ? STRINGS.changes.pushed : STRINGS.changes.committedAndPushed;
+    if (result.ok) commit.set({ busy: null, message: '', form: null, done: away ? null : kind });
+    else commit.set({ busy: null, error: result.message });
+    if (away) {
+      const outcome = result.ok
+        ? `${done.replace(/\.$/, '')}.`
+        : kind === 'commitPush' && result.committed
+          ? STRINGS.tasks.sehCommittedNotPushed(result.message)
+          : STRINGS.tasks.sehGitFailed(result.message);
+      sayOutcome(STRINGS.tasks.sehCommitDone(project, outcome));
+    } else if (!result.ok) setAnnounce(STRINGS.changes.actionFailed(result.message));
     gateRef.current?.request();
-    return result.ok;
+    recount();
   }
 
+  // A success is announced by the view on screen, also one that mounted after the action started.
+  useEffect(() => {
+    const done = commit.state.done;
+    if (done === null) return;
+    commit.set({ done: null });
+    setAnnounce(done === 'commit' ? STRINGS.changes.committed : done === 'push' ? STRINGS.changes.pushed : STRINGS.changes.committedAndPushed);
+    requestAnimationFrame(() => optionsTrigger.current?.focus());
+    // Only a new success is announced; `commit` is a new object on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commit.state.done]);
+
   function openForm(kind: FormKind): void {
-    setActionError(null);
-    setForm(kind);
+    commit.set({ error: null, form: kind });
     requestAnimationFrame(() => panelRef.current?.querySelector<HTMLButtonElement>('.changes-panel__form .changes-panel__cancel')?.focus());
   }
 
   function closeForm(): void {
-    setForm(null);
-    setActionError(null);
+    commit.set({ form: null, error: null });
     requestAnimationFrame(() => optionsTrigger.current?.focus());
   }
 
@@ -1077,21 +1121,42 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
 
   const shownComparison = comparison ?? UNCOMMITTED;
   const compareValue = comparisonText(shownComparison, last?.defaultBase ?? null);
-  // Without a repository or git none of the row's controls works.
-  const noGit = last !== null && (last.state === 'no-repo' || last.state === 'no-git');
+  // Without a repository or git none of the row's controls works; a seh directory's own repository is not shown (110).
+  const projectProblem = last !== null && (last.state === 'project-missing' || last.state === 'project-not-repo') ? last : null;
+  const noGit = last !== null && (last.state === 'no-repo' || last.state === 'no-git' || last.state === 'seh-dir' || projectProblem !== null);
+  // The shown project's number follows its list.
+  const shownCounts = pick !== null && ok && worktree === null ? { ...counts, [pick.project]: snap.uncommitted } : counts;
   const offerAll = ok && snap.issue === null && shownComparison.view === 'uncommitted' && (snap.commitCount ?? 0) > 0;
 
+  const worktreeSelect =
+    projectProblem !== null ? null : (
+      <WorktreeSelect
+        scope={scope}
+        value={worktree}
+        onChange={(path) => onWorktreeChange?.(path)}
+        onResolved={(entry, place) => {
+          setViewEntry(entry);
+          setViewPlace(place);
+        }}
+        vanishedNotice={vanishedNotice}
+        onVanished={() => onWorktreeVanished?.()}
+      />
+    );
+
   return (
-    <div ref={panelRef} className="changes-panel" aria-label={STRINGS.changes.region(name)}>
+    <div ref={panelRef} className="changes-panel" aria-label={STRINGS.changes.region(name)} data-seh-view={view}>
       <header className="changes-panel__head">
-        <WorktreeSelect
-          scope={scope}
-          value={worktree}
-          onChange={(path) => onWorktreeChange?.(path)}
-          onResolved={setViewEntry}
-          vanishedNotice={vanishedNotice}
-          onVanished={() => onWorktreeVanished?.()}
-        />
+        {pick === null ? (
+          worktreeSelect
+        ) : (
+          <div className="seh-head">
+            <div className="seh-head__selects">
+              <ProjectSelect view={view} pick={pick} counts={shownCounts} onOpen={recount} />
+              {worktreeSelect}
+            </div>
+          </div>
+        )}
+        <SehNamedNotice pick={seh} />
         {noGit ? null : (
           <ChangesToolbar
             entries={ok && snap.issue === null ? snap.entries : null}
@@ -1119,7 +1184,8 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       </header>
       <Menu menu={menuState} label={STRINGS.changes.optionsLabel} items={menuItems} />
       <span id={reasonsId} className="visually-hidden">{reasonsLine}</span>
-      <ChosenWorktreeNote worktree={worktree} entry={viewEntry} onBack={() => onWorktreeChange?.(null)} />
+      {pick !== null && pick.ownRepo ? <p className="seh-git">{STRINGS.tasks.sehGit(ok ? pick.project : null)}</p> : null}
+      <ChosenWorktreeNote worktree={worktree} entry={viewEntry} place={viewPlace} onBack={() => onWorktreeChange?.(null)} />
       {notice !== null ? (
         <Banner role="alert" className="changes-panel__notice">
           <p>{notice}</p>
@@ -1131,6 +1197,12 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       {snap === null ? <p className="changes-panel__state">{STRINGS.changes.loading}</p> : null}
       {snap !== null && snap.state === 'no-repo' ? <p className="changes-panel__state">{STRINGS.changes.noRepo}</p> : null}
       {snap !== null && snap.state === 'no-git' ? <p className="changes-panel__state">{STRINGS.changes.noGit}</p> : null}
+      {snap !== null && snap.state === 'seh-dir' ? <p role="status" className="changes-panel__state">{STRINGS.worktrees.sehDirGit}</p> : null}
+      {snap !== null && (snap.state === 'project-missing' || snap.state === 'project-not-repo') ? (
+        <p role="status" className="changes-panel__state">
+          {STRINGS.tasks.sehDirectoryError(snap.message ?? '', snap.state === 'project-missing' ? 'missing' : 'not-repo')}
+        </p>
+      ) : null}
       {snap !== null && snap.state === 'error' ? (
         <div className="changes-panel__state" role="alert">
           <p>{STRINGS.changes.error(snap.message ?? '')}</p>
@@ -1162,7 +1234,9 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
         <div className="changes-panel__form" role="group" aria-label={formLabel} onKeyDown={onFormKey}>
           {viewEntry !== null ? (
             <p className="changes-panel__target">
-              {STRINGS.worktreeView.target(viewEntry.branch ?? shortHead(viewEntry.head), viewEntry.path)}
+              {pick !== null && pick.names.length > 1
+                ? STRINGS.worktreeView.projectTarget(pick.project, viewEntry.branch ?? shortHead(viewEntry.head), viewEntry.path)
+                : STRINGS.worktreeView.target(viewEntry.branch ?? shortHead(viewEntry.head), viewEntry.path)}
               {viewEntry.locked ? <span className="changes-panel__locked"> {STRINGS.worktreeView.locked}</span> : null}
             </p>
           ) : null}

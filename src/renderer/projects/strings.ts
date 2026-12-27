@@ -1,5 +1,8 @@
 import { SESSION_NOT_RUNNING } from '../../shared/api';
 // UI text for the projects view, in one place (no i18n library in this project). Short, plain English.
+// At most three names, then how many are left (107).
+const fewNames = (names: readonly string[]): string => `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`;
+
 export const STRINGS = {
   canvasLabel: 'Workspace canvas',
   newSessionSoon: 'Sessions arrive with the terminal feature',
@@ -109,6 +112,13 @@ export const STRINGS = {
     openInTerminal: 'Open in terminal',
     change: 'Change',
     target: (branch: string, path: string): string => `Target: ${branch} in ${path}`,
+    // A seh project's view (113).
+    projectTarget: (project: string, branch: string, path: string): string => `Target: ${project} · ${branch} in ${path}`,
+    foreignProject: (branch: string, project: string): string => `Viewing worktree ${branch}, not the ${project} directory`,
+    backToProject: (project: string): string => `Back to ${project} directory`,
+    foreignOfProject: (branch: string, project: string): string => `Viewing worktree ${branch} of ${project}, not this session's directory`,
+    sessionDirectory: (path: string): string => `Session directory — ${path}`,
+    closedOfProject: (project: string, option: string): string => `${project}: ${option}`,
     locked: 'This worktree is locked',
   },
   // The Artifacts pane (075): the agents' kept notes, plans and reports, read-only.
@@ -190,6 +200,8 @@ export const STRINGS = {
     missingBadge: 'missing',
     detached: (hash: string): string => (hash === '' ? 'detached' : `detached ${hash}`),
     notRepo: 'This directory is not in a git repository.',
+    // The repository of a seh directory (110), also shown by the Changes tab.
+    sehDirGit: 'Git of this seh directory is left to seh and to you. Project repositories have their own changes and worktrees.',
     gitMissing: 'git is not installed.',
     empty: 'No worktrees in this repository.',
     readError: 'Could not read worktrees.',
@@ -365,8 +377,54 @@ export const STRINGS = {
     region: (name: string): string => `Tasks: ${name}`,
     hide: 'Hide tasks',
     browse: 'Browse tasks',
-    noSeh: 'No harness.config.json in this directory, so there are no tasks.',
+    noSeh: 'No harness.config.json or spec in docs/features here, so there are no tasks.',
+    // Projects without seh (109).
+    notInstalled: 'seh is set up here but not installed: actions insert a plain prompt.',
+    notSetUp: (command: string | null): string =>
+      `seh is installed but not set up: actions insert a plain prompt. To set it up, ${command === null ? 'run the seh setup skill' : `run ${command}`} in a harness.`,
+    absent: 'No seh in this project: actions insert a plain prompt.',
+    copyInstall: 'Copy install command',
+    installCommand: 'npx se-harness install',
+    installCopied: 'Install command copied. Run it in the project folder.',
+    installCopyFailed: (command: string): string => `Could not copy the command ${command}.`,
+    promptInserted: 'Prompt inserted. Press Enter to send it.',
+    promptRefused: (key: string): string => `The prompt for ${key} was not inserted, the harness does not accept pasted text yet.`,
+    promptNotReady: (key: string): string => `The harness did not become ready. The prompt for ${key} was not inserted.`,
+    copyPrompt: 'Copy prompt',
+    promptCopied: 'Prompt copied',
+    promptCopyFailed: (key: string): string => `Could not copy the prompt for ${key}.`,
+    promptKept: (tracker: string): string => `Prompt is kept in ${tracker}`,
+    partKept: (kind: string, tracker: string): string => `The ${kind} is kept in ${tracker}.`,
+    noWorkspaceProject: 'No workspace belongs to this project',
+    workspacesUnreadProject: "Can't read the workspaces of this project",
+    sharedCheckout: (session: string, key: string): string => `"${session}" (task ${key}) works in this checkout. The two can overwrite each other's files.`,
+    sharedCheckoutMore: (session: string, key: string, more: number): string =>
+      `"${session}" (task ${key}) and ${more} more ${more === 1 ? 'session work' : 'sessions work'} in this checkout. They can overwrite each other's files.`,
+    sharedCheckoutItem: (session: string, key: string): string => `Also used by "${session}" (${key}): files can be overwritten`,
     loading: 'Loading tasks…',
+    // A seh directory (111).
+    sehProject: 'seh project',
+    // Changes, Files and Worktrees (113).
+    sehNoteSaved: (name: string) => `Note saved for seh project ${name}.`,
+    sehShowingProject: (name: string): string => `Showing seh project ${name}`,
+    sehChanged: (n: number): { text: string; spoken: string } => ({ text: `${n} changed`, spoken: n === 1 ? '1 changed file' : `${n} changed files` }),
+    sehGit: (project: string | null): string =>
+      `Git of the seh directory is left to seh and to you.${project === null ? '' : ` These are the changes of ${project}.`}`,
+    sehCommitDone: (project: string, done: string): string => `${project}: ${done}`,
+    sehCommittedNotPushed: (message: string): string => `Committed, but not pushed. ${message}`,
+    sehGitFailed: (message: string): string => `Git failed. ${message}`,
+    paletteWorktrees: (name: string): string => `Worktrees · ${name}`,
+    sehShowing: (name: string): string => `Showing tasks of ${name}`,
+    sehGone: (old: string, shown: string): string => `${old} is no longer a seh project here. Showing ${shown}.`,
+    sehCount: (n: number, status: string): string => `${n} ${status}`,
+    sehEmptyProject: (directory: string): string => `No tasks yet. Specs in ${directory === '.' ? '' : `${directory}/`}docs/features appear here.`,
+    sehEmptyRegistry: (setup: string | null): string =>
+      `No projects in seh.workspace.json. ${setup === null ? 'Run the seh setup skill' : `Run ${setup}`} in a harness in the seh directory to add one.`,
+    sehBadRegistry: (reason: string, setup: string | null): string =>
+      `Can't read seh.workspace.json. ${reason} ${setup === null ? 'Run the seh setup skill' : `Run ${setup}`} in a harness in the seh directory to fix it.`,
+    sehConfigError: (file: string, reason: string): string => `Can't read ${file}. ${reason}`,
+    sehDirectoryError: (path: string, why: 'missing' | 'not-repo'): string => `${path}: ${why === 'missing' ? 'Directory not found' : 'Not a git repository'}`,
+    paletteProject: (name: string): string => `Tasks · ${name}`,
     empty: 'No tasks yet. Specs in docs/features appear here.',
     refreshShort: 'Refresh',
     refresh: 'Refresh tasks',
@@ -408,7 +466,40 @@ export const STRINGS = {
     removeFromList: 'Remove from list',
     removedFromList: (key: string): string => `${key} removed from the list`,
     undo: 'Undo',
-    couldNotCheck: (keys: readonly string[]): string => `Couldn't check ${keys.join(', ')}`,
+    couldNotCheck: (keys: readonly string[]): string => `Couldn't check ${fewNames(keys)}`,
+    // Tracker reading in a seh directory (114).
+    consentServer: (server: string): string => `Server: ${server}`,
+    coveredLabel: 'Covered projects',
+    coveredNames: (names: readonly string[]): string => (names.length === 1 ? `Project: ${names[0]}` : `Projects (${names.length}): ${names.join(', ')}`),
+    readForNames: (names: readonly string[]): string => (names.length === 1 ? `Read for project: ${names[0]}` : `Read for projects (${names.length}): ${names.join(', ')}`),
+    readingOffFor: (tracker: string, names: readonly string[]): string => `Reading from ${tracker} is off for ${names.length === 1 ? names[0] : `${names.length} projects`}`,
+    blockedDepends: (keys: readonly string[], tracker: string, projects: readonly string[]): string =>
+      `Couldn't check ${fewNames(keys)}: reading from ${tracker} is not allowed. Choose ${fewNames(projects)} to allow it`,
+    theirTrackers: 'their trackers',
+    promptElsewhere: (project: string): string => `The prompt of ${project} can be read only from the seh directory or from ${project}.`,
+    // A seh directory (112).
+    mergeNotChecked: (keys: readonly string[]): string => `Merge not checked: ${fewNames(keys)}`,
+    sehDirectoryProblem: (path: string, why: 'missing' | 'not-repo', more: number): string =>
+      `${path}: ${why === 'missing' ? 'Directory not found' : 'Not a git repository'}${more === 0 ? '' : ` … and ${more} more directory ${more === 1 ? 'problem' : 'problems'}`}`,
+    startedElsewhere: (directory: string): string => `seh works only in a session started in ${directory}.`,
+    runInNewSession: 'Run in new session',
+    noWorkspaceSeh: 'No workspace belongs to this seh directory',
+    workspacesUnreadSeh: "Can't read the workspaces of this seh directory",
+    sehNotInstalled: (project: string): string => `seh is set up for ${project} but not installed in the seh directory: actions insert a plain prompt.`,
+    sehInstallCopied: 'Install command copied. Run it in the seh directory.',
+    sehNotSetUp: (project: string, command: string | null): string =>
+      `seh is installed but not set up for ${project}: actions insert a plain prompt. To set it up, ${command === null ? 'run the seh setup skill' : `run ${command}`} in a harness in the seh directory.`,
+    sehSharedMissing: (command: string | null): string =>
+      `seh is installed but not set up in the seh directory: actions insert a plain prompt. To set it up, ${command === null ? 'run the seh setup skill' : `run ${command}`} in a harness there.`,
+    sehAbsent: (project: string): string => `No seh for ${project}: actions insert a plain prompt.`,
+    sessionWorksOn: (task: string): string => `This session works on ${task}.`,
+    showProject: (name: string): string => `Show ${name}`,
+    ambiguousKey: (session: string, keys: readonly { key: string; projects: readonly string[] }[]): string => {
+      const said = keys.map((k) => `${k.key} is in ${k.projects.slice(0, -1).join(', ')} and ${k.projects[k.projects.length - 1]}.`).join(' ');
+      const [first] = keys;
+      const form = keys.length === 1 && first.projects.length === 2 ? `${first.projects[0]}/${first.key} or ${first.projects[1]}/${first.key}` : '<project>/<key>';
+      return `${said} Session "${session}" was not linked to ${keys.length === 1 ? 'it' : 'them'}. Write ${form}.`;
+    },
     failures: {
       consent: (tracker: string): string => `Reading from ${tracker} is not allowed`,
       credentials: (tracker: string): string => `No ${tracker} credentials`,
@@ -437,7 +528,17 @@ export const STRINGS = {
     autonomously: (action: string): string => `${action} autonomously`,
     sessionEnded: 'Session has ended',
     noWorkspace: 'No workspace belongs to this seh project',
-    needsDone: (keys: readonly string[]): string => `Needs ${keys.join(', ')} to be done`,
+    needsDone: (keys: readonly string[]): string => `Needs ${fewNames(keys)} to be done`,
+    // A change made after the task was built (107).
+    changedChip: 'changed',
+    changedLine: 'Changed after it was built. Build the change before you check the task.',
+    changesHeading: 'Changes to build',
+    showLog: 'Show log',
+    logShown: 'Log shown',
+    logNotReadTracker: (tracker: string): string => `The log was not read from ${tracker}, so a change may be open.`,
+    logNotReadFile: 'The log file could not be read, so a change may be open.',
+    sehNewer: (version: string): string => `seh ${version} is newer than this app knows. What you see may differ from what seh does.`,
+    sehUnknown: 'The seh version is unknown. What you see may differ from what seh does.',
     needsDesign: 'Needs design first',
     startingSession: 'Starting a session…',
     noActions: {
@@ -446,6 +547,7 @@ export const STRINGS = {
       unreadable: 'No actions: spec unreadable',
       unknown: (status: string): string => `No actions: unknown status "${status}"`,
       none: 'No actions: no status',
+      kept: (part: 'spec' | 'status', tracker: string): string => `No actions: the ${part} is kept in ${tracker}`,
     },
     folderError: (path: string, reason: string): string => `${path}: ${reason}`,
     readingWorkspaces: 'Reading the workspaces…',

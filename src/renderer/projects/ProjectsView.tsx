@@ -13,7 +13,7 @@ import type {
   WorkspaceDto,
 } from '../../shared/api';
 import type { OpenRequestDto } from '../../shared/notifications';
-import type { SehSkill, SehTaskSessionDto } from '../../shared/sehTasks';
+import type { SehSnapshotDto, SehTaskSessionDto } from '../../shared/sehTasks';
 import { SessionStatusBadge } from '../status/StatusBadge';
 import { sessionStatusView } from '../status/sessionStatus';
 import { staleById, statusById } from '../status/snapshot';
@@ -29,8 +29,8 @@ import { TasksPanel, type TaskReveal } from '../tasks/TasksPanel';
 import { paletteTaskItems } from '../tasks/paletteTasks';
 import { rowId } from '../tasks/tasksModel';
 import type { TaskRun } from '../tasks/TaskActions';
-import { commandInMessage, commandText } from '../tasks/taskRules';
 import { useSehTaskContext, useSehTasks } from '../tasks/useSehTasks';
+import { useTaskRunner } from '../tasks/useTaskRunner';
 import { ARTIFACT_DRAG_TYPE, parseDraggedRefs, referenceText } from '../../shared/artifacts';
 import { SessionChangesPane } from '../notes/SessionChangesPane';
 import { focusChangesList } from '../changes/listFocus';
@@ -38,6 +38,8 @@ import { focusPaneWhenReady } from '../shells/paneFocus';
 import { isActivatable } from '../worktrees/worktreeRows';
 import { shortHead, type WorktreeEntryDto } from '../../shared/worktrees';
 import { useReviewNotes } from '../notes/useReviewNotes';
+import { projectScope, setOutcomeToast, setProjectOnScreen, useSehPick } from '../seh/sehPick';
+import { useFallbackToast } from '../tasks/TasksPanel';
 import { requestViewSelectFocus, viewScopeKey } from '../worktrees/viewKey';
 import { WorktreesPanel } from '../worktrees/WorktreesPanel';
 import { harnessPathText, wantsPlainPath } from '../files/harnessPaths';
@@ -73,9 +75,8 @@ import {
 import type { ShellScopeDto } from '../../shared/api';
 import type { RevealRequest } from '../../shared/revealPath';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
-import { hasShellDirectory, shellDirectoryOf, type ShellDirectoryRows } from '../shells/shellDirectory';
-import { sameDirectory, takenOverLayout } from '../shells/takeover';
-import { copyExpansion } from '../worktrees/viewState';
+import { hasShellDirectory, type ShellDirectoryRows } from '../shells/shellDirectory';
+import { useSessionTakeover } from '../shells/takeover';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
 import { FIT_ALL_EVENT, matchShortcut, parseMenuCommand, platformOf, primaryChord, type ShortcutAction } from '../../shared/shortcuts';
@@ -130,13 +131,6 @@ const KEY_EXPANDED = 'projects.expanded';
 // Expanded workspaces in the tree (035 req. 5): kept apart from the canvas frame collapse (020).
 const KEY_EXPANDED_WORKSPACES = 'projects.expandedWorkspaces';
 const KEY_TREE_WIDTH = 'projects.treeWidth';
-// The open session view a new session is created from (091).
-interface TakeoverSource {
-  sessionId: string;
-  layout: SessionLayout;
-  bodyPx: number;
-  directory: string | null | undefined;
-}
 
 const viewKey = (projectId: string): string => `canvas.view.${projectId}`;
 
@@ -185,7 +179,7 @@ function paneHideLabel(kind: PaneKind): string {
 }
 const HINT_KEY = 'keyboard.hintSeen';
 // What the Tasks chord focuses (099): the selected row, else the first one, else the search field or the state's button.
-const TASKS_FOCUS = '.tasks-list [role="treeitem"][tabindex="0"], .tasks-panel--no-rows input, .tasks-panel__state button';
+const TASKS_FOCUS = '.tasks-list [role="treeitem"][tabindex="0"], .tasks-panel--no-rows input, .tasks-panel--empty .tasks-toolbar input, .tasks-panel__state button';
 
 const NEEDS_INPUT_SOURCE: NeedsInputSource = {
   listWorkspaces: (projectId) => window.seh.projects.listWorkspaces(projectId),
@@ -508,6 +502,13 @@ export function ProjectsView() {
   const sehScope: ShellScopeDto | null =
     openSession !== null ? { kind: 'session', id: openSession.id } : fullPaneShown && shellView !== null ? shellView.scope : null;
   const sehTasks = useSehTasks(sehScope);
+  const [sessionsReload, setSessionsReload] = useState(0);
+  const sehRevision = useMemo(() => ({ sessionsReload, workspaces }), [sessionsReload, workspaces]);
+  // A new session in the same seh directory starts with the project of the one on screen (111). A lost report only
+  // costs that rule, so there is nothing to say.
+  useEffect(() => {
+    void window.seh.tasks.viewing(openSession?.id ?? null).catch(() => undefined);
+  }, [openSession?.id]);
   // The task the palette asked the Tasks tab to show (102), until the tab has done it.
   const [taskReveal, setTaskReveal] = useState<TaskReveal | null>(null);
   // null while it is not known yet.
@@ -607,12 +608,29 @@ export function ProjectsView() {
   const [searchTarget, setSearchTarget] = useState<SessionDto | null>(null);
   // The open session as the list shows it now (status can change without a user action).
   const openNow = openSession ? (Object.values(sessionsByWorkspace).flat().find((s) => s.id === openSession.id) ?? openSession) : null;
+  // The seh project of the view on screen (113), for Changes, Files, Worktrees, the Terminal and the notes.
+  const sehContext = useSehTaskContext(sehScope, sehTasks.snapshot, sehRevision);
+  const sehPick = useSehPick(sehScope, sehTasks, sehContext);
+  const sehProject = sehPick?.state === 'ready' ? sehPick.project : null;
+  const sehView = sehScope === null ? null : `${sehScope.kind}:${sehScope.id}`;
+  useEffect(() => {
+    setProjectOnScreen(sehView === null || sehProject === null ? null : { view: sehView, project: sehProject });
+  }, [sehView, sehProject]);
+  useEffect(() => {
+    setOutcomeToast((text) => toasts.show({ text, retry: null }));
+  }, [toasts]);
+  useFallbackToast(sehTasks.snapshot, sehTasks.switching);
   // The review notes (058) live here, above the side pane's kind, so a switch to another pane and back keeps them.
-  const reviewNotes = useReviewNotes(openNow?.id ?? null, () => toasts.show({ text: STRINGS.review.saveFailed, retry: null }));
+  const notesProject = openSession === null ? null : sehProject;
   // The worktree the session's Files and Changes show (061): a view, not the session. Per session, in memory only; above
   // the side pane's kind, so Files, Changes and Worktrees share it. null is the session's own root.
   const [viewWorktrees, setViewWorktrees] = useState<Record<string, string | null>>({});
   const viewWorktreeOf = (sessionId: string): string | null => viewWorktrees[sessionId] ?? null;
+  const reviewNotes = useReviewNotes(
+    openNow?.id ?? null,
+    () => toasts.show({ text: STRINGS.review.saveFailed, retry: null }),
+    openNow === null || notesProject === null || sehPick?.state !== 'ready' ? null : { project: notesProject, worktree: viewWorktreeOf(openNow.id), dirs: sehPick.dirs },
+  );
   // The alert "Worktree not available" of a view whose chosen worktree disappeared (D14). Kept here, not in the pane, so
   // it survives the pane's remount on the reset. Cleared by the next choice.
   const [viewVanished, setViewVanished] = useState<Record<string, boolean>>({});
@@ -620,6 +638,17 @@ export function ProjectsView() {
     setViewWorktrees((prev) => ({ ...prev, [sessionId]: path }));
     setViewVanished((prev) => ({ ...prev, [sessionId]: false }));
   };
+  // Another project of a session starts again at its own starting place (113).
+  const choiceProject = useRef<Record<string, string>>({});
+  useEffect(() => {
+    if (openSession === null || sehProject === null) return;
+    const sessionId = openSession.id;
+    const before = choiceProject.current[sessionId];
+    choiceProject.current[sessionId] = sehProject;
+    if (before === undefined || before === sehProject) return;
+    setViewWorktrees((prev) => ({ ...prev, [sessionId]: null }));
+    setViewVanished((prev) => ({ ...prev, [sessionId]: false }));
+  }, [openSession?.id, sehProject]);
   const markViewVanished = (sessionId: string): void => {
     setViewWorktrees((prev) => ({ ...prev, [sessionId]: null }));
     setViewVanished((prev) => ({ ...prev, [sessionId]: true }));
@@ -715,33 +744,22 @@ export function ProjectsView() {
     if (quietShellId !== id || (sessionLayoutNow !== null && !(sessionLayoutNow.shellShown && sessionLayoutNow.kind === 'shell'))) setQuietShellId(null);
   }, [openSession?.id, sessionLayoutNow, createdId, quietShellId]);
 
-  // What a new session takes over from the session view that is open now; null when none is.
-  function takeoverSource(): TakeoverSource | null {
-    if (openNow === null || sessionLayoutNow === null || detailsProject !== null || archivedOpen) return null;
-    // The source's project may no longer be the shown one (its workspace menu of another project): the workspaces read
-    // for the tree still hold its row. The shown project's list is the freshest, so it comes first.
-    const rows = shellRows();
-    const known = [...workspaces, ...Object.values(readWorkspaces).flat(), ...rows.workspaces];
-    const directory = shellDirectoryOf({ kind: 'session', id: openNow.id }, { projects, workspaces: known, sessions: [openNow] });
-    return { sessionId: openNow.id, layout: sessionLayoutNow, bodyPx, directory };
-  }
-  // Read through a ref: a quick start may run from a callback made by an earlier render.
-  const takeoverSourceRef = useRef(takeoverSource);
-  takeoverSourceRef.current = takeoverSource;
-
-  // Writes the new session's layout and expansion. Called before its view opens, so the load below reads them.
-  function takeOver(source: TakeoverSource | null, session: SessionDto, ws: WorkspaceDto): void {
-    if (source === null) return;
-    const layout = takenOverLayout(source.layout, source.bodyPx);
-    window.seh.settings.set(layoutKey(session.id), layoutJson(layout)).catch((err: unknown) => {
-      toasts.show({ text: `Could not save the shell layout. ${reasonOf(err)}`, retry: null });
-    });
-    const directory = shellDirectoryOf({ kind: 'session', id: session.id }, { projects, workspaces: [ws], sessions: [session] });
-    if (sameDirectory(source.directory, directory)) copyExpansion(`session:${source.sessionId}`, `session:${session.id}`);
-    setCreatedId(session.id);
-    setUserMovedId(null);
-    setQuietShellId(layout.shellShown && layout.kind === 'shell' ? session.id : null);
-  }
+  const takeover = useSessionTakeover({
+    openSession: openNow,
+    layout: sessionLayoutNow,
+    bodyPx,
+    covered: detailsProject !== null || archivedOpen,
+    projects,
+    workspaces,
+    readWorkspaces,
+    rows: shellRows,
+    reportError: (text) => toasts.show({ text, retry: null }),
+    onTakenOver: (id, quiet) => {
+      setCreatedId(id);
+      setUserMovedId(null);
+      setQuietShellId(quiet);
+    },
+  });
 
   // Tasks in a directory that is not a seh directory shows Terminal (099): silently for a taken-over or restored layout,
   // with a message when the config disappeared while Tasks was shown.
@@ -853,6 +871,8 @@ export function ProjectsView() {
   // The Terminal's worktree per scope (061): the worktree whose shell the pane shows; null is the scope's own shell.
   const [shellWorktrees, setShellWorktrees] = useState<Record<string, string | null>>({});
   const [shellVanished, setShellVanished] = useState<Record<string, boolean>>({});
+  // In a seh directory: the project of the chosen worktree (113).
+  const [shellProjects, setShellProjects] = useState<Record<string, string | null>>({});
   // A session that left the list (archived or deleted) takes its worktree choices and vanished flags with it (061 R13).
   // The list is used only once it holds sessions; before that every entry is kept.
   useEffect(() => {
@@ -869,8 +889,9 @@ export function ProjectsView() {
   function shellWorktreeOf(scope: ShellScopeDto): string | null {
     return shellWorktrees[shellScopeKey(scope)] ?? null;
   }
-  function setShellWorktree(scope: ShellScopeDto, path: string | null): void {
+  function setShellWorktree(scope: ShellScopeDto, path: string | null, project: string | null = null): void {
     const key = shellScopeKey(scope);
+    setShellProjects((prev) => ({ ...prev, [key]: project }));
     setShellWorktrees((prev) => ({ ...prev, [key]: path }));
     setShellVanished((prev) => ({ ...prev, [key]: false }));
   }
@@ -1040,13 +1061,21 @@ export function ProjectsView() {
   // A request is for the session that was open when it was made: another session drops it (054).
   useEffect(() => {
     const current = openSession === null ? null : `session:${openSession.id}`;
-    setRevealRequest((prev) => (prev !== null && prev.scopeKey !== current ? null : prev));
+    setRevealRequest((prev) => (prev !== null && prev.scopeKey !== current && !prev.scopeKey.startsWith(`${current}\u0000`) ? null : prev));
   }, [openSession]);
+
+  const filesProjectScope = (scope: ShellScopeDto, worktree: string | null): ShellScopeDto =>
+    sehPick?.state === 'ready' && (!sehPick.filesOwn || worktree !== null) ? projectScope(scope, sehPick) : scope;
+  // Files names the project only when its tree shows the project's files, so the tree stays when it shows the session's
+  // own directory through a project switch (113).
+  function filesScopeOf(sessionId: string): ShellScopeDto {
+    return filesProjectScope({ kind: 'session', id: sessionId }, viewWorktreeOf(sessionId));
+  }
 
   // The Changes pane's path button (054): show the file in the session's Files pane. The request carries the session key.
   function revealInFiles(absolutePath: string, ref?: NoteRef): void {
     if (openSession === null) return;
-    const scopeKey = `session:${openSession.id}`;
+    const scopeKey = sehPick === null ? `session:${openSession.id}` : viewScopeKey(filesScopeOf(openSession.id), viewWorktreeOf(openSession.id));
     setRevealRequest((prev) => ({ scopeKey, absolutePath, token: (prev?.token ?? 0) + 1, ...(ref === undefined ? {} : { ref }) }));
     switchPaneKind('files');
   }
@@ -1397,24 +1426,25 @@ export function ProjectsView() {
   // while the session view has a side pane.
   const paletteWorktreeSession =
     openNow !== null && openNow.status !== 'lost' && sessionLayoutNow !== null && detailsProject === null && !archivedOpen ? openNow.id : null;
-  const [paletteWorktrees, setPaletteWorktrees] = useState<{ sessionId: string; status: 'ready' | 'error'; entries: WorktreeEntryDto[] } | null>(null);
+  const [paletteWorktrees, setPaletteWorktrees] = useState<{ sessionId: string; status: 'ready' | 'error'; entries: WorktreeEntryDto[]; start: string | null } | null>(null);
   const paletteWorktreesRead = paletteWorktrees !== null && paletteWorktrees.sessionId === paletteWorktreeSession ? paletteWorktrees : null;
+  const paletteProject = paletteWorktreeSession === null ? null : sehProject;
   useEffect(() => {
     if (!paletteOpen || paletteWorktreeSession === null) return;
     const sessionId = paletteWorktreeSession;
     let active = true;
-    const done = (status: 'ready' | 'error', entries: WorktreeEntryDto[]) => {
-      if (active) setPaletteWorktrees({ sessionId, status, entries });
+    const done = (status: 'ready' | 'error', entries: WorktreeEntryDto[], start: string | null = null) => {
+      if (active) setPaletteWorktrees({ sessionId, status, entries, start });
     };
     window.seh.worktrees
-      .list({ kind: 'session', id: sessionId })
-      .then((snapshot) => done(snapshot.state === 'error' ? 'error' : 'ready', snapshot.state === 'ok' ? snapshot.entries : []))
+      .list({ kind: 'session', id: sessionId, ...(paletteProject === null ? {} : { project: paletteProject }) })
+      .then((snapshot) => done(snapshot.state === 'error' ? 'error' : 'ready', snapshot.state === 'ok' ? snapshot.entries : [], snapshot.seh?.start ?? null))
       .catch(() => done('error', []));
     return () => {
       active = false;
       setPaletteWorktrees(null);
     };
-  }, [paletteOpen, paletteReload, paletteWorktreeSession]);
+  }, [paletteOpen, paletteReload, paletteWorktreeSession, paletteProject]);
   // A palette or shortcut list chord, menu item or Settings button counts as using the hint (018 "dismissed also by opening").
   function dismissHint(): void {
     if (!hintVisible) return;
@@ -1678,7 +1708,8 @@ export function ProjectsView() {
     const read = paletteWorktreesRead;
     if (read === null) return [];
     const available = read.entries.filter(isActivatable);
-    if (available.length < 2) return [];
+    // In a seh view the only entry is worth offering when it is not the one a session stands in (113).
+    if (available.length < (paletteProject !== null && !available.some((e) => e.current) ? 1 : 2)) return [];
     const chosen = viewWorktreeOf(read.sessionId);
     return available.map((entry) => ({
       id: `worktree:${entry.path}`,
@@ -1687,7 +1718,8 @@ export function ProjectsView() {
       matchName: entry.branch ?? shortHead(entry.head),
       context: entry.path.split('/').filter(Boolean).at(-1) ?? entry.path,
       chips: [
-        ...((chosen === null ? entry.current : entry.path === chosen) ? [STRINGS.palette.shownBadge] : []),
+        // With none chosen: the session's own entry, else the starting place of a seh project (113).
+        ...((chosen === null ? entry.current || (!available.some((e) => e.current) && entry.path === read.start) : entry.path === chosen) ? [STRINGS.palette.shownBadge] : []),
         ...(entry.current ? [STRINGS.worktrees.currentBadge] : []),
       ],
     }));
@@ -1701,7 +1733,7 @@ export function ProjectsView() {
     const sessionId = openSession.id;
     const choice = worktreeChoice(entry);
     setViewWorktree(sessionId, choice);
-    setShellWorktree({ kind: 'session', id: sessionId }, choice);
+    setShellWorktree({ kind: 'session', id: sessionId }, choice, choice === null ? null : paletteProject);
     const { shellShown, kind: shownKind } = sessionLayoutNow;
     const kind: PaneKind = shellShown && (shownKind === 'shell' || shownKind === 'files' || shownKind === 'changes') ? shownKind : 'changes';
     updateSessionLayout({ kind, shellShown: true });
@@ -1781,9 +1813,6 @@ export function ProjectsView() {
   const [sessionsRead, setSessionsRead] = useState<SessionsRead | null>(null);
   const sessionsLoad = sessionsState(sessionsRead, workspacesFor);
   const [sessionsError, setSessionsError] = useState('');
-  const [sessionsReload, setSessionsReload] = useState(0);
-  const sehRevision = useMemo(() => ({ sessionsReload, workspaces }), [sessionsReload, workspaces]);
-  const sehContext = useSehTaskContext(sehScope, sehTasks.snapshot, sehRevision);
   // Resume (036): lost and exited sessions resume when opened; a killed one resumes by its Resume button or menu item.
   const resume = useSessionResume(openNow, (resumed) => {
     setSessionsReload((n) => n + 1);
@@ -1979,6 +2008,13 @@ export function ProjectsView() {
       }),
     [],
   );
+  // A prompt named a task key that several seh projects hold (112): the message stays until it is closed.
+  useEffect(
+    () => window.seh.tasks.onAmbiguous((event) => void toasts.add({ text: STRINGS.tasks.ambiguousKey(event.sessionName, event.keys), sticky: true, pinned: true })),
+    // The toast API is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   // A session ended or was lost in main (exit, reconciliation): reload the lists so its tile and open view update.
   useEffect(() => window.seh.sessions.onChanged(() => setSessionsReload((n) => n + 1)), []);
   // Sessions archived to make room for a new one (045): a toast names the workspace; "Show archive" opens the Archive tab.
@@ -2025,21 +2061,23 @@ export function ProjectsView() {
   // tracker call and no seh script.
   const paletteTaskTarget = paletteOpen ? paletteTasksTarget() : null;
   const paletteTaskKey = paletteTaskTarget === null ? null : shellScopeKey(paletteTaskTarget.scope);
-  const [paletteTasks, setPaletteTasks] = useState<{ key: string; status: 'ready' | 'error'; items: PaletteItem[] } | null>(null);
+  const [paletteTasks, setPaletteTasks] = useState<{ key: string; status: 'ready' | 'error'; items: PaletteItem[]; heading?: string } | null>(null);
   const paletteTasksRead = paletteTasks !== null && paletteTasks.key === paletteTaskKey ? paletteTasks : null;
   useEffect(() => {
     if (paletteTaskTarget === null || paletteTaskKey === null) return;
     const key = paletteTaskKey;
     let active = true;
-    const done = (status: 'ready' | 'error', items: PaletteItem[]) => {
-      if (active) setPaletteTasks({ key, status, items });
+    const done = (status: 'ready' | 'error', items: PaletteItem[], heading?: string) => {
+      if (active) setPaletteTasks({ key, status, items, heading });
     };
     window.seh.tasks
       .list(paletteTaskTarget.scope)
       .then((snapshot) => {
         if (snapshot.state !== 'ok') return done('ready', []);
         const failed = snapshot.configError !== null || snapshot.folderErrors.length > 0;
-        done(failed ? 'error' : 'ready', paletteTaskItems(snapshot));
+        // With several seh projects the group says whose tasks these are (111).
+        const seh = snapshot.seh !== undefined && snapshot.seh.projects.length > 1 ? snapshot.seh.project : null;
+        done(failed ? 'error' : 'ready', paletteTaskItems(snapshot), seh === null ? undefined : STRINGS.tasks.paletteProject(seh));
       })
       .catch(() => done('error', []));
     return () => {
@@ -2413,10 +2451,10 @@ export function ProjectsView() {
 
   // Starts a session and opens its view; null after a refused start, which is shown with its reason.
   async function startAndShow(ws: WorkspaceDto, input: SessionStartDto): Promise<SessionDto | null> {
-    const source = takeoverSourceRef.current();
+    const source = takeover.source();
     try {
       const session = await window.seh.sessions.start(input);
-      takeOver(source, session, ws);
+      takeover.apply(source, session, ws);
       setSessionsReload((n) => n + 1);
       setSelection({ kind: 'workspace', id: ws.id, projectId: ws.projectId });
       setHistoryOpen(false);
@@ -2457,72 +2495,28 @@ export function ProjectsView() {
     focusHarness();
     if (sessionLayoutNow?.shellShown === true && displayedMode(sessionLayoutNow, bodyPx) === 'replace') updateSessionLayout({ shellShown: false });
   }
-  // Read through a ref: a command is inserted after a wait, when an earlier render's view may be gone.
-  const showHarnessRef = useRef(showHarnessOf);
-  showHarnessRef.current = showHarnessOf;
-
-  // New sessions of tasks that are starting (100), by seh root and task; the ref blocks a second press before the render.
-  const [startingTasks, setStartingTasks] = useState<readonly string[]>([]);
-  const startingTasksRef = useRef(new Set<string>());
-  const startingTaskKey = (sehRoot: string, taskKey: string): string => `${sehRoot}\n${taskKey}`;
-
-  // Puts a task command into a session's harness input, never with Enter (100). `starting`: a new session, once ready.
-  async function insertTaskCommand(sessionId: string, command: string, starting: boolean): Promise<void> {
-    const inserted = await window.seh.sessions.insertCommand(sessionId, command, starting).catch(() => false);
-    if (!inserted) {
-      const shown = commandInMessage(command);
-      toasts.add({ text: starting ? STRINGS.tasks.notReady(shown) : STRINGS.tasks.commandRefused(shown), sticky: true, pinned: true });
-      return;
-    }
-    showHarnessRef.current(sessionId);
-    // Cleared first: the same words twice are announced twice.
-    setAnnouncement('');
-    requestAnimationFrame(() => setAnnouncement(STRINGS.tasks.commandInserted));
-  }
-
-  // A task action (100): into the open session, or into a new one in the chosen workspace.
-  async function runTask(sehRoot: string, prefix: string, { task, skill, mode, workspaceId }: TaskRun): Promise<void> {
-    const command = commandText(prefix, skill, task.key, mode);
-    if (workspaceId === null) {
-      if (openSession !== null) await insertTaskCommand(openSession.id, command, false);
-      return;
-    }
-    const key = startingTaskKey(sehRoot, task.key);
-    if (startingTasksRef.current.has(key)) return;
-    startingTasksRef.current.add(key);
-    setStartingTasks([...startingTasksRef.current]);
-    try {
-      const session = await startForTask(workspaceId, { skill, key: task.key });
-      if (session !== null) await insertTaskCommand(session.id, command, true);
-    } finally {
-      startingTasksRef.current.delete(key);
-      setStartingTasks([...startingTasksRef.current]);
-    }
-  }
-
-  // The new session of a task action: started as "+" does, but a harness that cannot start is a message, not the dialog.
-  async function startForTask(workspaceId: string, task: { skill: SehSkill; key: string }): Promise<SessionDto | null> {
-    const known = [...workspaces, ...Object.values(readWorkspaces).flat()].find((w) => w.id === workspaceId);
-    const projectId = shellView?.scope.kind === 'project' ? shellView.scope.id : null;
-    const ws = known ?? (projectId === null ? undefined : (await window.seh.projects.listWorkspaces(projectId).catch(() => [])).find((w) => w.id === workspaceId));
-    if (ws === undefined) {
-      toasts.show({ text: STRINGS.sessionNotStarted(STRINGS.tasks.workspaceGone), retry: null, sticky: true });
-      return null;
-    }
-    const plan = quickStartFor(ws, profiles, viewportCells());
-    if (plan.kind === 'dialog') {
-      showStartFailure(ws, ws.directoryMissing ? STRINGS.directoryMissing : STRINGS.tasks.harnessMissing(profileName(ws.harnessProfileId)));
-      return null;
-    }
-    return startAndShow(ws, { ...plan.input, task });
-  }
+  const taskRunner = useTaskRunner({
+    openSessionId: openSession?.id ?? null,
+    knownWorkspaces: () => [...workspaces, ...Object.values(readWorkspaces).flat()],
+    listProjectId: shellView?.scope.kind === 'project' ? shellView.scope.id : null,
+    profiles,
+    profileName,
+    startAndShow,
+    showStartFailure,
+    showHarness: showHarnessOf,
+    announce: setAnnouncement,
+  });
 
   const taskPanelProps = {
     reveal: taskReveal,
     onRevealed: () => setTaskReveal(null),
     context: sehContext,
-    isStarting: (sehRoot: string, taskKey: string) => startingTasks.includes(startingTaskKey(sehRoot, taskKey)),
-    onRun: (sehRoot: string, prefix: string, run: TaskRun) => void runTask(sehRoot, prefix, run),
+    isStarting: taskRunner.isStarting,
+    onRun: (snapshot: Extract<SehSnapshotDto, { state: 'ok' }>, run: TaskRun) => {
+      const { seh } = snapshot;
+      const of = seh === undefined || seh.project === null ? undefined : { dir: seh.dir, projectDir: seh.projectDir, project: seh.project };
+      void taskRunner.runTask(snapshot.root, snapshot.prefix, run, snapshot.plain === undefined ? undefined : snapshot, of);
+    },
     onOpenSession: (target: SehTaskSessionDto) => void openTaskSession(target),
   };
 
@@ -3246,11 +3240,12 @@ export function ProjectsView() {
                             />
                           ) : sessionLayoutNow?.kind === 'worktrees' ? (
                             <WorktreesPanel
-                              scope={{ kind: 'session', id: openNow.id }}
+                              scope={projectScope({ kind: 'session', id: openNow.id }, sehPick)}
+                              seh={sehPick}
                               onChoose={(entry) => {
                                 const path = worktreeChoice(entry);
                                 setViewWorktree(openNow.id, path);
-                                setShellWorktree({ kind: 'session', id: openNow.id }, path);
+                                setShellWorktree({ kind: 'session', id: openNow.id }, path, path === null ? null : sehProject);
                                 openShell({ kind: 'session', id: openNow.id }, openNow.name);
                               }}
                               onOpenView={(kind, entry) => {
@@ -3265,7 +3260,7 @@ export function ProjectsView() {
                               key={`artifacts:${openNow.id}`}
                               scope={{ kind: 'session', id: openNow.id }}
                               mode="session"
-                              notes={reviewNotes}
+                              notes={reviewNotes.sessionWide}
                               inputStatus={liveStatus[openNow.id]}
                               onInsertText={pasteTextIntoHarness}
                               jumpRequest={artifactJump !== null && artifactJump.sessionId === openNow.id ? artifactJump : null}
@@ -3274,9 +3269,10 @@ export function ProjectsView() {
                             />
                           ) : sessionLayoutNow?.kind === 'changes' ? (
                             <SessionChangesPane
-                              key={viewScopeKey({ kind: 'session', id: openNow.id }, viewWorktreeOf(openNow.id))}
+                              key={viewScopeKey(projectScope({ kind: 'session', id: openNow.id }, sehPick), viewWorktreeOf(openNow.id))}
                               notes={reviewNotes}
-                              scope={{ kind: 'session', id: openNow.id }}
+                              scope={projectScope({ kind: 'session', id: openNow.id }, sehPick)}
+                              seh={sehPick}
                               worktree={viewWorktreeOf(openNow.id)}
                               onWorktreeChange={(path) => setViewWorktree(openNow.id, path)}
                               vanishedNotice={viewVanished[openNow.id] === true}
@@ -3289,8 +3285,9 @@ export function ProjectsView() {
                             />
                           ) : sessionLayoutNow?.kind === 'files' ? (
                             <FilesPanel
-                              key={viewScopeKey({ kind: 'session', id: openNow.id }, viewWorktreeOf(openNow.id))}
-                              scope={{ kind: 'session', id: openNow.id }}
+                              key={viewScopeKey(filesScopeOf(openNow.id), viewWorktreeOf(openNow.id))}
+                              scope={filesScopeOf(openNow.id)}
+                              seh={sehPick}
                               worktree={viewWorktreeOf(openNow.id)}
                               onWorktreeChange={(path) => setViewWorktree(openNow.id, path)}
                               vanishedNotice={viewVanished[openNow.id] === true}
@@ -3313,7 +3310,9 @@ export function ProjectsView() {
                               screenReaderMode={screenReaderMode}
                               onHide={hideSessionShell}
                               worktree={shellWorktreeOf({ kind: 'session', id: openNow.id })}
-                              onWorktreeChange={(path) => setShellWorktree({ kind: 'session', id: openNow.id }, path)}
+                              onWorktreeChange={(path, project) => setShellWorktree({ kind: 'session', id: openNow.id }, path, project)}
+                              seh={sehPick}
+                              worktreeProject={shellProjects[shellScopeKey({ kind: 'session', id: openNow.id })] ?? null}
                               vanished={shellVanished[shellScopeKey({ kind: 'session', id: openNow.id })] === true}
                               onWorktreeVanished={() => markShellVanished({ kind: 'session', id: openNow.id })}
                               keepFocus={quietShellId === openNow.id}
@@ -3357,7 +3356,9 @@ export function ProjectsView() {
                 <ArtifactsPanel key={`artifacts:${shellView.scope.kind}:${shellView.scope.id}`} scope={{ kind: shellView.scope.kind, id: shellView.scope.id }} mode="scope" />
               ) : shellView.kind === 'files' ? (
                 <FilesPanel
-                  scope={shellView.scope}
+                  key={viewScopeKey(filesProjectScope(shellView.scope, null), null)}
+                  scope={filesProjectScope(shellView.scope, null)}
+                  seh={sehPick}
                   name={shellView.name}
                   mode="scope"
                   onOpenInTerminal={(directory) => void openTerminalAt(shellView.scope, shellView.name, directory)}
@@ -3569,6 +3570,8 @@ export function ProjectsView() {
           openSessionId={openSession?.id ?? null}
           worktreesStatus={paletteWorktreeSession === null ? 'ready' : (paletteWorktreesRead?.status ?? 'loading')}
           tasksStatus={paletteTaskTarget === null ? 'ready' : (paletteTasksRead?.status ?? 'loading')}
+          tasksHeading={paletteTasksRead?.heading}
+          worktreesHeading={paletteProject !== null && sehPick?.state === 'ready' && sehPick.names.length > 1 ? STRINGS.tasks.paletteWorktrees(paletteProject) : undefined}
           onRetry={() => setPaletteReload((n) => n + 1)}
           onRun={runPaletteItem}
           onClose={() => setPaletteOpen(false)}
@@ -3596,7 +3599,7 @@ export function ProjectsView() {
           profileName={profileName}
           onClose={() => setSessionDialog(null)}
           onStarted={(session) => {
-            takeOver(takeoverSource(), session, sessionDialog.workspace);
+            takeover.apply(takeover.source(), session, sessionDialog.workspace);
             setSessionDialog(null);
             setSessionsReload((n) => n + 1);
             setOpenSession(session);

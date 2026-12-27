@@ -72,16 +72,19 @@ export function failureLines(snapshot: Extract<SehSnapshotDto, { state: 'ok' }>)
   return [...lines.values()];
 }
 
-// The line "Insert prompt" gives for a prompt kept in the tracker: a command the agent runs, not the text.
+// The line "Insert prompt" gives for a prompt kept in the tracker: a command the agent runs, not the text. In a seh
+// directory it names the project (114).
 export function trackerPromptLine(
-  snapshot: { tracker: Pick<SehTrackerDto, 'name' | 'scripts'> | null },
+  snapshot: { tracker: Pick<SehTrackerDto, 'name' | 'scripts'> | null; seh?: { project: string | null } },
   task: Pick<SehTaskDto, 'key' | 'byKey'> & { tracker: Pick<SehTaskTrackerDto, 'key'> | null },
 ): string | null {
   const tracker = snapshot.tracker;
   if (tracker === null || task.tracker === null) return null;
   const name = task.byKey ? task.tracker.key : task.key;
   const script = `${quotePathForShell(tracker.scripts)}/${tracker.name === 'Jira' ? 'jira' : 'ado'}`;
-  return `Read the implementation prompt of ${name} (${script} get ${name})`;
+  const project = snapshot.seh?.project ?? null;
+  if (project === null) return `Read the implementation prompt of ${name} (${script} get ${name})`;
+  return `Read the implementation prompt of ${project}/${name} (${script} --project ${project} get ${name})`;
 }
 
 export function readTime(readAt: string): string {

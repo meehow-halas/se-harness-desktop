@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ShellScopeDto } from '../../shared/api';
 import { shellScopeKey } from '../../shared/shellScope';
 import type { SehSnapshotDto, SehTaskContextDto } from '../../shared/sehTasks';
@@ -13,12 +13,26 @@ export interface SehTasksState {
   // Why the read failed.
   error: string | null;
   refresh(): Promise<void>;
+  // In a seh directory (111): the project being switched to is shown empty until its tasks are read.
+  switching: boolean;
+  choose(name: string): void;
+}
+
+type Snapshot = Extract<SehSnapshotDto, { state: 'ok' }>;
+
+// The snapshot names its project, so the previous one's rows are never shown under the chosen name.
+function switchingTo(snapshot: Snapshot, name: string): Snapshot {
+  const seh = snapshot.seh as NonNullable<Snapshot['seh']>;
+  return { ...snapshot, tracker: null, tasks: [], groups: [], configError: null, folderErrors: [], unreadable: false, seh: { ...seh, project: name, taskDir: '', configErrors: [] } };
 }
 
 export function useSehTasks(scope: ShellScopeDto | null): SehTasksState {
   const key = scope === null ? null : shellScopeKey({ kind: scope.kind, id: scope.id });
   const [read, setRead] = useState<{ key: string; snapshot: SehSnapshotDto | null; error: string | null } | null>(null);
   const loadRef = useRef<() => Promise<void>>(async () => undefined);
+  const [pending, setPending] = useState<{ key: string; name: string } | null>(null);
+  // The choice the main process has answered: a read started after that settles it, whatever it shows.
+  const answered = useRef<string | null>(null);
   const kind = scope?.kind;
   const id = scope?.id;
 
@@ -32,9 +46,14 @@ export function useSehTasks(scope: ShellScopeDto | null): SehTasksState {
     const load = async (): Promise<void> => {
       latest += 1;
       const mine = latest;
+      const settled = answered.current;
       try {
         const snapshot = await api.list(target);
-        if (!cancelled && mine === latest) setRead({ key, snapshot, error: null });
+        if (cancelled || mine !== latest) return;
+        setRead({ key, snapshot, error: null });
+        const seh = snapshot.state === 'ok' ? snapshot.seh : undefined;
+        // Arrived, or the chosen project is not there to wait for any more.
+        setPending((p) => (p !== null && (p.name === settled || seh === undefined || seh.project === p.name || !seh.projects.some((x) => x.name === p.name)) ? null : p));
       } catch (err) {
         if (!cancelled && mine === latest) setRead((prev) => ({ key, snapshot: prev?.key === key ? prev.snapshot : null, error: reasonOf(err) }));
       }
@@ -57,7 +76,26 @@ export function useSehTasks(scope: ShellScopeDto | null): SehTasksState {
 
   const current = read !== null && read.key === key ? read : null;
   const refresh = useCallback(() => loadRef.current(), []);
-  return { snapshot: current?.snapshot ?? null, error: current?.error ?? null, refresh };
+  const choose = useCallback(
+    (name: string): void => {
+      if (kind === undefined || id === undefined || key === null) return;
+      answered.current = null;
+      setPending({ key, name });
+      void window.seh.tasks
+        .chooseProject({ kind, id }, name)
+        // A refused choice is read like any other answer: the view shows the project that stands.
+        .catch(() => undefined)
+        .then(() => {
+          answered.current = name;
+          return loadRef.current();
+        });
+    },
+    [key, kind, id],
+  );
+  const held = current?.snapshot ?? null;
+  const switching = held?.state === 'ok' && held.seh !== undefined && pending !== null && pending.key === key && held.seh.project !== pending.name;
+  const snapshot = useMemo(() => (switching && pending !== null ? switchingTo(held as Snapshot, pending.name) : held), [switching, held, pending]);
+  return { snapshot, error: current?.error ?? null, refresh, switching, choose };
 }
 
 export interface SehTaskContextState {

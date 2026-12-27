@@ -1,4 +1,4 @@
-import type { SehTasksChangedEvent } from '../shared/sehTasks';
+import type { SehAmbiguousEvent, SehTasksChangedEvent } from '../shared/sehTasks';
 import type { ComparisonDto } from '../shared/changes';
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { QuitChoice, QuitRequest } from '../shared/lifecycle';
@@ -124,6 +124,7 @@ const api: SehApi = {
   changes: {
     status: (scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto) =>
       ipcRenderer.invoke(IPC.changesStatus, scope, worktree ?? null, comparison ?? null),
+    counts: (scope) => ipcRenderer.invoke(IPC.changesCounts, scope),
     marks: (scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto) =>
       ipcRenderer.invoke(IPC.changesMarks, scope, worktree ?? null, comparison ?? null),
     diff: (scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null, comparison?: ComparisonDto) =>
@@ -156,10 +157,20 @@ const api: SehApi = {
     trackerRemoveKey: (scope, key) => ipcRenderer.invoke(IPC.sehTrackerRemoveKey, scope, key),
     trackerRestoreKey: (scope, key) => ipcRenderer.invoke(IPC.sehTrackerRestoreKey, scope, key),
     unwatch: (scope) => ipcRenderer.invoke(IPC.sehTasksUnwatch, scope),
+    chooseProject: (scope, name) => ipcRenderer.invoke(IPC.sehTasksChooseProject, scope, name),
+    watchCounts: (scope) => ipcRenderer.invoke(IPC.sehTasksWatchCounts, scope),
+    unwatchCounts: (scope) => ipcRenderer.invoke(IPC.sehTasksUnwatchCounts, scope),
+    viewing: (sessionId) => ipcRenderer.invoke(IPC.sehTasksViewing, sessionId),
+    place: (scope) => ipcRenderer.invoke(IPC.sehTasksPlace, scope),
     onChanged: (listener) => {
       const wrapped = (_event: IpcRendererEvent, payload: SehTasksChangedEvent): void => listener(payload);
       ipcRenderer.on(IPC.sehTasksChanged, wrapped);
       return () => ipcRenderer.removeListener(IPC.sehTasksChanged, wrapped);
+    },
+    onAmbiguous: (listener) => {
+      const wrapped = (_event: IpcRendererEvent, payload: SehAmbiguousEvent): void => listener(payload);
+      ipcRenderer.on(IPC.sehTasksAmbiguous, wrapped);
+      return () => ipcRenderer.removeListener(IPC.sehTasksAmbiguous, wrapped);
     },
   },
   artifacts: {
@@ -237,6 +248,7 @@ const api: SehApi = {
     rename: (sessionId: string, name: string) => ipcRenderer.invoke(IPC.sessionRename, sessionId, name),
     insertCommand: (sessionId: string, text: string, wait: boolean) => ipcRenderer.invoke(IPC.sessionInsertCommand, sessionId, text, wait),
     insertedPathText: (sessionId: string, absolutePaths: string[]) => ipcRenderer.invoke(IPC.sessionInsertedPathText, sessionId, absolutePaths),
+    promptPaths: (sessionId: string, absolutePaths: string[]) => ipcRenderer.invoke(IPC.sessionPromptPaths, sessionId, absolutePaths),
     sendNow: (sessionId: string) => ipcRenderer.invoke(IPC.sessionSendNow, sessionId),
     open: (sessionId: string, cols: number, rows: number) => ipcRenderer.invoke(IPC.sessionOpen, sessionId, cols, rows),
     input: (sessionId: string, data: string) => ipcRenderer.send(IPC.sessionInput, sessionId, data),

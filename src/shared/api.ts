@@ -56,6 +56,7 @@ export const IPC = {
   changesStatus: 'changes:status',
   changesDiff: 'changes:diff',
   changesMarks: 'changes:marks',
+  changesCounts: 'changes:counts',
   changesBranches: 'changes:branches',
   changesCommits: 'changes:commits',
   changesCommit: 'changes:commit',
@@ -89,6 +90,7 @@ export const IPC = {
   sessionRename: 'sessions:rename',
   sessionInsertCommand: 'sessions:insertCommand',
   sessionInsertedPathText: 'sessions:inserted-path-text',
+  sessionPromptPaths: 'sessions:prompt-paths',
   sessionSendNow: 'sessions:send-now',
   sessionVisible: 'sessions:visible',
   sessionThumbnails: 'sessions:thumbnails',
@@ -126,8 +128,15 @@ export const IPC = {
   sehTasksContext: 'seh-tasks:context',
   sehTasksReadDoc: 'seh-tasks:readDoc',
   sehTasksWatch: 'seh-tasks:watch',
+  sehTasksChooseProject: 'seh-tasks:chooseProject',
+  sehTasksWatchCounts: 'seh-tasks:watchCounts',
+  sehTasksUnwatchCounts: 'seh-tasks:unwatchCounts',
+  sehTasksViewing: 'seh-tasks:viewing',
+  sehTasksPlace: 'seh-tasks:place',
   sehTasksUnwatch: 'seh-tasks:unwatch',
   sehTasksChanged: 'seh-tasks:changed',
+  // A prompt named a key that several seh projects hold (112).
+  sehTasksAmbiguous: 'seh-tasks:ambiguous',
   // Tracker reads of the Tasks pane (101).
   sehTrackerRefresh: 'seh-tracker:refresh',
   sehTrackerClose: 'seh-tracker:close',
@@ -342,6 +351,8 @@ export interface ShellScopeDto {
   id: string;
   // A worktree of the session's repository (061): the shell runs there and is a shell of its own. Absolute path, or null/absent.
   worktree?: string | null;
+  // The seh project the view shows (113), by its registry name. Absent in an ordinary project.
+  project?: string;
 }
 export type ShellStateDto = 'absent' | 'running' | 'exited';
 export interface ShellStartDto {
@@ -404,6 +415,8 @@ export interface ChangesApi {
   status(scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto): Promise<ChangesSnapshotDto>;
   // The changed files of the comparison for the Files tree (106); null when there is nothing to mark.
   marks(scope: ShellScopeDto, worktree?: string | null, comparison?: ComparisonDto): Promise<ChangeMarksDto | null>;
+  // Uncommitted files in the starting place of each seh project (113); null where it cannot be read.
+  counts(scope: ShellScopeDto): Promise<Record<string, number | null>>;
   diff(scope: ShellScopeDto, path: string, origPath: string | null, untracked: boolean, worktree?: string | null, comparison?: ComparisonDto): Promise<ChangeDiffDto>;
   // The branches a comparison can use as its base (104).
   branches(scope: ShellScopeDto, worktree?: string | null): Promise<BranchListDto>;
@@ -513,7 +526,8 @@ export interface SessionStartDto {
   // Empty or missing: the workspace's directory (or the project's).
   directory?: string | null;
   // Opened from a seh task's action (100): the session is named after the task and counted as one of its sessions.
-  task?: { skill: SehSkill; key: string };
+  // `project`: the seh project of the task in a seh directory (112).
+  task?: { skill: SehSkill; key: string; project?: string };
   cols: number;
   rows: number;
 }
@@ -581,6 +595,8 @@ export interface SessionsApi {
   // The text to insert into the harness input for these absolute paths (105): `@` references for Claude Code and omp, based
   // on the directory the harness works in now; shell-quoted paths for other harnesses. Inserts nothing itself.
   insertedPathText(sessionId: string, absolutePaths: string[]): Promise<string>;
+  // Each path as the session's harness can open it (109): relative inside its directory, else absolute.
+  promptPaths(sessionId: string, absolutePaths: string[]): Promise<string[]>;
   // Pastes the orchestrator's queued wake events now (016 D6). Rejects with the reason when the pane refuses.
   sendNow(sessionId: string): Promise<void>;
   open(sessionId: string, cols: number, rows: number): Promise<void>;

@@ -13,4 +13,10 @@ describe('the inserted prompt line (101)', () => {
     expect(trackerPromptLine(snapshot('Jira', '.seh/scripts'), task('GG-7', true, 'GG-7'))).toBe('Read the implementation prompt of GG-7 (.seh/scripts/jira get GG-7)');
     expect(trackerPromptLine(snapshot('Jira', '../my app/.seh/scripts'), task('005-x', false, 'GG-5'))).toBe("Read the implementation prompt of 005-x ('../my app/.seh/scripts'/jira get 005-x)");
   });
+
+  it('names the project in a seh directory (114)', () => {
+    const of = (name: 'Jira' | 'Azure DevOps', scripts: string): Snapshot => ({ ...snapshot(name, scripts), seh: { project: 'web' } });
+    expect(trackerPromptLine(of('Jira', '.seh/scripts'), task('ABC-1', true, 'ABC-1'))).toBe('Read the implementation prompt of web/ABC-1 (.seh/scripts/jira --project web get ABC-1)');
+    expect(trackerPromptLine(of('Azure DevOps', '../my app/.seh/scripts'), task('005-x', false, '41'))).toBe("Read the implementation prompt of web/005-x ('../my app/.seh/scripts'/ado --project web get 005-x)");
+  });
 });

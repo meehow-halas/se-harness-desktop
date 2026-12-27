@@ -9,11 +9,33 @@ import { Icon } from '../ui/Icon';
 import { SkeletonRows } from '../ui/Skeleton';
 import { activateEntry, isActivatable } from './worktreeRows';
 import { Menu, useMenu, type MenuItem, type MenuState } from '../ui/Menu';
+import { ProjectSelect, SehNamedNotice, SehRegistryState, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
 
 // The Worktrees pane (051): the git worktrees of the session's repository, read-only. The list is read when the pane is
 // shown and on Refresh (no watcher). A reload keeps the list on screen; a failed reload puts an error banner above it.
-export function WorktreesPanel({
+export function WorktreesPanel(props: Parameters<typeof WorktreesPanelBody>[0]) {
+  const { seh = null, scope } = props;
+  if (seh?.state === 'loading' || seh?.state === 'registry') {
+    return (
+      <div className="worktrees-panel" data-seh-view={`${scope.kind}:${scope.id}`}>
+        {seh.state === 'loading' ? (
+          <div role="status" className="worktrees-panel__state">
+            <p>{STRINGS.worktrees.loading}</p>
+            <SkeletonRows count={3} label={STRINGS.worktrees.loading} status={null} />
+          </div>
+        ) : (
+          <SehRegistryState pick={seh} />
+        )}
+      </div>
+    );
+  }
+  // Another project is another list.
+  return <WorktreesPanelBody key={scope.project ?? ''} {...props} />;
+}
+
+function WorktreesPanelBody({
   scope,
+  seh = null,
   onChoose,
   onOpenInTerminal,
   onOpenView,
@@ -24,7 +46,12 @@ export function WorktreesPanel({
   onOpenInTerminal(directory: string): void;
   // The row's Files / Changes action (061): the owner switches the side pane and selects the row's worktree.
   onOpenView?(kind: 'files' | 'changes', entry: WorktreeEntryDto): void;
+  // A view in a seh directory (113): the scope then names the shown project.
+  seh?: SehPick;
 }) {
+  const pick = seh?.state === 'ready' ? seh : null;
+  const view = `${scope.kind}:${scope.id}`;
+  const [announce, setAnnounce] = useState('');
   const [snap, setSnap] = useState<WorktreesSnapshotDto | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -67,6 +94,8 @@ export function WorktreesPanel({
     }
     // A run that a newer one overtook changes nothing.
     if (seq !== runSeq.current) return;
+    const switched = takeShownAnnouncement(view);
+    if (switched !== null) setAnnounce(errored ? STRINGS.worktrees.readError : switched);
     if (next !== null) {
       setSnap(next);
       setFailed(false);
@@ -84,7 +113,7 @@ export function WorktreesPanel({
       runSeq.current += 1;
     };
     // run reads the current scope; the effect is keyed on the scope's identity.
-  }, [scope.kind, scope.id]);
+  }, [scope.kind, scope.id, scope.project]);
 
   // Retry leaves the DOM when the banner goes; focus then returns to Refresh so the keyboard position is kept.
   async function retry(): Promise<void> {
@@ -96,26 +125,49 @@ export function WorktreesPanel({
   const entries = snap !== null && snap.state === 'ok' ? snap.entries : [];
   const countText = snap !== null && snap.state === 'ok' ? countOf(entries.length, 'worktree', 'worktrees') : '';
 
+  const projectProblem = snap !== null && (snap.state === 'project-missing' || snap.state === 'project-not-repo') ? snap : null;
+  const count = <span className="worktrees-panel__count">{countText}</span>;
+  const refresh = (
+    <Button
+      ref={refreshButton}
+      iconOnly
+      compact
+      aria-label={STRINGS.worktrees.refresh}
+      title={STRINGS.worktrees.refresh}
+      aria-disabled={busy}
+      aria-busy={busy}
+      onPress={() => {
+        if (!busy) void run();
+      }}
+    >
+      <Icon name="refresh" />
+    </Button>
+  );
+
   return (
-    <div className="worktrees-panel">
-      <header className="worktrees-panel__head">
-        <span className="worktrees-panel__count">{countText}</span>
-        <span className="worktrees-panel__spacer" />
-        <Button
-          ref={refreshButton}
-          iconOnly
-          compact
-          aria-label={STRINGS.worktrees.refresh}
-          title={STRINGS.worktrees.refresh}
-          aria-disabled={busy}
-          aria-busy={busy}
-          onPress={() => {
-            if (!busy) void run();
-          }}
-        >
-          <Icon name="refresh" />
-        </Button>
-      </header>
+    <div className="worktrees-panel" data-seh-view={view}>
+      {pick !== null ? (
+        <header className="worktrees-panel__head seh-head seh-head--bar">
+          <div className="seh-head__row">
+            <div className="seh-head__selects">
+              <ProjectSelect view={view} pick={pick} />
+            </div>
+            {count}
+            {refresh}
+          </div>
+          <SehNamedNotice pick={seh} />
+          <span role="status" aria-live="polite" className="visually-hidden">
+            {announce}
+          </span>
+        </header>
+      ) : snap?.state === 'seh-dir' ? null : (
+        // A seh directory's own repository has no count and no Refresh (110).
+        <header className="worktrees-panel__head">
+          {count}
+          <span className="worktrees-panel__spacer" />
+          {refresh}
+        </header>
+      )}
       <div className="worktrees-panel__body">
         {failed ? (
           <Banner tone="error" role="alert">
@@ -134,6 +186,16 @@ export function WorktreesPanel({
         {snap !== null && snap.state === 'no-repo' ? (
           <div role="status" className="worktrees-panel__state">
             <p>{STRINGS.worktrees.notRepo}</p>
+          </div>
+        ) : null}
+        {snap !== null && snap.state === 'seh-dir' ? (
+          <div role="status" className="worktrees-panel__state">
+            <p>{STRINGS.worktrees.sehDirGit}</p>
+          </div>
+        ) : null}
+        {projectProblem !== null ? (
+          <div role="status" className="worktrees-panel__state">
+            <p>{STRINGS.tasks.sehDirectoryError(projectProblem.message ?? '', projectProblem.state === 'project-missing' ? 'missing' : 'not-repo')}</p>
           </div>
         ) : null}
         {snap !== null && snap.state === 'no-git' ? (

@@ -83,9 +83,10 @@ async function listRange(top: string, range: readonly string[], working: readonl
   return mergeRange(names.stdout, working).map((e) => (e.untracked ? e : { ...e, ...counts.get(e.path) }));
 }
 
-// The marks of the Files tree (106): the files readChanges lists, as paths under `cwd` with their letters. A light read
+// The marks of the Files tree (106): the files readChanges lists in the repository of `cwd`, as paths under `under` (the
+// Files root, which may hold several repositories, 113) with their letters. A light read
 // that counts no lines and opens no file, as it repeats while Files is shown. null: nothing to mark, also on any failure.
-export async function readChangeMarks(cwd: string, comparison: ComparisonDto = UNCOMMITTED, configuredBase: string | null = null): Promise<ChangeMarksDto | null> {
+export async function readChangeMarks(cwd: string, comparison: ComparisonDto = UNCOMMITTED, configuredBase: string | null = null, under: string = cwd): Promise<ChangeMarksDto | null> {
   const root = await repoRoot(cwd);
   if (!root.ok) return null;
   const top = root.top;
@@ -103,7 +104,7 @@ export async function readChangeMarks(cwd: string, comparison: ComparisonDto = U
       listed = mergeRange(names.stdout, resolved.comparison.view === 'commit' ? [] : working);
     }
     // git reports a resolved top-level, so the root is compared by its real path. NFC: git composes names on macOS.
-    const base = (await realpath(cwd)).normalize('NFC');
+    const base = (await realpath(under)).normalize('NFC');
     const entries: ChangeMarksDto['entries'] = [];
     for (const { path: file, letter } of sortEntries(listed)) {
       const rel = relativeUnder(base, `${top}/${file}`.normalize('NFC'));
@@ -283,5 +284,14 @@ export async function commitAndPush(cwd: string, message: string): Promise<Chang
   if ('ok' in pre) return pre;
   const committed = await commitAll(cwd, message);
   if (!committed.ok) return committed;
-  return pushCurrent(cwd);
+  const pushed = await pushCurrent(cwd);
+  return pushed.ok ? pushed : { ...pushed, committed: true };
+}
+
+// The number of files with uncommitted changes (113); null when the repository cannot be read. Changes nothing.
+export async function countUncommitted(cwd: string): Promise<number | null> {
+  const root = await repoRoot(cwd);
+  if (!root.ok) return null;
+  const status = await runGit(root.top, ['status', '--porcelain=v2', '-z', '--untracked-files=all']);
+  return status.ok ? parseStatusV2(status.stdout).entries.length : null;
 }

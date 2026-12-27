@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_HIDDEN_PATTERN_LIST, hiddenPatternsFrom } from '../../shared/filesSettings';
+import { inSehRepository } from '../seh/sehDirectory';
 
 export { DEFAULT_HIDDEN_PATTERN_LIST as DEFAULT_HIDDEN_PATTERNS, hiddenPatternsFrom };
 
@@ -146,8 +147,9 @@ export function isHiddenAnywhere(relPath: string, patterns: readonly string[]): 
 }
 
 // Git's view of the ignored entries of one directory, batched on stdin. Any git failure means "not ignored".
-export function gitIgnoredNames(directory: string, relPaths: readonly string[]): Promise<Set<string>> {
-  if (relPaths.length === 0) return Promise.resolve(new Set());
+export async function gitIgnoredNames(directory: string, relPaths: readonly string[]): Promise<Set<string>> {
+  // Nothing is dimmed by the rules of a seh directory's own repository (110).
+  if (relPaths.length === 0 || (await inSehRepository(directory))) return new Set();
   return new Promise((resolve) => {
     const child = execFile(
       'git',

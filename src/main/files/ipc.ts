@@ -9,7 +9,7 @@ import { FileNotFoundError, hiddenPatternsFrom, isHiddenAnywhere, listDirectory,
 import { readPreview } from './preview';
 import { FolderWatchers } from './watchers';
 import type { ShellScope } from '../shells/shellService';
-import { resolveViewRoot, worktreeKeySuffix, type ViewRoot } from '../worktrees/viewRoot';
+import { projectKeySuffix, resolveView, worktreeKeySuffix, type ViewRoot } from '../worktrees/viewRoot';
 
 import { HIDDEN_PATTERNS_KEY } from '../../shared/filesSettings';
 
@@ -48,11 +48,11 @@ export function registerFilesIpc(ipc: IpcHandleTarget, deps: FilesIpcDeps): void
     if (root === null) throw new Error('This scope has no directory');
     return { scope, root };
   };
-  // Every call takes an optional worktree (061): null / absent is the scope's root; otherwise it is validated by
-  // resolveViewRoot and the call reads, watches or writes nothing else.
+  // Every call takes an optional worktree (061): null / absent is the scope's root, or the Files root of the named seh
+  // project (113); otherwise it is validated by resolveView and the call reads, watches or writes nothing else.
   const viewOf = async (scopeValue: unknown, worktreeValue: unknown): Promise<{ scope: ShellScopeDto; view: ViewRoot }> => {
     const { scope, root } = rootOf(scopeValue);
-    return { scope, view: await resolveViewRoot(root, worktreeValue) };
+    return { scope, view: await resolveView(root, scope.project, worktreeValue, 'files') };
   };
   // Watch and unwatch take the same checked path as a listing: inside the root, no symbolic link on the way.
   ipc.handle(IPC.filesWatch, async (_e, scopeValue: unknown, relValue: unknown, worktreeValue?: unknown): Promise<void> => {
@@ -66,7 +66,7 @@ export function registerFilesIpc(ipc: IpcHandleTarget, deps: FilesIpcDeps): void
   ipc.handle(IPC.filesUnwatch, async (_e, scopeValue: unknown, relValue: unknown, worktreeValue?: unknown): Promise<void> => {
     const scope = parseShellScope(scopeValue);
     const relPath = parseRelPath(relValue);
-    const suffix = await unwatchKeySuffix(worktreeValue);
+    const suffix = projectKeySuffix(scope.project) + (await unwatchKeySuffix(worktreeValue));
     watchers.unwatch(shellKey(scope) + suffix, relPath);
   });
   ipc.handle(IPC.filesList, async (_e, scopeValue: unknown, relValue: unknown, worktreeValue?: unknown): Promise<FileEntryDto[]> => {

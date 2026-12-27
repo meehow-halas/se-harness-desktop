@@ -2,34 +2,69 @@ import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { IPC, type FilePreviewDto } from '../../shared/api';
 import { relativeUnder } from '../../shared/revealPath';
-import type { SehOpenKeyResult, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
+import type { SehOpenKeyResult, SehPlaceDto, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
 import { readPreview } from '../files/preview';
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope, shellKey } from '../shells/ipc';
 import type { ShellScope } from '../shells/shellService';
-import { DOC_PATH, locateSeh, readSehRepo, readSehSnapshot } from './sehProject';
+import { DOC_PATH, isPlain, locateSeh, readSehRepo, readSehSnapshot } from './sehProject';
+import { SehChoices } from './sehChoice';
+import { confinedTo, locatePlace, readRegistry } from './sehRegistry';
+import { readProjectCount, readSehViewSnapshot } from './sehView';
+import { readProjectConfig } from './sehComposed';
+import { findSehDirectory, inSehRepository } from './sehDirectory';
+import { viewProject } from '../worktrees/viewProject';
+import { runGit } from '../changes/gitChanges';
 import { SehWatches } from './sehWatch';
 import type { TrackerService } from './trackerService';
 
 export interface SehTasksIpcDeps {
   // The scope's working directory (the same rule as Files). null: the scope has no directory.
   rootFor(scope: ShellScope): string | null;
-  // The open sessions of the tasks of the seh project at `root` (100).
-  sessionsOf(root: string): SehTaskSessionDto[];
-  // The workspaces a new session can start in from this view, with their directories (100).
-  workspacesOf(scope: ShellScope): { id: string; name: string; directory: string | null }[];
+  // The open sessions of the tasks linked under these directories (100, 112).
+  sessionsOf(...roots: string[]): SehTaskSessionDto[];
+  // A seh directory (112): the sidebar workspace of a session, and the task it last named.
+  workspaceOf?(sessionId: string): string | null;
+  namedBy?(sessionId: string): { sehDir: string; project: string; key: string } | null;
+  // Where the harness of a session works now, as it reported it; null: not known (114).
+  harnessDirectoryOf?(sessionId: string): string | null;
+  // All session ids in sidebar order, for the warning about a shared checkout (109).
+  sidebarOrder?(): string[];
+  // The workspaces a new session can start in from this view, with their directories (100). Session view: those of the
+  // sidebar project that holds the session (112).
+  workspacesOf(scope: ShellScope): { id: string; name: string; directory: string | null; projectId?: string }[];
   send(event: SehTasksChangedEvent): void;
   // Tracker reads (101); absent: nothing is read from a tracker.
   tracker?: TrackerService;
+  // Which seh project each view shows (111); absent: kept only while the app runs.
+  choices?: SehChoices;
+}
+
+// The top directory of the checkout a directory belongs to; outside git the directory itself.
+async function readCheckout(directory: string): Promise<string> {
+  const top = await runGit(directory, ['rev-parse', '--show-toplevel']);
+  const found = top.ok ? top.stdout.replace(/\n$/, '') : directory;
+  return realpath(found).catch(() => found);
+}
+
+function memoryChoices(): SehChoices {
+  const records = new Map<string, unknown>();
+  return new SehChoices({ get: (key, fallback) => records.get(key) ?? fallback, set: (key, value) => void records.set(key, value) });
 }
 
 // The seh Tasks pane (099): read-only. A document is read only from a task folder of the scope's seh project or of one
 // of its task worktrees.
 export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps): void {
-  const watches = new SehWatches((scopeKey) => {
-    void deps.tracker?.configChanged(scopeKey).catch(() => undefined);
-    deps.send({ scopeKey });
-  });
+  const choices = deps.choices ?? memoryChoices();
+  const watches: SehWatches = new SehWatches(
+    (scopeKey) => {
+      void deps.tracker?.configChanged(scopeKey).catch(() => undefined);
+      deps.send({ scopeKey });
+    },
+    (scopeKey, sehDir, names, own) => choices.resolve(scopeKey, sehDir, names, own),
+  );
+  // Counts hold what a tracker read gave (114).
+  deps.tracker?.onContent((home) => watches.forgetCounts(home));
   const directoryOf = (scopeValue: unknown): { key: string; directory: string | null } => {
     const scope = parseShellScope(scopeValue);
     return { key: shellKey(scope), directory: deps.rootFor(scope) };
@@ -37,18 +72,50 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
 
   ipc.handle(IPC.sehTasksHas, async (_e, scopeValue: unknown): Promise<boolean> => {
     const { directory } = directoryOf(scopeValue);
-    return directory !== null && (await locateSeh(directory)).root !== null;
+    return directory !== null && ((await locatePlace(directory)).sehDir !== null || (await locateSeh(directory)).root !== null);
   });
   ipc.handle(IPC.sehTasksList, async (_e, scopeValue: unknown): Promise<SehSnapshotDto> => {
-    const { directory } = directoryOf(scopeValue);
+    const { key, directory } = directoryOf(scopeValue);
     if (directory === null) return { state: 'none' };
+    const { sehDir, project } = await locatePlace(directory);
+    // A seh directory has its own reading (111): one registered project.
+    if (sehDir !== null) {
+      const count = watches.counting(key) ? (name: string) => watches.projectCount(sehDir, name, () => readProjectCount(sehDir, name, deps.tracker?.viewHooks())) : undefined;
+      if (deps.tracker) return deps.tracker.snapshot(directory, key, count);
+      return readSehViewSnapshot(directory, sehDir, { project: (names) => choices.resolve(key, sehDir, names, project?.name ?? null), ...(count ? { count } : {}) });
+    }
     return deps.tracker ? deps.tracker.snapshot(directory) : readSehSnapshot(directory);
+  });
+  // Where the view lies in its seh directory (113); no task is read.
+  ipc.handle(IPC.sehTasksPlace, async (_e, scopeValue: unknown): Promise<SehPlaceDto | null> => {
+    const { directory } = directoryOf(scopeValue);
+    if (directory === null) return null;
+    const { sehDir } = await locatePlace(directory);
+    if (sehDir === null) return null;
+    const registry = await readRegistry(sehDir);
+    const filesOwn = await Promise.all(
+      registry.entries.map(async ({ name }): Promise<[string, boolean]> => [name, (await viewProject(directory, name, { sehDir, registry })).filesOwn]),
+    );
+    return { ownRepo: await inSehRepository(directory), filesOwn: Object.fromEntries(filesOwn), dirs: Object.fromEntries(registry.entries.map(({ name, dir }) => [name, dir])) };
   });
   ipc.handle(IPC.sehTasksContext, async (_e, scopeValue: unknown): Promise<SehTaskContextDto> => {
     const scope = parseShellScope(scopeValue);
     const directory = deps.rootFor(scope);
-    const root = directory === null ? null : (await locateSeh(directory)).root;
-    if (root === null) return { sessions: [], workspaces: [] };
+    if (directory !== null) {
+      const place = await locatePlace(directory);
+      if (place.sehDir !== null) return sehContext(scope, directory, place.sehDir, place.project?.name ?? null);
+    }
+    const location = directory === null ? null : await locateSeh(directory);
+    const root = location?.root ?? null;
+    if (location === null || root === null) return { sessions: [], workspaces: [] };
+    // Without seh nothing gives a task its own checkout, so where each session works is reported (109).
+    const plain = await isPlain(location);
+    const checkouts = new Map<string, Promise<string>>();
+    const checkoutOf = (dir: string): Promise<string> => {
+      const known = checkouts.get(dir) ?? readCheckout(dir);
+      checkouts.set(dir, known);
+      return known;
+    };
     // Several workspaces usually share one directory: it is looked up once.
     const roots = new Map<string, Promise<string | null>>();
     const rootOf = (dir: string): Promise<string | null> => {
@@ -57,17 +124,73 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
       return known;
     };
     const workspaces: SehTaskContextDto['workspaces'] = [];
-    for (const { id, name, directory: dir } of deps.workspacesOf(scope)) {
-      if (dir !== null && (await rootOf(dir)) === root) workspaces.push({ id, name });
+    // An ordinary project's session view starts no new session.
+    for (const { id, name, directory: dir } of scope.kind === 'session' ? [] : deps.workspacesOf(scope)) {
+      if (dir !== null && (await rootOf(dir)) === root) workspaces.push({ id, name, ...(plain ? { checkout: await checkoutOf(dir) } : {}) });
     }
-    return { sessions: deps.sessionsOf(root), workspaces };
+    // A project moved out of a seh directory it still lies in keeps the links made in its artifacts dir (112).
+    const above = await findSehDirectory(path.dirname(root));
+    const linked = deps.sessionsOf(root, ...(above === null ? [] : [path.join(above, 'projects', path.basename(root))]));
+    if (!plain) return { sessions: linked, workspaces };
+    const order = deps.sidebarOrder?.() ?? [];
+    const sessions = await Promise.all(
+      linked.map(async (session, index) => {
+        const dir = deps.rootFor({ kind: 'session', id: session.id });
+        const rank = order.indexOf(session.id);
+        return { ...session, rank: rank < 0 ? order.length + index : rank, ...(dir === null ? {} : { checkout: await checkoutOf(dir) }) };
+      }),
+    );
+    return { sessions, workspaces, ...(scope.kind === 'session' && directory !== null ? { own: await checkoutOf(directory) } : {}) };
   });
+  // The task actions of a seh directory (112): the shown project's sessions and the workspaces of the seh directory.
+  async function sehContext(scope: ShellScope, directory: string, sehDir: string, own: string | null): Promise<SehTaskContextDto> {
+    const registry = await readRegistry(sehDir);
+    const name = registry.problem === null ? choices.resolve(shellKey(scope), sehDir, registry.entries.map((e) => e.name), own) : null;
+    const entry = registry.entries.find((e) => e.name === name);
+    if (entry === undefined) return { sessions: [], workspaces: [] };
+    const plain = (await readProjectConfig(sehDir, entry)).plain !== null;
+    // The two directories a move of the seh files switches between. A project that another entry uses is not one.
+    const others = new Set(registry.entries.filter((e) => e !== entry).flatMap((e) => [e.dir, e.taskDir]));
+    const roots = [...new Set([entry.taskDir, entry.dir, path.join(sehDir, 'projects', entry.name)])].filter((r) => !others.has(r));
+    const order = plain ? (deps.sidebarOrder?.() ?? []) : [];
+    // Without seh a prompt names the project's directory to work in, so that is the checkout of its tasks' sessions.
+    const sessions = deps.sessionsOf(...roots).map((session, index) => {
+      if (!plain) return session;
+      const rank = order.indexOf(session.id);
+      return { ...session, rank: rank < 0 ? order.length + index : rank, checkout: entry.dir };
+    });
+    const belongs = new Map<string, Promise<boolean>>();
+    const inside = (dir: string): Promise<boolean> => {
+      const known = belongs.get(dir) ?? locatePlace(dir).then((place) => place.sehDir === sehDir);
+      belongs.set(dir, known);
+      return known;
+    };
+    const listed: (SehTaskContextDto['workspaces'][number])[] = [];
+    for (const { id, name: label, directory: dir, projectId } of deps.workspacesOf(scope)) {
+      if (dir === null || !(await inside(dir))) continue;
+      listed.push({ id, name: label, ...(plain ? { checkout: entry.dir } : {}), ...(scope.kind === 'session' && projectId !== undefined ? { projectId } : {}) });
+    }
+    if (scope.kind !== 'session') return { sessions, workspaces: listed };
+    // The directory the session started in counts, not the one its agent is in now.
+    const elsewhere = (await realpath(directory).catch(() => directory)) !== sehDir;
+    const mine = listed.filter((w) => w.id === deps.workspaceOf?.(scope.id));
+    const named = deps.namedBy?.(scope.id) ?? null;
+    const only = await confinedTo(sehDir, deps.harnessDirectoryOf?.(scope.id) ?? directory);
+    return {
+      sessions,
+      workspaces: !elsewhere ? [] : mine.length > 0 ? mine : listed,
+      ...(plain ? { own: entry.dir } : {}),
+      seh: { elsewhere, named: named === null || named.sehDir !== sehDir ? null : { project: named.project, key: named.key }, ...(only === undefined ? {} : { confinedTo: only }) },
+    };
+  }
+
   ipc.handle(IPC.sehTasksReadDoc, async (_e, scopeValue: unknown, absValue: unknown): Promise<FilePreviewDto> => {
     const { directory } = directoryOf(scopeValue);
     if (directory === null) throw new Error('This scope has no directory');
     if (typeof absValue !== 'string' || !path.isAbsolute(absValue)) throw new Error('An absolute path is required');
-    const { root } = await locateSeh(directory);
-    if (root === null) throw new Error('Not a seh project');
+    const { sehDir } = await locatePlace(directory);
+    const root = sehDir === null ? (await locateSeh(directory)).root : null;
+    if (sehDir === null && root === null) throw new Error('Not a seh project');
     // Resolve the folder, not the file: a file that is itself a symbolic link is refused by the preview read.
     let file: string;
     try {
@@ -75,7 +198,9 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     } catch {
       throw new Error('File not found');
     }
-    const roots = [root, ...(await readSehRepo(root)).worktrees.map((w) => w.root)];
+    // In a seh directory: the task folders of the registered projects and their task worktrees (111).
+    const owners = sehDir === null ? [{ taskDir: root as string, dir: root as string }] : (await readRegistry(sehDir)).entries;
+    const roots = (await Promise.all(owners.map(async (o) => [o.taskDir, ...(await readSehRepo(o.dir)).worktrees.map((w) => w.root)]))).flat();
     for (const base of roots) {
       const relative = relativeUnder(base, file);
       if (relative !== null && DOC_PATH.test(relative)) return readPreview(base, relative);
@@ -90,6 +215,20 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     watches.unwatch(shellKey(parseShellScope(scopeValue)));
   });
 
+  ipc.handle(IPC.sehTasksChooseProject, async (_e, scopeValue: unknown, name: unknown): Promise<void> => {
+    const { key, directory } = directoryOf(scopeValue);
+    if (directory === null || typeof name !== 'string') return;
+    const { sehDir } = await locatePlace(directory);
+    if (sehDir === null || !(await readRegistry(sehDir)).entries.some((e) => e.name === name)) return;
+    choices.choose(key, sehDir, name);
+    await watches.resync(key);
+  });
+  ipc.handle(IPC.sehTasksWatchCounts, (_e, scopeValue: unknown): Promise<void> => watches.count(shellKey(parseShellScope(scopeValue)), 1));
+  ipc.handle(IPC.sehTasksUnwatchCounts, (_e, scopeValue: unknown): Promise<void> => watches.count(shellKey(parseShellScope(scopeValue)), -1));
+  ipc.handle(IPC.sehTasksViewing, (_e, sessionId: unknown): void => {
+    choices.viewing(typeof sessionId === 'string' ? sessionId : null);
+  });
+
   // Each tracker request is about one view's directory; a view without one is ignored.
   const tracked = <T>(channel: string, fallback: T, run: (tracker: TrackerService, directory: string, key: string, args: string[]) => Promise<T> | T): void => {
     ipc.handle(channel, async (_e, scopeValue: unknown, ...args: unknown[]): Promise<T> => {
@@ -101,12 +240,12 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
   tracked(IPC.sehTrackerRefresh, undefined, (t, directory, key) => t.refresh(key, directory));
   ipc.handle(IPC.sehTrackerClose, (_e, scopeValue: unknown): void => deps.tracker?.close(shellKey(parseShellScope(scopeValue))));
   tracked(IPC.sehTrackerRead, undefined, (t, directory, key, [taskKey]) => t.open(key, directory, taskKey ?? ''));
-  tracked(IPC.sehTrackerAllow, undefined, (t, directory) => t.allow(directory));
-  tracked(IPC.sehTrackerWithdraw, undefined, (t, directory) => t.withdraw(directory));
+  tracked(IPC.sehTrackerAllow, undefined, (t, directory, key) => t.allow(directory, key));
+  tracked(IPC.sehTrackerWithdraw, undefined, (t, directory, key) => t.withdraw(directory, key));
   tracked(IPC.sehTrackerShow, undefined, (t, directory, key, [taskKey, label]) => t.show(key, directory, taskKey ?? '', label ?? ''));
   tracked<SehOpenKeyResult>(IPC.sehTrackerOpenKey, { ok: false, failure: { kind: 'other', line: null, program: null } }, (t, directory, key, [itemKey, label]) =>
     t.openKey(key, directory, itemKey ?? '', label ?? ''),
   );
-  tracked(IPC.sehTrackerRemoveKey, undefined, (t, directory, _key, [itemKey]) => t.removeKey(directory, itemKey ?? ''));
-  tracked(IPC.sehTrackerRestoreKey, undefined, (t, directory, _key, [itemKey]) => t.restoreKey(directory, itemKey ?? ''));
+  tracked(IPC.sehTrackerRemoveKey, undefined, (t, directory, key, [itemKey]) => t.removeKey(directory, itemKey ?? '', key));
+  tracked(IPC.sehTrackerRestoreKey, undefined, (t, directory, key, [itemKey]) => t.restoreKey(directory, itemKey ?? '', key));
 }

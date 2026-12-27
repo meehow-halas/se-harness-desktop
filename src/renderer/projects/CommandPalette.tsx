@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type UIEvent } from 'react';
+import { STRINGS } from './strings';
 import { filterPalette, paletteOptionLabel, preselectedId, type PaletteItem } from './shortcutTargets';
 import { SessionStatusBadge, StatusBadge, UnreadDot } from '../status/StatusBadge';
 import { Icon } from '../ui/Icon';
@@ -21,11 +22,15 @@ export function CommandPalette(props: {
   worktreesStatus?: 'loading' | 'ready' | 'error';
   // The task read (102), shown like the worktree read.
   tasksStatus?: 'loading' | 'ready' | 'error';
+  // The name of the Tasks group where it says which seh project it lists (111).
+  tasksHeading?: string;
+  // In a seh directory with several projects (113): whose worktrees these are.
+  worktreesHeading?: string;
   onRetry(): void;
   onRun(item: PaletteItem): void;
   onClose(): void;
 }) {
-  const { items, status, openSessionId = null, worktreesStatus = 'ready', tasksStatus = 'ready', onRetry, onRun, onClose } = props;
+  const { items, status, openSessionId = null, worktreesStatus = 'ready', tasksStatus = 'ready', tasksHeading, worktreesHeading, onRetry, onRun, onClose } = props;
   const [query, setQuery] = useState('');
   const [pinned, setPinned] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -55,6 +60,9 @@ export function CommandPalette(props: {
       if (now === null || now === document.body || !now.isConnected) returnTo?.focus?.();
     };
   }, []);
+
+  const fullHeading = (group: string): string | undefined => (group === 'Tasks' ? tasksHeading : group === 'Worktrees' ? worktreesHeading : undefined);
+  const headingOf = (group: string): string => fullHeading(group) ?? group;
 
   const sections = useMemo(() => filterPalette(items, query, expanded), [items, query, expanded]);
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
@@ -165,9 +173,9 @@ export function CommandPalette(props: {
           ) : null}
           {flat.length === 0 && !loading ? <p className="palette__empty">{`No results for "${query}".`}</p> : null}
           {sections.map((section) => (
-            <div key={section.group} role="group" aria-label={section.group}>
-              <div className="palette__group" aria-hidden="true">
-                {section.group}
+            <div key={section.group} role="group" aria-label={headingOf(section.group)}>
+              <div className="palette__group" aria-hidden="true" title={fullHeading(section.group)}>
+                {headingOf(section.group)}
               </div>
               {section.items.map((item, at) => {
                 index += 1;
@@ -268,5 +276,6 @@ function TaskRowContent({ item }: { item: PaletteItem }) {
 // Key, title and status, since all three can be truncated (102).
 function taskTooltip(item: PaletteItem): string {
   const parts = item.context === '' ? [item.name] : [item.context, item.name];
-  return [...parts, item.chips?.[0] ?? ''].join(' — ');
+  const changed = item.changed === true ? [STRINGS.tasks.changedChip] : [];
+  return [...parts, item.chips?.[0] ?? '', ...changed].join(' — ');
 }

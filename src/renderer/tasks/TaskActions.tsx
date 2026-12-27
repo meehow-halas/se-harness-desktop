@@ -1,10 +1,12 @@
-import { useId, useState } from 'react';
-import type { SehSkill, SehTaskDto, SehTaskSessionDto } from '../../shared/sehTasks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { SehSkill, SehTaskDto, SehTaskSessionDto, SehViewDto } from '../../shared/sehTasks';
 import { STRINGS } from '../projects/strings';
 import { Button } from '../ui/Button';
 import { Menu, useMenu } from '../ui/Menu';
 import { SplitButton } from '../ui/SplitButton';
 import type { SehTaskContextState } from './useSehTasks';
+import { Icon } from '../ui/Icon';
+import { collision, type Collision } from './sharedCheckout';
 import { isFinished, noPrompt, reasonLines, taskActions, type TaskMode } from './taskRules';
 
 // The action row of a task's document header (100): the seh actions, "Insert prompt" (session view) and "Sessions: N".
@@ -15,6 +17,8 @@ export interface TaskRun {
   mode: TaskMode;
   // null: into the open session; otherwise a new session in this workspace.
   workspaceId: string | null;
+  // The sidebar project of that workspace, when the view does not list it (112).
+  projectId?: string;
 }
 
 interface Props {
@@ -24,123 +28,356 @@ interface Props {
   // The open session in a session view; null in workspace and project views.
   session: { id: string; ended: boolean } | null;
   starting: boolean;
+  // seh is not present (109); `tasks` are the project's, for the warning about a shared checkout.
+  plain: boolean;
+  // A seh directory (112).
+  seh?: SehViewDto;
+  tasks: readonly SehTaskDto[];
+  // The project whose tracker-kept prompt this session cannot read (114).
+  refusedFor?: string | null;
   onRun(run: TaskRun): void;
   onInsertPrompt(): void;
   // "Show <tracker> item" and "Remove from list" (101); absent where they do not apply.
   onShowItem?: { label: string; run(opener: HTMLElement): void };
   onRemove?(): void;
   onOpenSession(session: SehTaskSessionDto): void;
+  // "Show log" under the changes (107).
+  onShowLog(): void;
+  // Where focus goes when the control that had it is gone and no action is left.
+  focusFallback(): HTMLElement | null | undefined;
 }
 
-export function TaskActions({ task, configUnreadable, context: { context, failed }, session, starting, onRun, onInsertPrompt, onShowItem, onRemove, onOpenSession }: Props) {
+// The controls that a change of the log, or of where actions can run, can take away (107, 112).
+const PASSING = '.split-button, .tasks-changes, .tasks-changes__log, .tasks-elsewhere';
+
+// Keeps focus on the actions (107): when the focused one, or the one whose menu is open, goes away, the menu closes and
+// focus moves to the first action shown now. A control that stays keeps it.
+function useKeptFocus(root: { current: HTMLDivElement | null }, menus: readonly ReturnType<typeof useMenu>[], fallback: () => HTMLElement | null | undefined): void {
+  const held = useRef<Element | null>(null);
+  useEffect(() => {
+    const track = (e: Event): void => {
+      const target = e.target as Element;
+      const control = target.closest?.(PASSING);
+      if (control && root.current?.parentElement?.contains(control)) held.current = control;
+      // A menu opened from a held control keeps it.
+      else if (!target.closest?.('.menu')) held.current = null;
+    };
+    document.addEventListener('focusin', track);
+    document.addEventListener('pointerdown', track);
+    return () => {
+      document.removeEventListener('focusin', track);
+      document.removeEventListener('pointerdown', track);
+    };
+  }, [root]);
+  // A passive effect: a removed menu has by then given the rest of the page back to focus.
+  useEffect(() => {
+    if (held.current === null || held.current.isConnected) return;
+    // Closed first: an open menu holds the focus inside it.
+    const open = menus.find((m) => m.isOpen);
+    if (open !== undefined) {
+      open.close(false);
+      return;
+    }
+    // "Run in new session" gives way to the first action, else the task's row or the search field, not to the tabs (112).
+    const elsewhere = held.current.classList.contains('tasks-elsewhere');
+    held.current = null;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && !active.closest('.menu')) return;
+    const main = root.current?.querySelector<HTMLElement>('.split-button__main');
+    const panel = root.current?.closest('.tasks-panel');
+    const listed = elsewhere
+      ? (panel?.querySelector<HTMLElement>('.tasks-list [aria-selected="true"]') ?? panel?.querySelector<HTMLElement>('.tasks-toolbar input'))
+      : null;
+    (main ?? listed ?? fallback())?.focus();
+  });
+}
+
+// The open changes (107). A tab stop only while it overflows, and then until focus leaves; arrows scroll it natively.
+function ChangeList({ changes, labelledBy }: { changes: readonly string[]; labelledBy: string }) {
+  const list = useRef<HTMLUListElement | null>(null);
+  const [overflows, setOverflows] = useState(false);
+  const [focused, setFocused] = useState(false);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (el === null) return;
+    const measure = (): void => {
+      // A short pane takes from the list first, down to three lines; a shorter list keeps its own height. Measured on
+      // the items, which the minimum does not stretch, and written only when it differs.
+      const content = [...el.children].reduce((sum, item) => sum + (item as HTMLElement).offsetHeight, 0);
+      const min = `min(3lh, ${content}px)`;
+      if (el.style.minHeight !== min) el.style.minHeight = min;
+      setOverflows(el.scrollHeight > el.clientHeight);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [changes]);
+  return (
+    <ul
+      ref={list}
+      className="tasks-changes"
+      aria-labelledby={labelledBy}
+      tabIndex={overflows || focused ? 0 : undefined}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
+      {changes.map((change, index) => (
+        <li key={index}>{change}</li>
+      ))}
+    </ul>
+  );
+}
+
+export function TaskActions({ task, configUnreadable, context: { context, failed }, session, starting, plain, seh, tasks, refusedFor = null, onRun, onInsertPrompt, onShowItem, onRemove, onOpenSession, onShowLog, focusFallback }: Props) {
   const id = useId();
+  const root = useRef<HTMLDivElement | null>(null);
   const workspaceMenu = useMenu();
   const sessionMenu = useMenu();
+  const elsewhereMenu = useMenu();
   // What the workspace being picked will run.
   const [choice, setChoice] = useState<{ skill: SehSkill; mode: TaskMode } | null>(null);
   const workspaces = context?.workspaces ?? [];
+  // Any registered directory that cannot be used stops seh in every project; a plain prompt needs only its own (112).
+  const problems = seh === undefined ? [] : plain ? seh.directoryErrors.filter((e) => e.path === seh.projectPath && e.why === 'missing') : seh.directoryErrors;
   const { actions, none } = taskActions(task, configUnreadable, {
     ended: session?.ended === true,
-    noWorkspace: session === null && workspaces.length === 0 ? (context !== null ? STRINGS.tasks.noWorkspace : failed ? STRINGS.tasks.workspacesUnread : STRINGS.tasks.readingWorkspaces) : null,
+    noWorkspace:
+      session === null && workspaces.length === 0
+        ? context !== null
+          ? STRINGS.tasks[seh !== undefined ? 'noWorkspaceSeh' : plain ? 'noWorkspaceProject' : 'noWorkspace']
+          : failed
+            ? STRINGS.tasks[seh !== undefined ? 'workspacesUnreadSeh' : plain ? 'workspacesUnreadProject' : 'workspacesUnread']
+            : STRINGS.tasks.readingWorkspaces
+        : null,
     starting,
+    plain,
+    directoryProblem: problems.length === 0 ? null : STRINGS.tasks.sehDirectoryProblem(problems[0].path, problems[0].why, problems.length - 1),
+    startedElsewhere: seh !== undefined && session !== null && context?.seh?.elsewhere === true ? seh.dir.slice(seh.dir.lastIndexOf('/') + 1) : null,
   });
-  const insert = session === null ? null : { label: STRINGS.tasks.insert, reason: noPrompt(task) };
+  const insert = session === null ? null : { label: STRINGS.tasks.insert, reason: noPrompt(task, plain, refusedFor) };
   const lines = reasonLines(insert === null ? actions : [...actions, insert]);
-  const describedBy = (text: string | undefined): string | undefined => {
+  useKeptFocus(root, [workspaceMenu, elsewhereMenu], focusFallback);
+  // The actions that only the session's start directory disables (112).
+  const elsewhere = actions.filter((a) => a.reason?.kind === 'elsewhere');
+  const changed = task.changes.length > 0;
+  // Said beside "Check it", which is all a task offers while its log is not read (107).
+  const unread =
+    task.logUnread === null || !actions.some((a) => a.skill === 'checkit')
+      ? null
+      : task.logUnread === 'tracker'
+        ? STRINGS.tasks.logNotReadTracker(task.tracker?.name ?? '')
+        : STRINGS.tasks.logNotReadFile;
+  const logLine = changed ? STRINGS.tasks.changedLine : unread;
+  // Two tasks in one checkout (109): only before "Run it" and "Do it", and only without seh.
+  const warns = plain && actions.some((a) => a.skill !== 'checkit');
+  const collisionIn = (checkout: string | undefined): Collision | null => (warns ? collision(tasks, context?.sessions ?? [], task.worktree?.checkout ?? checkout, session?.id ?? null) : null);
+  const places = workspaces.map((w) => ({ id: w.id, found: collisionIn(w.checkout) }));
+  // One line when every place a prompt can go to collides; with only some, their menu items say it.
+  const shared =
+    session !== null
+      ? collisionIn(context?.own)
+      : places.length > 0 && places.every((p) => p.found !== null)
+        ? places.map((p) => p.found as Collision).sort((a, b) => (a.first.rank ?? 0) - (b.first.rank ?? 0))[0]
+        : null;
+  const sharedText =
+    shared === null
+      ? null
+      : shared.more === 0
+        ? STRINGS.tasks.sharedCheckout(shared.first.name, shared.first.taskKey)
+        : STRINGS.tasks.sharedCheckoutMore(shared.first.name, shared.first.taskKey, shared.more);
+  const sharedDetail = (workspaceId: string): { detail?: string } => {
+    const found = shared === null && choice !== null && choice.skill !== 'checkit' ? places.find((p) => p.id === workspaceId)?.found : null;
+    return found ? { detail: STRINGS.tasks.sharedCheckoutItem(found.first.name, found.first.taskKey) } : {};
+  };
+  // The ids in the order the lines are shown.
+  const describedBy = (text: string | undefined, skill?: SehSkill): string | undefined => {
     const index = lines.findIndex((l) => l.text === text);
-    return index < 0 ? undefined : `${id}-${index}`;
+    const described = skill !== undefined && logLine !== null && (changed || skill === 'checkit');
+    const sharing = skill !== undefined && skill !== 'checkit' && sharedText !== null;
+    return [described ? `${id}-log` : null, index < 0 ? null : `${id}-${index}`, sharing ? `${id}-shared` : null].filter(Boolean).join(' ') || undefined;
   };
   // A task opened by key that got local files keeps the sessions linked to its key.
   const sessions = context?.sessions.filter((s) => s.taskKey === task.key || s.taskKey === task.tracker?.key) ?? [];
 
-  function choose(skill: SehSkill, mode: TaskMode, opener: HTMLElement, group: HTMLElement): void {
-    if (session !== null) onRun({ task, skill, mode, workspaceId: null });
-    else if (workspaces.length === 1) onRun({ task, skill, mode, workspaceId: workspaces[0].id });
+  const startIn = (skill: SehSkill, mode: TaskMode, workspace: (typeof workspaces)[number]): void =>
+    onRun({ task, skill, mode, workspaceId: workspace.id, ...(workspace.projectId === undefined ? {} : { projectId: workspace.projectId }) });
+
+  function choose(skill: SehSkill, mode: TaskMode, opener: HTMLElement, group: HTMLElement, newSession = session === null): void {
+    if (!newSession) onRun({ task, skill, mode, workspaceId: null });
+    else if (workspaces.length === 1) startIn(skill, mode, workspaces[0]);
     else if (workspaces.length > 1) {
       setChoice({ skill, mode });
       workspaceMenu.openAtElement(group, opener);
     }
   }
 
-  const unchecked = isFinished(task) ? [] : task.unreadDepends;
-  if (actions.length === 0 && none === null && insert === null && sessions.length === 0 && !onShowItem && !onRemove && unchecked.length === 0) return null;
+  // Those not checked for want of consent are said apart, with the projects to choose, in registry order (114).
+  const blocked = isFinished(task) ? [] : (task.blockedDepends ?? []);
+  const unchecked = isFinished(task) ? [] : task.unreadDepends.filter((name) => !blocked.some((b) => b.name === name));
+  // Said, not a reason: it disables nothing (112).
+  const unmerged = !plain && actions.some((a) => a.skill !== 'checkit') ? (task.unmergedDepends ?? []) : [];
+  const trackers = [...new Set(blocked.map((b) => b.tracker))];
+  const sentences = [
+    unchecked.length === 0 ? null : STRINGS.tasks.couldNotCheck(unchecked),
+    blocked.length === 0
+      ? null
+      : STRINGS.tasks.blockedDepends(
+          blocked.map((b) => b.name),
+          trackers.length === 1 ? trackers[0] : STRINGS.tasks.theirTrackers,
+          (seh?.projects ?? []).map((p) => p.name).filter((name) => blocked.some((b) => b.project === name)),
+        ),
+    unmerged.length === 0 ? null : STRINGS.tasks.mergeNotChecked(unmerged),
+  ].filter((s): s is string => s !== null);
+  // One plain sentence has no period; the blocked one holds two.
+  const dependencyLine = sentences.length > 1 || blocked.length > 0 ? sentences.map((s) => `${s}.`).join(' ') : (sentences[0] ?? '');
+  if (actions.length === 0 && none === null && insert === null && sessions.length === 0 && !onShowItem && !onRemove && dependencyLine === '' && !changed) return null;
   return (
-    <div className="tasks-actions">
-      <div className="tasks-actions__row">
-        {none === null ? null : <span className="tasks-actions__none">{none}</span>}
-        {actions.map(({ skill, label, reason }, index) => (
-          <SplitButton
-            key={skill}
-            label={label}
-            moreLabel={STRINGS.tasks.moreOptions(label)}
-            primary={index === 0}
-            softDisabled={reason !== null}
-            describedBy={describedBy(reason?.text)}
-            items={[
-              { key: 'critical', label: STRINGS.tasks.withCritical(label) },
-              { key: 'autonomous', label: STRINGS.tasks.autonomously(label), danger: true, separatorBefore: true },
-            ]}
-            onChoose={(key, opener, group) => choose(skill, key === 'critical' || key === 'autonomous' ? key : 'interactive', opener, group)}
-          />
+    <>
+      <div ref={root} className="tasks-actions">
+        <div className="tasks-actions__row">
+          {none === null ? null : <span className="tasks-actions__none">{none}</span>}
+          {actions.map(({ skill, label, reason }, index) => (
+            <SplitButton
+              key={skill}
+              label={label}
+              moreLabel={STRINGS.tasks.moreOptions(label)}
+              primary={index === 0}
+              softDisabled={reason !== null}
+              describedBy={describedBy(reason?.text, skill)}
+              items={[
+                { key: 'critical', label: STRINGS.tasks.withCritical(label) },
+                { key: 'autonomous', label: STRINGS.tasks.autonomously(label), danger: true, separatorBefore: true },
+              ]}
+              onChoose={(key, opener, group) => choose(skill, key === 'critical' || key === 'autonomous' ? key : 'interactive', opener, group)}
+            />
+          ))}
+          {insert === null ? null : (
+            <Button type="button" compact softDisabled={insert.reason !== null} aria-describedby={describedBy(insert.reason?.text)} onPress={onInsertPrompt}>
+              {insert.label}
+            </Button>
+          )}
+          {onShowItem === undefined ? null : (
+            <Button type="button" compact data-action="show-item" onPress={(e) => onShowItem.run(e.target as HTMLElement)}>
+              {onShowItem.label}
+            </Button>
+          )}
+          {onRemove === undefined ? null : (
+            <Button type="button" compact onPress={onRemove}>
+              {STRINGS.tasks.removeFromList}
+            </Button>
+          )}
+          {sessions.length === 0 ? null : (
+            <Button
+              type="button"
+              variant="link"
+              compact
+              {...(sessions.length > 1 ? { 'aria-haspopup': 'menu' as const, 'aria-expanded': sessionMenu.isOpen } : {})}
+              onPress={(e) => {
+                if (sessions.length === 1) onOpenSession(sessions[0]);
+                else sessionMenu.toggleFrom(e.target as HTMLElement);
+              }}
+            >
+              {STRINGS.tasks.sessions(sessions.length)}
+            </Button>
+          )}
+        </div>
+        {logLine === null ? null : (
+          <p id={`${id}-log`} className="tasks-actions__reason">
+            {logLine}
+          </p>
+        )}
+        {lines.map(({ line }, index) => (
+          <p key={line} id={`${id}-${index}`} className="tasks-actions__reason">
+            {line}
+          </p>
         ))}
-        {insert === null ? null : (
-          <Button type="button" compact softDisabled={insert.reason !== null} aria-describedby={describedBy(insert.reason?.text)} onPress={onInsertPrompt}>
-            {insert.label}
-          </Button>
+        {elsewhere.length === 0 ? null : (
+          <>
+            <Button
+              type="button"
+              compact
+              className="tasks-elsewhere"
+              softDisabled={workspaces.length === 0}
+              aria-describedby={workspaces.length === 0 ? `${id}-nowhere` : undefined}
+              aria-haspopup="menu"
+              aria-expanded={elsewhereMenu.isOpen}
+              onPress={(e) => elsewhereMenu.toggleFrom(e.target as HTMLElement)}
+            >
+              {STRINGS.tasks.runInNewSession}
+              <Icon name="chevron-down" />
+            </Button>
+            {workspaces.length > 0 ? null : (
+              <p id={`${id}-nowhere`} className="tasks-actions__reason">
+                {context !== null ? STRINGS.tasks.noWorkspaceSeh : failed ? STRINGS.tasks.workspacesUnreadSeh : STRINGS.tasks.readingWorkspaces}
+              </p>
+            )}
+          </>
         )}
-        {onShowItem === undefined ? null : (
-          <Button type="button" compact data-action="show-item" onPress={(e) => onShowItem.run(e.target as HTMLElement)}>
-            {onShowItem.label}
-          </Button>
+        {sharedText === null ? null : (
+          <p id={`${id}-shared`} className="tasks-actions__warning">
+            <Icon name="warning" />
+            <span>{sharedText}</span>
+          </p>
         )}
-        {onRemove === undefined ? null : (
-          <Button type="button" compact onPress={onRemove}>
-            {STRINGS.tasks.removeFromList}
-          </Button>
-        )}
-        {sessions.length === 0 ? null : (
-          <Button
-            type="button"
-            variant="link"
-            compact
-            {...(sessions.length > 1 ? { 'aria-haspopup': 'menu' as const, 'aria-expanded': sessionMenu.isOpen } : {})}
-            onPress={(e) => {
-              if (sessions.length === 1) onOpenSession(sessions[0]);
-              else sessionMenu.toggleFrom(e.target as HTMLElement);
-            }}
-          >
-            {STRINGS.tasks.sessions(sessions.length)}
-          </Button>
-        )}
+        {dependencyLine === '' ? null : <p className="tasks-actions__reason">{dependencyLine}</p>}
+        <Menu
+          menu={workspaceMenu}
+          label={STRINGS.tasks.newSessionIn}
+          header={<p className="menu__hint" aria-hidden="true">{STRINGS.tasks.newSessionIn}</p>}
+          items={workspaces.map((w) => ({
+            key: w.id,
+            label: w.name,
+            ...sharedDetail(w.id),
+            onSelect: () => {
+              if (choice !== null) startIn(choice.skill, choice.mode, w);
+            },
+          }))}
+        />
+        <Menu
+          menu={elsewhereMenu}
+          label={STRINGS.tasks.runInNewSession}
+          items={elsewhere.flatMap(({ skill, label }, index) => {
+            const item = (mode: TaskMode, text: string, extra: { danger?: boolean; separatorBefore?: boolean } = {}) => ({
+              key: `${skill}:${mode}`,
+              label: text,
+              ...extra,
+              onSelect: () => {
+                const opener = root.current?.querySelector<HTMLElement>('.tasks-elsewhere');
+                if (opener) choose(skill, mode, opener, opener, true);
+              },
+            });
+            return [
+              item('interactive', label, { separatorBefore: index > 0 }),
+              item('critical', STRINGS.tasks.withCritical(label)),
+              item('autonomous', STRINGS.tasks.autonomously(label), { danger: true, separatorBefore: true }),
+            ];
+          })}
+        />
+        <Menu
+          menu={sessionMenu}
+          label={STRINGS.tasks.sessions(sessions.length)}
+          items={sessions.map((s) => ({
+            key: s.id,
+            label: s.name,
+            detail: s.id === session?.id ? STRINGS.tasks.currentSession(s.workspaceName) : s.workspaceName,
+            onSelect: () => onOpenSession(s),
+          }))}
+        />
       </div>
-      {lines.map(({ line }, index) => (
-        <p key={line} id={`${id}-${index}`} className="tasks-actions__reason">
-          {line}
-        </p>
-      ))}
-      {unchecked.length === 0 ? null : <p className="tasks-actions__reason">{STRINGS.tasks.couldNotCheck(unchecked)}</p>}
-      <Menu
-        menu={workspaceMenu}
-        label={STRINGS.tasks.newSessionIn}
-        header={<p className="menu__hint" aria-hidden="true">{STRINGS.tasks.newSessionIn}</p>}
-        items={workspaces.map((w) => ({
-          key: w.id,
-          label: w.name,
-          onSelect: () => {
-            if (choice !== null) onRun({ task, ...choice, workspaceId: w.id });
-          },
-        }))}
-      />
-      <Menu
-        menu={sessionMenu}
-        label={STRINGS.tasks.sessions(sessions.length)}
-        items={sessions.map((s) => ({
-          key: s.id,
-          label: s.name,
-          detail: s.id === session?.id ? STRINGS.tasks.currentSession(s.workspaceName) : s.workspaceName,
-          onSelect: () => onOpenSession(s),
-        }))}
-      />
-    </div>
+      {changed ? (
+        <>
+          <h3 id={`${id}-changes`} className="tasks-changes__heading">
+            {STRINGS.tasks.changesHeading}
+          </h3>
+          <ChangeList changes={task.changes} labelledBy={`${id}-changes`} />
+          <div className="tasks-changes__log">
+            <Button type="button" variant="link" compact onPress={onShowLog}>
+              {STRINGS.tasks.showLog}
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </>
   );
 }

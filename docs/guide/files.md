@@ -14,6 +14,14 @@ The **Files** panel shows the folder tree of a session, a workspace or a project
 - Selecting a file shows it in the previewer. Selecting a folder leaves the previewer as it is.
 - Expanded folders refresh when their contents change on disk.
 
+## In a seh directory
+
+Files of a session, workspace or project follows the chosen seh project; with two or more projects the **seh project** select stands first.
+
+- The tree shows your folder when it contains the project's directory, so in the seh directory you see all projects, and when it lies in that project or one of its worktrees. Otherwise it shows the project's directory.
+- Marks come only from the chosen project's repository; files of other projects have none. Project directories are not dimmed because the seh directory ignores them.
+- The **Worktree** select lists that project's worktrees, with **Session directory** when your folder is in none of them.
+
 ## Change marks
 
 In a git repository the tree marks what changed.
@@ -23,7 +31,7 @@ In a git repository the tree marks what changed.
 - A session's Files follows the comparison chosen in Changes for the same worktree: uncommitted changes by default, all changes against a base, or one commit. A workspace or project Files always shows uncommitted changes. If the chosen branch or commit is gone, Files marks by the replacement Changes would use.
 - Hover a mark to see the status, or how many files are changed and deleted, and the comparison.
 - The marks refresh as often as Changes does, and with **Refresh**.
-- Outside a repository, without git, or when git fails, there are no marks.
+- Outside a repository, without git, or when git fails, there are no marks. The repository of a [seh directory](se-harness.md#seh-directory-with-several-projects) counts as outside a repository; the marks there are those of the chosen project.
 
 ## Item menu
 

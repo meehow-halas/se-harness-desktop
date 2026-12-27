@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { FileEntryDto, ShellScopeDto } from '../../shared/api';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
 import { shellScopeKey } from '../../shared/shellScope';
-import type { SehDocKind, SehSnapshotDto, SehTaskDto, SehTaskSessionDto, SehTrackerFailure } from '../../shared/sehTasks';
+import type { SehDocKind, SehPlain, SehSnapshotDto, SehTaskDto, SehTaskSessionDto, SehTrackerFailure } from '../../shared/sehTasks';
 import { FilePreviewer, type PreviewSource } from '../files/FilePreviewer';
 import { FilesSplit } from '../files/FilesSplit';
 import type { SourceState } from '../files/filesStale';
@@ -13,7 +13,7 @@ import { useToasts } from '../ui/Toasts';
 import { STRINGS } from '../projects/strings';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
-import { SearchField } from '../ui/Forms';
+import { SearchField, Select } from '../ui/Forms';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { TabPanelBox, Tabs } from '../ui/Tabs';
@@ -21,7 +21,8 @@ import { TaskActions, type TaskRun } from './TaskActions';
 import { matches, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskGroup, taskRows, type TaskRow } from './tasksModel';
 import { canShowItem, failureLines, failureText, trackerPromptLine, type TrackerPart } from './trackerModel';
 import { FailureBanner, TrackerItemView, TrackerPartView } from './TrackerParts';
-import { hasPrompt } from './taskRules';
+import { PlainNotice, useKeptInPanel } from './PlainNotice';
+import { noPrompt } from './taskRules';
 import { setTasksViewState, tasksViewState, type TasksViewState } from './viewState';
 import type { SehTaskContextState, SehTasksState } from './useSehTasks';
 
@@ -65,7 +66,7 @@ interface PanelProps {
   ended?: boolean;
   // Whether a new session of this task is starting.
   isStarting(root: string, taskKey: string): boolean;
-  onRun(root: string, prefix: string, run: TaskRun): void;
+  onRun(snapshot: Snapshot, run: TaskRun): void;
   onOpenSession(session: SehTaskSessionDto): void;
   // Inserts absolute paths into the harness input; present only in session mode.
   onInsert?(absolutePaths: string[]): void;
@@ -76,14 +77,100 @@ interface PanelProps {
   onJumpElsewhere?(ref: NoteRef): void;
 }
 
+// The view state of a scope; in a seh directory that of its shown project (111).
+function viewKeyOf(scopeKey: string, snapshot: SehSnapshotDto | null): string {
+  const project = snapshot?.state === 'ok' ? (snapshot.seh?.project ?? null) : null;
+  return project === null ? scopeKey : `${scopeKey}\0${project}`;
+}
+
+// Controls with a focus target of their own when they go away (107), and the list, which keeps focus on its rows.
+const OWN_FOCUS = '.tasks-actions, .tasks-changes, .tasks-changes__log, .tasks-list, .tasks-plain, .tasks-consent';
+const KEPT_FOCUS = ['.tasks-project .select__trigger', '.tasks-list [aria-selected="true"]', '.tasks-toolbar input', '.tasks-panel__state button'];
+
+// When the app takes away the focused control, focus never stays on the body (111).
+function useFocusInPanel(): void {
+  const held = useRef<Element | null>(null);
+  useEffect(() => {
+    const track = (e: Event): void => {
+      const target = e.target as Element;
+      // An open option list stands outside the panel; its select is still the control that holds the focus.
+      if (target.closest?.('.list-popover')) return;
+      // A press on the control that has the focus brings no `focusin` after it.
+      if (e.type === 'pointerdown' && held.current?.contains(target)) return;
+      held.current = e.type === 'focusin' && target.closest?.('.tasks-panel') && !target.closest(OWN_FOCUS) ? target : null;
+    };
+    document.addEventListener('focusin', track);
+    document.addEventListener('pointerdown', track);
+    return () => {
+      document.removeEventListener('focusin', track);
+      document.removeEventListener('pointerdown', track);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (held.current === null || held.current.isConnected) return;
+    held.current = null;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && !active.closest('.list-popover')) return;
+    const move = (): void => {
+      for (const selector of KEPT_FOCUS) {
+        const el = document.querySelector<HTMLElement>(`.tasks-panel ${selector}, .tasks-panel${selector}`);
+        if (el === null) continue;
+        el.focus();
+        return;
+      }
+    };
+    move();
+    // An option list that goes away with its select still keeps the rest of the page inert in this commit.
+    setTimeout(() => {
+      if (document.activeElement === null || document.activeElement === document.body) move();
+    }, 0);
+  });
+}
+
+// The chosen project left the registry while the tab is open: said once (111), however many views showed it.
+const saidGone = new Set<string>();
+export function useFallbackToast(snapshot: SehSnapshotDto | null, switching: boolean): void {
+  const toasts = useToasts();
+  const shown = useRef<{ dir: string; project: string } | null>(null);
+  useEffect(() => {
+    const seh = snapshot?.state === 'ok' ? snapshot.seh : undefined;
+    // An unusable registry keeps the choice; an empty one is its own state.
+    if (seh === undefined || seh.project === null || switching) {
+      if (seh?.registry?.kind === 'empty') shown.current = null;
+      return;
+    }
+    const last = shown.current;
+    // Registered again, its next removal is news.
+    for (const p of seh.projects) saidGone.delete(`${seh.dir}\0${p.name}`);
+    if (last !== null && last.dir === seh.dir && last.project !== seh.project && !seh.projects.some((p) => p.name === last.project) && !saidGone.has(`${seh.dir}\0${last.project}`)) {
+      saidGone.add(`${seh.dir}\0${last.project}`);
+      toasts.show({ text: STRINGS.tasks.sehGone(last.project, seh.project), retry: null });
+    }
+    shown.current = { dir: seh.dir, project: seh.project };
+  }, [snapshot, switching, toasts]);
+}
+
 export function TasksPanel(props: PanelProps) {
-  const { snapshot, error, refresh } = props.tasks;
+  const { snapshot, error, refresh, switching } = props.tasks;
+  const inSeh = snapshot?.state === 'ok' && snapshot.seh !== undefined;
+  const { kind, id } = props.scope;
+  // The counts of all projects follow the files while the tab is open (111).
+  useEffect(() => {
+    if (!inSeh) return;
+    const open: ShellScopeDto = { kind, id };
+    void window.seh.tasks.watchCounts(open).catch(() => undefined);
+    return () => void window.seh.tasks.unwatchCounts(open).catch(() => undefined);
+  }, [inSeh, kind, id]);
+  useFocusInPanel();
+  useFallbackToast(snapshot, switching);
+  // A config error hides the line about seh as well (112).
+  useKeptInPanel(snapshot?.state === 'ok' ? (snapshot.configError !== null ? 'config' : (snapshot.plain?.reason ?? 'seh')) : null);
   // A picked task that is gone is said in the body, also when it was the last one (102).
   const picked = useRef<{ scopeKey: string; taskKey: string } | null>(null);
   const scopeKey = shellScopeKey(props.scope);
   if (props.reveal?.scopeKey === scopeKey) picked.current = props.reveal;
   else {
-    const selected = tasksViewState(scopeKey).selected;
+    const selected = tasksViewState(viewKeyOf(scopeKey, snapshot)).selected;
     // Another task was taken up: the empty list is the empty state again.
     if (snapshot?.state === 'ok' && selected !== picked.current?.taskKey && snapshot.tasks.some((t) => t.key === selected)) picked.current = null;
   }
@@ -96,25 +183,138 @@ export function TasksPanel(props: PanelProps) {
       <State text={error} action={STRINGS.tasks.retry} onAction={() => void refresh()} alert />
     );
   }
-  if (snapshot.unreadable) {
-    const reason = snapshot.folderErrors.map((e) => STRINGS.tasks.folderError(e.path, e.reason)).join(' ');
-    return <State text={reason} action={STRINGS.tasks.retry} onAction={() => void refresh()} alert />;
+  const seh = snapshot.seh;
+  if (seh !== undefined && seh.registry !== null) {
+    const { kind: what, reason, setup } = seh.registry;
+    const empty = what === 'empty';
+    return (
+      <State
+        text={empty ? STRINGS.tasks.sehEmptyRegistry(setup) : STRINGS.tasks.sehBadRegistry(reason, setup)}
+        note={sehLine(snapshot.sehSkew)}
+        action={empty ? STRINGS.tasks.refreshShort : STRINGS.tasks.retry}
+        onAction={() => void refresh()}
+        alert={!empty}
+      />
+    );
   }
-  if (snapshot.tasks.length === 0 && snapshot.folderErrors.length === 0 && snapshot.configError === null && picked.current?.scopeKey !== scopeKey) {
-    return <State text={STRINGS.tasks.empty} action={STRINGS.tasks.refreshShort} onAction={() => void refresh()} />;
+  // With a selector every state of a project is said in the list column.
+  const selector = seh !== undefined && seh.projects.length > 1;
+  if (snapshot.unreadable && !selector) {
+    const reason = problemLines(snapshot, null).map((line) => line.text).join(' ');
+    return <State text={reason} note={seh === undefined ? null : sehLine(snapshot.sehSkew)} action={STRINGS.tasks.retry} onAction={() => void refresh()} alert />;
+  }
+  const problems = problemLines(snapshot, error).length > 0;
+  if (!selector && snapshot.tasks.length === 0 && !problems && picked.current?.scopeKey !== scopeKey) {
+    const plain = snapshot.plain === undefined ? null : <PlainNotice plain={snapshot.plain} seh={plainProject(seh)} />;
+    return <State text={seh === undefined ? STRINGS.tasks.empty : STRINGS.tasks.sehEmptyProject(seh.taskDir)} plain={plain} note={sehLine(snapshot.sehSkew)} action={STRINGS.tasks.refreshShort} onAction={() => void refresh()} />;
   }
   return <TasksBody key={shellScopeKey(props.scope)} {...props} snapshot={snapshot} />;
 }
 
-function State({ text, action, onAction, alert = false }: { text: string; action: string; onAction(): void; alert?: boolean }) {
+// Every current problem of the shown project, one line each (111).
+function problemLines(snapshot: Snapshot, readError: string | null): { id: string; text: string }[] {
+  const seh = snapshot.seh;
+  const config =
+    seh === undefined
+      ? snapshot.configError === null
+        ? []
+        : [{ id: 'config', text: STRINGS.tasks.cantReadConfig(snapshot.configError) }]
+      : seh.configErrors.map((e) => ({ id: `config:${e.file}`, text: STRINGS.tasks.sehConfigError(e.file, e.reason) }));
+  return [
+    ...config,
+    ...snapshot.folderErrors.map((e) => ({ id: `folder:${e.path}`, text: STRINGS.tasks.folderError(e.path, e.reason) })),
+    ...(seh?.directoryErrors ?? []).map((e) => ({ id: `directory:${e.path}`, text: STRINGS.tasks.sehDirectoryError(e.path, e.why) })),
+    ...(readError === null ? [] : [{ id: 'read', text: readError }]),
+  ];
+}
+
+// One banner and one Retry for all of them; the lines scroll when there are many, and are then a tab stop.
+function ProblemBanner({ lines, onRetry }: { lines: { id: string; text: string }[]; onRetry(): void }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el !== null) setOverflows(el.scrollHeight > el.clientHeight);
+  });
+  if (lines.length === 0) return null;
+  return (
+    <Banner tone="error" className={lines.length === 1 ? 'tasks-problems tasks-problems--one' : 'tasks-problems'}>
+      <div ref={box} className="tasks-problems__lines" tabIndex={overflows ? 0 : undefined}>
+        {lines.map((line) => (
+          <p key={line.id} role="alert">
+            {line.text}
+          </p>
+        ))}
+      </div>{' '}
+      <Button type="button" className="compact" onPress={onRetry}>
+        {STRINGS.tasks.retry}
+      </Button>
+    </Banner>
+  );
+}
+
+// The covered projects (114): plain text, never cut; past six lines it scrolls and is then a tab stop.
+function CoveredNames({ id, text, menu = false }: { id: string; text: string; menu?: boolean }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el !== null) setOverflows(el.scrollHeight > el.clientHeight);
+  });
+  return (
+    <div
+      ref={box}
+      id={id}
+      className={menu ? 'tasks-covered menu__hint' : 'tasks-covered'}
+      tabIndex={overflows ? 0 : undefined}
+      role={overflows ? 'group' : undefined}
+      aria-label={overflows ? STRINGS.tasks.coveredLabel : undefined}
+    >
+      {text}
+    </div>
+  );
+}
+
+// The line about a seh the app may not mirror (107); null when there is nothing to say.
+function sehLine(skew: Snapshot['sehSkew']): string | null {
+  if (skew === null) return null;
+  return skew.version === null ? STRINGS.tasks.sehUnknown : STRINGS.tasks.sehNewer(skew.version);
+}
+
+interface StateProps {
+  text: string;
+  plain?: ReactNode;
+  note?: string | null;
+  action: string;
+  onAction(): void;
+  alert?: boolean;
+}
+
+function State({ text, plain = null, note = null, action, onAction, alert = false }: StateProps) {
   return (
     <div className="tasks-panel tasks-panel__state tasks-panel--no-rows" role={alert ? 'alert' : 'status'}>
       <p>{text}</p>
-      <Button type="button" className="compact" onPress={onAction}>
+      {plain}
+      {note === null ? null : <p className="tasks-seh-version">{note}</p>}
+      <Button type="button" className="compact" data-action="refresh" onPress={onAction}>
         {action}
       </Button>
     </div>
   );
+}
+
+function plainProject(seh: Snapshot['seh']): { project: string; sharedMissing?: boolean } | undefined {
+  return seh === undefined || seh.project === null ? undefined : { project: seh.project, sharedMissing: seh.sharedMissing };
+}
+
+// The notices about a task of another project that were announced (112): once for each session and task.
+const saidNamed = new Set<string>();
+
+// The whole selected value, for a trigger that cuts it (111).
+function projectTitle(seh: NonNullable<Snapshot['seh']>): string {
+  const shown = seh.projects.find((p) => p.name === seh.project);
+  if (shown === undefined) return '';
+  return shown.count === null ? shown.name : `${shown.name} · ${STRINGS.tasks.sehCount(shown.count.n, shown.count.status)}`;
 }
 
 function TasksBody({
@@ -138,9 +338,12 @@ function TasksBody({
 }: PanelProps & { snapshot: Snapshot }) {
   const key = shellScopeKey({ kind: scope.kind, id: scope.id });
   const session = mode === 'session';
-  const [view, setView] = useState<TasksViewState>(() => tasksViewState(key));
+  const seh = snapshot.seh;
+  const selector = seh !== undefined && seh.projects.length > 1;
+  const viewKey = viewKeyOf(key, snapshot);
+  const [view, setView] = useState<TasksViewState>(() => tasksViewState(viewKey));
   const patch = (next: Partial<TasksViewState>): void => {
-    setTasksViewState(key, next);
+    setTasksViewState(viewKey, next);
     setView((prev) => ({ ...prev, ...next }));
   };
   const [focusId, setFocusId] = useState<string | null>(view.selected === null ? null : rowId(view.selected));
@@ -150,6 +353,15 @@ function TasksBody({
   const menu = useMenu();
   const toasts = useToasts();
   const [menuKey, setMenuKey] = useState<string | null>(null);
+  // Another seh project: its own selection, search and open groups, and nothing of the previous one.
+  const [viewFor, setViewFor] = useState(viewKey);
+  if (viewFor !== viewKey) {
+    const next = tasksViewState(viewKey);
+    setViewFor(viewKey);
+    setView(next);
+    setFocusId(next.selected === null ? null : rowId(next.selected));
+    setMenuKey(null);
+  }
 
   const rows = taskRows(snapshot, view.search, view.opened, view.closedInSearch);
   const focusable =
@@ -161,6 +373,14 @@ function TasksBody({
   const task = view.selected === null ? null : (snapshot.tasks.find((t) => t.key === view.selected) ?? null);
   const kind: SehDocKind = task === null ? 'spec' : shownView(view.view, task);
   const remote = snapshot.tracker;
+  const plain: SehPlain | null = snapshot.plain ?? null;
+  // Nothing is read from a tracker without seh (109).
+  const unreadTracker = plain !== null;
+  // The names of the projects the consent covers, with more than one registered (114).
+  const covered = remote?.seh?.covered ?? null;
+  // The project whose tracker-kept prompt this session's repository cannot read (114).
+  const only = context.context?.seh?.confinedTo;
+  const refusedFor = session && only !== undefined && seh?.project != null && only !== seh.project ? seh.project : null;
   const allowed = remote?.consent === 'allowed';
   // 101: the press waiting for consent, the tracker view shown in place of local files, and "Open <KEY>".
   const [pending, setPending] = useState<Pending | null>(null);
@@ -172,32 +392,53 @@ function TasksBody({
   const searchRef = useRef<HTMLInputElement | null>(null);
   const refreshRef = useRef<HTMLButtonElement | null>(null);
   const withdrawMenu = useMenu();
+  const consentId = useId();
   // Where focus goes once the target is there: a row just listed, or a control that replaces the pressed one.
   const focusNext = useRef<(() => boolean) | null>(null);
   // Asking for a focus renders once, so it is tried even when nothing else changes.
   const [, setFocusAsked] = useState(0);
   // A selection the app made itself needs no read.
   const skipRead = useRef<string | null>(null);
+  // Another project: nothing of the previous one's reading stays, the same key being two items (114).
+  const [readFor, setReadFor] = useState(viewKey);
+  if (readFor !== viewKey) {
+    setReadFor(viewKey);
+    setPending(null);
+    setItemFor(null);
+    setOpening(null);
+  }
+  const shownKey = useRef(viewKey);
+  shownKey.current = viewKey;
   // What the user looks at now, for an answer that arrives later.
   const where = useRef({ selected: view.selected, search: view.search });
   where.current = { selected: view.selected, search: view.search };
   const target: ShellScopeDto = { kind: scope.kind, id: scope.id };
   const hasTracker = remote !== null;
-
+  // Without a tracker to read, its item view gives way to the document tabs (109).
   useEffect(() => {
-    if (!hasTracker) return;
+    if (hasTracker) return;
+    setItemFor(null);
+    setPending(null);
+    setOpening(null);
+  }, [hasTracker]);
+
+  // In a seh directory also without a tracker: a task can depend on a project that has one (114).
+  const reads = !tasks.switching && (hasTracker || (seh !== undefined && seh.project !== null));
+  useEffect(() => {
+    if (!reads) return;
     const open: ShellScopeDto = { kind: scope.kind, id: scope.id };
     void window.seh.tasks.trackerRefresh(open).catch(() => undefined);
     return () => void window.seh.tasks.trackerClose(open).catch(() => undefined);
-  }, [scope.kind, scope.id, hasTracker]);
+  }, [scope.kind, scope.id, reads, seh?.project]);
   useEffect(() => {
-    if (!allowed || view.selected === null) return;
+    // Also without consent for this project: a dependency of the task can be in an allowed one.
+    if (!(allowed || seh !== undefined) || tasks.switching || view.selected === null) return;
     if (skipRead.current === view.selected) {
       skipRead.current = null;
       return;
     }
     void window.seh.tasks.trackerRead({ kind: scope.kind, id: scope.id }, view.selected).catch(() => undefined);
-  }, [scope.kind, scope.id, view.selected, allowed]);
+  }, [scope.kind, scope.id, view.selected, allowed, seh?.project, tasks.switching]);
   useLayoutEffect(() => {
     if (focusNext.current?.() === true) focusNext.current = null;
   });
@@ -220,9 +461,13 @@ function TasksBody({
   // A change on disk can move the focused row to another group: focus stays on it.
   // Tracked from events: a removed row leaves focus on the body without any of them.
   const hadFocus = useRef(false);
+  // Whether the focus is in the consent banner (114).
+  const bannerRef = useRef<HTMLDivElement | null>(null);
+  const inBanner = useRef(false);
   useEffect(() => {
     const track = (e: Event): void => {
       hadFocus.current = listRef.current?.contains(e.target as Node) ?? false;
+      inBanner.current = bannerRef.current?.contains(e.target as Node) ?? false;
     };
     document.addEventListener('focusin', track);
     document.addEventListener('pointerdown', track);
@@ -231,15 +476,63 @@ function TasksBody({
       document.removeEventListener('pointerdown', track);
     };
   }, []);
+  // Allowed from another view: the banner with the focus is gone, and the search field takes it (114).
+  useLayoutEffect(() => {
+    if (!inBanner.current || bannerRef.current !== null) return;
+    inBanner.current = false;
+    if (document.activeElement === document.body) searchRef.current?.focus();
+  });
   useLayoutEffect(() => {
     if (!hadFocus.current || document.activeElement !== document.body) return;
     (listRef.current?.querySelector<HTMLElement>('[tabindex="0"]') ?? searchRef.current)?.focus();
   });
   useLayoutEffect(() => {
     if (listRef.current !== null) listRef.current.scrollTop = view.scroll;
-    // Restored once, when the view mounts.
+    // Restored when the view mounts and when another project's tasks are shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [viewFor, tasks.switching]);
+  const closeRowMenu = menu.close;
+  useEffect(() => {
+    closeRowMenu(false);
+    // Only a change of project closes it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewFor]);
+  // The user's choice is said once its tasks are shown.
+  const chosen = useRef<string | null>(null);
+  useEffect(() => {
+    if (chosen.current === null || tasks.switching || seh?.project !== chosen.current) return;
+    setAnnouncement(STRINGS.tasks.sehShowing(chosen.current));
+    chosen.current = null;
+  }, [seh?.project, tasks.switching, snapshot]);
+
+  // The session works on a task of a project that is not the shown one (112).
+  const last = context.context?.seh?.named ?? null;
+  const named = session && seh !== undefined && !tasks.switching && last !== null && last.project !== seh.project && seh.projects.some((p) => p.name === last.project) ? last : null;
+  const namedName = named === null ? null : `${named.project}/${named.key}`;
+  useEffect(() => {
+    if (namedName === null || saidNamed.has(`${scope.id}\0${namedName}`)) return;
+    saidNamed.add(`${scope.id}\0${namedName}`);
+    setAnnouncement(STRINGS.tasks.sessionWorksOn(namedName));
+  }, [scope.id, namedName]);
+  // "Show <project>": that project, with the named task selected once its tasks are read.
+  const toShow = useRef<{ project: string; key: string } | null>(null);
+  function showNamed(of: { project: string; key: string }): void {
+    setTasksViewState(`${key}\0${of.project}`, { selected: of.key, search: '', closedInSearch: {} });
+    toShow.current = of;
+    chosen.current = of.project;
+    setAnnouncement('');
+    panelRef.current?.querySelector<HTMLElement>('.tasks-project .select__trigger')?.focus();
+    tasks.choose(of.project);
+  }
+  useEffect(() => {
+    const wanted = toShow.current;
+    if (wanted === null || tasks.switching || seh?.project !== wanted.project) return;
+    const found = snapshot.tasks.find((t) => t.key === wanted.key);
+    toShow.current = null;
+    if (found === undefined) return;
+    patch({ opened: { ...view.opened, [taskGroup(found)]: true } });
+    setFocusId(rowId(found.key));
+  }, [seh?.project, tasks.switching, snapshot]);
 
   function select(next: SehTaskDto): void {
     if (next.key !== view.selected) {
@@ -289,7 +582,7 @@ function TasksBody({
     setItemFor(null);
     setOpening(null);
     void window.seh.tasks.trackerWithdraw(target).then(() => tasks.refresh(), () => undefined);
-    toasts.show({ text: STRINGS.tasks.readingOff(name) });
+    toasts.show({ text: covered === null ? STRINGS.tasks.readingOff(name) : STRINGS.tasks.readingOffFor(name, covered) });
     refreshRef.current?.focus();
   }
 
@@ -321,11 +614,14 @@ function TasksBody({
         if (openPending.current) return;
         openPending.current = true;
         const from = { ...where.current };
+        const project = shownKey.current;
         setOpening({ key, pending: true, failure: null, from });
         void window.seh.tasks.trackerOpenKey(target, key, label).then(
           async (result) => {
             await tasks.refresh();
             openPending.current = false;
+            // Another project is shown: the answer is not about it.
+            if (shownKey.current !== project) return;
             const moved = !stayed(from);
             if (!result.ok) {
               setOpening({ key, pending: false, failure: result.failure, from, moved });
@@ -450,7 +746,7 @@ function TasksBody({
   };
 
   function insert(of: SehTaskDto): void {
-    if (!session || !hasPrompt(of)) return;
+    if (!session || noPrompt(of, unreadTracker, refusedFor) !== null) return;
     if (of.docs.prompt.state === 'file' && of.docs.prompt.absolutePath !== null) {
       onInsert?.([of.docs.prompt.absolutePath]);
       return;
@@ -604,7 +900,8 @@ function TasksBody({
       e.preventDefault();
       select(row.task);
       // The disabled button says why; the key says it too.
-      if (session && !hasPrompt(row.task)) toasts.show({ text: STRINGS.tasks.noPromptFile, retry: null });
+      const reason = session ? noPrompt(row.task, unreadTracker, refusedFor) : null;
+      if (reason !== null) toasts.show({ text: reason.text, retry: null });
       else insert(row.task);
     } else if (session && ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) {
       e.preventDefault();
@@ -625,7 +922,9 @@ function TasksBody({
 
   const failures = failureLines(snapshot);
   const menuTask = snapshot.tasks.find((t) => t.key === menuKey) ?? null;
-  const noMatch = view.search.trim() !== '' && !snapshot.tasks.some((t) => matches(t, view.search));
+  // With a selector, a project with nothing to list says so by itself, not through a saved search (111).
+  const nothingToSearch = selector && (tasks.switching || snapshot.tasks.length === 0);
+  const noMatch = !nothingToSearch && view.search.trim() !== '' && !snapshot.tasks.some((t) => matches(t, view.search));
 
   const link = (of: SehTaskDto): ReactNode => {
     const tracker = of.tracker;
@@ -659,6 +958,14 @@ function TasksBody({
       );
     }
     const item = of.docs[kind].state === 'tracker' ? of.tracker : null;
+    if (unreadTracker && item !== null && kind !== 'tests') {
+      return (
+        <div className="tasks-doc__message">
+          <p>{STRINGS.tasks.partKept(kind, item.name)}</p>
+          {link(of)}
+        </div>
+      );
+    }
     if (item === null || kind === 'tests' || remote === null) {
       return (
         <div className="tasks-doc__message">
@@ -711,7 +1018,7 @@ function TasksBody({
           <strong>{opening.key}</strong>
           <FailureBanner failure={opening.failure} tracker={remote.name} itemKey={opening.key} alert onRetry={() => openKey(opening.key, null)} />
         </div>
-      ) : task === null ? (
+      ) : task === null && nothingToSearch ? null : task === null ? (
         <p className="tasks-doc__message">{view.selected === null ? STRINGS.tasks.selectTask : STRINGS.tasks.removed}</p>
       ) : (
         <>
@@ -727,19 +1034,30 @@ function TasksBody({
             {link(task)}
           </div>
           <TaskActions
-            key={task.key}
+            key={`${viewKey}:${task.key}`}
             task={task}
             configUnreadable={snapshot.configError !== null}
+            seh={seh}
             context={context}
             session={session ? { id: scope.id, ended } : null}
             starting={isStarting(snapshot.root, task.key)}
-            onRun={(run) => onRun(snapshot.root, snapshot.prefix, run)}
+            plain={plain !== null}
+            tasks={snapshot.tasks}
+            refusedFor={refusedFor}
+            onRun={(run) => onRun(snapshot, run)}
             onInsertPrompt={() => insert(task)}
             onShowItem={remote === null || !canShowItem(task) ? undefined : { label: STRINGS.tasks.showItem(remote.name), run: (opener) => showItem(task, STRINGS.tasks.showItem(remote.name), opener) }}
             onRemove={task.byKey ? () => removeByKey(task) : undefined}
             onOpenSession={onOpenSession}
+            onShowLog={() => {
+              setItemFor(null);
+              patch({ view: 'log' });
+              // Said again on a repeated press: the text has to differ to be announced.
+              setAnnouncement((said) => (said === STRINGS.tasks.logShown ? `${said}\u00a0` : STRINGS.tasks.logShown));
+            }}
+            focusFallback={() => (itemFor?.key === task.key ? backRef.current : panelRef.current?.querySelector<HTMLElement>('.tasks-doc__views [role="tab"][aria-selected="true"]'))}
           />
-          {itemFor?.key === task.key && task.tracker !== null ? (
+          {itemFor?.key === task.key && task.tracker !== null && remote !== null ? (
             <TrackerItemView
               item={task.tracker}
               view={view.view}
@@ -774,7 +1092,42 @@ function TasksBody({
   );
 
   const list = (
-    <div className="files-panel__tree">
+    <div className="files-panel__tree tasks-column">
+      {selector ? (
+        <div className="tasks-project">
+          <span className="tasks-project__label" aria-hidden="true">
+            {STRINGS.tasks.sehProject}
+          </span>
+          <Select
+            id={`tasks-project-${key}`}
+            label={STRINGS.tasks.sehProject}
+            hideLabel
+            className="tasks-project__control"
+            selectedKey={seh.project}
+            triggerTitle={projectTitle(seh)}
+            wrapOptions
+            options={seh.projects.map((p) => ({
+              id: p.name,
+              label: p.name,
+              ...(p.count === null ? {} : { detail: { text: STRINGS.tasks.sehCount(p.count.n, p.count.status), spoken: STRINGS.tasks.sehCount(p.count.n, p.count.status) } }),
+            }))}
+            onSelectionChange={(name) => {
+              if (name === seh.project) return;
+              chosen.current = name;
+              setAnnouncement('');
+              tasks.choose(name);
+            }}
+          />
+        </div>
+      ) : null}
+      {named === null ? null : (
+        <div className="tasks-named">
+          <p>{STRINGS.tasks.sessionWorksOn(namedName as string)}</p>
+          <Button type="button" compact onPress={() => showNamed(named)}>
+            {STRINGS.tasks.showProject(named.project)}
+          </Button>
+        </div>
+      )}
       <div className="tasks-toolbar">
         <div className="tasks-toolbar__search" onKeyDownCapture={onSearchKey}>
           <SearchField
@@ -814,22 +1167,44 @@ function TasksBody({
           </Button>
         ) : null}
       </div>
+      {plain === null || snapshot.configError !== null ? null : <PlainNotice plain={plain} seh={plainProject(seh)} />}
+      {snapshot.sehSkew === null ? null : <p className="tasks-seh-version">{sehLine(snapshot.sehSkew)}</p>}
       {remote !== null && !allowed && (remote.always || pending !== null) ? (
-        <Banner className="tasks-tracker__banner">
-          <p>
-            {remote.consent === 'changed' ? STRINGS.tasks.consentChanged : STRINGS.tasks.consent(remote.name)} {STRINGS.tasks.consentRuns} <code>{remote.command}</code> {STRINGS.tasks.consentIn(remote.directory)}
-          </p>
-          <Button type="button" className="compact" ref={allowRef} onPress={() => void allow()}>
-            {STRINGS.tasks.allow}
-          </Button>
-          {remote.always ? null : (
-            <Button type="button" className="compact" onPress={notNow}>
-              {STRINGS.tasks.notNow}
+        <div ref={bannerRef} className={remote.seh === undefined ? 'tasks-consent' : 'tasks-consent tasks-consent--seh'}>
+          <Banner className="tasks-tracker__banner">
+            {remote.seh === undefined ? (
+              <p>
+                {remote.consent === 'changed' ? STRINGS.tasks.consentChanged : STRINGS.tasks.consent(remote.name)} {STRINGS.tasks.consentRuns} <code>{remote.command}</code> {STRINGS.tasks.consentIn(remote.directory)}
+              </p>
+            ) : (
+              // One question, whatever made it necessary, with the server and the projects it is about (114).
+              <>
+                <p id={`${consentId}-question`}>{STRINGS.tasks.consent(remote.name)}</p>
+                <p id={`${consentId}-server`}>{STRINGS.tasks.consentServer(remote.seh.server)}</p>
+                {covered === null ? null : <CoveredNames id={`${consentId}-names`} text={STRINGS.tasks.coveredNames(covered)} />}
+                <p>
+                  {STRINGS.tasks.consentRuns} <code>{remote.command}</code> {STRINGS.tasks.consentIn(remote.directory)}
+                </p>
+              </>
+            )}
+            <Button
+              type="button"
+              className="compact"
+              ref={allowRef}
+              aria-describedby={remote.seh === undefined ? undefined : [`${consentId}-question`, `${consentId}-server`, ...(covered === null ? [] : [`${consentId}-names`])].join(' ')}
+              onPress={() => void allow()}
+            >
+              {STRINGS.tasks.allow}
             </Button>
-          )}
-        </Banner>
+            {remote.always ? null : (
+              <Button type="button" className="compact" onPress={notNow}>
+                {STRINGS.tasks.notNow}
+              </Button>
+            )}
+          </Banner>
+        </div>
       ) : null}
-      {failures.length === 0 && !(opening?.failure && opening.moved) ? null : (
+      {failures.length === 0 && !(remote !== null && opening?.failure && opening.moved) ? null : (
         <Banner tone="error" role={opening?.failure && opening.moved ? 'alert' : 'status'} className="tasks-tracker__banner">
           {opening?.failure && opening.moved && remote !== null ? <p>{failureText(opening.failure, remote.name, opening.key)}</p> : null}
           {failures.map((failure) => (
@@ -854,22 +1229,17 @@ function TasksBody({
       <span role="status" className="visually-hidden">
         {announcement}
       </span>
-      {snapshot.configError === null ? null : (
-        <Banner tone="error" role="alert">
-          {STRINGS.tasks.cantReadConfig(snapshot.configError)}{' '}
-          <Button type="button" className="compact" onPress={() => void refresh()}>
-            {STRINGS.tasks.retry}
-          </Button>
-        </Banner>
-      )}
-      {snapshot.folderErrors.map((folder) => (
-        <Banner key={folder.path} tone="error" role="alert">
-          {STRINGS.tasks.folderError(folder.path, folder.reason)}{' '}
-          <Button type="button" className="compact" onPress={() => void refresh()}>
-            {STRINGS.tasks.retry}
-          </Button>
-        </Banner>
-      ))}
+      <ProblemBanner lines={problemLines(snapshot, tasks.error)} onRetry={() => void refresh()} />
+      {tasks.switching && tasks.error === null ? (
+        <p role="status" className="files-panel__notice">
+          {STRINGS.tasks.loading}
+        </p>
+      ) : null}
+      {selector && !tasks.switching && !snapshot.unreadable && snapshot.tasks.length === 0 ? (
+        <p role="status" className="files-panel__notice">
+          {STRINGS.tasks.sehEmptyProject(seh.taskDir)}
+        </p>
+      ) : null}
       {noMatch ? (
         <p role="status" className="files-panel__notice">
           {STRINGS.tasks.noMatch}
@@ -881,7 +1251,10 @@ function TasksBody({
         aria-label={STRINGS.tasks.listLabel}
         className="files-tree tasks-list"
         onKeyDown={onKeyDown}
-        onScroll={(e) => setTasksViewState(key, { scroll: e.currentTarget.scrollTop })}
+        onScroll={(e) => {
+          // A list emptied by a switch must not overwrite the next project's place.
+          if (!tasks.switching) setTasksViewState(viewKey, { scroll: e.currentTarget.scrollTop });
+        }}
       >
         {rows.map((row) => {
           const tabIndex = row.id === focusable ? 0 : -1;
@@ -967,7 +1340,10 @@ function TasksBody({
   );
 
   return (
-    <div className={['files-panel', 'tasks-panel', rows.length === 0 ? 'tasks-panel--no-rows' : null].filter(Boolean).join(' ')} ref={panelRef}>
+    <div
+      className={['files-panel', 'tasks-panel', rows.length === 0 ? (selector ? 'tasks-panel--empty' : 'tasks-panel--no-rows') : null].filter(Boolean).join(' ')}
+      ref={panelRef}
+    >
       <FilesSplit preview={docPane} tree={list} />
       {session ? (
         <Menu
@@ -978,8 +1354,8 @@ function TasksBody({
               key: 'insert',
               menuKey: 'I',
               label: STRINGS.tasks.insert,
-              disabled: menuTask === null || !hasPrompt(menuTask),
-              hint: menuTask !== null && !hasPrompt(menuTask) ? STRINGS.tasks.noPromptFile : undefined,
+              disabled: menuTask === null || noPrompt(menuTask, unreadTracker, refusedFor) !== null,
+              hint: menuTask === null ? undefined : noPrompt(menuTask, unreadTracker, refusedFor)?.text,
               onSelect: () => {
                 if (menuTask !== null) insert(menuTask);
               },
@@ -988,7 +1364,12 @@ function TasksBody({
         />
       ) : null}
       {remote === null ? null : (
-        <Menu menu={withdrawMenu} label={STRINGS.tasks.trackerReading} items={[{ key: 'stop', label: STRINGS.tasks.stopReading(remote.name), onSelect: stopReading }]} />
+        <Menu
+          menu={withdrawMenu}
+          label={STRINGS.tasks.trackerReading}
+          header={covered === null ? undefined : <CoveredNames id={`${consentId}-read-for`} text={STRINGS.tasks.readForNames(covered)} menu />}
+          items={[{ key: 'stop', label: STRINGS.tasks.stopReading(remote.name), onSelect: stopReading, ...(covered === null ? {} : { describedBy: `${consentId}-read-for` }) }]}
+        />
       )}
       {fileNotes.footer}
     </div>

@@ -15,6 +15,9 @@ import {
   type NotesState,
   type ReviewNote,
   reviewNotesKey,
+  isArtifactRef,
+  noteInProject,
+  projectOfPath,
 } from '../../shared/reviewNotes';
 
 type Loaded = { status: 'loading' } | { status: 'ready' } | { status: 'failed' };
@@ -63,7 +66,8 @@ export interface ComposerState {
 
 export interface ReviewNotesApi {
   state: NotesState;
-  add(note: ReviewNote): void;
+  // Returns the seh project the note went to when that is not the shown one, else null.
+  add(note: ReviewNote): string | null;
   edit(id: string, text: string): void;
   remove(ids: string[]): void;
   clear(): void;
@@ -77,9 +81,17 @@ export interface ReviewNotesApi {
   setComposer(next: ComposerState | null): void;
 }
 
+// What a seh view shows (113): notes, the open note field and its text belong to a project and worktree.
+export interface NotesView {
+  project: string;
+  worktree: string | null;
+  // The projects' directories: a file of the whole seh tree belongs to the project that holds it, shown or not.
+  dirs: Record<string, string>;
+}
+
 // `onSaveError` is called when the store refuses a save; the notes stay in memory.
 // A null session (no session open) holds no notes and saves nothing.
-export function useReviewNotes(sessionId: string | null, onSaveError: () => void): ReviewNotesApi {
+export function useReviewNotes(sessionId: string | null, onSaveError: () => void, view: NotesView | null = null): ReviewNotesApi & { sessionWide: ReviewNotesApi } {
   const [state, dispatch] = useReducer(reduce, EMPTY_NOTES_STATE);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [composers, setComposers] = useState<Record<string, ComposerState | null>>({});
@@ -150,26 +162,44 @@ export function useReviewNotes(sessionId: string | null, onSaveError: () => void
     [save],
   );
 
-  return {
-    state,
-    add: (note) => apply({ type: 'add', note }),
+  const project = view?.project ?? null;
+  const shown = (note: ReviewNote): boolean => noteInProject(note, project);
+  const removed = state.removed === null ? null : { ...state.removed, entries: state.removed.entries.filter((e) => shown(e.note)) };
+  const visible: NotesState =
+    project === null ? state : { notes: state.notes.filter(shown), removed: removed !== null && removed.entries.length > 0 ? removed : null };
+
+  // The composer and its draft are kept under a key; the list actions are the same for every key.
+  const apiAt = (at: string | null, listed: NotesState): ReviewNotesApi => ({
+    state: listed,
+    add: (note) => {
+      const file = note.refs.find((ref) => !isArtifactRef(ref));
+      if (project === null || file === undefined) {
+        apply({ type: 'add', note });
+        return null;
+      }
+      // In a chosen worktree every file shown is the shown project's.
+      const owner = view?.worktree === null ? (projectOfPath(file.absolutePath, view.dirs) ?? project) : project;
+      apply({ type: 'add', note: { ...note, project: owner } });
+      return owner === project ? null : owner;
+    },
     edit: (id, text) => apply({ type: 'edit', id, text }),
     remove: (ids) => apply({ type: 'delete', ids }),
-    clear: () => apply({ type: 'clear' }),
+    // With a project only its notes are cleared: the others are not on screen.
+    clear: () => apply(project === null ? { type: 'clear' } : { type: 'delete', ids: stateRef.current.notes.filter(shown).map((n) => n.id) }),
     markInserted: (ids) => apply({ type: 'inserted', ids }),
     restore: () => apply({ type: 'restore' }),
     replaceRefs: (id, refs) => apply({ type: 'refs', id, refs }),
-    draft: sessionId === null ? '' : (drafts[sessionId] ?? ''),
+    draft: at === null ? '' : (drafts[at] ?? ''),
     setDraft: (text) => {
-      if (sessionRef.current === null) return;
-      const key = sessionRef.current;
-      setDrafts((prev) => ({ ...prev, [key]: text }));
+      if (at === null) return;
+      setDrafts((prev) => ({ ...prev, [at]: text }));
     },
-    composer: sessionId === null ? null : (composers[sessionId] ?? null),
+    composer: at === null ? null : (composers[at] ?? null),
     setComposer: (next) => {
-      if (sessionRef.current === null) return;
-      const key = sessionRef.current;
-      setComposers((prev) => ({ ...prev, [key]: next }));
+      if (at === null) return;
+      setComposers((prev) => ({ ...prev, [at]: next }));
     },
-  };
+  });
+  const key = sessionId === null || view === null ? sessionId : `${sessionId}\0${view.project}\0${view.worktree ?? ''}`;
+  return { ...apiAt(key, visible), sessionWide: apiAt(sessionId, visible) };
 }

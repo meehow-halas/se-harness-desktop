@@ -1,6 +1,5 @@
 import { realpath } from 'node:fs/promises';
-import { parseWorktreePorcelain } from '../../shared/worktrees';
-import { repoRoot, runGit } from '../changes/gitChanges';
+import { listedRealPaths, viewProject, type ViewProject } from './viewProject';
 
 // The worktree a Files or Changes call reads (view root, 061). The renderer's path is never used as given: it is
 // accepted only when its real path equals the real path of a worktree that `git worktree list` of the repository of
@@ -13,23 +12,6 @@ export interface ViewRoot {
   root: string;
   // Appended to a scope key so that each root has its own cache, watcher and git queue. '' for the default root.
   keySuffix: string;
-}
-
-// The real paths git lists for the repository of `cwd`; null when git cannot list them (not a repo, git missing, error).
-async function listedRealPaths(cwd: string): Promise<string[] | null> {
-  const top = await repoRoot(cwd);
-  if (!top.ok) return null;
-  const list = await runGit(top.top, ['worktree', 'list', '--porcelain']);
-  if (!list.ok) return null;
-  const paths: string[] = [];
-  for (const record of parseWorktreePorcelain(list.stdout)) {
-    try {
-      paths.push(await realpath(record.path));
-    } catch {
-      // A listed path that is gone cannot be chosen: it is not added.
-    }
-  }
-  return paths;
 }
 
 // The key part that makes a worktree's scope key differ from the default one (per-root keys, 061).
@@ -51,4 +33,30 @@ export async function resolveViewRoot(defaultRoot: string, requested: unknown): 
   const listed = await listedRealPaths(defaultRoot);
   if (listed === null || !listed.includes(real)) throw new Error(WORKTREE_NOT_AVAILABLE);
   return { root: real, keySuffix: worktreeKeySuffix(real) };
+}
+
+export interface View extends ViewRoot {
+  // The named seh project (113); null without one.
+  project: ViewProject | null;
+}
+
+// The key part of a named project, before the worktree's. The renderer builds the same one (viewScopeKey).
+export function projectKeySuffix(name: string | undefined): string {
+  return name === undefined ? '' : `\u0000p:${name}`;
+}
+
+// The root a call reads. Without a project this is resolveViewRoot. With one, a worktree must be listed by that
+// project's repository, and without a worktree the root is the project's starting place: for Changes (`repo`) or for
+// Files (`files`).
+export async function resolveView(directory: string, project: string | undefined, requested: unknown, kind: 'repo' | 'files'): Promise<View> {
+  if (project === undefined) return { ...(await resolveViewRoot(directory, requested)), project: null };
+  const view = await viewProject(directory, project);
+  const prefix = projectKeySuffix(project);
+  if (requested === null || requested === undefined) {
+    const root = kind === 'repo' ? view.start : view.filesOwn ? view.own : view.entry.dir;
+    return { root, keySuffix: prefix, project: view };
+  }
+  if (view.problem !== null) throw new Error(WORKTREE_NOT_AVAILABLE);
+  const chosen = await resolveViewRoot(view.entry.dir, requested);
+  return { root: chosen.root, keySuffix: prefix + chosen.keySuffix, project: view };
 }

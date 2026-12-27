@@ -1772,7 +1772,8 @@ button.archive-restore {
 /* Two rows (104): the Worktree select alone, then the list's toolbar (comparison, counts, options). */
 .changes-panel__head { flex: none; flex-direction: column; align-items: stretch; gap: var(--space-1); min-width: 0; }
 .changes-panel__head:empty { display: none; }
-.changes-panel__head > .worktree-select { min-height: 0; padding: 0; border: 0; background: none; }
+.changes-panel__head .worktree-select { min-height: 0; padding: 0; border: 0; background: none; }
+.changes-panel__head .tasks-named { padding: 0; }
 /* One label column, so the Worktree and Compare selects share a left edge. */
 .changes-panel__head .worktree-select__label { width: 9ch; }
 .changes-toolbar { position: relative; display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-h-sm); }
@@ -2209,6 +2210,74 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   margin: 0;
   font: var(--text-caption);
 }
+/* Two tasks in one checkout (109): normal text colour, the icon marks it. */
+.tasks-actions__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0;
+  font: var(--text-caption);
+}
+.tasks-actions__warning svg {
+  flex: none;
+}
+/* Why seh is not used (109): the line and, after a clone, its button. */
+.tasks-plain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+.tasks-panel__state .tasks-plain {
+  align-items: center;
+}
+.tasks-plain p {
+  margin: 0;
+}
+/* Changes to build (107): direct children of the task view, so a short pane takes from the list first. */
+.tasks-changes__heading,
+.tasks-changes__log {
+  flex: none;
+  margin: 0;
+  padding-inline: var(--space-2);
+}
+.tasks-changes__heading {
+  font: var(--text-caption);
+  font-weight: var(--weight-strong);
+}
+.tasks-changes {
+  flex: 0 1 auto;
+  margin: 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font: var(--text-caption);
+  max-height: 8lh;
+}
+.tasks-changes__log {
+  padding-block-end: var(--space-1);
+}
+.tasks-changes__log .link-button {
+  padding-inline: 0;
+}
+.tasks-doc:has(.tasks-changes) {
+  overflow-y: auto;
+}
+.tasks-doc:has(.tasks-changes) > .tasks-doc__views,
+.tasks-doc:has(.tasks-changes) > .tasks-tracker {
+  min-height: 160px;
+}
+.tasks-seh-version {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1);
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
 .tasks-doc__views {
   display: flex;
   flex-direction: column;
@@ -2248,6 +2317,13 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 .tasks-tracker__line {
   overflow-wrap: anywhere;
 }
+/* Covered projects of a consent (114): every name can be read. */
+.tasks-consent { flex: none; }
+/* In a seh directory the question, the server, the names and the command each take a line. */
+.tasks-consent--seh .banner__body > p,
+.tasks-consent--seh .tasks-covered { flex-basis: 100%; overflow-wrap: anywhere; }
+.tasks-covered { max-height: 6lh; overflow-y: auto; font: var(--text-caption); overflow-wrap: anywhere; }
+.tasks-covered.menu__hint { max-width: 280px; }
 .tasks-tracker__doc {
   display: flex;
   flex-direction: column;
@@ -2274,3 +2350,87 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   margin: 0;
   padding: 0 var(--space-2) var(--space-1);
 }
+
+/* The Tasks list of a seh directory (111): the project select, and one banner for the project's problems. */
+.tasks-column {
+  container-type: inline-size;
+  overflow-y: auto;
+}
+.tasks-project {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2) 0;
+}
+.tasks-project__label {
+  flex: 0 0 auto;
+  font: var(--text-caption);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.tasks-project .select { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; }
+.tasks-project .select__trigger { width: 100%; min-width: 0; min-height: var(--control-h-sm); padding: 0 var(--control-pad-sm); font: var(--text-caption); gap: var(--space-1); }
+.tasks-project .select__chevron { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.tasks-project .select__value--detail { display: flex; }
+/* The name is cut first; the count takes at most half of the line. */
+.select__name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.select__detail { flex: 0 0 auto; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
+.list-item--wrap { white-space: normal; overflow-wrap: anywhere; padding-block: var(--space-1); }
+@container (max-width: 239px) {
+  .tasks-project { flex-direction: column; align-items: stretch; gap: var(--space-1); }
+}
+.tasks-column > .tasks-toolbar,
+.tasks-column > .banner,
+.tasks-column > .tasks-seh-version { flex: none; }
+/* At least four rows; below that the column scrolls. */
+.tasks-column > .tasks-list { min-height: calc(4 * var(--control-h-sm)); }
+.tasks-problems__lines { max-height: 6lh; overflow-y: auto; font: var(--text-caption); overflow-wrap: anywhere; }
+.tasks-problems__lines p { margin: 0; }
+/* One line sits beside Retry, as before, and is capped like several. */
+.tasks-problems--one .tasks-problems__lines { display: inline-block; max-width: 100%; vertical-align: middle; font: inherit; }
+/* A seh directory (112): the menu of new sessions under its reason, and the notice about another project. */
+.tasks-elsewhere {
+  align-self: flex-start;
+  gap: var(--space-1);
+}
+.tasks-named {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-2) 0;
+  font: var(--text-caption);
+}
+.tasks-named p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The selects of a seh view (113): the seh project first; one line when the pane is wide enough, else stacked with one
+   label column. Resizing moves them without mounting either anew. */
+.seh-head { container-type: inline-size; min-width: 0; }
+/* The header line of Files or Worktrees, with the selects and the notice under each other. */
+.seh-head.seh-head--bar { flex: none; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+.seh-head__row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.seh-head__row--end { align-items: flex-end; }
+.seh-head .tasks-named { padding: var(--space-1) 0 0; }
+.seh-head__selects { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.seh-head .worktree-select { min-height: var(--control-h-sm); min-width: 0; padding: 0; border: 0; background: none; }
+.seh-head .worktree-select__label { width: 11ch; }
+@container (min-width: 560px) {
+  .seh-head__selects { flex-direction: row; align-items: flex-start; }
+  .seh-head__selects > * { flex: 1 1 0; }
+}
+.seh-git { margin: 0; padding: var(--space-1) var(--space-3); color: var(--color-muted); font: var(--text-caption); }
+.list-section__head { padding: var(--space-1) var(--control-pad-sm); color: var(--color-muted); font: var(--text-caption); }
+.list-item--inert { color: var(--color-muted); }
+/* The project select's number: the name is cut first, as in Tasks. */
+.worktree-select .select__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.worktree-select .select__value--detail { display: flex; }
+.seh-head .tasks-named p, .changes-panel__head .tasks-named p { min-width: 0; overflow-wrap: anywhere; }
+.tasks-named > button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* In Changes one label column for both selects and the Compare toolbar (the header sets 9ch without a project). */
+.changes-panel__head:has(.seh-head) .worktree-select__label { width: 11ch; }

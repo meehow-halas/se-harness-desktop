@@ -3,7 +3,8 @@ import { EMPTY_WORKTREES, type WorktreesSnapshotDto } from '../../shared/worktre
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope } from '../shells/ipc';
 import type { ShellScope } from '../shells/shellService';
-import { readWorktrees } from './gitWorktrees';
+import { readProjectWorktrees, readWorktrees } from './gitWorktrees';
+import { viewProject } from './viewProject';
 
 export interface WorktreesIpcDeps {
   // The scope's working directory (the same rule as Files and Changes). null: the scope has no directory.
@@ -17,6 +18,7 @@ export function registerWorktreesIpc(ipc: IpcHandleTarget, deps: WorktreesIpcDep
     const scope: ShellScopeDto = parseShellScope(scopeValue);
     const root = deps.rootFor(scope);
     if (root === null) return Promise.resolve({ ...EMPTY_WORKTREES, state: 'no-repo' });
+    if (scope.project !== undefined) return viewProject(root, scope.project).then(readProjectWorktrees);
     return readWorktrees(root);
   });
 }

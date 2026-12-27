@@ -16,6 +16,8 @@ const task = (key: string, title: string | null, status: SehStatusDto, over: Par
   needsDesign: false,
   unmetDepends: [],
   unreadDepends: [],
+  changes: [],
+  logUnread: null,
   trackerDepends: [],
   ...over,
 });
@@ -30,6 +32,7 @@ const snapshot = (tasks: SehTaskDto[], configError: string | null = null): Extra
   configError,
   folderErrors: [],
   tracker: null,
+  sehSkew: null,
   unreadable: false,
 });
 const chips = (of: SehTaskDto): readonly string[] | undefined => paletteTaskItems(snapshot([of]))[0]?.chips;
@@ -74,5 +77,12 @@ describe('palette task rows (102)', () => {
     ];
     expect(filterPalette(items, 'settings').map((s) => s.group)).toEqual(['Actions', 'Tasks', 'Archived sessions']);
     expect(filterPalette(items, '').map((s) => s.group)).toEqual(['Actions']);
+  });
+});
+
+describe('the mark of an open change (107)', () => {
+  it('follows the status, before where the task is from', () => {
+    const of = task('1', 'One', step(2, 'built'), { changes: ['x'], worktree: { branch: '1' } });
+    expect(chips(of)).toEqual(['built', 'changed', 'worktree']);
   });
 });

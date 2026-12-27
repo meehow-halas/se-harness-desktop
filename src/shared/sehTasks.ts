@@ -38,7 +38,8 @@ export interface SehTaskDto {
   status: SehStatusDto;
   archived: boolean;
   // The task's own seh worktree, when its files come from there.
-  worktree: { branch: string } | null;
+  // `dir`: the project inside it, `checkout`: its top directory; both only without seh (109).
+  worktree: { branch: string; dir?: string; checkout?: string } | null;
   // The bound tracker item. `url` is null when the config gives none.
   tracker: SehTaskTrackerDto | null;
   // Opened by its tracker key, with no local file (101).
@@ -53,6 +54,16 @@ export interface SehTaskDto {
   unreadDepends: string[];
   // Those whose status is the tracker's: they are read beside the task (101).
   trackerDepends: string[];
+  // In a seh directory (114): those whose status is the tracker's of another project, and of them those that are not
+  // checked because reading from its address is not allowed.
+  crossDepends?: { project: string; key: string }[];
+  blockedDepends?: { name: string; project: string; tracker: SehTrackerName }[];
+  // Done ones whose pull request may not be merged, by a local sign (112); only in a seh directory.
+  unmergedDepends?: string[];
+  // The texts of the open changes of a built task (107); empty: none. The actions, the mark and the list come from it.
+  changes: string[];
+  // Set when the log of such a task was not read, so a change may be open (107).
+  logUnread: 'file' | 'tracker' | null;
 }
 
 // What the tracker's item holds (101). A part is null when it was not read.
@@ -96,9 +107,62 @@ export interface SehTrackerDto {
   scripts: string;
   // The source of the key form.
   keyPattern: string;
+  // A seh directory (114): the host of the tracker address (with the organisation for Azure DevOps), and the registry
+  // names of the projects the consent covers, absent with one registered project.
+  seh?: { server: string; covered?: string[] };
 }
 
 export type SehOpenKeyResult = { ok: true; taskKey: string } | { ok: false; failure: SehTrackerFailure };
+
+// What the selector says of a project (111): its tasks of the step closest to done, under the project's status name.
+export interface SehCountDto {
+  n: number;
+  status: string;
+}
+
+// The seh directory a view is in, and the project whose tasks the snapshot holds (111).
+export interface SehViewDto {
+  // The seh directory.
+  dir: string;
+  // The registry's projects in registry order.
+  projects: { name: string; count: SehCountDto | null }[];
+  // The shown project; null with an empty or unusable registry.
+  project: string | null;
+  // Its task directory, from the seh directory.
+  taskDir: string;
+  // Its repository (112): absolute, and from the seh directory.
+  projectDir: string;
+  projectPath: string;
+  // With `artifacts`: `.seh/` and the project's file are there and the shared file is not (112).
+  sharedMissing?: boolean;
+  registry: { kind: 'empty' | 'invalid'; reason: string; setup: string | null } | null;
+  // What is wrong with the config of the shown project; files from the seh directory.
+  configErrors: { file: string; reason: string }[];
+  // Every registered directory that cannot be used, from the seh directory.
+  directoryErrors: { path: string; why: 'missing' | 'not-repo' }[];
+}
+
+// Where a view of a seh directory lies (113), for Changes, Files and Worktrees.
+export interface SehPlaceDto {
+  // The view's directory belongs to the repository of the seh directory.
+  ownRepo: boolean;
+  // By project name: whether Files shows the view's own directory for it, not the project's directory.
+  filesOwn: Record<string, boolean>;
+  // By project name: the project's directory with links resolved (Files does not follow links).
+  dirs: Record<string, string>;
+}
+
+// The ui_state record of a view's chosen seh project (111); `scopeKey` is `<kind>:<id>`.
+export function sehProjectKey(scopeKey: string): string {
+  return `seh.project.${scopeKey}`;
+}
+
+// A project without seh (109): the actions insert a plain prompt. `not-installed`: a config and no `.seh/`;
+// `not-set-up`: `.seh/` and no config; `absent`: neither. `setup`: the setup command, when its prefix is known.
+export interface SehPlain {
+  reason: 'not-installed' | 'not-set-up' | 'absent';
+  setup: string | null;
+}
 
 export type SehSnapshotDto =
   | { state: 'none' }
@@ -117,8 +181,14 @@ export type SehSnapshotDto =
       folderErrors: { path: string; reason: string }[];
       // null without a configured tracker (101).
       tracker: SehTrackerDto | null;
+      // The project's seh may not behave as the app shows (107): a newer major version, or `null` for an unknown one.
+      sehSkew: { version: string | null } | null;
       // True when no active task folder could be read.
       unreadable: boolean;
+      // Set only when seh is not present (109).
+      plain?: SehPlain;
+      // Set only in a seh directory (111).
+      seh?: SehViewDto;
     };
 
 export interface SehTasksChangedEvent {
@@ -133,13 +203,30 @@ export interface SehTaskSessionDto {
   workspaceId: string;
   workspaceName: string;
   projectId: string;
+  // Without seh (109): the checkout the session's directory belongs to, and its place in the sidebar.
+  checkout?: string;
+  rank?: number;
 }
 
 // What the task actions need beside the files (100).
 export interface SehTaskContextDto {
   sessions: SehTaskSessionDto[];
   // Project view: its workspaces that belong to the same seh project. Workspace view: the workspace. Session view: none.
-  workspaces: { id: string; name: string }[];
+  // `checkout`, without seh only (109): where a new session would work.
+  // `projectId`: in a session view of a seh directory (112), the sidebar project of the workspace.
+  workspaces: { id: string; name: string; checkout?: string; projectId?: string }[];
+  // Session view without seh: the checkout of the session that gets the prompt.
+  own?: string;
+  // Session view in a seh directory (112): the session was not started in it, and the task it last named.
+  // `confinedTo` (114): set when the harness works in a repository from which the seh scripts answer for one project
+  // only, or for none (null); absent: for every project.
+  seh?: { elsewhere: boolean; named: { project: string; key: string } | null; confinedTo?: string | null };
+}
+
+// A prompt of a session named keys that several projects of its seh directory hold (112).
+export interface SehAmbiguousEvent {
+  sessionName: string;
+  keys: { key: string; projects: string[] }[];
 }
 
 export interface SehTasksApi {
@@ -150,7 +237,17 @@ export interface SehTasksApi {
   readDoc(scope: ShellScopeDto, absolutePath: string): Promise<FilePreviewDto>;
   watch(scope: ShellScopeDto): Promise<void>;
   unwatch(scope: ShellScopeDto): Promise<void>;
+  // The seh project shown by a view in a seh directory (111).
+  chooseProject(scope: ShellScopeDto, name: string): Promise<void>;
+  // The Tasks tab is open: the counts of all projects follow the files.
+  watchCounts(scope: ShellScopeDto): Promise<void>;
+  unwatchCounts(scope: ShellScopeDto): Promise<void>;
+  // The session on screen: a new session in the same seh directory starts with its project.
+  viewing(sessionId: string | null): Promise<void>;
+  // null: the view belongs to no seh directory.
+  place(scope: ShellScopeDto): Promise<SehPlaceDto | null>;
   onChanged(listener: (event: SehTasksChangedEvent) => void): () => void;
+  onAmbiguous(listener: (event: SehAmbiguousEvent) => void): () => void;
   // Tracker reads (101). The panel opened or "Refresh tasks": what needs the tracker is read in the background.
   trackerRefresh(scope: ShellScopeDto): Promise<void>;
   // The panel closed: calls not started are dropped.

@@ -4,6 +4,7 @@ import { ChangesPanel } from '../changes/ChangesPanel';
 import type { ShellScopeDto } from '../../shared/api';
 import type { NoteRef } from '../../shared/reviewNotes';
 import type { ReviewNotesApi } from './useReviewNotes';
+import type { SehPick } from '../seh/sehPick';
 
 export interface SessionChangesPaneProps {
   notes: ReviewNotesApi;
@@ -17,13 +18,15 @@ export interface SessionChangesPaneProps {
   inputStatus: string | undefined;
   onInsertText(text: string): void;
   onOpenArtifact?(ref: NoteRef): void;
+  seh?: SehPick;
 }
 
 export function SessionChangesPane(props: SessionChangesPaneProps) {
-  const { notes, scope, worktree, onWorktreeChange, vanishedNotice, onWorktreeVanished, name, onReveal, inputStatus, onInsertText, onOpenArtifact } = props;
+  const { notes, scope, worktree, onWorktreeChange, vanishedNotice, onWorktreeVanished, name, onReveal, inputStatus, onInsertText, onOpenArtifact, seh } = props;
   return (
     <ChangesPanel
       scope={scope}
+      seh={seh}
       worktree={worktree}
       onWorktreeChange={onWorktreeChange}
       vanishedNotice={vanishedNotice}

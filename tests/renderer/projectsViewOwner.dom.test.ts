@@ -33,6 +33,7 @@ const splitLayout = { mode: 'split', modeOwn: true, kind: 'changes', shellWidthP
 
 let root: Root | null = null;
 let container: HTMLDivElement;
+let ambiguous: ((event: unknown) => void) | null = null;
 let rangeBoxOriginal: typeof Range.prototype.getBoundingClientRect;
 
 function stubSeh(): unknown {
@@ -73,6 +74,12 @@ function stubSeh(): unknown {
         throw new Error(`no such file: ${rel}`);
       },
       list: async () => [],
+    },
+  };
+  handlers.tasks = {
+    onAmbiguous: (listener: (event: unknown) => void) => {
+      ambiguous = listener;
+      return () => (ambiguous = null);
     },
   };
   return new Proxy({}, {
@@ -252,5 +259,18 @@ describe('ProjectsView owns the review notes above the side pane (060)', () => {
       window.removeEventListener('seh:review-footer-expanded', onExpanded);
     }
     expect(expanded).toEqual([true]);
+  });
+});
+
+describe('a task key that several seh projects hold (112)', () => {
+  it('is said in a message that stays and takes no focus', async () => {
+    root = createRoot(container);
+    act(() => root?.render(createElement(ToastProvider, null, createElement(ProjectsView))));
+    await settle();
+    const focused = document.activeElement;
+    await act(async () => ambiguous?.({ sessionName: 'Claude 1', keys: [{ key: '001-login', projects: ['app', 'web'] }] }));
+    await settle();
+    expect(document.body.textContent).toContain('001-login is in app and web. Session "Claude 1" was not linked to it. Write app/001-login or web/001-login.');
+    expect(document.activeElement).toBe(focused);
   });
 });

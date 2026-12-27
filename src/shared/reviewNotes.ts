@@ -76,6 +76,9 @@ export interface ReviewNote {
   // The worktree the note was made in (its path); null is the session's own folder. Absent in notes stored before 061
   // means null. The references are checked and opened in that worktree only.
   worktree?: string | null;
+  // The seh project it was made in (113): shown only while that project is. Absent outside a seh directory and for
+  // artifact notes, which every project shows.
+  project?: string;
 }
 
 // A note made in a worktree other than the session's folder, where the agent works (061): its reference is shown and
@@ -390,12 +393,13 @@ export function parseStoredNotes(value: unknown): ReviewNote[] {
   const notes: ReviewNote[] = [];
   for (const item of value) {
     if (!isRecord(item)) continue;
-    const { id, text, refs, worktree } = item;
+    const { id, text, refs, worktree, project } = item;
     if (typeof id !== 'string' || typeof text !== 'string' || !Array.isArray(refs)) continue;
     const parsedRefs = refs.map(parseRef).filter(isNoteRef);
     if (parsedRefs.length === 0 || parsedRefs.length !== refs.length) continue;
     const note: ReviewNote = { id, text, refs: parsedRefs };
     if (typeof worktree === 'string' || worktree === null) note.worktree = worktree;
+    if (typeof project === 'string') note.project = project;
     notes.push(note);
   }
   return notes;
@@ -471,4 +475,18 @@ export function fileNoteCount(notes: ReviewNote[], absolutePath: string): { coun
     if (refs.some((ref) => ref.codeChanged)) codeChanged = true;
   }
   return { count, codeChanged };
+}
+
+// The seh project whose directory holds the file (the deepest one); null: it lies in none.
+export function projectOfPath(absolutePath: string, dirs: Record<string, string>): string | null {
+  let best: { name: string; length: number } | null = null;
+  for (const [name, dir] of Object.entries(dirs)) {
+    if (absolutePath.startsWith(`${dir}/`) && (best === null || dir.length > best.length)) best = { name, length: dir.length };
+  }
+  return best?.name ?? null;
+}
+
+// Whether a view of `project` shows the note (113). `null`: the view has no seh project and shows every note.
+export function noteInProject(note: ReviewNote, project: string | null): boolean {
+  return project === null || note.project === undefined || note.project === project || note.refs.every(isArtifactRef);
 }

@@ -14,7 +14,8 @@ import { useChangeMarks } from './useChangeMarks';
 import type { SourceState } from './filesStale';
 import { terminalDirectoryOf } from './terminalTarget';
 import { viewScopeKey } from '../worktrees/viewKey';
-import { ForeignWorktreeBar, WorktreeSelect } from '../worktrees/WorktreeSelect';
+import { ForeignWorktreeBar, WorktreeSelect, type ViewPlace } from '../worktrees/WorktreeSelect';
+import { ProjectSelect, SehNamedNotice, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
 import type { WorktreeEntryDto } from '../../shared/worktrees';
 import { filesViewState, setFilesFolders, setFilesPreview } from '../worktrees/viewState';
 import {
@@ -39,6 +40,16 @@ function reasonOf(err: unknown): string {
 // harness); 'scope' (workspace, project) has none of those.
 // One instance per view key (062): a new scope is a new mount, so no state of the previous scope is ever shown or saved.
 export function FilesPanel(props: Parameters<typeof FilesPanelBody>[0]) {
+  // Before the registry is read it is not known which directory the tree shows (113).
+  if (props.seh?.state === 'loading') {
+    return (
+      <div className="files-panel" data-seh-view={`${props.scope.kind}:${props.scope.id}`}>
+        <div className="files-panel__skeleton" role="status" aria-label={STRINGS.files.loading}>
+          <span /> <span /> <span />
+        </div>
+      </div>
+    );
+  }
   return <FilesPanelBody key={viewScopeKey(props.scope, props.worktree ?? null)} {...props} />;
 }
 
@@ -58,6 +69,7 @@ function FilesPanelBody({
   onWorktreeChange,
   vanishedNotice = false,
   onWorktreeVanished,
+  seh = null,
 }: {
   scope: ShellScopeDto;
   // The chosen worktree's path (061); null is the scope's own root. The pane is remounted when it changes.
@@ -83,7 +95,15 @@ function FilesPanelBody({
   notes?: ReviewNotesApi;
   inputStatus?: string;
   onInsertText?(text: string): void;
+  // A view in a seh directory (113). `scope` names the project only when the tree shows that project's files.
+  seh?: SehPick;
 }) {
+  const pick = seh?.state === 'ready' ? seh : null;
+  const view = `${scope.kind}:${scope.id}`;
+  // The worktrees and the marks are those of the shown project, whatever the tree shows.
+  const asked: ShellScopeDto = pick === null ? scope : { kind: scope.kind, id: scope.id, project: pick.project };
+  const [viewPlace, setViewPlace] = useState<ViewPlace | undefined>(undefined);
+  const [said, setSaid] = useState('');
   const key = viewScopeKey(scope, worktree);
   const [dirs, setDirs] = useState<Record<string, DirState | undefined>>({});
   const remembered = filesViewState(key);
@@ -111,7 +131,7 @@ function FilesPanelBody({
   const menu = useMenu();
   const session = mode === 'session';
   // The change marks of the tree (106). The tree never waits for them.
-  const changes = useChangeMarks(scope, worktree, session);
+  const changes = useChangeMarks(asked, worktree, session, seh?.state !== 'registry');
   // The session's review notes in Files (059): the shared bar, insertion through the harness with the same gate as Changes.
   const fileNotes = useFileNotes({
     session,
@@ -210,6 +230,19 @@ function FilesPanelBody({
   const rows = flattenRows(dirs, expanded);
   const entryRows = rows.filter((r): r is Extract<TreeRow, { type: 'entry' }> => r.type === 'entry');
   const rootState = dirs[''];
+  // A project switch is announced once the tree is read, or with why it could not be (113).
+  useEffect(() => {
+    if (rootState === undefined || rootState.kind === 'loading') return;
+    const switched = takeShownAnnouncement(view);
+    if (switched === null) return;
+    setSaid(
+      rootState.kind !== 'error'
+        ? switched
+        : rootState.reason.startsWith(FOLDER_NOT_FOUND_PREFIX)
+          ? STRINGS.files.notFound(rootState.reason.slice(FOLDER_NOT_FOUND_PREFIX.length))
+          : STRINGS.files.cantRead(rootState.reason),
+    );
+  }, [pick?.project, rootState, view]);
 
   function expand(path: string) {
     setExpanded((set) => new Set(set).add(path));
@@ -456,8 +489,10 @@ function FilesPanelBody({
       onOpenArtifact?.(ref);
       return;
     }
+    // A seh note names its file from the session's directory (113): the tree reads it from its own root.
+    const rooted = pick === null ? ref.path : await window.seh.files.relativeTo(scope, ref.absolutePath, worktree).catch(() => null);
     // A path outside the session folder is absolute: POSIX, Windows drive or UNC form.
-    if (/^([a-zA-Z]:[\\/]|[\\/])/.test(ref.path)) {
+    if (rooted === null || /^([a-zA-Z]:[\\/]|[\\/])/.test(rooted)) {
       fileNotes.setBarWarning({ text: STRINGS.review.jumpOutside, tone: 'warning' });
       return;
     }
@@ -465,15 +500,15 @@ function FilesPanelBody({
     fileNotes.jumpTokenRef.current += 1;
     const token = fileNotes.jumpTokenRef.current;
     try {
-      await window.seh.files.readPreview(scope, ref.path, worktree);
+      await window.seh.files.readPreview(scope, rooted, worktree);
     } catch {
       if (token === fileNotes.jumpTokenRef.current) fileNotes.setBarWarning({ text: STRINGS.review.fileNotFound, tone: 'warning' });
       return;
     }
     if (token !== fileNotes.jumpTokenRef.current) return;
     fileNotes.setBarWarning(null);
-    const name = ref.path.slice(ref.path.lastIndexOf('/') + 1);
-    choosePreview({ name, path: ref.path, absolutePath: ref.absolutePath, kind: 'file', ignored: false });
+    const name = rooted.slice(rooted.lastIndexOf('/') + 1);
+    choosePreview({ name, path: rooted, absolutePath: ref.absolutePath, kind: 'file', ignored: false });
     fileNotes.setJump({ ref, token });
   }
 
@@ -499,22 +534,49 @@ function FilesPanelBody({
     </Button>
   );
 
+  const select = (
+    <WorktreeSelect
+      scope={asked}
+      value={worktree}
+      onChange={(path) => onWorktreeChange?.(path)}
+      onResolved={(entry, place) => {
+        setViewEntry(entry);
+        setViewPlace(place);
+      }}
+      vanishedNotice={vanishedNotice}
+      onVanished={() => onWorktreeVanished?.()}
+      {...(pick === null ? { trailing: refreshButton } : { files: { own: pick.filesOwn } })}
+    />
+  );
+  const foreign =
+    worktree !== null && viewPlace?.other !== false ? (
+      <ForeignWorktreeBar branch={viewEntry?.branch ?? worktree} toProject={viewPlace?.toProject ?? null} onBack={() => onWorktreeChange?.(null)} />
+    ) : null;
+
   return (
-    <div className="files-panel" ref={panelRef}>
-      {session ? (
+    <div className="files-panel" ref={panelRef} data-seh-view={view}>
+      {pick !== null ? (
         <>
-          <WorktreeSelect
-            scope={scope}
-            value={worktree}
-            onChange={(path) => onWorktreeChange?.(path)}
-            onResolved={setViewEntry}
-            vanishedNotice={vanishedNotice}
-            onVanished={() => onWorktreeVanished?.()}
-            trailing={refreshButton}
-          />
-          {worktree !== null ? (
-            <ForeignWorktreeBar branch={viewEntry?.branch ?? worktree} onBack={() => onWorktreeChange?.(null)} />
-          ) : null}
+          <div className="files-panel__head seh-head seh-head--bar">
+            {/* Refresh stays at the right end of the last line of selects. */}
+            <div className="seh-head__row seh-head__row--end">
+              <div className="seh-head__selects">
+                <ProjectSelect view={view} pick={pick} />
+                {session ? select : null}
+              </div>
+              {refreshButton}
+            </div>
+            <SehNamedNotice pick={seh} />
+            <span role="status" aria-live="polite" className="visually-hidden">
+              {said}
+            </span>
+          </div>
+          {session ? foreign : null}
+        </>
+      ) : session && seh === null ? (
+        <>
+          {select}
+          {foreign}
         </>
       ) : (
         <div className="files-panel__head">{refreshButton}</div>
