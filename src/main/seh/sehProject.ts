@@ -61,17 +61,31 @@ async function hasSpec(directory: string): Promise<boolean> {
   }
 }
 
+// A file of a `docs/backlog/` folder that is listed (115).
+export function isItemName(name: string): boolean {
+  return name.endsWith('.md') && name.length > '.md'.length && name !== 'README.md';
+}
+
+async function hasItem(directory: string): Promise<boolean> {
+  try {
+    const entries = await readdir(path.join(directory, 'docs', 'backlog'), { withFileTypes: true });
+    return entries.some((e) => e.isFile() && isItemName(e.name));
+  } catch {
+    return false;
+  }
+}
+
 export interface SehLocation {
   // The view's directory, resolved.
   dir: string;
   // The directories searched for the config, the view's directory first, up to the git repository root.
   chain: string[];
-  // The directory that holds the config, or with none the specs (109); null when there are no tasks.
+  // The directory that holds the config, or with none the specs (109), or with none the parked items (115); else null.
   root: string | null;
 }
 
-// The nearest config from `directory` up to its git repository root, else the nearest directory with a spec (109);
-// outside git only the directory itself counts.
+// The nearest config from `directory` up to its git repository root, else the nearest directory with a spec (109), else
+// with a parked item (115); outside git only the directory itself counts.
 export async function locateSeh(directory: string): Promise<SehLocation> {
   let dir: string;
   try {
@@ -95,6 +109,9 @@ export async function locateSeh(directory: string): Promise<SehLocation> {
   }
   for (const at of searched) {
     if (await hasSpec(at)) return { dir, chain: searched, root: at };
+  }
+  for (const at of searched) {
+    if (await hasItem(at)) return { dir, chain: searched, root: at };
   }
   return { dir, chain: searched, root: null };
 }

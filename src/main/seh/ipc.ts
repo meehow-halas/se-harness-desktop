@@ -7,7 +7,8 @@ import { readPreview } from '../files/preview';
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope, shellKey } from '../shells/ipc';
 import type { ShellScope } from '../shells/shellService';
-import { DOC_PATH, isPlain, locateSeh, readSehRepo, readSehSnapshot } from './sehProject';
+import { backlogFolder, sehBacklogBases, withItems } from './sehBacklog';
+import { DOC_PATH, isItemName, isPlain, locateSeh, readSehRepo, readSehSnapshot } from './sehProject';
 import { SehChoices } from './sehChoice';
 import { confinedTo, locatePlace, readRegistry } from './sehRegistry';
 import { readProjectCount, readSehViewSnapshot } from './sehView';
@@ -53,12 +54,13 @@ function memoryChoices(): SehChoices {
 }
 
 // The seh Tasks pane (099): read-only. A document is read only from a task folder of the scope's seh project or of one
-// of its task worktrees.
+// of its task worktrees, or from a backlog folder of the project (115).
 export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps): void {
   const choices = deps.choices ?? memoryChoices();
   const watches: SehWatches = new SehWatches(
-    (scopeKey) => {
-      void deps.tracker?.configChanged(scopeKey).catch(() => undefined);
+    (scopeKey, itemsOnly) => {
+      // A change of parked items alone reads no tracker and no other project (115).
+      if (!itemsOnly) void deps.tracker?.configChanged(scopeKey).catch(() => undefined);
       deps.send({ scopeKey });
     },
     (scopeKey, sehDir, names, own) => choices.resolve(scopeKey, sehDir, names, own),
@@ -74,9 +76,7 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     const { directory } = directoryOf(scopeValue);
     return directory !== null && ((await locatePlace(directory)).sehDir !== null || (await locateSeh(directory)).root !== null);
   });
-  ipc.handle(IPC.sehTasksList, async (_e, scopeValue: unknown): Promise<SehSnapshotDto> => {
-    const { key, directory } = directoryOf(scopeValue);
-    if (directory === null) return { state: 'none' };
+  async function snapshotOf(key: string, directory: string): Promise<SehSnapshotDto> {
     const { sehDir, project } = await locatePlace(directory);
     // A seh directory has its own reading (111): one registered project.
     if (sehDir !== null) {
@@ -85,6 +85,12 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
       return readSehViewSnapshot(directory, sehDir, { project: (names) => choices.resolve(key, sehDir, names, project?.name ?? null), ...(count ? { count } : {}) });
     }
     return deps.tracker ? deps.tracker.snapshot(directory) : readSehSnapshot(directory);
+  }
+  ipc.handle(IPC.sehTasksList, async (_e, scopeValue: unknown): Promise<SehSnapshotDto> => {
+    const { key, directory } = directoryOf(scopeValue);
+    if (directory === null) return { state: 'none' };
+    // The parked items are read for a view only (115), not for a prompt or a count.
+    return withItems(await snapshotOf(key, directory), directory);
   });
   // Where the view lies in its seh directory (113); no task is read.
   ipc.handle(IPC.sehTasksPlace, async (_e, scopeValue: unknown): Promise<SehPlaceDto | null> => {
@@ -200,6 +206,14 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     }
     // In a seh directory: the task folders of the registered projects and their task worktrees (111).
     const owners = sehDir === null ? [{ taskDir: root as string, dir: root as string }] : (await readRegistry(sehDir)).entries;
+    // A parked item (115): directly in a backlog folder of the project, or of the seh directory.
+    const name = path.basename(file);
+    if (isItemName(name)) {
+      for (const base of sehDir === null ? [root as string] : sehBacklogBases(sehDir, owners)) {
+        const folder = await realpath(backlogFolder(base)).catch(() => null);
+        if (folder === path.dirname(file)) return readPreview(folder, name);
+      }
+    }
     const roots = (await Promise.all(owners.map(async (o) => [o.taskDir, ...(await readSehRepo(o.dir)).worktrees.map((w) => w.root)]))).flat();
     for (const base of roots) {
       const relative = relativeUnder(base, file);

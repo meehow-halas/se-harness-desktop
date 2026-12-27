@@ -31,6 +31,22 @@ export type SehStatusDto =
   | { kind: 'tracker'; reading: boolean }
   | { kind: 'unreadable' };
 
+// A parked file of a `docs/backlog/` folder (115). It is not a task.
+export interface SehItemDto {
+  fileName: string;
+  // Relative to the view's directory when under it, else absolute.
+  path: string;
+  absolutePath: string;
+  title: string;
+  // '' without one.
+  type: string;
+  // The `date` as written; null without a valid one.
+  date: string | null;
+  tags: string[];
+  // In a seh directory: from its own backlog, listed with every project.
+  shared: boolean;
+}
+
 export interface SehTaskDto {
   key: string;
   // null: no readable local title.
@@ -176,6 +192,8 @@ export type SehSnapshotDto =
       groups: string[];
       // Active and archived tasks, newest key first.
       tasks: SehTaskDto[];
+      // The parked items (115), newest first; absent without any.
+      items?: SehItemDto[];
       configError: string | null;
       // Task folders that exist but cannot be read.
       folderErrors: { path: string; reason: string }[];

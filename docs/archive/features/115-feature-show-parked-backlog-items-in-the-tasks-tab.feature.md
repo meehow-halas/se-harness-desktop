@@ -1,7 +1,7 @@
 ---
 id: 115-feature-show-parked-backlog-items-in-the-tasks-tab
 title: Show parked backlog items in the Tasks tab
-status: todo
+status: done
 type: feature
 depends: [109-feature-task-actions-without-seh-skills, 111-feature-tasks-tab-for-the-projects-of-a-seh-directory]
 relates: [099-feature-tasks-tab-for-seh-projects, 110-feature-show-tasks-of-a-seh-directory-with-several-projects, 113-feature-changes-files-and-worktrees-for-the-chosen-seh-project, 116-feature-plan-a-parked-backlog-item-from-the-tasks-tab]

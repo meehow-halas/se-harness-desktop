@@ -1,8 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { FileEntryDto, ShellScopeDto } from '../../shared/api';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
 import { shellScopeKey } from '../../shared/shellScope';
-import type { SehDocKind, SehPlain, SehSnapshotDto, SehTaskDto, SehTaskSessionDto, SehTrackerFailure } from '../../shared/sehTasks';
+import type { SehDocKind, SehItemDto, SehPlain, SehSnapshotDto, SehTaskDto, SehTaskSessionDto, SehTrackerFailure } from '../../shared/sehTasks';
 import { FilePreviewer, type PreviewSource } from '../files/FilePreviewer';
 import { FilesSplit } from '../files/FilesSplit';
 import type { SourceState } from '../files/filesStale';
@@ -18,12 +18,12 @@ import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { TabPanelBox, Tabs } from '../ui/Tabs';
 import { TaskActions, type TaskRun } from './TaskActions';
-import { matches, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskGroup, taskRows, type TaskRow } from './tasksModel';
+import { BACKLOG_GROUP, itemChips, itemRowId, matches, matchesItem, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskGroup, taskRows, type TaskRow } from './tasksModel';
 import { canShowItem, failureLines, failureText, trackerPromptLine, type TrackerPart } from './trackerModel';
 import { FailureBanner, TrackerItemView, TrackerPartView } from './TrackerParts';
 import { PlainNotice, useKeptInPanel } from './PlainNotice';
 import { noPrompt } from './taskRules';
-import { setTasksViewState, tasksViewState, type TasksViewState } from './viewState';
+import { carrySharedItem, keepOwnSelection, selectionPatch, setTasksViewState, tasksViewState, type TasksViewState } from './viewState';
 import type { SehTaskContextState, SehTasksState } from './useSehTasks';
 
 interface Pending {
@@ -168,6 +168,10 @@ export function TasksPanel(props: PanelProps) {
   // A picked task that is gone is said in the body, also when it was the last one (102).
   const picked = useRef<{ scopeKey: string; taskKey: string } | null>(null);
   const scopeKey = shellScopeKey(props.scope);
+  // A selected item that goes away is said in the body, also when it was the last thing listed (115).
+  const heldItem = useRef<string | null>(null);
+  const hasItems = snapshot?.state === 'ok' && (snapshot.items?.length ?? 0) > 0;
+  if (hasItems) heldItem.current = scopeKey;
   if (props.reveal?.scopeKey === scopeKey) picked.current = props.reveal;
   else {
     const selected = tasksViewState(viewKeyOf(scopeKey, snapshot)).selected;
@@ -199,12 +203,14 @@ export function TasksPanel(props: PanelProps) {
   }
   // With a selector every state of a project is said in the list column.
   const selector = seh !== undefined && seh.projects.length > 1;
-  if (snapshot.unreadable && !selector) {
+  // Parked items are listed whatever the tasks give (115).
+  const itemsHere = hasItems || (heldItem.current === scopeKey && tasksViewState(viewKeyOf(scopeKey, snapshot)).item !== null);
+  if (snapshot.unreadable && !selector && !itemsHere) {
     const reason = problemLines(snapshot, null).map((line) => line.text).join(' ');
     return <State text={reason} note={seh === undefined ? null : sehLine(snapshot.sehSkew)} action={STRINGS.tasks.retry} onAction={() => void refresh()} alert />;
   }
   const problems = problemLines(snapshot, error).length > 0;
-  if (!selector && snapshot.tasks.length === 0 && !problems && picked.current?.scopeKey !== scopeKey) {
+  if (!selector && !itemsHere && snapshot.tasks.length === 0 && !problems && picked.current?.scopeKey !== scopeKey) {
     const plain = snapshot.plain === undefined ? null : <PlainNotice plain={snapshot.plain} seh={plainProject(seh)} />;
     return <State text={seh === undefined ? STRINGS.tasks.empty : STRINGS.tasks.sehEmptyProject(seh.taskDir)} plain={plain} note={sehLine(snapshot.sehSkew)} action={STRINGS.tasks.refreshShort} onAction={() => void refresh()} />;
   }
@@ -344,9 +350,10 @@ function TasksBody({
   const [view, setView] = useState<TasksViewState>(() => tasksViewState(viewKey));
   const patch = (next: Partial<TasksViewState>): void => {
     setTasksViewState(viewKey, next);
-    setView((prev) => ({ ...prev, ...next }));
+    setView((prev) => ({ ...prev, ...selectionPatch(next) }));
   };
-  const [focusId, setFocusId] = useState<string | null>(view.selected === null ? null : rowId(view.selected));
+  const selectedRow = (of: TasksViewState): string | null => (of.item !== null ? itemRowId(of.item) : of.selected === null ? null : rowId(of.selected));
+  const [focusId, setFocusId] = useState<string | null>(() => selectedRow(view));
   const [refreshing, setRefreshing] = useState(false);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -359,17 +366,34 @@ function TasksBody({
     const next = tasksViewState(viewKey);
     setViewFor(viewKey);
     setView(next);
-    setFocusId(next.selected === null ? null : rowId(next.selected));
+    setFocusId(selectedRow(next));
     setMenuKey(null);
   }
 
-  const rows = taskRows(snapshot, view.search, view.opened, view.closedInSearch);
+  const items = snapshot.items ?? [];
+  // Backlog starts open only where there are no tasks, and stays as it started while the tab is open (115, D1).
+  const backlogDefaults = useRef(new Map<string, boolean>());
+  if (items.length > 0 && !backlogDefaults.current.has(viewKey)) backlogDefaults.current.set(viewKey, snapshot.tasks.length === 0);
+  // The carried item's row, still to be scrolled to: the other project restores its own position (115, D13).
+  const carriedRow = useRef<string | null>(null);
+  // Before paint, so the other project's own selection is never shown in its place (115, D13).
+  useLayoutEffect(() => {
+    if (!carrySharedItem(key, viewKey, matchesItem)) return;
+    const next = tasksViewState(viewKey);
+    setView(next);
+    setFocusId(selectedRow(next));
+    carriedRow.current = selectedRow(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, viewKey]);
+  const rows = taskRows(snapshot, view.search, view.opened, view.closedInSearch, backlogDefaults.current.get(viewKey) ?? false);
   const focusable =
     rows.find((r) => r.id === focusId)?.id ??
-    rows.find((r) => r.type === 'task' && r.task.key === view.selected)?.id ??
+    rows.find((r) => r.id === selectedRow(view))?.id ??
     rows[0]?.id ??
     null;
 
+  // The selected item as it reads now; undefined once its file is gone.
+  const parkedItem = view.item === null ? null : items.find((i) => i.absolutePath === view.item?.absolutePath);
   const task = view.selected === null ? null : (snapshot.tasks.find((t) => t.key === view.selected) ?? null);
   const kind: SehDocKind = task === null ? 'spec' : shownView(view.view, task);
   const remote = snapshot.tracker;
@@ -453,10 +477,16 @@ function TasksBody({
     setFocusAsked((n) => n + 1);
   };
   const doc = task?.docs[kind] ?? null;
-  const entry: FileEntryDto | null =
-    doc !== null && doc.state === 'file' && doc.path !== null && doc.absolutePath !== null
-      ? { name: doc.path.slice(doc.path.lastIndexOf('/') + 1), path: doc.path, absolutePath: doc.absolutePath, kind: 'file', ignored: false }
+  const entryOf = (path: string, absolutePath: string): FileEntryDto => ({ name: path.slice(path.lastIndexOf('/') + 1), path, absolutePath, kind: 'file', ignored: false });
+  const entry: FileEntryDto | null = parkedItem
+    ? entryOf(parkedItem.path, parkedItem.absolutePath)
+    : doc !== null && doc.state === 'file' && doc.path !== null && doc.absolutePath !== null
+      ? entryOf(doc.path, doc.absolutePath)
       : null;
+  const gone = view.item !== null && parkedItem === undefined && !tasks.switching;
+  useEffect(() => {
+    if (gone) setAnnouncement(STRINGS.tasks.itemGone);
+  }, [gone]);
 
   // A change on disk can move the focused row to another group: focus stays on it.
   // Tracked from events: a removed row leaves focus on the body without any of them.
@@ -491,6 +521,14 @@ function TasksBody({
     // Restored when the view mounts and when another project's tasks are shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewFor, tasks.switching]);
+  // Declared after the restore above, so it has the last word.
+  useLayoutEffect(() => {
+    // Waits for the render that has the carried selection, then tries once.
+    if (carriedRow.current === null || tasks.switching || selectedRow(view) !== carriedRow.current) return;
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(carriedRow.current)}"]`);
+    carriedRow.current = null;
+    el?.scrollIntoView?.({ block: 'nearest' });
+  });
   const closeRowMenu = menu.close;
   useEffect(() => {
     closeRowMenu(false);
@@ -518,6 +556,7 @@ function TasksBody({
   const toShow = useRef<{ project: string; key: string } | null>(null);
   function showNamed(of: { project: string; key: string }): void {
     setTasksViewState(`${key}\0${of.project}`, { selected: of.key, search: '', closedInSearch: {} });
+    keepOwnSelection(key);
     toShow.current = of;
     chosen.current = of.project;
     setAnnouncement('');
@@ -534,13 +573,21 @@ function TasksBody({
     setFocusId(rowId(found.key));
   }, [seh?.project, tasks.switching, snapshot]);
 
+  function leaveTracker(): void {
+    setItemFor(null);
+    setPending(null);
+    setOpening((prev) => (prev?.pending ? prev : null));
+  }
+
   function select(next: SehTaskDto): void {
-    if (next.key !== view.selected) {
-      setItemFor(null);
-      setPending(null);
-      setOpening((prev) => (prev?.pending ? prev : null));
-    }
+    if (next.key !== view.selected) leaveTracker();
     patch({ selected: next.key });
+  }
+
+  function selectItem(next: SehItemDto, also: Partial<TasksViewState> = {}): void {
+    leaveTracker();
+    setAnnouncement('');
+    patch({ ...also, selected: null, item: next });
   }
 
   // A press that needs the tracker: without consent "Allow reading" takes the focus and continues it.
@@ -688,7 +735,7 @@ function TasksBody({
   async function loadSource(absolutePath: string): Promise<SourceState> {
     try {
       let preview;
-      if (docOfPath(absolutePath) !== null) preview = await window.seh.tasks.readDoc(scope, absolutePath);
+      if (docOfPath(absolutePath) !== null || items.some((i) => i.absolutePath === absolutePath)) preview = await window.seh.tasks.readDoc(scope, absolutePath);
       else {
         const rel = await window.seh.files.relativeTo(scope, absolutePath).catch(() => null);
         if (rel === null) return { kind: 'skip' };
@@ -700,9 +747,15 @@ function TasksBody({
     }
   }
 
+  // A note on a shared item carries no project, so every project shows it (115).
+  const shared = parkedItem?.shared === true;
+  const shownNotes = useMemo<ReviewNotesApi | undefined>(
+    () => (shared && notes?.addShared !== undefined ? { ...notes, add: (note) => (notes.addShared?.(note), null) } : notes),
+    [shared, notes],
+  );
   const fileNotes = useFileNotes({
     session,
-    notes,
+    notes: shownNotes,
     inputStatus,
     onInsertText,
     shownPath: entry?.absolutePath ?? null,
@@ -713,12 +766,19 @@ function TasksBody({
 
   // A note on a task document opens that task and view; any other note opens where it does from Artifacts.
   function jumpTo(ref: NoteRef): void {
-    const found = isArtifactRef(ref) ? null : docOfPath(ref.absolutePath);
-    if (found === null) {
+    const parked = isArtifactRef(ref) ? undefined : items.find((i) => i.absolutePath === ref.absolutePath);
+    const found = isArtifactRef(ref) || parked !== undefined ? null : docOfPath(ref.absolutePath);
+    if (parked !== undefined) {
+      selectItem(parked, {
+        opened: { ...view.opened, [BACKLOG_GROUP]: true },
+        ...(matchesItem(parked, view.search) ? { closedInSearch: { ...view.closedInSearch, [BACKLOG_GROUP]: false } } : { search: '', closedInSearch: {} }),
+      });
+      setFocusId(itemRowId(parked));
+    } else if (found !== null) patch({ selected: found.task.key, view: found.kind });
+    else {
       onJumpElsewhere?.(ref);
       return;
     }
-    patch({ selected: found.task.key, view: found.kind });
     fileNotes.jumpTokenRef.current += 1;
     fileNotes.setBarWarning(null);
     fileNotes.setJump({ ref, token: fileNotes.jumpTokenRef.current });
@@ -831,6 +891,7 @@ function TasksBody({
   function land(row: TaskRow): void {
     focusRow(row.id);
     if (row.type === 'task') select(row.task);
+    else if (row.type === 'item') selectItem(row.item);
   }
 
   function setOpen(group: string, open: boolean): void {
@@ -888,7 +949,7 @@ function TasksBody({
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         if (!row.open) setOpen(row.group, true);
-        else if (rows[index + 1]?.type === 'task') land(rows[index + 1]);
+        else if (rows[index + 1]?.type === 'task' || rows[index + 1]?.type === 'item') land(rows[index + 1]);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         if (row.open) setOpen(row.group, false);
@@ -896,6 +957,12 @@ function TasksBody({
     } else if (e.key === 'ArrowLeft' && row.group !== null) {
       e.preventDefault();
       focusRow(`group:${row.group}`);
+    } else if (row.type === 'item') {
+      // No menu, no insert (115, D4).
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        selectItem(row.item);
+      }
     } else if (e.key === 'Enter') {
       e.preventDefault();
       select(row.task);
@@ -923,8 +990,8 @@ function TasksBody({
   const failures = failureLines(snapshot);
   const menuTask = snapshot.tasks.find((t) => t.key === menuKey) ?? null;
   // With a selector, a project with nothing to list says so by itself, not through a saved search (111).
-  const nothingToSearch = selector && (tasks.switching || snapshot.tasks.length === 0);
-  const noMatch = !nothingToSearch && view.search.trim() !== '' && !snapshot.tasks.some((t) => matches(t, view.search));
+  const nothingToSearch = selector && (tasks.switching || (snapshot.tasks.length === 0 && items.length === 0));
+  const noMatch = !nothingToSearch && view.search.trim() !== '' && !snapshot.tasks.some((t) => matches(t, view.search)) && !items.some((i) => matchesItem(i, view.search));
 
   const link = (of: SehTaskDto): ReactNode => {
     const tracker = of.tracker;
@@ -937,26 +1004,26 @@ function TasksBody({
     );
   };
 
+  const previewer = (previewKey: string, shownEntry: FileEntryDto, cantRead: (reason: string) => string): ReactNode => (
+    <FilePreviewer
+      key={previewKey}
+      scope={scope}
+      source={source}
+      entry={shownEntry}
+      errorView={(message, retry) => (
+        <div role="alert" className="files-preview__centered">
+          <p>{cantRead(message)}</p>
+          <Button type="button" className="compact" onPress={retry}>
+            {STRINGS.tasks.retry}
+          </Button>
+        </div>
+      )}
+      {...fileNotes.previewProps}
+    />
+  );
+
   const body = (of: SehTaskDto): ReactNode => {
-    if (entry !== null) {
-      return (
-        <FilePreviewer
-          key={`${of.key}:${kind}`}
-          scope={scope}
-          source={source}
-          entry={entry}
-          errorView={(message, retry) => (
-            <div role="alert" className="files-preview__centered">
-              <p>{STRINGS.tasks.cantReadFile(kind, message)}</p>
-              <Button type="button" className="compact" onPress={retry}>
-                {STRINGS.tasks.retry}
-              </Button>
-            </div>
-          )}
-          {...fileNotes.previewProps}
-        />
-      );
-    }
+    if (entry !== null) return previewer(`${of.key}:${kind}`, entry, (message) => STRINGS.tasks.cantReadFile(kind, message));
     const item = of.docs[kind].state === 'tracker' ? of.tracker : null;
     if (unreadTracker && item !== null && kind !== 'tests') {
       return (
@@ -1018,8 +1085,29 @@ function TasksBody({
           <strong>{opening.key}</strong>
           <FailureBanner failure={opening.failure} tracker={remote.name} itemKey={opening.key} alert onRetry={() => openKey(opening.key, null)} />
         </div>
+      ) : view.item !== null ? (
+        tasks.switching ? null : !parkedItem || entry === null ? (
+          <p className="tasks-doc__message">{STRINGS.tasks.itemGone}</p>
+        ) : (
+          <>
+            <div className="tasks-doc__head">
+              <span className="tasks-doc__title" title={parkedItem.title}>
+                <strong>{parkedItem.title}</strong>
+              </span>
+              <span className="tasks-doc__item-line">
+                <span className="tasks-doc__item-path" title={parkedItem.path}>
+                  {parkedItem.path}
+                </span>
+                {parkedItem.date === null ? null : <span className="tasks-doc__item-date">{parkedItem.date}</span>}
+              </span>
+            </div>
+            <div className="tasks-doc__panel">{previewer(itemRowId(parkedItem), entry, STRINGS.tasks.cantReadItem)}</div>
+          </>
+        )
       ) : task === null && nothingToSearch ? null : task === null ? (
-        <p className="tasks-doc__message">{view.selected === null ? STRINGS.tasks.selectTask : STRINGS.tasks.removed}</p>
+        <p className="tasks-doc__message">
+          {view.selected !== null ? STRINGS.tasks.removed : snapshot.tasks.length === 0 && items.length > 0 ? STRINGS.tasks.selectItem : STRINGS.tasks.selectTask}
+        </p>
       ) : (
         <>
           <div className="tasks-doc__head">
@@ -1235,14 +1323,14 @@ function TasksBody({
           {STRINGS.tasks.loading}
         </p>
       ) : null}
-      {selector && !tasks.switching && !snapshot.unreadable && snapshot.tasks.length === 0 ? (
+      {selector && !tasks.switching && !snapshot.unreadable && snapshot.tasks.length === 0 && items.length === 0 ? (
         <p role="status" className="files-panel__notice">
           {STRINGS.tasks.sehEmptyProject(seh.taskDir)}
         </p>
       ) : null}
       {noMatch ? (
         <p role="status" className="files-panel__notice">
-          {STRINGS.tasks.noMatch}
+          {items.length > 0 ? STRINGS.tasks.noMatchWithItems : STRINGS.tasks.noMatch}
         </p>
       ) : null}
       <div
@@ -1297,6 +1385,34 @@ function TasksBody({
                 </span>
                 <span className="files-row__name">{row.label}</span>
                 <span className="chip">{row.count}</span>
+              </div>
+            );
+          }
+          if (row.type === 'item') {
+            const selected = row.item.absolutePath === view.item?.absolutePath;
+            return (
+              <div
+                key={row.id}
+                role="treeitem"
+                data-row={row.id}
+                aria-level={2}
+                aria-selected={selected}
+                tabIndex={tabIndex}
+                title={[row.item.title, row.item.path, ...(row.item.date === null ? [] : [row.item.date])].join('\n')}
+                className={['files-row', 'tasks-row', selected ? 'is-selected' : null].filter(Boolean).join(' ')}
+                onFocus={() => setFocusId(row.id)}
+                onClick={() => {
+                  setFocusId(row.id);
+                  selectItem(row.item);
+                }}
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                <span className="files-row__name">{row.item.title}</span>
+                {itemChips(row.item).map((chip, i) => (
+                  <span key={i} className="chip">
+                    {chip}
+                  </span>
+                ))}
               </div>
             );
           }

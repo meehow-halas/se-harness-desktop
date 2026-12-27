@@ -378,6 +378,13 @@ export const STRINGS = {
     hide: 'Hide tasks',
     browse: 'Browse tasks',
     noSeh: 'No harness.config.json or spec in docs/features here, so there are no tasks.',
+    // Parked items (115).
+    backlog: 'Backlog',
+    sharedChip: 'shared',
+    selectItem: 'Select a backlog item to read it',
+    itemGone: 'This item was moved or removed.',
+    cantReadItem: (reason: string): string => `Can't read this item. ${reason}`,
+    noMatchWithItems: 'No tasks or backlog items match',
     // Projects without seh (109).
     notInstalled: 'seh is set up here but not installed: actions insert a plain prompt.',
     notSetUp: (command: string | null): string =>
