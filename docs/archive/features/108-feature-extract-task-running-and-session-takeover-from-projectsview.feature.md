@@ -1,7 +1,7 @@
 ---
 id: 108-feature-extract-task-running-and-session-takeover-from-projectsview
 title: Extract task running and session takeover from ProjectsView
-status: todo
+status: done
 type: feature
 depends: []
 relates: [107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change, 109-feature-task-actions-without-seh-skills, 100-feature-run-seh-skills-from-the-tasks-tab, 110-feature-show-tasks-of-a-seh-directory-with-several-projects, 111-feature-tasks-tab-for-the-projects-of-a-seh-directory, 112-feature-run-tasks-from-a-seh-directory-with-several-projects, 113-feature-changes-files-and-worktrees-for-the-chosen-seh-project]

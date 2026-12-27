@@ -29,6 +29,7 @@ let startDirectory: string | null;
 // The harness and shell attach of the new session wait until the test lets them through.
 let attachHarness: () => void;
 let attachShell: () => void;
+let unsavable: string | null;
 
 function gate(): { wait: Promise<void>; open: () => void } {
   let open = (): void => undefined;
@@ -70,7 +71,10 @@ function stubSeh(): unknown {
     uiState: { get: async (key: string, fallback?: unknown) => (key === 'projects.selected' ? { kind: 'project', id: 'p1' } : key === 'projects.expanded' ? ['p1', 'p2'] : key === 'projects.expandedWorkspaces' ? ['w1'] : fallback), set: async () => undefined },
     settings: {
       get: async (key: string, fallback?: unknown) => stored.get(key) ?? fallback,
-      set: async (key: string, value: unknown) => void stored.set(key, value),
+      set: async (key: string, value: unknown) => {
+        if (key === unsavable) throw new Error('disk full.');
+        stored.set(key, value);
+      },
     },
     app: { accessibilityEnabled: async () => false, takeOpenRequest: async () => null, startupReport: async () => null },
     files: { list: async () => [] },
@@ -108,6 +112,7 @@ beforeEach(() => {
   stored = new Map();
   sessions = [sessionRow('s1', 'owner-task', null)];
   startDirectory = null;
+  unsavable = null;
   (window as unknown as { seh: unknown }).seh = stubSeh();
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -304,6 +309,15 @@ describe('a session created from a session view (091)', () => {
     expect(container.querySelector('.open-view')).not.toBeNull();
     expect(stored.get(layoutKey('s2'))).toBeUndefined();
     expect(view.filesViewState('session:s2').folders).toEqual([]);
+  });
+
+  it('reports a layout that cannot be saved and still opens the session', async () => {
+    await start(layout({ kind: 'files' }));
+    await pick('owner-task', 'owner-task');
+    unsavable = layoutKey('s2');
+    await chord('KeyN');
+    expect([...document.body.querySelectorAll('.toast__text')].map((n) => n.textContent)).toEqual(['Could not save the shell layout. disk full']);
+    expect(container.querySelector('.open-view')?.textContent).toContain('new-task');
   });
 
   it('lets the Terminal tab take focus when shown after a hidden-pane creation', async () => {

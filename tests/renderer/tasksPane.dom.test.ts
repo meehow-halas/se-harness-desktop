@@ -604,6 +604,26 @@ describe('the task actions (100)', () => {
     expect(off(button('Run it'))).toBe(false);
   });
 
+  it('can start the task again after a failed start', async () => {
+    startAnswer = async () => Promise.reject(new Error('Too many sessions'));
+    await inProject('002-login');
+    await click(button('Run it'));
+    await until(() => expect(off(button('Run it'))).toBe(false));
+    startAnswer = async () => fresh;
+    await click(button('Run it'));
+    await until(() => expect(inserted).toEqual([['new1', '/runit 002-login', true]]));
+    expect(started).toHaveLength(2);
+  });
+
+  it('says why a task cannot start in a workspace whose directory is missing, and starts nothing', async () => {
+    spaces = [{ ...backend, directoryMissing: true }];
+    await inProject('002-login');
+    await click(button('Run it'));
+    await until(() => expect(toasts().join()).toContain('Could not start the session. Directory not found.'));
+    expect(started).toEqual([]);
+    expect(inserted).toEqual([]);
+  });
+
   it('asks for the workspace when there are several; Escape starts nothing and returns to the button used', async () => {
     spaces = [backend, { ...backend, id: 'w2', name: 'Frontend' }];
     await inProject('002-login');

@@ -13,7 +13,7 @@ import type {
   WorkspaceDto,
 } from '../../shared/api';
 import type { OpenRequestDto } from '../../shared/notifications';
-import type { SehSkill, SehTaskSessionDto } from '../../shared/sehTasks';
+import type { SehTaskSessionDto } from '../../shared/sehTasks';
 import { SessionStatusBadge } from '../status/StatusBadge';
 import { sessionStatusView } from '../status/sessionStatus';
 import { staleById, statusById } from '../status/snapshot';
@@ -29,8 +29,8 @@ import { TasksPanel, type TaskReveal } from '../tasks/TasksPanel';
 import { paletteTaskItems } from '../tasks/paletteTasks';
 import { rowId } from '../tasks/tasksModel';
 import type { TaskRun } from '../tasks/TaskActions';
-import { commandInMessage, commandText } from '../tasks/taskRules';
 import { useSehTaskContext, useSehTasks } from '../tasks/useSehTasks';
+import { useTaskRunner } from '../tasks/useTaskRunner';
 import { ARTIFACT_DRAG_TYPE, parseDraggedRefs, referenceText } from '../../shared/artifacts';
 import { SessionChangesPane } from '../notes/SessionChangesPane';
 import { focusChangesList } from '../changes/listFocus';
@@ -73,9 +73,8 @@ import {
 import type { ShellScopeDto } from '../../shared/api';
 import type { RevealRequest } from '../../shared/revealPath';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
-import { hasShellDirectory, shellDirectoryOf, type ShellDirectoryRows } from '../shells/shellDirectory';
-import { sameDirectory, takenOverLayout } from '../shells/takeover';
-import { copyExpansion } from '../worktrees/viewState';
+import { hasShellDirectory, type ShellDirectoryRows } from '../shells/shellDirectory';
+import { useSessionTakeover } from '../shells/takeover';
 import { SCREEN_READER_KEY, screenReaderModeOn } from '../terminal/screenReader';
 import { chordFor, isMacPlatform } from '../terminal/chords';
 import { FIT_ALL_EVENT, matchShortcut, parseMenuCommand, platformOf, primaryChord, type ShortcutAction } from '../../shared/shortcuts';
@@ -130,13 +129,6 @@ const KEY_EXPANDED = 'projects.expanded';
 // Expanded workspaces in the tree (035 req. 5): kept apart from the canvas frame collapse (020).
 const KEY_EXPANDED_WORKSPACES = 'projects.expandedWorkspaces';
 const KEY_TREE_WIDTH = 'projects.treeWidth';
-// The open session view a new session is created from (091).
-interface TakeoverSource {
-  sessionId: string;
-  layout: SessionLayout;
-  bodyPx: number;
-  directory: string | null | undefined;
-}
 
 const viewKey = (projectId: string): string => `canvas.view.${projectId}`;
 
@@ -715,33 +707,22 @@ export function ProjectsView() {
     if (quietShellId !== id || (sessionLayoutNow !== null && !(sessionLayoutNow.shellShown && sessionLayoutNow.kind === 'shell'))) setQuietShellId(null);
   }, [openSession?.id, sessionLayoutNow, createdId, quietShellId]);
 
-  // What a new session takes over from the session view that is open now; null when none is.
-  function takeoverSource(): TakeoverSource | null {
-    if (openNow === null || sessionLayoutNow === null || detailsProject !== null || archivedOpen) return null;
-    // The source's project may no longer be the shown one (its workspace menu of another project): the workspaces read
-    // for the tree still hold its row. The shown project's list is the freshest, so it comes first.
-    const rows = shellRows();
-    const known = [...workspaces, ...Object.values(readWorkspaces).flat(), ...rows.workspaces];
-    const directory = shellDirectoryOf({ kind: 'session', id: openNow.id }, { projects, workspaces: known, sessions: [openNow] });
-    return { sessionId: openNow.id, layout: sessionLayoutNow, bodyPx, directory };
-  }
-  // Read through a ref: a quick start may run from a callback made by an earlier render.
-  const takeoverSourceRef = useRef(takeoverSource);
-  takeoverSourceRef.current = takeoverSource;
-
-  // Writes the new session's layout and expansion. Called before its view opens, so the load below reads them.
-  function takeOver(source: TakeoverSource | null, session: SessionDto, ws: WorkspaceDto): void {
-    if (source === null) return;
-    const layout = takenOverLayout(source.layout, source.bodyPx);
-    window.seh.settings.set(layoutKey(session.id), layoutJson(layout)).catch((err: unknown) => {
-      toasts.show({ text: `Could not save the shell layout. ${reasonOf(err)}`, retry: null });
-    });
-    const directory = shellDirectoryOf({ kind: 'session', id: session.id }, { projects, workspaces: [ws], sessions: [session] });
-    if (sameDirectory(source.directory, directory)) copyExpansion(`session:${source.sessionId}`, `session:${session.id}`);
-    setCreatedId(session.id);
-    setUserMovedId(null);
-    setQuietShellId(layout.shellShown && layout.kind === 'shell' ? session.id : null);
-  }
+  const takeover = useSessionTakeover({
+    openSession: openNow,
+    layout: sessionLayoutNow,
+    bodyPx,
+    covered: detailsProject !== null || archivedOpen,
+    projects,
+    workspaces,
+    readWorkspaces,
+    rows: shellRows,
+    reportError: (text) => toasts.show({ text, retry: null }),
+    onTakenOver: (id, quiet) => {
+      setCreatedId(id);
+      setUserMovedId(null);
+      setQuietShellId(quiet);
+    },
+  });
 
   // Tasks in a directory that is not a seh directory shows Terminal (099): silently for a taken-over or restored layout,
   // with a message when the config disappeared while Tasks was shown.
@@ -2413,10 +2394,10 @@ export function ProjectsView() {
 
   // Starts a session and opens its view; null after a refused start, which is shown with its reason.
   async function startAndShow(ws: WorkspaceDto, input: SessionStartDto): Promise<SessionDto | null> {
-    const source = takeoverSourceRef.current();
+    const source = takeover.source();
     try {
       const session = await window.seh.sessions.start(input);
-      takeOver(source, session, ws);
+      takeover.apply(source, session, ws);
       setSessionsReload((n) => n + 1);
       setSelection({ kind: 'workspace', id: ws.id, projectId: ws.projectId });
       setHistoryOpen(false);
@@ -2457,72 +2438,24 @@ export function ProjectsView() {
     focusHarness();
     if (sessionLayoutNow?.shellShown === true && displayedMode(sessionLayoutNow, bodyPx) === 'replace') updateSessionLayout({ shellShown: false });
   }
-  // Read through a ref: a command is inserted after a wait, when an earlier render's view may be gone.
-  const showHarnessRef = useRef(showHarnessOf);
-  showHarnessRef.current = showHarnessOf;
-
-  // New sessions of tasks that are starting (100), by seh root and task; the ref blocks a second press before the render.
-  const [startingTasks, setStartingTasks] = useState<readonly string[]>([]);
-  const startingTasksRef = useRef(new Set<string>());
-  const startingTaskKey = (sehRoot: string, taskKey: string): string => `${sehRoot}\n${taskKey}`;
-
-  // Puts a task command into a session's harness input, never with Enter (100). `starting`: a new session, once ready.
-  async function insertTaskCommand(sessionId: string, command: string, starting: boolean): Promise<void> {
-    const inserted = await window.seh.sessions.insertCommand(sessionId, command, starting).catch(() => false);
-    if (!inserted) {
-      const shown = commandInMessage(command);
-      toasts.add({ text: starting ? STRINGS.tasks.notReady(shown) : STRINGS.tasks.commandRefused(shown), sticky: true, pinned: true });
-      return;
-    }
-    showHarnessRef.current(sessionId);
-    // Cleared first: the same words twice are announced twice.
-    setAnnouncement('');
-    requestAnimationFrame(() => setAnnouncement(STRINGS.tasks.commandInserted));
-  }
-
-  // A task action (100): into the open session, or into a new one in the chosen workspace.
-  async function runTask(sehRoot: string, prefix: string, { task, skill, mode, workspaceId }: TaskRun): Promise<void> {
-    const command = commandText(prefix, skill, task.key, mode);
-    if (workspaceId === null) {
-      if (openSession !== null) await insertTaskCommand(openSession.id, command, false);
-      return;
-    }
-    const key = startingTaskKey(sehRoot, task.key);
-    if (startingTasksRef.current.has(key)) return;
-    startingTasksRef.current.add(key);
-    setStartingTasks([...startingTasksRef.current]);
-    try {
-      const session = await startForTask(workspaceId, { skill, key: task.key });
-      if (session !== null) await insertTaskCommand(session.id, command, true);
-    } finally {
-      startingTasksRef.current.delete(key);
-      setStartingTasks([...startingTasksRef.current]);
-    }
-  }
-
-  // The new session of a task action: started as "+" does, but a harness that cannot start is a message, not the dialog.
-  async function startForTask(workspaceId: string, task: { skill: SehSkill; key: string }): Promise<SessionDto | null> {
-    const known = [...workspaces, ...Object.values(readWorkspaces).flat()].find((w) => w.id === workspaceId);
-    const projectId = shellView?.scope.kind === 'project' ? shellView.scope.id : null;
-    const ws = known ?? (projectId === null ? undefined : (await window.seh.projects.listWorkspaces(projectId).catch(() => [])).find((w) => w.id === workspaceId));
-    if (ws === undefined) {
-      toasts.show({ text: STRINGS.sessionNotStarted(STRINGS.tasks.workspaceGone), retry: null, sticky: true });
-      return null;
-    }
-    const plan = quickStartFor(ws, profiles, viewportCells());
-    if (plan.kind === 'dialog') {
-      showStartFailure(ws, ws.directoryMissing ? STRINGS.directoryMissing : STRINGS.tasks.harnessMissing(profileName(ws.harnessProfileId)));
-      return null;
-    }
-    return startAndShow(ws, { ...plan.input, task });
-  }
+  const taskRunner = useTaskRunner({
+    openSessionId: openSession?.id ?? null,
+    knownWorkspaces: () => [...workspaces, ...Object.values(readWorkspaces).flat()],
+    listProjectId: shellView?.scope.kind === 'project' ? shellView.scope.id : null,
+    profiles,
+    profileName,
+    startAndShow,
+    showStartFailure,
+    showHarness: showHarnessOf,
+    announce: setAnnouncement,
+  });
 
   const taskPanelProps = {
     reveal: taskReveal,
     onRevealed: () => setTaskReveal(null),
     context: sehContext,
-    isStarting: (sehRoot: string, taskKey: string) => startingTasks.includes(startingTaskKey(sehRoot, taskKey)),
-    onRun: (sehRoot: string, prefix: string, run: TaskRun) => void runTask(sehRoot, prefix, run),
+    isStarting: taskRunner.isStarting,
+    onRun: (sehRoot: string, prefix: string, run: TaskRun) => void taskRunner.runTask(sehRoot, prefix, run),
     onOpenSession: (target: SehTaskSessionDto) => void openTaskSession(target),
   };
 
@@ -3596,7 +3529,7 @@ export function ProjectsView() {
           profileName={profileName}
           onClose={() => setSessionDialog(null)}
           onStarted={(session) => {
-            takeOver(takeoverSource(), session, sessionDialog.workspace);
+            takeover.apply(takeover.source(), session, sessionDialog.workspace);
             setSessionDialog(null);
             setSessionsReload((n) => n + 1);
             setOpenSession(session);
