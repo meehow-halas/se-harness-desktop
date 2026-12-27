@@ -2,7 +2,7 @@
 
 [SE Harness](https://github.com/meehow-halas/se-harness) (`seh`) is a set of agent roles and `/_` skills that run in the project: Architect writes the spec, Implementer builds it, Consultant reviews each phase, Reviewer checks the spec. This guide covers how it fits with the desktop app, mainly fanout.
 
-Reference: [SE Harness repository](https://github.com/meehow-halas/se-harness) (install: `npx se-harness install`, then `/_setit-se` in the project).
+Reference: [SE Harness repository](https://github.com/meehow-halas/se-harness) (install: `npx se-harness install`, then `/_setit` in the project).
 
 Verified against the seh source at commit `a2a819b` (feat: fan-out sessions through sehd in seh-desktop, #94): `references/session-fanout.md`, `scripts/fanout-plan`, `scripts/session-spawn`.
 
@@ -73,7 +73,7 @@ Limit per orchestrator: Settings > Sessions > Agent orchestration, default 10 (s
 
 ## Tasks tab
 
-The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself), or, with no config, when such a directory holds at least one `docs/features/*.feature.md` (see [Projects without seh](#projects-without-seh)). The tab does not yet read the projects of a [seh directory](#seh-directory-with-several-projects): under a `seh.workspace.json` it behaves as with seh and needs the config. Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. The tab changes no file, status or setting: its actions only put a command into a harness input.
+The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself), or, with no config, when such a directory holds at least one `docs/features/*.feature.md` (see [Projects without seh](#projects-without-seh)). In a [seh directory](#seh-directory-with-several-projects) it shows the tasks of one of its projects (see [Tasks of a seh directory](#tasks-of-a-seh-directory)). Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. The tab changes no file, status or setting: its actions only put a command into a harness input.
 
 - Tasks come from `docs/features`, `docs/prompt` and `docs/feature-log`, grouped by the status strings in `agents.statuses` (with `harness.config.local.json` applied). `done` and **Archived** (`docs/archive`) start collapsed. Search matches the key and the title.
 - A task with its own seh worktree is read from the worktree and marked **worktree**.
@@ -157,6 +157,18 @@ The app reads these config files itself, later ones winning; it runs no project 
 The **base branch** of a project's repository comes from its composed config. A changed file counts from the next read.
 
 **Git of the seh directory is left to seh and to you**, also with `artifacts.commit` off and while the registry cannot be read. In its repository **Changes** and **Worktrees** say so, Files marks and dims nothing, and the app commits and pushes nothing there. Commit the seh files yourself when seh does not. Project repositories have their own changes and worktrees as usual.
+
+### Tasks of a seh directory
+
+The **Tasks** tab, **Browse tasks** and the palette's Tasks group show the tasks of one registered project, with that project's statuses and skill prefix. A project where seh is not present is listed too, with the default statuses for what its config does not name. There are no task actions there yet: only **Insert prompt** (for a prompt file), the **changed** mark, **Changes to build** and **Show log**. No tracker is read.
+
+With two or more projects a **seh project** select stands above the search, and the palette heading reads **Tasks · name**.
+
+- Each option shows a count of the project's most urgent tasks, under the project's own status name: tasks in `in review`; with none, in `implemented`; with none, in `in progress`; else no count. It goes by the status alone, because the logs of projects that are not chosen are not read: a task in `in review` or `implemented` with an open change is counted there although it waits to be built. A task with an unread status is not counted, and a project whose config or tasks cannot be read has no count.
+- The choice belongs to the session, or to the workspace or project pane, and is kept after a restart. A new session starts with the project its directory lies in, else the project of the session on screen (in the same seh directory), else the project last chosen there, else the first in the registry. Changing it later changes no other session or pane.
+- When the chosen project leaves the registry, the view falls back to the last chosen one, else the first, and says so.
+
+With `artifacts`, an archived task whose status is not `done` is listed under its status, not under **Archived**, and a task with a worktree is marked **worktree** while its documents are read from the task directory. An empty or unreadable registry is said in the tab; a registered directory that is missing or is not a repository is named above the list.
 
 ## Where things live
 

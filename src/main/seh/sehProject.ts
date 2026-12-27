@@ -1,4 +1,4 @@
-import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { SehDocDto, SehDocKind, SehPlain, SehSnapshotDto, SehStatusDto, SehTaskDto, SehTaskTrackerDto, SehTrackerName, SehTrackerReadDto } from '../../shared/sehTasks';
 import { relativeUnder } from '../../shared/revealPath';
@@ -6,7 +6,7 @@ import { parseWorktreePorcelain } from '../../shared/worktrees';
 import { runGit } from '../changes/gitChanges';
 import { configValues, merge, STEPS, str, type SehConfig, type SehTrackerConfig } from './sehConfigValues';
 import { readProjectConfig } from './sehComposed';
-import { isObject, isSehDirectory, REGISTRY } from './sehDirectory';
+import { isObject, isSehDirectory } from './sehDirectory';
 import { openChanges } from './sehLog';
 import { locatePlace } from './sehRegistry';
 import { sehSkew } from './sehVersion';
@@ -16,7 +16,6 @@ import { sehSkew } from './sehVersion';
 
 const CONFIG = 'harness.config.json';
 const LOCAL_CONFIG = 'harness.config.local.json';
-// A directory that holds it, and everything below, keeps the behaviour of before 109.
 // The steps of a built task, where a change may be open (107): `implemented` and `in review`.
 const BUILT_STEPS: readonly number[] = [STEPS.indexOf('implemented'), STEPS.indexOf('in review')];
 const TRACKER_STEP_KINDS = { spec: 'spec', prompt: 'prompt', log: 'log' } as const;
@@ -27,7 +26,7 @@ const FOLDERS: Record<SehDocKind, { dir: string; suffix: string }> = {
   log: { dir: 'feature-log', suffix: '.log.md' },
   tests: { dir: 'tests', suffix: '.test.md' },
 };
-const TASK_KINDS = ['spec', 'prompt', 'log'] as const;
+export const TASK_KINDS = ['spec', 'prompt', 'log'] as const;
 
 // The only files a Tasks preview may read, relative to a project root.
 export const DOC_PATH = /^docs\/(archive\/)?(features|prompt|feature-log|tests)\/[^/]+\.md$/;
@@ -52,18 +51,6 @@ async function isDirectory(file: string): Promise<boolean> {
   }
 }
 
-// One look upwards for the registry file, readable or not.
-async function underRegistry(directory: string): Promise<boolean> {
-  for (let at = directory; ; at = path.dirname(at)) {
-    try {
-      await lstat(path.join(at, REGISTRY));
-      return true;
-    } catch {
-      if (path.dirname(at) === at) return false;
-    }
-  }
-}
-
 async function hasSpec(directory: string): Promise<boolean> {
   const { dir, suffix } = FOLDERS.spec;
   try {
@@ -81,8 +68,6 @@ export interface SehLocation {
   chain: string[];
   // The directory that holds the config, or with none the specs (109); null when there are no tasks.
   root: string | null;
-  // Under a directory with `seh.workspace.json`.
-  registry: boolean;
 }
 
 // The nearest config from `directory` up to its git repository root, else the nearest directory with a spec (109);
@@ -92,7 +77,7 @@ export async function locateSeh(directory: string): Promise<SehLocation> {
   try {
     dir = await realpath(directory);
   } catch {
-    return { dir: directory, chain: [directory], root: null, registry: false };
+    return { dir: directory, chain: [directory], root: null };
   }
   const chain: string[] = [];
   let inGit = false;
@@ -105,14 +90,13 @@ export async function locateSeh(directory: string): Promise<SehLocation> {
     if (path.dirname(at) === at) break;
   }
   const searched = inGit ? chain : [dir];
-  const registry = await underRegistry(dir);
   for (const at of searched) {
-    if (await exists(path.join(at, CONFIG))) return { dir, chain: searched, root: at, registry };
+    if (await exists(path.join(at, CONFIG))) return { dir, chain: searched, root: at };
   }
-  for (const at of registry ? [] : searched) {
-    if (await hasSpec(at)) return { dir, chain: searched, root: at, registry };
+  for (const at of searched) {
+    if (await hasSpec(at)) return { dir, chain: searched, root: at };
   }
-  return { dir, chain: searched, root: null, registry };
+  return { dir, chain: searched, root: null };
 }
 
 export interface SehWorktree {
@@ -173,16 +157,16 @@ export async function sehHome(root: string, main: string | null): Promise<string
   return main !== null && (await isDirectory(path.join(main, '.seh'))) ? main : null;
 }
 
-// Whether the project is one without seh (109): `.seh/` or the config is missing, outside a registry.
+// Whether the project is one without seh (109): `.seh/` or the config is missing.
 export async function isPlain(location: SehLocation): Promise<boolean> {
-  const { root, registry } = location;
-  if (root === null || registry) return false;
+  const { root } = location;
+  if (root === null) return false;
   if (!(await exists(path.join(root, CONFIG)))) return true;
   return (await sehHome(root, null)) === null && (await sehHome(root, (await readPlaces(root)).main)) === null;
 }
 
 // The setup command, when a prefix for it is known.
-async function setupCommand(prefix: string, home: string | null): Promise<string | null> {
+export async function setupCommand(prefix: string, home: string | null): Promise<string | null> {
   let known = prefix;
   if (known === '' && home !== null) known = (await readFile(path.join(home, '.seh', 'PREFIX'), 'utf8').catch(() => '')).trim();
   return /^[A-Za-z0-9_.:-]+$/.test(known) ? `/${known}setit` : null;
@@ -255,14 +239,14 @@ const UX_SECTION = /^#{1,6}[ \t]+UX\/UI decisions[ \t]*#*[ \t]*\r?$/im;
 
 const hasBody = (text: string): boolean => text.replace(FRONTMATTER, '').trim() !== '';
 
-interface TaskFile {
+export interface TaskFile {
   file: string;
   archived: boolean;
 }
-type Files = Record<SehDocKind, Map<string, TaskFile>>;
+export type Files = Record<SehDocKind, Map<string, TaskFile>>;
 
 // The task files of one project root. An active file wins over its archived copy.
-async function readFiles(root: string, errors: { path: string; reason: string }[] | null): Promise<{ files: Files; readable: number }> {
+export async function readFiles(root: string, errors: { path: string; reason: string }[] | null): Promise<{ files: Files; readable: number }> {
   const files: Files = { spec: new Map(), prompt: new Map(), log: new Map(), tests: new Map() };
   let readable = 0;
   for (const archived of [false, true]) {
@@ -313,7 +297,7 @@ export interface TrackerSource {
 }
 
 export const NOT_READ: SehTrackerReadDto = { reading: false, readAt: null, failure: null, content: null };
-const NO_SOURCE: TrackerSource = { keys: [], read: () => NOT_READ, item: () => NOT_READ };
+export const NO_SOURCE: TrackerSource = { keys: [], read: () => NOT_READ, item: () => NOT_READ };
 
 // The newer of the two reads of an item.
 function latest(tracker: SehTaskTrackerDto): SehTrackerReadDto['content'] {
@@ -344,46 +328,55 @@ async function readChanges(task: SehTaskDto, logFile: TaskFile | undefined): Pro
 // `idle`: nothing is read from the tracker, only the keys opened by key are wanted (109).
 export type TrackerSourceOf = (root: string, config: SehTrackerConfig, idle: boolean) => Promise<TrackerSource>;
 
-export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourceOf): Promise<SehSnapshotDto> {
-  const location = await locateSeh(directory);
-  const root = location.root;
-  if (root === null) return { state: 'none' };
+// The status of a task by its spec's `status:` line.
+export function specStatus(spec: string | null, config: SehConfig | null): { raw: string; group: number } {
+  const raw = spec === null ? '' : frontmatter(spec, 'status');
+  return { raw, group: config === null || raw === '' ? -1 : config.groups.indexOf(raw) };
+}
 
-  const hasConfig = await exists(path.join(root, CONFIG));
-  const repo = await readSehRepo(root);
-  const home = await sehHome(root, location.registry ? null : repo.main);
-  const present = location.registry || (hasConfig && home !== null);
+// Whether an archived task is finished (111), decided once for the list, the palette and the counts. Where the files are
+// apart from the repository (`artifacts`), one with a readable status other than `done` is not.
+export function isArchivedDone(allArchived: boolean, apart: boolean, status: { raw: string; group: number }): boolean {
+  return allArchived && !(apart && status.raw !== '' && status.group !== STEPS.length - 1);
+}
 
-  let config: SehConfig | null = null;
-  let configError: string | null = null;
-  if (hasConfig) {
-    try {
-      config = await readSehConfig(root);
-    } catch (err) {
-      configError = messageOf(err);
-    }
-    // Without seh, a step the config does not name has the seh default (109).
-    if (config !== null && !present) config = { ...config, groups: config.groups.map((name, i) => name || STEPS[i]) };
-  } else config = { groups: [...STEPS], prefix: '', baseBranch: '', designer: false, tracker: null };
-  const plain: SehPlain | null = present
-    ? null
-    : { reason: hasConfig ? 'not-installed' : home !== null ? 'not-set-up' : 'absent', setup: await setupCommand(config?.prefix ?? '', home) };
+export interface TaskPlace {
+  // The view's directory, as given and resolved: paths under it are shown relative to it.
+  directory: string;
+  viewDir: string;
+  // The directory of the task files.
+  root: string;
+  config: SehConfig | null;
+  worktrees: readonly SehWorktree[];
+  // The task files are apart from the repository: a worktree holds none and only marks its task (111).
+  apart: boolean;
+  // Without seh (109).
+  plain: boolean;
+  source: TrackerSource;
+}
 
+// The tasks of one project.
+export async function readTasks(place: TaskPlace): Promise<{ tasks: SehTaskDto[]; folderErrors: { path: string; reason: string }[]; unreadable: boolean }> {
+  const { directory, viewDir, root, config, apart, plain, source } = place;
   const folderErrors: { path: string; reason: string }[] = [];
   const own = await readFiles(root, folderErrors);
-  const trees = new Map<string, { worktree: SehWorktree; files: Files }>();
-  for (const worktree of repo.worktrees) {
+  const trees = new Map<string, { worktree: SehWorktree; files: Files | null }>();
+  for (const worktree of place.worktrees) {
+    if (apart) {
+      trees.set(worktree.name, { worktree, files: null });
+      continue;
+    }
     const { files } = await readFiles(worktree.root, null);
     if (TASK_KINDS.some((kind) => files[kind].has(worktree.name))) trees.set(worktree.name, { worktree, files });
   }
 
-  const names = new Set<string>(trees.keys());
+  const names = new Set<string>(apart ? [] : trees.keys());
   for (const kind of TASK_KINDS) for (const name of own.files[kind].keys()) names.add(name);
 
   // A path under the view's directory is shown relative to it, so it reads the same as in the Files tab.
   const docOf = (file: TaskFile | undefined, state: 'missing' | 'tracker'): SehDocDto => {
     if (file === undefined) return { state, path: null, absolutePath: null };
-    const relative = relativeUnder(location.dir, file.file);
+    const relative = relativeUnder(viewDir, file.file);
     return {
       state: 'file',
       path: relative ?? file.file,
@@ -392,8 +385,6 @@ export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourc
   };
 
   const tracker = config?.tracker ?? null;
-  const held = tracker === null || sourceOf === undefined ? NO_SOURCE : await sourceOf(root, tracker, plain !== null);
-  const source: TrackerSource = plain === null ? held : { keys: held.keys, read: () => NOT_READ, item: () => NOT_READ };
   const trackerDto = (key: string): SehTaskTrackerDto | null =>
     tracker === null ? null : { key, name: tracker.name, url: tracker.url(key), writes: tracker.writes, read: source.read(key), item: source.item(key) };
   const trackerStatus = (item: SehTaskTrackerDto): SehStatusDto => {
@@ -429,9 +420,8 @@ export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourc
     const item = itemKey === null ? null : trackerDto(itemKey);
     const kept = (part: keyof SehTaskTrackerDto['writes']): boolean => item !== null && item.writes[part];
 
-    const raw = spec === null ? '' : frontmatter(spec, 'status');
+    const { raw, group } = specStatus(spec, config);
     let status: SehStatusDto;
-    const group = config === null || raw === '' ? -1 : config.groups.indexOf(raw);
     if (specUnreadable) status = { kind: 'unreadable' };
     else if (group >= 0) status = { kind: 'group', group, raw };
     else if (raw !== '') status = { kind: 'unknown', raw };
@@ -455,8 +445,8 @@ export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourc
       key,
       title: (spec === null ? '' : frontmatter(spec, 'title')) || (item === null ? '' : (latest(item)?.summary ?? '')) || null,
       status,
-      archived: present.every((f) => f.archived),
-      worktree: tree ? { branch: tree.worktree.branch, ...(plain === null ? {} : { dir: tree.worktree.root, checkout: tree.worktree.top }) } : null,
+      archived: isArchivedDone(present.every((f) => f.archived), apart, { raw, group }),
+      worktree: tree ? { branch: tree.worktree.branch, ...(plain ? { dir: tree.worktree.root, checkout: tree.worktree.top } : {}) } : null,
       tracker: item,
       byKey: false,
       docs,
@@ -516,5 +506,47 @@ export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourc
   }
   tasks.sort((a, b) => b.key.localeCompare(a.key, 'en', { numeric: true }));
 
-  return { state: 'ok', root, prefix: config?.prefix ?? '', groups: config?.groups ?? [], tasks, configError, folderErrors, tracker: null, sehSkew: await sehSkew(home ?? root), unreadable: own.readable === 0, ...(plain === null ? {} : { plain }) };
+  return { tasks, folderErrors, unreadable: own.readable === 0 };
+}
+
+export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourceOf): Promise<SehSnapshotDto> {
+  const location = await locateSeh(directory);
+  const root = location.root;
+  if (root === null) return { state: 'none' };
+
+  const hasConfig = await exists(path.join(root, CONFIG));
+  const repo = await readSehRepo(root);
+  const home = await sehHome(root, repo.main);
+  const present = hasConfig && home !== null;
+
+  let config: SehConfig | null = null;
+  let configError: string | null = null;
+  if (hasConfig) {
+    try {
+      config = await readSehConfig(root);
+    } catch (err) {
+      configError = messageOf(err);
+    }
+    // Without seh, a step the config does not name has the seh default (109).
+    if (config !== null && !present) config = { ...config, groups: config.groups.map((name, i) => name || STEPS[i]) };
+  } else config = { groups: [...STEPS], prefix: '', baseBranch: '', designer: false, tracker: null };
+  const plain: SehPlain | null = present
+    ? null
+    : { reason: hasConfig ? 'not-installed' : home !== null ? 'not-set-up' : 'absent', setup: await setupCommand(config?.prefix ?? '', home) };
+
+  const tracker = config?.tracker ?? null;
+  const held = tracker === null || sourceOf === undefined ? NO_SOURCE : await sourceOf(root, tracker, plain !== null);
+  const source: TrackerSource = plain === null ? held : { keys: held.keys, read: () => NOT_READ, item: () => NOT_READ };
+  const { tasks, folderErrors, unreadable } = await readTasks({
+    directory,
+    viewDir: location.dir,
+    root,
+    config,
+    worktrees: repo.worktrees,
+    apart: false,
+    plain: plain !== null,
+    source,
+  });
+
+  return { state: 'ok', root, prefix: config?.prefix ?? '', groups: config?.groups ?? [], tasks, configError, folderErrors, tracker: null, sehSkew: await sehSkew(home ?? root), unreadable, ...(plain === null ? {} : { plain }) };
 }

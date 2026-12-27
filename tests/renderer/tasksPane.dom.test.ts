@@ -15,6 +15,7 @@ import { IPC, type ProjectDto, type SessionDto, type SessionStartDto, type Works
 import { reviewNotesKey } from '../../src/shared/reviewNotes';
 import type { SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../src/shared/sehTasks';
 import { config, git, sehRepo, spec, tempDir, write } from '../fixtures/sehProject';
+import { sehDirectory } from '../main/sehFixtures';
 
 // 099 in the real ProjectsView, over the real main-process handlers and a real project folder.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -957,6 +958,18 @@ describe('seh tasks in the command palette (102)', () => {
   const found = (): string[] => [...container.querySelectorAll('.palette [role="group"][aria-label="Tasks"] [role="option"]')].map((o) => o.getAttribute('aria-label') ?? '');
   const enter = (): Promise<void> => press(combobox(), { key: 'Enter' });
 
+  it('names the seh project in the Tasks heading where the directory has several (111)', async () => {
+    cwd = path.join(dir, 'seh');
+    sehDirectory(cwd, true);
+    write(cwd, 'harness.config.json', config());
+    write(cwd, 'projects/app/harness.config.project.json', JSON.stringify({ agents: {} }));
+    write(cwd, 'projects/app/docs/features/020-x.feature.md', spec('Cart', 'Nowe'));
+    await openSession();
+    await openPalette();
+    await type('cart');
+    await until(() => expect(container.querySelector('.palette [role="group"][aria-label="Tasks · app"] [role="option"]')).not.toBeNull());
+  });
+
   it('lists open tasks for a typed query only, with title, key and status in the name, never done or archived', async () => {
     await openSession();
     await openPalette();
@@ -1034,7 +1047,8 @@ describe('seh tasks in the command palette (102)', () => {
     fs.rmSync(path.join(repo, 'docs'), { recursive: true });
     await enter();
     await until(() => expect(container.querySelector('.tasks-doc')?.textContent).toContain('This task was removed.'));
-    expect([...container.querySelectorAll('.tasks-panel [role="status"]')].some((n) => n.textContent === 'This task was removed.')).toBe(true);
+    // The pane shows the message before the list is read again; the status is said after that read.
+    await until(() => expect([...container.querySelectorAll('.tasks-panel [role="status"]')].some((n) => n.textContent === 'This task was removed.')).toBe(true));
     await until(() => expect(document.activeElement?.closest('.tasks-panel')).not.toBeNull());
   });
 

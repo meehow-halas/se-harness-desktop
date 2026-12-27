@@ -20,6 +20,7 @@
 
 ### Changed
 
+- 111-feature-tasks-tab-for-the-projects-of-a-seh-directory (2026-12-27): In a seh directory the Tasks tab and the palette show a chosen seh project, remember the choice per session and pane, and count the waiting tasks of each project; incompatible: there the tracker is not read, and several error banners above the task list are now one.
 - 110-feature-show-tasks-of-a-seh-directory-with-several-projects (2026-12-27): A seh directory with several projects is recognised: each project's composed config and base branch are read, and Changes and Worktrees leave the git of the seh directory to seh and the user; incompatible: there the app no longer shows, dims, commits or pushes that repository.
 - 109-feature-task-actions-without-seh-skills (2026-12-27): Without seh the Tasks tab lists a project's tasks and its actions insert plain English prompts, says why, offers the install command and warns about two tasks in one checkout; incompatible: with a config and no .seh/, actions no longer insert skill commands or read the tracker.
 - 108-feature-extract-task-running-and-session-takeover-from-projectsview (2026-12-27): Task running and session takeover moved out of ProjectsView into modules of their own (useTaskRunner, useSessionTakeover), with no change in behaviour.

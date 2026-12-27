@@ -28,6 +28,8 @@ interface Props {
   starting: boolean;
   // seh is not present (109); `tasks` are the project's, for the warning about a shared checkout.
   plain: boolean;
+  // A seh directory (111): only the prompt and the changes; the seh actions come later.
+  promptOnly?: boolean;
   tasks: readonly SehTaskDto[];
   onRun(run: TaskRun): void;
   onInsertPrompt(): void;
@@ -115,7 +117,7 @@ function ChangeList({ changes, labelledBy }: { changes: readonly string[]; label
   );
 }
 
-export function TaskActions({ task, configUnreadable, context: { context, failed }, session, starting, plain, tasks, onRun, onInsertPrompt, onShowItem, onRemove, onOpenSession, onShowLog, focusFallback }: Props) {
+export function TaskActions({ task, configUnreadable, context: { context, failed }, session, starting, plain, promptOnly = false, tasks, onRun, onInsertPrompt, onShowItem, onRemove, onOpenSession, onShowLog, focusFallback }: Props) {
   const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
   const workspaceMenu = useMenu();
@@ -123,7 +125,7 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
   // What the workspace being picked will run.
   const [choice, setChoice] = useState<{ skill: SehSkill; mode: TaskMode } | null>(null);
   const workspaces = context?.workspaces ?? [];
-  const { actions, none } = taskActions(task, configUnreadable, {
+  const offered = taskActions(task, configUnreadable, {
     ended: session?.ended === true,
     noWorkspace:
       session === null && workspaces.length === 0
@@ -136,7 +138,8 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
     starting,
     plain,
   });
-  const insert = session === null ? null : { label: STRINGS.tasks.insert, reason: noPrompt(task, plain) };
+  const { actions, none } = promptOnly ? { actions: [], none: null } : offered;
+  const insert = session === null ? null : { label: STRINGS.tasks.insert, reason: noPrompt(task, plain || promptOnly) };
   const lines = reasonLines(insert === null ? actions : [...actions, insert]);
   useKeptFocus(root, workspaceMenu, focusFallback);
   const changed = task.changes.length > 0;
@@ -147,7 +150,7 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
       : task.logUnread === 'tracker'
         ? STRINGS.tasks.logNotReadTracker(task.tracker?.name ?? '')
         : STRINGS.tasks.logNotReadFile;
-  const logLine = changed ? STRINGS.tasks.changedLine : unread;
+  const logLine = promptOnly ? null : changed ? STRINGS.tasks.changedLine : unread;
   // Two tasks in one checkout (109): only before "Run it" and "Do it", and only without seh.
   const warns = plain && actions.some((a) => a.skill !== 'checkit');
   const collisionIn = (checkout: string | undefined): Collision | null => (warns ? collision(tasks, context?.sessions ?? [], task.worktree?.checkout ?? checkout, session?.id ?? null) : null);
@@ -188,8 +191,8 @@ export function TaskActions({ task, configUnreadable, context: { context, failed
     }
   }
 
-  const unchecked = isFinished(task) ? [] : task.unreadDepends;
-  if (actions.length === 0 && none === null && insert === null && sessions.length === 0 && !onShowItem && !onRemove && unchecked.length === 0) return null;
+  const unchecked = promptOnly || isFinished(task) ? [] : task.unreadDepends;
+  if (actions.length === 0 && none === null && insert === null && sessions.length === 0 && !onShowItem && !onRemove && unchecked.length === 0 && !changed) return null;
   return (
     <>
       <div ref={root} className="tasks-actions">

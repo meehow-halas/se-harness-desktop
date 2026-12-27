@@ -24,7 +24,18 @@ export interface SehEntryProblem {
   why: 'missing' | 'not-repo';
 }
 
+// One entry of the registry as written, usable or not (111).
+export interface SehEntry {
+  name: string;
+  // The configured directory of the repository.
+  dir: string;
+  // Where its config and docs are.
+  taskDir: string;
+}
+
 export interface SehRegistry {
+  // Every entry, in registry order.
+  entries: SehEntry[];
   projects: SehProject[];
   entryProblems: SehEntryProblem[];
   // Why the whole registry is refused; then there are no projects.
@@ -97,11 +108,12 @@ async function parse(root: string, data: unknown): Promise<Omit<SehRegistry, 'pr
   const map = isObject(data) ? data.projects : undefined;
   if (!isObject(data) || !isObject(map)) throw new Refused('lists no projects');
   // An empty list is read as no projects, without an error, although seh refuses it: there is nothing to show.
-  if (Object.keys(map).length === 0) return { projects: [], entryProblems: [], artifacts: Object.prototype.hasOwnProperty.call(data, 'artifacts') };
+  if (Object.keys(map).length === 0) return { entries: [], projects: [], entryProblems: [], artifacts: Object.prototype.hasOwnProperty.call(data, 'artifacts') };
   const setting = await artifactsSetting(root, data);
   const seen = new Set<string>();
   const found: Omit<SehProject, 'taskDir'>[] = [];
   const entryProblems: SehEntryProblem[] = [];
+  const listed: { name: string; full: string; dir: string | null }[] = [];
   for (const [name, value] of Object.entries(map)) {
     const bad = (why: string): Refused => new Refused(`entry ${name}: ${why}`);
     if (!NAME.test(name)) throw bad('bad project name');
@@ -113,6 +125,8 @@ async function parse(root: string, data: unknown): Promise<Omit<SehRegistry, 'pr
     } catch {
       // Missing.
     }
+    const entry = { name, full, dir: null as string | null };
+    listed.push(entry);
     if (dir === null) {
       entryProblems.push({ name, why: 'missing' });
       continue;
@@ -122,24 +136,27 @@ async function parse(root: string, data: unknown): Promise<Omit<SehRegistry, 'pr
       entryProblems.push({ name, why: 'not-repo' });
       continue;
     }
+    entry.dir = dir;
     if (await exists(path.join(dir, '.seh'))) throw bad(`${value} has its own .seh/`);
     if (seen.has(dir)) throw bad(`${value} is listed twice`);
     seen.add(dir);
     found.push({ name, dir, common: git.common });
   }
-  if (setting === null) return { projects: found.map((p) => ({ ...p, taskDir: p.dir })), entryProblems, artifacts: false };
+  const entriesAt = async (parent: string | null): Promise<SehEntry[]> =>
+    Promise.all(listed.map(async ({ name, full, dir }) => ({ name, dir: dir ?? full, taskDir: parent === null ? (dir ?? full) : await physical(path.join(parent, name)) })));
+  if (setting === null) return { entries: await entriesAt(null), projects: found.map((p) => ({ ...p, taskDir: p.dir })), entryProblems, artifacts: false };
   const parent = await physical(path.join(root, setting.dir));
   const projects = await Promise.all(found.map(async (p) => ({ ...p, taskDir: await physical(path.join(parent, p.name)) })));
   for (const { name, dir } of found) {
     if (overlap(parent, dir) || projects.some((p) => overlap(p.taskDir, dir))) throw new Refused(`artifacts.dir: overlaps project ${name}`);
   }
-  return { projects, entryProblems, artifacts: true };
+  return { entries: await entriesAt(parent), projects, entryProblems, artifacts: true };
 }
 
 // `root`: a resolved seh directory.
 export async function readRegistry(root: string): Promise<SehRegistry> {
   // Every way the file cannot be used ends here, with its reason.
-  const refused = (problem: string): SehRegistry => ({ projects: [], entryProblems: [], problem, artifacts: false });
+  const refused = (problem: string): SehRegistry => ({ entries: [], projects: [], entryProblems: [], problem, artifacts: false });
   const read = await readJsonFile(path.join(root, REGISTRY));
   if (read.state !== 'ok') return refused(`${REGISTRY} ${read.state === 'missing' ? 'is missing.' : read.reason}`);
   try {

@@ -22,11 +22,13 @@ export function CommandPalette(props: {
   worktreesStatus?: 'loading' | 'ready' | 'error';
   // The task read (102), shown like the worktree read.
   tasksStatus?: 'loading' | 'ready' | 'error';
+  // The name of the Tasks group where it says which seh project it lists (111).
+  tasksHeading?: string;
   onRetry(): void;
   onRun(item: PaletteItem): void;
   onClose(): void;
 }) {
-  const { items, status, openSessionId = null, worktreesStatus = 'ready', tasksStatus = 'ready', onRetry, onRun, onClose } = props;
+  const { items, status, openSessionId = null, worktreesStatus = 'ready', tasksStatus = 'ready', tasksHeading, onRetry, onRun, onClose } = props;
   const [query, setQuery] = useState('');
   const [pinned, setPinned] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -56,6 +58,8 @@ export function CommandPalette(props: {
       if (now === null || now === document.body || !now.isConnected) returnTo?.focus?.();
     };
   }, []);
+
+  const headingOf = (group: string): string => (group === 'Tasks' ? (tasksHeading ?? group) : group);
 
   const sections = useMemo(() => filterPalette(items, query, expanded), [items, query, expanded]);
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
@@ -166,9 +170,9 @@ export function CommandPalette(props: {
           ) : null}
           {flat.length === 0 && !loading ? <p className="palette__empty">{`No results for "${query}".`}</p> : null}
           {sections.map((section) => (
-            <div key={section.group} role="group" aria-label={section.group}>
-              <div className="palette__group" aria-hidden="true">
-                {section.group}
+            <div key={section.group} role="group" aria-label={headingOf(section.group)}>
+              <div className="palette__group" aria-hidden="true" title={section.group === 'Tasks' ? tasksHeading : undefined}>
+                {headingOf(section.group)}
               </div>
               {section.items.map((item, at) => {
                 index += 1;

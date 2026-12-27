@@ -88,7 +88,7 @@ function reader(errors: SehConfigError[]) {
 }
 
 // `codeDir`: the project's directory or its task worktree, whose config counts without `artifacts`.
-export async function readProjectConfig(sehDir: string, project: SehProject, codeDir: string = project.dir): Promise<SehProjectConfig> {
+export async function readProjectConfig(sehDir: string, project: Pick<SehProject, 'name' | 'dir' | 'taskDir'>, codeDir: string = project.dir): Promise<SehProjectConfig> {
   const errors: SehConfigError[] = [];
   const read = reader(errors);
   const apart = project.taskDir !== project.dir;

@@ -65,15 +65,12 @@ describe('whether seh is present', () => {
     expect((await read(linked)).plain?.reason).toBe('not-installed');
   });
 
-  it('keeps the behaviour under a registry: beside the config, above it, and one that cannot be read', async () => {
+  it('treats an unregistered repository below a registry like any other (111)', async () => {
     noSeh();
-    write(dir, 'seh.workspace.json', '{}');
-    expect((await read()).plain).toBeUndefined();
+    write(dir, 'seh.workspace.json', '{"projects":{}}');
+    expect((await read()).plain?.reason).toBe('not-installed');
     noConfig();
-    expect(await readSehSnapshot(root)).toEqual({ state: 'none' });
-    fs.rmSync(path.join(dir, 'seh.workspace.json'));
-    fs.symlinkSync(path.join(dir, 'gone'), path.join(root, 'seh.workspace.json'));
-    expect(await readSehSnapshot(root)).toEqual({ state: 'none' });
+    expect((await read()).plain?.reason).toBe('absent');
   });
 });
 

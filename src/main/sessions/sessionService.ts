@@ -57,6 +57,8 @@ export interface SessionServiceDeps {
   onAutoArchived?: (info: { workspaceId: string; count: number; limit: number }) => void;
   // A new session tile was recorded in a workspace whose frame held `tilesBefore` tiles (047). Optional.
   tileAdded?: (workspaceId: string, tilesBefore: number) => void;
+  // A session was recorded with this working directory (111); awaited before the start answers. Optional.
+  created?: (sessionId: string, directory: string) => Promise<void>;
 }
 
 export interface SessionStatusPort {
@@ -272,6 +274,8 @@ export class SessionService {
       const session = autoName !== null && this.deps.store.setAutoName(id, autoName) ? this.require(id) : inserted;
       // Only a recorded session is marked starting: a failed insert leaves no status behind (009).
       this.deps.status?.started?.(id, profile.builtIn, profile.provider, cwd, input.statusOff === true);
+      // What is fixed at creation must not fail a recorded start.
+      await this.deps.created?.(id, cwd).catch((err: unknown) => console.warn(`Could not set up the views of ${id}:`, err));
       return session;
     } catch (err) {
       this.deps.status?.invalidate(id);

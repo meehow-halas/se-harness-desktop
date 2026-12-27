@@ -177,7 +177,7 @@ function paneHideLabel(kind: PaneKind): string {
 }
 const HINT_KEY = 'keyboard.hintSeen';
 // What the Tasks chord focuses (099): the selected row, else the first one, else the search field or the state's button.
-const TASKS_FOCUS = '.tasks-list [role="treeitem"][tabindex="0"], .tasks-panel--no-rows input, .tasks-panel__state button';
+const TASKS_FOCUS = '.tasks-list [role="treeitem"][tabindex="0"], .tasks-panel--no-rows input, .tasks-panel--empty .tasks-toolbar input, .tasks-panel__state button';
 
 const NEEDS_INPUT_SOURCE: NeedsInputSource = {
   listWorkspaces: (projectId) => window.seh.projects.listWorkspaces(projectId),
@@ -500,6 +500,11 @@ export function ProjectsView() {
   const sehScope: ShellScopeDto | null =
     openSession !== null ? { kind: 'session', id: openSession.id } : fullPaneShown && shellView !== null ? shellView.scope : null;
   const sehTasks = useSehTasks(sehScope);
+  // A new session in the same seh directory starts with the project of the one on screen (111). A lost report only
+  // costs that rule, so there is nothing to say.
+  useEffect(() => {
+    void window.seh.tasks.viewing(openSession?.id ?? null).catch(() => undefined);
+  }, [openSession?.id]);
   // The task the palette asked the Tasks tab to show (102), until the tab has done it.
   const [taskReveal, setTaskReveal] = useState<TaskReveal | null>(null);
   // null while it is not known yet.
@@ -2006,21 +2011,23 @@ export function ProjectsView() {
   // tracker call and no seh script.
   const paletteTaskTarget = paletteOpen ? paletteTasksTarget() : null;
   const paletteTaskKey = paletteTaskTarget === null ? null : shellScopeKey(paletteTaskTarget.scope);
-  const [paletteTasks, setPaletteTasks] = useState<{ key: string; status: 'ready' | 'error'; items: PaletteItem[] } | null>(null);
+  const [paletteTasks, setPaletteTasks] = useState<{ key: string; status: 'ready' | 'error'; items: PaletteItem[]; heading?: string } | null>(null);
   const paletteTasksRead = paletteTasks !== null && paletteTasks.key === paletteTaskKey ? paletteTasks : null;
   useEffect(() => {
     if (paletteTaskTarget === null || paletteTaskKey === null) return;
     const key = paletteTaskKey;
     let active = true;
-    const done = (status: 'ready' | 'error', items: PaletteItem[]) => {
-      if (active) setPaletteTasks({ key, status, items });
+    const done = (status: 'ready' | 'error', items: PaletteItem[], heading?: string) => {
+      if (active) setPaletteTasks({ key, status, items, heading });
     };
     window.seh.tasks
       .list(paletteTaskTarget.scope)
       .then((snapshot) => {
         if (snapshot.state !== 'ok') return done('ready', []);
         const failed = snapshot.configError !== null || snapshot.folderErrors.length > 0;
-        done(failed ? 'error' : 'ready', paletteTaskItems(snapshot));
+        // With several seh projects the group says whose tasks these are (111).
+        const seh = snapshot.seh !== undefined && snapshot.seh.projects.length > 1 ? snapshot.seh.project : null;
+        done(failed ? 'error' : 'ready', paletteTaskItems(snapshot), seh === null ? undefined : STRINGS.tasks.paletteProject(seh));
       })
       .catch(() => done('error', []));
     return () => {
@@ -3502,6 +3509,7 @@ export function ProjectsView() {
           openSessionId={openSession?.id ?? null}
           worktreesStatus={paletteWorktreeSession === null ? 'ready' : (paletteWorktreesRead?.status ?? 'loading')}
           tasksStatus={paletteTaskTarget === null ? 'ready' : (paletteTasksRead?.status ?? 'loading')}
+          tasksHeading={paletteTasksRead?.heading}
           onRetry={() => setPaletteReload((n) => n + 1)}
           onRun={runPaletteItem}
           onClose={() => setPaletteOpen(false)}

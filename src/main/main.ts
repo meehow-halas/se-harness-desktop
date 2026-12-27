@@ -34,6 +34,9 @@ import { ShellService } from './shells/shellService';
 import { registerShellIpc } from './shells/ipc';
 import { registerFilesIpc } from './files/ipc';
 import { registerSehTasksIpc } from './seh/ipc';
+import { SehChoices } from './seh/sehChoice';
+import { locatePlace } from './seh/sehRegistry';
+import { readSehViewSnapshot } from './seh/sehView';
 import { TrackerSettings } from './seh/trackerConsent';
 import { TrackerRunner } from './seh/trackerRunner';
 import { TrackerService } from './seh/trackerService';
@@ -190,6 +193,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const uiState = new KeyValueStore(db, 'ui_state');
+  const sehChoices = new SehChoices(uiState);
   const ipcSettings = new KeyValueStore(db, 'settings');
   // The app theme (017): native parts and the renderer follow nativeTheme (see renderer/theme.ts).
   const theme = new AppTheme({ nativeTheme, settings: ipcSettings });
@@ -314,6 +318,8 @@ async function bootstrap(): Promise<void> {
     profiles,
     projects,
     guard: () => harness.tmuxGuard(),
+    // 111: the new session's seh project is fixed now.
+    created: (id, directory) => sehChoices.created(id, directory),
     // 045: the effective session limit of the workspace, and the archiving that makes room for a new session.
     sessionLimit: (workspaceId, projectId) =>
       effectiveSessionLimit({
@@ -483,7 +489,12 @@ async function bootstrap(): Promise<void> {
   const sessionTaskLinks = new SessionTaskStore(db);
   const sessionTasks = new SessionTasks({
     links: sessionTaskLinks,
-    snapshot: (directory) => tracker.snapshot(directory),
+    // In a seh directory no tracker is read (111).
+    snapshot: async (directory) => {
+      const { sehDir, project } = await locatePlace(directory);
+      if (sehDir === null) return tracker.snapshot(directory);
+      return readSehViewSnapshot(directory, sehDir, { project: (names) => project?.name ?? names[0] ?? null });
+    },
     names: tileSessions,
     autoName: (sessionId, prompt) => sessions.autoNameFromPrompt(sessionId, prompt),
     directoryOf: (sessionId) => shells.cwdFor({ kind: 'session', id: sessionId }),
@@ -492,6 +503,7 @@ async function bootstrap(): Promise<void> {
   });
   registerSehTasksIpc(ipcMain, {
     tracker,
+    choices: sehChoices,
     rootFor: (scope) => shells.cwdFor(scope),
     sessionsOf: (root) => sessionTasks.sessionsOf(root),
     sidebarOrder: () => projects.listProjects().flatMap((p) => projects.listWorkspaces(p.id)).flatMap((w) => sessions.list(w.id)).map((s) => s.id),

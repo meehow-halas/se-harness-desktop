@@ -105,6 +105,34 @@ export interface SehTrackerDto {
 
 export type SehOpenKeyResult = { ok: true; taskKey: string } | { ok: false; failure: SehTrackerFailure };
 
+// What the selector says of a project (111): its tasks of the step closest to done, under the project's status name.
+export interface SehCountDto {
+  n: number;
+  status: string;
+}
+
+// The seh directory a view is in, and the project whose tasks the snapshot holds (111).
+export interface SehViewDto {
+  // The seh directory.
+  dir: string;
+  // The registry's projects in registry order.
+  projects: { name: string; count: SehCountDto | null }[];
+  // The shown project; null with an empty or unusable registry.
+  project: string | null;
+  // Its task directory, from the seh directory.
+  taskDir: string;
+  registry: { kind: 'empty' | 'invalid'; reason: string; setup: string | null } | null;
+  // What is wrong with the config of the shown project; files from the seh directory.
+  configErrors: { file: string; reason: string }[];
+  // Every registered directory that cannot be used, from the seh directory.
+  directoryErrors: { path: string; why: 'missing' | 'not-repo' }[];
+}
+
+// The ui_state record of a view's chosen seh project (111); `scopeKey` is `<kind>:<id>`.
+export function sehProjectKey(scopeKey: string): string {
+  return `seh.project.${scopeKey}`;
+}
+
 // A project without seh (109): the actions insert a plain prompt. `not-installed`: a config and no `.seh/`;
 // `not-set-up`: `.seh/` and no config; `absent`: neither. `setup`: the setup command, when its prefix is known.
 export interface SehPlain {
@@ -135,6 +163,8 @@ export type SehSnapshotDto =
       unreadable: boolean;
       // Set only when seh is not present (109).
       plain?: SehPlain;
+      // Set only in a seh directory (111).
+      seh?: SehViewDto;
     };
 
 export interface SehTasksChangedEvent {
@@ -172,6 +202,13 @@ export interface SehTasksApi {
   readDoc(scope: ShellScopeDto, absolutePath: string): Promise<FilePreviewDto>;
   watch(scope: ShellScopeDto): Promise<void>;
   unwatch(scope: ShellScopeDto): Promise<void>;
+  // The seh project shown by a view in a seh directory (111).
+  chooseProject(scope: ShellScopeDto, name: string): Promise<void>;
+  // The Tasks tab is open: the counts of all projects follow the files.
+  watchCounts(scope: ShellScopeDto): Promise<void>;
+  unwatchCounts(scope: ShellScopeDto): Promise<void>;
+  // The session on screen: a new session in the same seh directory starts with its project.
+  viewing(sessionId: string | null): Promise<void>;
   onChanged(listener: (event: SehTasksChangedEvent) => void): () => void;
   // Tracker reads (101). The panel opened or "Refresh tasks": what needs the tracker is read in the background.
   trackerRefresh(scope: ShellScopeDto): Promise<void>;

@@ -395,6 +395,19 @@ export const STRINGS = {
       `"${session}" (task ${key}) and ${more} more ${more === 1 ? 'session work' : 'sessions work'} in this checkout. They can overwrite each other's files.`,
     sharedCheckoutItem: (session: string, key: string): string => `Also used by "${session}" (${key}): files can be overwritten`,
     loading: 'Loading tasks…',
+    // A seh directory (111).
+    sehProject: 'seh project',
+    sehShowing: (name: string): string => `Showing tasks of ${name}`,
+    sehGone: (old: string, shown: string): string => `${old} is no longer a seh project here. Showing ${shown}.`,
+    sehCount: (n: number, status: string): string => `${n} ${status}`,
+    sehEmptyProject: (directory: string): string => `No tasks yet. Specs in ${directory === '.' ? '' : `${directory}/`}docs/features appear here.`,
+    sehEmptyRegistry: (setup: string | null): string =>
+      `No projects in seh.workspace.json. ${setup === null ? 'Run the seh setup skill' : `Run ${setup}`} in a harness in the seh directory to add one.`,
+    sehBadRegistry: (reason: string, setup: string | null): string =>
+      `Can't read seh.workspace.json. ${reason} ${setup === null ? 'Run the seh setup skill' : `Run ${setup}`} in a harness in the seh directory to fix it.`,
+    sehConfigError: (file: string, reason: string): string => `Can't read ${file}. ${reason}`,
+    sehDirectoryError: (path: string, why: 'missing' | 'not-repo'): string => `${path}: ${why === 'missing' ? 'Directory not found' : 'Not a git repository'}`,
+    paletteProject: (name: string): string => `Tasks · ${name}`,
     empty: 'No tasks yet. Specs in docs/features appear here.',
     refreshShort: 'Refresh',
     refresh: 'Refresh tasks',

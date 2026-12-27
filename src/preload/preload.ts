@@ -156,6 +156,10 @@ const api: SehApi = {
     trackerRemoveKey: (scope, key) => ipcRenderer.invoke(IPC.sehTrackerRemoveKey, scope, key),
     trackerRestoreKey: (scope, key) => ipcRenderer.invoke(IPC.sehTrackerRestoreKey, scope, key),
     unwatch: (scope) => ipcRenderer.invoke(IPC.sehTasksUnwatch, scope),
+    chooseProject: (scope, name) => ipcRenderer.invoke(IPC.sehTasksChooseProject, scope, name),
+    watchCounts: (scope) => ipcRenderer.invoke(IPC.sehTasksWatchCounts, scope),
+    unwatchCounts: (scope) => ipcRenderer.invoke(IPC.sehTasksUnwatchCounts, scope),
+    viewing: (sessionId) => ipcRenderer.invoke(IPC.sehTasksViewing, sessionId),
     onChanged: (listener) => {
       const wrapped = (_event: IpcRendererEvent, payload: SehTasksChangedEvent): void => listener(payload);
       ipcRenderer.on(IPC.sehTasksChanged, wrapped);

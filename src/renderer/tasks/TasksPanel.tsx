@@ -13,7 +13,7 @@ import { useToasts } from '../ui/Toasts';
 import { STRINGS } from '../projects/strings';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
-import { SearchField } from '../ui/Forms';
+import { SearchField, Select } from '../ui/Forms';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { TabPanelBox, Tabs } from '../ui/Tabs';
@@ -77,15 +77,99 @@ interface PanelProps {
   onJumpElsewhere?(ref: NoteRef): void;
 }
 
+// The view state of a scope; in a seh directory that of its shown project (111).
+function viewKeyOf(scopeKey: string, snapshot: SehSnapshotDto | null): string {
+  const project = snapshot?.state === 'ok' ? (snapshot.seh?.project ?? null) : null;
+  return project === null ? scopeKey : `${scopeKey}\0${project}`;
+}
+
+// Controls with a focus target of their own when they go away (107), and the list, which keeps focus on its rows.
+const OWN_FOCUS = '.tasks-actions, .tasks-changes, .tasks-changes__log, .tasks-list';
+const KEPT_FOCUS = ['.tasks-project .select__trigger', '.tasks-list [aria-selected="true"]', '.tasks-toolbar input', '.tasks-panel__state button'];
+
+// When the app takes away the focused control, focus never stays on the body (111).
+function useFocusInPanel(): void {
+  const held = useRef<Element | null>(null);
+  useEffect(() => {
+    const track = (e: Event): void => {
+      const target = e.target as Element;
+      // An open option list stands outside the panel; its select is still the control that holds the focus.
+      if (target.closest?.('.list-popover')) return;
+      // A press on the control that has the focus brings no `focusin` after it.
+      if (e.type === 'pointerdown' && held.current?.contains(target)) return;
+      held.current = e.type === 'focusin' && target.closest?.('.tasks-panel') && !target.closest(OWN_FOCUS) ? target : null;
+    };
+    document.addEventListener('focusin', track);
+    document.addEventListener('pointerdown', track);
+    return () => {
+      document.removeEventListener('focusin', track);
+      document.removeEventListener('pointerdown', track);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (held.current === null || held.current.isConnected) return;
+    held.current = null;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && !active.closest('.list-popover')) return;
+    const move = (): void => {
+      for (const selector of KEPT_FOCUS) {
+        const el = document.querySelector<HTMLElement>(`.tasks-panel ${selector}, .tasks-panel${selector}`);
+        if (el === null) continue;
+        el.focus();
+        return;
+      }
+    };
+    move();
+    // An option list that goes away with its select still keeps the rest of the page inert in this commit.
+    setTimeout(() => {
+      if (document.activeElement === null || document.activeElement === document.body) move();
+    }, 0);
+  });
+}
+
+// The chosen project left the registry while the tab is open: said once (111), however many views showed it.
+const saidGone = new Set<string>();
+function useFallbackToast(snapshot: SehSnapshotDto | null, switching: boolean): void {
+  const toasts = useToasts();
+  const shown = useRef<{ dir: string; project: string } | null>(null);
+  useEffect(() => {
+    const seh = snapshot?.state === 'ok' ? snapshot.seh : undefined;
+    // An unusable registry keeps the choice; an empty one is its own state.
+    if (seh === undefined || seh.project === null || switching) {
+      if (seh?.registry?.kind === 'empty') shown.current = null;
+      return;
+    }
+    const last = shown.current;
+    // Registered again, its next removal is news.
+    for (const p of seh.projects) saidGone.delete(`${seh.dir}\0${p.name}`);
+    if (last !== null && last.dir === seh.dir && last.project !== seh.project && !seh.projects.some((p) => p.name === last.project) && !saidGone.has(`${seh.dir}\0${last.project}`)) {
+      saidGone.add(`${seh.dir}\0${last.project}`);
+      toasts.show({ text: STRINGS.tasks.sehGone(last.project, seh.project), retry: null });
+    }
+    shown.current = { dir: seh.dir, project: seh.project };
+  }, [snapshot, switching, toasts]);
+}
+
 export function TasksPanel(props: PanelProps) {
-  const { snapshot, error, refresh } = props.tasks;
+  const { snapshot, error, refresh, switching } = props.tasks;
+  const inSeh = snapshot?.state === 'ok' && snapshot.seh !== undefined;
+  const { kind, id } = props.scope;
+  // The counts of all projects follow the files while the tab is open (111).
+  useEffect(() => {
+    if (!inSeh) return;
+    const open: ShellScopeDto = { kind, id };
+    void window.seh.tasks.watchCounts(open).catch(() => undefined);
+    return () => void window.seh.tasks.unwatchCounts(open).catch(() => undefined);
+  }, [inSeh, kind, id]);
+  useFocusInPanel();
+  useFallbackToast(snapshot, switching);
   useKeptInPanel(snapshot?.state === 'ok' ? (snapshot.plain?.reason ?? 'seh') : null);
   // A picked task that is gone is said in the body, also when it was the last one (102).
   const picked = useRef<{ scopeKey: string; taskKey: string } | null>(null);
   const scopeKey = shellScopeKey(props.scope);
   if (props.reveal?.scopeKey === scopeKey) picked.current = props.reveal;
   else {
-    const selected = tasksViewState(scopeKey).selected;
+    const selected = tasksViewState(viewKeyOf(scopeKey, snapshot)).selected;
     // Another task was taken up: the empty list is the empty state again.
     if (snapshot?.state === 'ok' && selected !== picked.current?.taskKey && snapshot.tasks.some((t) => t.key === selected)) picked.current = null;
   }
@@ -98,15 +182,74 @@ export function TasksPanel(props: PanelProps) {
       <State text={error} action={STRINGS.tasks.retry} onAction={() => void refresh()} alert />
     );
   }
-  if (snapshot.unreadable) {
-    const reason = snapshot.folderErrors.map((e) => STRINGS.tasks.folderError(e.path, e.reason)).join(' ');
-    return <State text={reason} action={STRINGS.tasks.retry} onAction={() => void refresh()} alert />;
+  const seh = snapshot.seh;
+  if (seh !== undefined && seh.registry !== null) {
+    const { kind: what, reason, setup } = seh.registry;
+    const empty = what === 'empty';
+    return (
+      <State
+        text={empty ? STRINGS.tasks.sehEmptyRegistry(setup) : STRINGS.tasks.sehBadRegistry(reason, setup)}
+        note={sehLine(snapshot.sehSkew)}
+        action={empty ? STRINGS.tasks.refreshShort : STRINGS.tasks.retry}
+        onAction={() => void refresh()}
+        alert={!empty}
+      />
+    );
   }
-  if (snapshot.tasks.length === 0 && snapshot.folderErrors.length === 0 && snapshot.configError === null && picked.current?.scopeKey !== scopeKey) {
+  // With a selector every state of a project is said in the list column.
+  const selector = seh !== undefined && seh.projects.length > 1;
+  if (snapshot.unreadable && !selector) {
+    const reason = problemLines(snapshot, null).map((line) => line.text).join(' ');
+    return <State text={reason} note={seh === undefined ? null : sehLine(snapshot.sehSkew)} action={STRINGS.tasks.retry} onAction={() => void refresh()} alert />;
+  }
+  const problems = problemLines(snapshot, error).length > 0;
+  if (!selector && snapshot.tasks.length === 0 && !problems && picked.current?.scopeKey !== scopeKey) {
     const plain = snapshot.plain === undefined ? null : <PlainNotice plain={snapshot.plain} />;
-    return <State text={STRINGS.tasks.empty} plain={plain} note={sehLine(snapshot.sehSkew)} action={STRINGS.tasks.refreshShort} onAction={() => void refresh()} />;
+    return <State text={seh === undefined ? STRINGS.tasks.empty : STRINGS.tasks.sehEmptyProject(seh.taskDir)} plain={plain} note={sehLine(snapshot.sehSkew)} action={STRINGS.tasks.refreshShort} onAction={() => void refresh()} />;
   }
   return <TasksBody key={shellScopeKey(props.scope)} {...props} snapshot={snapshot} />;
+}
+
+// Every current problem of the shown project, one line each (111).
+function problemLines(snapshot: Snapshot, readError: string | null): { id: string; text: string }[] {
+  const seh = snapshot.seh;
+  const config =
+    seh === undefined
+      ? snapshot.configError === null
+        ? []
+        : [{ id: 'config', text: STRINGS.tasks.cantReadConfig(snapshot.configError) }]
+      : seh.configErrors.map((e) => ({ id: `config:${e.file}`, text: STRINGS.tasks.sehConfigError(e.file, e.reason) }));
+  return [
+    ...config,
+    ...snapshot.folderErrors.map((e) => ({ id: `folder:${e.path}`, text: STRINGS.tasks.folderError(e.path, e.reason) })),
+    ...(seh?.directoryErrors ?? []).map((e) => ({ id: `directory:${e.path}`, text: STRINGS.tasks.sehDirectoryError(e.path, e.why) })),
+    ...(readError === null ? [] : [{ id: 'read', text: readError }]),
+  ];
+}
+
+// One banner and one Retry for all of them; the lines scroll when there are many, and are then a tab stop.
+function ProblemBanner({ lines, onRetry }: { lines: { id: string; text: string }[]; onRetry(): void }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el !== null) setOverflows(el.scrollHeight > el.clientHeight);
+  });
+  if (lines.length === 0) return null;
+  return (
+    <Banner tone="error" className={lines.length === 1 ? 'tasks-problems tasks-problems--one' : 'tasks-problems'}>
+      <div ref={box} className="tasks-problems__lines" tabIndex={overflows ? 0 : undefined}>
+        {lines.map((line) => (
+          <p key={line.id} role="alert">
+            {line.text}
+          </p>
+        ))}
+      </div>{' '}
+      <Button type="button" className="compact" onPress={onRetry}>
+        {STRINGS.tasks.retry}
+      </Button>
+    </Banner>
+  );
 }
 
 // The line about a seh the app may not mirror (107); null when there is nothing to say.
@@ -137,6 +280,13 @@ function State({ text, plain = null, note = null, action, onAction, alert = fals
   );
 }
 
+// The whole selected value, for a trigger that cuts it (111).
+function projectTitle(seh: NonNullable<Snapshot['seh']>): string {
+  const shown = seh.projects.find((p) => p.name === seh.project);
+  if (shown === undefined) return '';
+  return shown.count === null ? shown.name : `${shown.name} · ${STRINGS.tasks.sehCount(shown.count.n, shown.count.status)}`;
+}
+
 function TasksBody({
   scope,
   name,
@@ -158,9 +308,12 @@ function TasksBody({
 }: PanelProps & { snapshot: Snapshot }) {
   const key = shellScopeKey({ kind: scope.kind, id: scope.id });
   const session = mode === 'session';
-  const [view, setView] = useState<TasksViewState>(() => tasksViewState(key));
+  const seh = snapshot.seh;
+  const selector = seh !== undefined && seh.projects.length > 1;
+  const viewKey = viewKeyOf(key, snapshot);
+  const [view, setView] = useState<TasksViewState>(() => tasksViewState(viewKey));
   const patch = (next: Partial<TasksViewState>): void => {
-    setTasksViewState(key, next);
+    setTasksViewState(viewKey, next);
     setView((prev) => ({ ...prev, ...next }));
   };
   const [focusId, setFocusId] = useState<string | null>(view.selected === null ? null : rowId(view.selected));
@@ -170,6 +323,15 @@ function TasksBody({
   const menu = useMenu();
   const toasts = useToasts();
   const [menuKey, setMenuKey] = useState<string | null>(null);
+  // Another seh project: its own selection, search and open groups, and nothing of the previous one.
+  const [viewFor, setViewFor] = useState(viewKey);
+  if (viewFor !== viewKey) {
+    const next = tasksViewState(viewKey);
+    setViewFor(viewKey);
+    setView(next);
+    setFocusId(next.selected === null ? null : rowId(next.selected));
+    setMenuKey(null);
+  }
 
   const rows = taskRows(snapshot, view.search, view.opened, view.closedInSearch);
   const focusable =
@@ -182,6 +344,8 @@ function TasksBody({
   const kind: SehDocKind = task === null ? 'spec' : shownView(view.view, task);
   const remote = snapshot.tracker;
   const plain: SehPlain | null = snapshot.plain ?? null;
+  // Nothing is read from a tracker without seh, nor in a seh directory (111).
+  const unreadTracker = plain !== null || seh !== undefined;
   const allowed = remote?.consent === 'allowed';
   // 101: the press waiting for consent, the tracker view shown in place of local files, and "Open <KEY>".
   const [pending, setPending] = useState<Pending | null>(null);
@@ -265,9 +429,22 @@ function TasksBody({
   });
   useLayoutEffect(() => {
     if (listRef.current !== null) listRef.current.scrollTop = view.scroll;
-    // Restored once, when the view mounts.
+    // Restored when the view mounts and when another project's tasks are shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [viewFor, tasks.switching]);
+  const closeRowMenu = menu.close;
+  useEffect(() => {
+    closeRowMenu(false);
+    // Only a change of project closes it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewFor]);
+  // The user's choice is said once its tasks are shown.
+  const chosen = useRef<string | null>(null);
+  useEffect(() => {
+    if (chosen.current === null || tasks.switching || seh?.project !== chosen.current) return;
+    setAnnouncement(STRINGS.tasks.sehShowing(chosen.current));
+    chosen.current = null;
+  }, [seh?.project, tasks.switching, snapshot]);
 
   function select(next: SehTaskDto): void {
     if (next.key !== view.selected) {
@@ -478,7 +655,7 @@ function TasksBody({
   };
 
   function insert(of: SehTaskDto): void {
-    if (!session || !hasPrompt(of, plain !== null)) return;
+    if (!session || !hasPrompt(of, unreadTracker)) return;
     if (of.docs.prompt.state === 'file' && of.docs.prompt.absolutePath !== null) {
       onInsert?.([of.docs.prompt.absolutePath]);
       return;
@@ -632,7 +809,7 @@ function TasksBody({
       e.preventDefault();
       select(row.task);
       // The disabled button says why; the key says it too.
-      const reason = session ? noPrompt(row.task, plain !== null) : null;
+      const reason = session ? noPrompt(row.task, unreadTracker) : null;
       if (reason !== null) toasts.show({ text: reason.text, retry: null });
       else insert(row.task);
     } else if (session && ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) {
@@ -654,7 +831,9 @@ function TasksBody({
 
   const failures = failureLines(snapshot);
   const menuTask = snapshot.tasks.find((t) => t.key === menuKey) ?? null;
-  const noMatch = view.search.trim() !== '' && !snapshot.tasks.some((t) => matches(t, view.search));
+  // With a selector, a project with nothing to list says so by itself, not through a saved search (111).
+  const nothingToSearch = selector && (tasks.switching || snapshot.tasks.length === 0);
+  const noMatch = !nothingToSearch && view.search.trim() !== '' && !snapshot.tasks.some((t) => matches(t, view.search));
 
   const link = (of: SehTaskDto): ReactNode => {
     const tracker = of.tracker;
@@ -688,7 +867,7 @@ function TasksBody({
       );
     }
     const item = of.docs[kind].state === 'tracker' ? of.tracker : null;
-    if (plain !== null && item !== null && kind !== 'tests') {
+    if (unreadTracker && item !== null && kind !== 'tests') {
       return (
         <div className="tasks-doc__message">
           <p>{STRINGS.tasks.partKept(kind, item.name)}</p>
@@ -748,7 +927,7 @@ function TasksBody({
           <strong>{opening.key}</strong>
           <FailureBanner failure={opening.failure} tracker={remote.name} itemKey={opening.key} alert onRetry={() => openKey(opening.key, null)} />
         </div>
-      ) : task === null ? (
+      ) : task === null && nothingToSearch ? null : task === null ? (
         <p className="tasks-doc__message">{view.selected === null ? STRINGS.tasks.selectTask : STRINGS.tasks.removed}</p>
       ) : (
         <>
@@ -767,6 +946,7 @@ function TasksBody({
             key={task.key}
             task={task}
             configUnreadable={snapshot.configError !== null}
+            promptOnly={seh !== undefined}
             context={context}
             session={session ? { id: scope.id, ended } : null}
             starting={isStarting(snapshot.root, task.key)}
@@ -820,7 +1000,34 @@ function TasksBody({
   );
 
   const list = (
-    <div className="files-panel__tree">
+    <div className="files-panel__tree tasks-column">
+      {selector ? (
+        <div className="tasks-project">
+          <span className="tasks-project__label" aria-hidden="true">
+            {STRINGS.tasks.sehProject}
+          </span>
+          <Select
+            id={`tasks-project-${key}`}
+            label={STRINGS.tasks.sehProject}
+            hideLabel
+            className="tasks-project__control"
+            selectedKey={seh.project}
+            triggerTitle={projectTitle(seh)}
+            wrapOptions
+            options={seh.projects.map((p) => ({
+              id: p.name,
+              label: p.name,
+              ...(p.count === null ? {} : { detail: { text: STRINGS.tasks.sehCount(p.count.n, p.count.status), spoken: STRINGS.tasks.sehCount(p.count.n, p.count.status) } }),
+            }))}
+            onSelectionChange={(name) => {
+              if (name === seh.project) return;
+              chosen.current = name;
+              setAnnouncement('');
+              tasks.choose(name);
+            }}
+          />
+        </div>
+      ) : null}
       <div className="tasks-toolbar">
         <div className="tasks-toolbar__search" onKeyDownCapture={onSearchKey}>
           <SearchField
@@ -902,22 +1109,17 @@ function TasksBody({
       <span role="status" className="visually-hidden">
         {announcement}
       </span>
-      {snapshot.configError === null ? null : (
-        <Banner tone="error" role="alert">
-          {STRINGS.tasks.cantReadConfig(snapshot.configError)}{' '}
-          <Button type="button" className="compact" onPress={() => void refresh()}>
-            {STRINGS.tasks.retry}
-          </Button>
-        </Banner>
-      )}
-      {snapshot.folderErrors.map((folder) => (
-        <Banner key={folder.path} tone="error" role="alert">
-          {STRINGS.tasks.folderError(folder.path, folder.reason)}{' '}
-          <Button type="button" className="compact" onPress={() => void refresh()}>
-            {STRINGS.tasks.retry}
-          </Button>
-        </Banner>
-      ))}
+      <ProblemBanner lines={problemLines(snapshot, tasks.error)} onRetry={() => void refresh()} />
+      {tasks.switching && tasks.error === null ? (
+        <p role="status" className="files-panel__notice">
+          {STRINGS.tasks.loading}
+        </p>
+      ) : null}
+      {selector && !tasks.switching && !snapshot.unreadable && snapshot.tasks.length === 0 ? (
+        <p role="status" className="files-panel__notice">
+          {STRINGS.tasks.sehEmptyProject(seh.taskDir)}
+        </p>
+      ) : null}
       {noMatch ? (
         <p role="status" className="files-panel__notice">
           {STRINGS.tasks.noMatch}
@@ -929,7 +1131,10 @@ function TasksBody({
         aria-label={STRINGS.tasks.listLabel}
         className="files-tree tasks-list"
         onKeyDown={onKeyDown}
-        onScroll={(e) => setTasksViewState(key, { scroll: e.currentTarget.scrollTop })}
+        onScroll={(e) => {
+          // A list emptied by a switch must not overwrite the next project's place.
+          if (!tasks.switching) setTasksViewState(viewKey, { scroll: e.currentTarget.scrollTop });
+        }}
       >
         {rows.map((row) => {
           const tabIndex = row.id === focusable ? 0 : -1;
@@ -1015,7 +1220,10 @@ function TasksBody({
   );
 
   return (
-    <div className={['files-panel', 'tasks-panel', rows.length === 0 ? 'tasks-panel--no-rows' : null].filter(Boolean).join(' ')} ref={panelRef}>
+    <div
+      className={['files-panel', 'tasks-panel', rows.length === 0 ? (selector ? 'tasks-panel--empty' : 'tasks-panel--no-rows') : null].filter(Boolean).join(' ')}
+      ref={panelRef}
+    >
       <FilesSplit preview={docPane} tree={list} />
       {session ? (
         <Menu
@@ -1026,8 +1234,8 @@ function TasksBody({
               key: 'insert',
               menuKey: 'I',
               label: STRINGS.tasks.insert,
-              disabled: menuTask === null || !hasPrompt(menuTask, plain !== null),
-              hint: menuTask === null ? undefined : noPrompt(menuTask, plain !== null)?.text,
+              disabled: menuTask === null || !hasPrompt(menuTask, unreadTracker),
+              hint: menuTask === null ? undefined : noPrompt(menuTask, unreadTracker)?.text,
               onSelect: () => {
                 if (menuTask !== null) insert(menuTask);
               },

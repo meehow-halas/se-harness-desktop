@@ -127,6 +127,10 @@ export const IPC = {
   sehTasksContext: 'seh-tasks:context',
   sehTasksReadDoc: 'seh-tasks:readDoc',
   sehTasksWatch: 'seh-tasks:watch',
+  sehTasksChooseProject: 'seh-tasks:chooseProject',
+  sehTasksWatchCounts: 'seh-tasks:watchCounts',
+  sehTasksUnwatchCounts: 'seh-tasks:unwatchCounts',
+  sehTasksViewing: 'seh-tasks:viewing',
   sehTasksUnwatch: 'seh-tasks:unwatch',
   sehTasksChanged: 'seh-tasks:changed',
   // Tracker reads of the Tasks pane (101).

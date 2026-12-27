@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type ReactElement, type ReactNode, type Ref, type RefObject } from 'react';
 import {
   Checkbox as AriaCheckbox,
   Switch as AriaSwitch,
@@ -22,6 +22,7 @@ import {
 } from 'react-aria-components';
 import { Icon } from './Icon';
 import { Button } from './Button';
+import { Tooltip } from './Tooltip';
 import { UI_STRINGS } from './strings';
 
 // Form wrappers (026 D9, D10, D11): label, description (hint) and error are linked to the control by React Aria
@@ -102,11 +103,34 @@ export interface SelectOption {
   id: string;
   label: string;
   disabled?: boolean;
+  // A second fact beside the label (111): `text` is shown after "·", `spoken` is read after a comma.
+  detail?: { text: string; spoken: string };
+}
+
+function DetailedValue({ label, detail }: { label: string; detail: { text: string; spoken: string } }) {
+  return (
+    <>
+      <span className="select__name" aria-hidden="true">
+        {label}
+      </span>
+      <span className="select__detail" aria-hidden="true">
+        {'\u00a0· '}
+        {detail.text}
+      </span>
+      <span className="visually-hidden">{`${label}, ${detail.spoken}`}</span>
+    </>
+  );
+}
+
+// The trigger's whole value on hover and keyboard focus, for a select that cuts it (111).
+function TriggerTooltip({ text, children }: { text: string | undefined; children: ReactElement }) {
+  return text === undefined ? children : <Tooltip text={text}>{children}</Tooltip>;
 }
 
 // A select with the app's chevron at md padding (023 R23). The list opens in a popover as wide as the field.
-export function Select(props: FieldShellProps & { id: string; selectedKey: string | null; onSelectionChange(key: string): void; options: readonly SelectOption[]; placeholder?: string; disabled?: boolean }) {
-  const { id, selectedKey, onSelectionChange, options, label, hint, error, hideLabel, className, placeholder, disabled } = props;
+export function Select(props: FieldShellProps & { id: string; selectedKey: string | null; onSelectionChange(key: string): void; options: readonly SelectOption[]; placeholder?: string; disabled?: boolean; triggerTitle?: string; wrapOptions?: boolean }) {
+  const { id, selectedKey, onSelectionChange, options, label, hint, error, hideLabel, className, placeholder, disabled, triggerTitle, wrapOptions = false } = props;
+  const selected = options.find((o) => o.id === selectedKey);
   return (
     <AriaSelect
       id={id}
@@ -120,17 +144,30 @@ export function Select(props: FieldShellProps & { id: string; selectedKey: strin
       className={['field', 'select', className].filter(Boolean).join(' ')}
     >
       <Label className={hideLabel ? 'visually-hidden' : undefined}>{label}</Label>
-      <Button className="select__trigger">
-        <SelectValue className="select__value" />
-        <Icon name="chevron-down" className="select__chevron" />
-      </Button>
+      <TriggerTooltip text={triggerTitle}>
+        <Button className="select__trigger">
+          {selected?.detail === undefined ? (
+            <SelectValue className="select__value" />
+          ) : (
+            <SelectValue className="select__value select__value--detail">{() => <DetailedValue label={selected.label} detail={selected.detail as { text: string; spoken: string }} />}</SelectValue>
+          )}
+          <Icon name="chevron-down" className="select__chevron" />
+        </Button>
+      </TriggerTooltip>
       {hint ? <Text slot="description" className="field-hint">{hint}</Text> : null}
       {error ? <FieldError className="field-error">{error}</FieldError> : null}
       <Popover className="list-popover" placement="bottom start">
         <ListBox className="list-box">
           {options.map((option) => (
-            <ListBoxItem key={option.id} id={option.id} textValue={option.label} isDisabled={option.disabled} className="list-item">
-              {option.label}
+            <ListBoxItem
+              key={option.id}
+              id={option.id}
+              textValue={option.label}
+              isDisabled={option.disabled}
+              className={wrapOptions ? 'list-item list-item--wrap' : 'list-item'}
+              {...(option.detail === undefined ? {} : { 'aria-label': `${option.label}, ${option.detail.spoken}` })}
+            >
+              {option.detail === undefined ? option.label : `${option.label} · ${option.detail.text}`}
             </ListBoxItem>
           ))}
         </ListBox>

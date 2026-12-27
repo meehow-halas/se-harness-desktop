@@ -2342,3 +2342,43 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   margin: 0;
   padding: 0 var(--space-2) var(--space-1);
 }
+
+/* The Tasks list of a seh directory (111): the project select, and one banner for the project's problems. */
+.tasks-column {
+  container-type: inline-size;
+  overflow-y: auto;
+}
+.tasks-project {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2) 0;
+}
+.tasks-project__label {
+  flex: 0 0 auto;
+  font: var(--text-caption);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.tasks-project .select { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; }
+.tasks-project .select__trigger { width: 100%; min-width: 0; min-height: var(--control-h-sm); padding: 0 var(--control-pad-sm); font: var(--text-caption); gap: var(--space-1); }
+.tasks-project .select__chevron { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.tasks-project .select__value--detail { display: flex; }
+/* The name is cut first; the count takes at most half of the line. */
+.select__name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.select__detail { flex: 0 0 auto; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
+.list-item--wrap { white-space: normal; overflow-wrap: anywhere; padding-block: var(--space-1); }
+@container (max-width: 239px) {
+  .tasks-project { flex-direction: column; align-items: stretch; gap: var(--space-1); }
+}
+.tasks-column > .tasks-toolbar,
+.tasks-column > .banner,
+.tasks-column > .tasks-seh-version { flex: none; }
+/* At least four rows; below that the column scrolls. */
+.tasks-column > .tasks-list { min-height: calc(4 * var(--control-h-sm)); }
+.tasks-problems__lines { max-height: 6lh; overflow-y: auto; font: var(--text-caption); overflow-wrap: anywhere; }
+.tasks-problems__lines p { margin: 0; }
+/* One line sits beside Retry, as before, and is capped like several. */
+.tasks-problems--one .tasks-problems__lines { display: inline-block; max-width: 100%; vertical-align: middle; font: inherit; }
