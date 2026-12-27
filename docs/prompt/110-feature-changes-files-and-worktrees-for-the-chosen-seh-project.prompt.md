@@ -34,6 +34,7 @@ None.
 
 Watch for:
 
+- The tests of 108 for the state in Changes and Worktrees (its criteria 3 and 5) change here as the spec says under "Replaces part of 108"; those for refused commits, marks and dimming stay.
 - `null` as the worktree means the session's own directory today, in the stored comparison (`''`) and in notes. In a seh directory it needs the project beside it.
 - The git queue key in `src/main/changes/ipc.ts` must differ per repository.
 - The registry can change between the read and a commit: resolve the project again for every call.

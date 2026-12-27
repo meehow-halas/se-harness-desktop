@@ -31,6 +31,7 @@ None.
 
 Watch for:
 
+- `paletteTaskItems` in `src/renderer/tasks/paletteTasks.ts` drops every `archived` task. With `artifacts` an unfinished archived task must stay; decide "finished" once, for the list, the palette and the counts.
 - A missing shared file and a broken one look alike in the composed config, but are a setup case and an error.
 - The counts need only the statuses of every project: read them with a light reading of the task files (status line, archive, and the task worktree where the files live there), not with a full `readSehSnapshot` per project, which also reads documents, dependencies and the tracker.
 - One watcher per project, shared by all views of the seh directory. A change in one project reads that project again, not all of them. Drop the watchers of the projects that are not chosen when the last Tasks tab closes.
@@ -40,7 +41,7 @@ Watch for:
 
 ## What not to change
 
-- Behaviour in ordinary projects.
+- Behaviour in ordinary projects, with one exception: config, folder and read errors above the list are lines of one banner with one Retry there too (**UX/UI decisions**, Project problems). With one problem it looks as today.
 - The locator's rules and the exclusion of the seh directory's repository from `108-feature-show-tasks-of-a-seh-directory-with-several-projects`.
 - `.seh/` and its scripts.
 - The `session_tasks` table and `src/main/db/migrations.ts`.

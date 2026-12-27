@@ -42,7 +42,7 @@ The Tasks tab needs a `harness.config.json`, and its actions insert `/_` command
 - The log rows are the ones by which task 112 closes an open change, so after Do it or Check it a changed task moves on as it does with seh.
 - An unmet dependency, an ended session, a missing workspace and a session that is starting disable an action as today. A missing prompt file or design section does not.
 - A task with a prompt or log but no spec file offers **Run it** only.
-- **Insert prompt** works as today.
+- **Insert prompt** works as today for a prompt file and for a missing one. For a prompt the config keeps in the tracker it is disabled with a reason that names the tracker, because nothing is read from a tracker without seh.
 - When a prompt cannot be inserted, the message lets the user copy the whole prompt.
 - A harness may show a long inserted prompt shortened in its input (such as "[Pasted text]"). What counts is what happens on submit: the agent gets every line, and the text the harness reports to the app begins with the prompt's first line. A session opened from an action is named and linked when it opens, so it does not depend on that report.
 
@@ -59,6 +59,7 @@ The key, paths and status names are the project's own. Do it:
 ```
 Implement task 001-login.
 Spec: docs/features/001-login.feature.md. Follow docs/prompt/001-login.prompt.md.
+If docs/feature-log/001-login.log.md exists, read the last review in it. If that review rejected the work, fix what it names.
 Meet every requirement and acceptance criterion, and stay within the spec. Add or update tests and run the relevant ones.
 Set the spec's status to "in progress" when you start and "implemented" when you finish.
 When you finish, add this row at the end of the table in docs/feature-log/001-login.log.md, with today's date and a one-line summary:
@@ -76,7 +77,7 @@ Review task 001-login against its spec.
 Spec: docs/features/001-login.feature.md.
 Check each requirement and acceptance criterion in the code and tests. For each one give met or not met, with evidence (file and line, or test result). Do not fix anything.
 If all are met, set the spec's status to "done"; otherwise set it to "in progress".
-Then add this row at the end of the table in docs/feature-log/001-login.log.md, with today's date and a one-line summary. Write rejected instead of accepted when anything is not met:
+Then add this row at the end of the table in docs/feature-log/001-login.log.md, with today's date and a one-line summary. When anything is not met, write rejected instead of accepted and list every criterion that is not met in the summary, on the same line:
 | YYYY-MM-DD | reviewer | review | review: accepted — summary |
 If the log file does not exist, create it with these two lines above the row:
 | date | agent | action | note |
@@ -89,6 +90,7 @@ Run it:
 ```
 Complete task 001-login from implementation to review.
 Spec: docs/features/001-login.feature.md. Follow docs/prompt/001-login.prompt.md.
+If docs/feature-log/001-login.log.md exists, read the last review in it. If that review rejected the work, fix what it names.
 First implement it. Meet every requirement and acceptance criterion, and stay within the spec. Add or update tests and run the relevant ones.
 Set the spec's status to "in progress" when you start and "implemented" when you finish.
 When the implementation is finished, add this row at the end of the table in docs/feature-log/001-login.log.md, with today's date and a one-line summary:
@@ -96,7 +98,7 @@ When the implementation is finished, add this row at the end of the table in doc
 If the log file does not exist, create it with these two lines above the row:
 | date | agent | action | note |
 |------|-------|--------|------|
-Then review it separately, preferably with an agent that has a fresh context. Check each requirement and acceptance criterion in the code and tests. For each one give met or not met, with evidence (file and line, or test result). The review fixes nothing. After each review add this row to the same table. Write rejected instead of accepted when anything is not met:
+Then review it separately, preferably with an agent that has a fresh context. Check each requirement and acceptance criterion in the code and tests. For each one give met or not met, with evidence (file and line, or test result). The review fixes nothing. After each review add this row to the same table. When anything is not met, write rejected instead of accepted and list every criterion that is not met in the summary, on the same line:
 | YYYY-MM-DD | reviewer | review | review: accepted — summary |
 If something is not met, set the status to "in progress", fix it, set "implemented", add the implementer row again and review again, until all are met. Then set the status to "done".
 Do not commit or push. Report what you changed, the test and review results and anything left undone.
@@ -107,7 +109,7 @@ Variations:
 - No prompt file: the `Follow …` sentence is left out.
 - No spec file (Run it): the second line becomes `The spec docs/features/001-login.feature.md does not exist. Write it first, with requirements, acceptance criteria and status "todo", and show it to me for approval before you implement.` The `Follow …` sentence comes after it when there is a prompt file.
 - The task has an open change (Do it and Run it): after the line that begins with `Spec:` comes the line `The spec was changed after the task was built. Changes to build:`, then one line `- <text>` for each open change, with the texts and the order of task 112. Further lines of one change follow it, indented by two spaces. A tab or another control character in a text becomes a space, because such a character makes the app refuse the insertion.
-- The log is kept in the tracker: every line about the log file and its rows is left out.
+- The log is kept in the tracker: every line about the log file and its rows is left out, also the one about the last review.
 - The task's files come from its worktree: a line `Work in <worktree directory>.` follows the first line.
 - With critical questions, a last line: `Ask me only about critical decisions: contradictory requirements, loss of data, a new dependency, or a missing fact that changes behaviour. Decide the rest and record your decisions in the log.`
 - Autonomously, a last line: `Do not ask questions; decide and record your decisions in the log.` When the prompt asks for approval of a new spec, it begins `Do not ask questions except for that approval; …`. Without a log file, `in your report` replaces `in the log`.
@@ -135,7 +137,7 @@ Variations:
 
 ## Acceptance criteria
 
-1. With `.seh/` and a config, commands, reasons, session names, links and tracker reading are unchanged; the existing tests pass.
+1. With `.seh/` and a config, commands, reasons, session names, links and tracker reading are unchanged; the existing tests pass, with `.seh/` added to their project and the text of criterion 23 where they check the closed tab.
 2. With a config but no `.seh/`, with `.seh/` but no config, and with neither, a project with a spec lists its tasks, shows the information line of its case and inserts plain prompts. Only the first case offers **Copy install command**, which puts exactly `npx se-harness install` on the clipboard and starts no process. With no config and no spec there is no Tasks tab.
 3. In a linked worktree of a project whose main checkout has `.seh/` that git ignores, the actions still insert skill commands.
 4. Without a config a task with status `in review` is grouped and offers Check it. With a config that has other status strings, groups and prompts use those strings.
@@ -168,6 +170,8 @@ Variations:
 31. For a task with two open changes, one of them over two lines and one holding a tab, the Do it and the Run it prompt list both after the `Spec:` line, in log order and in the form above, and are inserted. Without an open change neither prompt has the line about changes. Check it is not offered.
 32. The setup command is named with the prefix of the config, without a config with that of `.seh/PREFIX`, and as "the seh setup skill" when neither gives one. The test uses a prefix other than `_`.
 33. A Run it prompt with open changes, inserted by the app and submitted in real Claude Code and real omp, is whole in the session's transcript, and the text reported to the app begins with its first line, also when the input showed it shortened. The reported payloads are kept as fixtures of the recognition test. A harness that fails this is reported to the user before the task counts as built.
+34. The Do it and the Run it prompt hold the line about the last review, with the path of the task's log, before the instruction to implement and after the changes to build when there are some. The Check it and the Run it prompt ask for the unmet criteria in the summary of a rejecting row; a row filled in that way for two unmet criteria is one table row and counts as a rejecting review in the app's reading and in the installed `task-state.cjs`. With the log kept in the tracker none of these lines is there.
+35. Without seh, **Insert prompt** inserts the reference to a prompt file as today, says that there is none when it is missing, and is disabled for a prompt kept in the tracker.
 
 ## Architectural decisions
 
@@ -181,6 +185,7 @@ Variations:
 - The config wins over the search for specs, so projects found today are found at the same place.
 - The prompts stay in English whatever the app or project language, and tell the agent not to commit, because without seh nothing guards the git steps.
 - The base branch of Changes (104) still comes from the config when there is one, with or without seh.
+- The review and the repair are often done by two agents that share only the files, so the rejecting row names what is missing and the next prompt points to it.
 - The open changes are written into the prompt because an agent without seh does not know that the log holds them, and the spec alone does not show what is new.
 - Under a registry the exception is one plain look upwards for the file. The exact rules of a seh directory come with task 108; until then the app must only not make things worse.
 - No new dependency and no migration.

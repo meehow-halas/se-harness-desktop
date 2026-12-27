@@ -37,7 +37,8 @@ Watch for:
 - `StartSessionInput` and `sessionStart` already take a `directory`.
 - A task key is one path segment. Split a typed key at the first `/` only, and only in a seh directory.
 - With `artifacts` the statuses, `agents.git` and the prefix come from the composed config, not from one file.
-- The start directory of a session is the one stored with it, not the directory the harness reports with a prompt. Compare resolved paths.
+- `sessions.directory` holds only a directory chosen for the session; `null` is usual. Use the rule `sessionService` uses to start and resume (`session.directory ?? workspace.directory ?? project.directory`), not a reading of the column and not the directory the harness reports with a prompt. Compare resolved paths. Start task sessions with `directory` set to the seh directory; their child sessions inherit it (`src/main/orchestration/commands.ts:225`). No migration.
+- `workspacesOf` in `src/main/main.ts` gives no workspaces for a session today: give the ones of the sidebar project of the session's workspace, and let `sehTasksContext` in `src/main/seh/ipc.ts` filter them by seh directory through the locator of 108. In an ordinary project the session view must still get none.
 - The last named task of a session is not the newest row of `session_tasks`: a link is stored once, when the task is first named. Keep it in memory.
 - `.seh/references/AGENTS.project.md`: never an install in a project of a workspace. The install command is for the seh directory only.
 - The sign of a missing merge reads local refs only: no fetch, no `gh`.

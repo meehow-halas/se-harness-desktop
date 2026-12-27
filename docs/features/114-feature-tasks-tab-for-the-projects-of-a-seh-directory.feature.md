@@ -28,7 +28,7 @@ Terms (seh directory, seh project, task directory, seh is present) are those of 
 - The Tasks tab, "Browse tasks" and the palette's Tasks group show the tasks of the chosen seh project, with that project's statuses and skill prefix.
 - A task that has a worktree in the project's repository is marked **worktree**, also when the worktree holds no seh file. Its documents are then read from the task directory. Without the `artifacts` key they are read from the worktree, as today.
 - Documents can be previewed only from the task folders of registered projects and their task worktrees.
-- With the `artifacts` key, an archived task whose readable status is not `done` is unfinished: it is listed under its status, not under Archived.
+- With the `artifacts` key, an archived task whose readable status is not `done` is unfinished: it is listed under its status, not under Archived, and it is in the palette's Tasks group like any other unfinished task. Without the key both places treat archived tasks as today.
 - Tracker content is not read in a seh directory yet (task 111). **Insert prompt** works for a prompt file.
 - The mark and the text of an open change (task 112) are shown there too.
 - The tasks of a project where seh is not present are listed too, in each of the three cases of task 107, with the statuses of task 108. They are always read from its task directory, never found by `docs/features` in its repository. With `artifacts`, a missing shared file beside `.seh/` and the project's file is no config error here. The information line of the case and **Copy install command** come with task 109.
@@ -84,7 +84,7 @@ Terms (seh directory, seh project, task directory, seh is present) are those of 
 
 1. With `artifacts`, the list holds the tasks of `projects/<name>/docs`, and a custom `artifacts.dir` is respected. Statuses that differ from the defaults and between projects, set in the shared file, a project file or both, are used for the right project, and so is the prefix.
 2. With `artifacts`, a task with a worktree that holds no seh file is marked worktree and its documents open. A worktree without a matching task adds no row.
-3. An archived task with status `in review` is listed under `in review` with `artifacts`; an archived `done` task is under Archived; in an ordinary project the archived `in review` task stays under Archived.
+3. An archived task with status `in review` is listed under `in review` with `artifacts`; an archived `done` task is under Archived; in an ordinary project the archived `in review` task stays under Archived. The palette lists the first and neither of the other two.
 4. A document path outside the task folders of registered projects is refused by the main process, including a path in a project that was removed from the registry.
 5. With two projects the selector switches the list; with one there is no selector.
 6. After a restart a session shows its last chosen project. A session created while session X is open starts with X's project; changing X afterwards does not change it; a session whose directory lies in a project starts with that project.
@@ -100,7 +100,7 @@ Terms (seh directory, seh project, task directory, seh is present) are those of 
 16. With `app` holding two tasks `in review` and one `implemented`, `web` one `in progress`, and `docs` only `todo` and `done` tasks, the selector gives 2 with the in-review name of `app`, 1 with the in-progress name of `web`, and nothing for `docs`. Other status strings of a project are used in its count. With `app` chosen, a status changed in `web` changes the count of `web` without a refresh. An open change in the log of one of the two `in review` tasks leaves the count at 2.
 17. A project with a broken config, and one whose tasks all have an unread tracker status, has no count.
 18. With a newer major `.seh/VERSION` in the seh directory the line of task 112 is shown once, for each chosen project, and the list is the same.
-19. An ordinary project has the same list, documents, actions, tracker reading and palette as before; the existing tests for them pass unchanged.
+19. An ordinary project has the same list, documents, actions, tracker reading and palette as before, except that several error banners above the list are one; the existing tests for the rest pass unchanged.
 20. A repository below a seh directory that is not registered shows tasks, the information line and plain prompts as task 107 does in any ordinary project.
 
 - UX: with two or more projects the Tasks tab shows a select labelled "seh project" above the search; its accessible name is the same, and it is operable with the keyboard alone.
@@ -133,7 +133,7 @@ Terms (seh directory, seh project, task directory, seh is present) are those of 
 - One count per project, of the step closest to done, because the selector answers "where am I needed", not "how much is there".
 - Released with 108, 109 and 110: a list without actions, or Tasks for one project beside empty Changes, would be true for one release only. The information line of task 107 speaks of what the actions insert, so it is built with them in 109.
 - No database migration and no new dependency. No config key and no stored data is removed.
-- **Incompatible changes**, all in a seh directory: a view on it, on a task directory or on a registered project's repository shows the tasks of the chosen seh project instead of those found by the nearest config. The tracker is not read there and its consent question and read controls are gone until task 111. Ordinary projects do not change.
+- **Incompatible changes**, all but the last in a seh directory: a view on it, on a task directory or on a registered project's repository shows the tasks of the chosen seh project instead of those found by the nearest config. The tracker is not read there and its consent question and read controls are gone until task 111. In ordinary projects only the error banners above the list change: several become one with one Retry.
 
 ## UX/UI decisions
 

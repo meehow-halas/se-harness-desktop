@@ -71,7 +71,7 @@ seh can be installed in a directory of its own that serves one or more project r
 ### Git of the seh directory
 
 - The app does nothing with a repository whose top level is a seh directory, also while its registry cannot be read. In that directory, and in any directory below it that belongs to the same repository, branches, commits, worktrees, change marks and the dimming of ignored files behave as outside a repository.
-- There Changes and the Worktrees tab show one short state in place of an empty list: git of this directory is left to seh and to the user. The app shows no files, counts or commands of that repository. Files says nothing.
+- There Changes and the Worktrees tab show one short state in place of an empty list: git of this directory is left to seh and to the user. The app shows no files, counts or commands of that repository. Files says nothing. Task 110 then puts the chosen project's changes and worktrees in the place of this state.
 - A directory that is outside any repository keeps today's text.
 - Commit, push and commit-and-push there are refused in the main process, not only hidden.
 - A project repository below the seh directory is a repository as usual.
@@ -107,7 +107,7 @@ seh can be installed in a directory of its own that serves one or more project r
 9. With `artifacts`, `.seh/` and the project files but no shared file, each project is reported as installed but not set up, with no config error, with the statuses its file sets and the defaults for the others. When the shared file appears, seh is present from the next read.
 10. An ordinary project has the same Changes, Worktrees, Files and base branch as before, and the Tasks tab is unchanged everywhere; the existing tests pass unchanged.
 11. A git repository whose registry has no `artifacts` key is an ordinary directory: Changes shows its repository, and a view in it finds a seh directory above it when there is one. The same registry in a directory that is no repository makes a seh directory. A registry that is not valid JSON makes a seh directory in both. With and without `.seh/` the answers are the same.
-- UX: in the seh directory's repository Changes and Worktrees show the text of **UX/UI decisions** as a status, with no control of that repository; a directory outside any repository shows today's text.
+- UX: in the seh directory's repository Changes and Worktrees show the text of **UX/UI decisions** as a status, with no control of that repository; a directory outside any repository shows today's text. Once task 110 is built, a view with a chosen seh project shows that project there instead, with the "Git of the seh directory" line of task 110 in Changes.
 
 ## Architectural decisions
 
@@ -126,6 +126,6 @@ seh can be installed in a directory of its own that serves one or more project r
 
 ## UX/UI decisions
 
-- **Git of the seh directory.** Changes and Worktrees show, in place of their content and in the look of today's no-repository state: "Git of this seh directory is left to seh and to you. Project repositories have their own changes and worktrees." The Changes toolbar, the Worktree selects, counts, commit and Refresh of that repository are not shown. It is plain status text: no alert, no error colour, no button.
+- **Git of the seh directory.** Changes and Worktrees show, in place of their content and in the look of today's no-repository state: "Git of this seh directory is left to seh and to you. Project repositories have their own changes and worktrees." The Changes toolbar, the Worktree selects, counts, commit and Refresh of that repository are not shown. It is plain status text: no alert, no error colour, no button. Task 110 replaces this state when the view has a chosen seh project: Changes and Worktrees then show that project, and Changes keeps the "Git of the seh directory" line of task 110.
 - **Elsewhere.** Files and Terminal say nothing and look as outside a repository.
 - **Text.** New text is in `STRINGS`; a seh directory is not called a "workspace".

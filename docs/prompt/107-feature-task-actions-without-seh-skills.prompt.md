@@ -31,6 +31,9 @@ None.
 - `STRINGS` in `src/renderer/projects/strings.ts`.
 - UX: toast actions (`src/renderer/ui/Toasts.tsx`), `window.seh.clipboard.writeText`, `.files-panel__notice` and `.tasks-actions__reason` in `src/renderer/styles/sessions.css`.
 - Tests: `tests/main/{sehTasks,sessionTasks,insertCommand,sehTracker}.test.ts`, `tests/renderer/{tasksPane.dom,paletteTasks}.test.ts`.
+- Existing tests that must change, and no others for this reason:
+  - `sehRepo` in `tests/fixtures/sehProject.ts` writes no `.seh/`, so its project would count as one without seh. Give it a `.seh/VERSION` with the declared major version of 112; git does not keep an empty directory. It is used by `tests/main/{sehTasks,sessionTasks}.test.ts` and `tests/renderer/tasksPane.dom.test.ts`. `tests/fixtures/sehTracker.ts` has `.seh/scripts` already. Tests that write a config into a directory of their own need `.seh/` too where they expect commands.
+  - `tests/renderer/tasksPane.dom.test.ts` checks "No harness.config.json in this directory, so there are no tasks." in three tests (lines 293, 304 and 351, and that it is absent at 302); it becomes the text of criterion 23. The first of them only removes the config, but the specs stay, so the tab would stay too: it must remove the specs as well.
 
 Watch for:
 
@@ -40,6 +43,7 @@ Watch for:
 - `.seh/references/AGENTS.project.md` forbids an install in a project of a workspace, and `.seh/scripts/workspace.cjs` refuses the registry for it.
 - `candidate` decides from the text alone whether a project is read. Keep ordinary prompts cheap: only the three first-line forms count.
 - A pasted log row starts with `|`: check that the harness inputs take it as text.
+- The line about the last review and the list of unmet criteria (Check it and Run it) are plain text for the agent; the app reads neither. The row with the list must stay one line.
 - A review row counts only when its note begins `review: accepted` or `review: rejected`.
 - The action's paths depend on the session that gets the prompt; `docs.*.path` in the snapshot is relative to the view.
 - Without a config the watcher has no root today, so `docs/features` along the searched directories is not watched. `fs.watch` tests: `docs/lessons/typescript/fs-watch-tests.md`.

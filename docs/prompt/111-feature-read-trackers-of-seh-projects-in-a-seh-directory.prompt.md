@@ -32,7 +32,7 @@ Watch for:
 - `TrackerRunner.cancel` works per directory today; projects of one seh directory share the working directory but not the consent.
 - The inserted line quotes a script path relative to the view's directory.
 - `TRACKER_LINE` accepts only `…/jira get <key>` today, with the same key twice. The form with `--project <name>` needs a pattern of its own beside it, with both the project and the key repeated; keep today's for ordinary projects.
-- `.seh/scripts/lib-project.sh` refuses `--project web` when the command runs inside the repository of another project: the line works from the seh directory.
+- `.seh/scripts/lib-project.sh` refuses `--project web` when the command runs inside the repository of another project: the line works from the seh directory and from the project itself. It refuses it with `acting project is …` in another project's repository, worktree or task directory, and with `this repository is not a workspace project` in an unregistered one. Decide "may insert" by the locator of 108 and the directory of the harness that `src/main/sessions/insertedPaths.ts` uses.
 - `TrackerSettings.consent` tells `needed` from `changed`; in a seh directory both show the same question. Store nothing more for it.
 - `SehTrackerDto` has no address today. Send the text to show (host, and organisation for Azure DevOps), made in the main process from the composed config, not the whole URL.
 
