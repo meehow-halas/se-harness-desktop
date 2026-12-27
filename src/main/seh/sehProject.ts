@@ -4,6 +4,8 @@ import type { SehDocDto, SehDocKind, SehSnapshotDto, SehStatusDto, SehTaskDto, S
 import { relativeUnder } from '../../shared/revealPath';
 import { parseWorktreePorcelain } from '../../shared/worktrees';
 import { runGit } from '../changes/gitChanges';
+import { openChanges } from './sehLog';
+import { sehSkew } from './sehVersion';
 
 // Reads a seh project (099): the config, the task files and the task worktrees. Read-only; no `.seh` script runs here.
 // What the tracker holds (101) comes from the given source.
@@ -11,6 +13,8 @@ import { runGit } from '../changes/gitChanges';
 const CONFIG = 'harness.config.json';
 const LOCAL_CONFIG = 'harness.config.local.json';
 const STEPS = ['todo', 'in progress', 'implemented', 'in review', 'done'] as const;
+// The steps of a built task, where a change may be open (107): `implemented` and `in review`.
+const BUILT_STEPS: readonly number[] = [STEPS.indexOf('implemented'), STEPS.indexOf('in review')];
 // The same steps in `agents.tracker.statuses`.
 const TRACKER_STEPS = ['todo', 'inProgress', 'codeReview', 'inReview', 'done'] as const;
 const TRACKER_STEP_KINDS = { spec: 'spec', prompt: 'prompt', log: 'log' } as const;
@@ -308,6 +312,26 @@ function latest(tracker: SehTaskTrackerDto): SehTrackerReadDto['content'] {
   return (item.readAt ?? '') > (read.readAt ?? '') ? (item.content ?? read.content) : (read.content ?? item.content);
 }
 
+// Whether a change is open (107). The log is read only for a built task that offers actions by its status.
+async function readChanges(task: SehTaskDto, logFile: TaskFile | undefined): Promise<Pick<SehTaskDto, 'changes' | 'logUnread'>> {
+  const none = { changes: [], logUnread: null };
+  const { status, tracker, docs } = task;
+  if (task.archived || status.kind !== 'group' || !BUILT_STEPS.includes(status.group) || docs.spec.state === 'missing') return none;
+  // An item without a spec yet offers only "Run it", change or not (101).
+  if (docs.spec.state === 'tracker' && (tracker?.read.content?.spec ?? tracker?.item.content?.spec) === '') return none;
+  if (tracker?.writes.log) {
+    const text = tracker.read.content?.log ?? tracker.item.content?.log ?? null;
+    if (text !== null) return { changes: openChanges(text), logUnread: null };
+    return { changes: [], logUnread: tracker.read.reading || tracker.item.reading ? null : 'tracker' };
+  }
+  if (logFile === undefined) return none;
+  try {
+    return { changes: openChanges(await readFile(logFile.file, 'utf8')), logUnread: null };
+  } catch (err) {
+    return codeOf(err) === 'ENOENT' ? none : { changes: [], logUnread: 'file' };
+  }
+}
+
 export type TrackerSourceOf = (root: string, config: SehTrackerConfig) => Promise<TrackerSource>;
 
 export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourceOf): Promise<SehSnapshotDto> {
@@ -418,7 +442,10 @@ export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourc
       unmetDepends: [],
       unreadDepends: [],
       trackerDepends: [],
+      changes: [],
+      logUnread: null,
     };
+    Object.assign(task, await readChanges(task, files.log.get(key)));
     tasks.push(task);
     if (raw === '' && kept('status')) heldThere.add(task);
     depends.set(task, [...new Set([...frontmatterList(spec ?? '', 'depends'), ...frontmatterList(remote, 'depends')])]);
@@ -443,7 +470,10 @@ export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourc
       unmetDepends: [],
       unreadDepends: [],
       trackerDepends: [],
+      changes: [],
+      logUnread: null,
     };
+    Object.assign(task, await readChanges(task, undefined));
     tasks.push(task);
     heldThere.add(task);
     depends.set(task, frontmatterList(spec, 'depends'));
@@ -464,5 +494,5 @@ export async function readSehSnapshot(directory: string, sourceOf?: TrackerSourc
   }
   tasks.sort((a, b) => b.key.localeCompare(a.key, 'en', { numeric: true }));
 
-  return { state: 'ok', root, prefix: config?.prefix ?? '', groups: config?.groups ?? [], tasks, configError, folderErrors, tracker: null, unreadable: own.readable === 0 };
+  return { state: 'ok', root, prefix: config?.prefix ?? '', groups: config?.groups ?? [], tasks, configError, folderErrors, tracker: null, sehSkew: await sehSkew(root), unreadable: own.readable === 0 };
 }

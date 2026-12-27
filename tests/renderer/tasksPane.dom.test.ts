@@ -709,6 +709,17 @@ describe('seh tasks in the command palette (102)', () => {
     }
   });
 
+  it('marks a task with an open change in the row, its name and its tooltip (107)', async () => {
+    write(repo, 'docs/features/040-built.feature.md', spec('Built thing', 'Gotowe kodowo'));
+    write(repo, 'docs/feature-log/040-built.log.md', '| d | agent | action | note |\n| 1 | architect | spec change | spec change: x |\n');
+    await openSession();
+    await openPalette();
+    await type('built');
+    await until(() => expect(found()).toEqual(['Built thing, 040-built, Gotowe kodowo, changed']));
+    const option = container.querySelector('.palette [role="group"][aria-label="Tasks"] [role="option"]');
+    expect(option?.getAttribute('title')).toBe('040-built — Built thing — Gotowe kodowo — changed');
+  });
+
   it('opens the tab on the task from a closed group and a search that hides it, and the next Enter inserts', async () => {
     await openSession();
     await chord();

@@ -1,7 +1,7 @@
 import type { SehSnapshotDto, SehTaskDto } from '../../shared/sehTasks';
 import type { PaletteItem } from '../projects/shortcutTargets';
 import { STRINGS } from '../projects/strings';
-import { DONE_STEP, originChips, statusChip } from './tasksModel';
+import { changedChips, DONE_STEP, originChips, statusChip } from './tasksModel';
 
 // The command palette's Tasks group (102): the tab's tasks as palette rows. Pure.
 
@@ -29,6 +29,7 @@ export function paletteTaskItems(snapshot: Snapshot): PaletteItem[] {
       context: task.title === null ? '' : task.key,
       searchFields: [task.key, task.title, task.tracker?.key].filter((f): f is string => typeof f === 'string'),
       // The status chip is first: the row truncates it, the others never.
-      chips: [paletteStatus(task), ...originChips(task)],
+      chips: [paletteStatus(task), ...changedChips(task), ...originChips(task)],
+      ...(task.changes.length > 0 ? { changed: true } : {}),
     }));
 }

@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type UIEvent } from 'react';
+import { STRINGS } from './strings';
 import { filterPalette, paletteOptionLabel, preselectedId, type PaletteItem } from './shortcutTargets';
 import { SessionStatusBadge, StatusBadge, UnreadDot } from '../status/StatusBadge';
 import { Icon } from '../ui/Icon';
@@ -268,5 +269,6 @@ function TaskRowContent({ item }: { item: PaletteItem }) {
 // Key, title and status, since all three can be truncated (102).
 function taskTooltip(item: PaletteItem): string {
   const parts = item.context === '' ? [item.name] : [item.context, item.name];
-  return [...parts, item.chips?.[0] ?? ''].join(' — ');
+  const changed = item.changed === true ? [STRINGS.tasks.changedChip] : [];
+  return [...parts, item.chips?.[0] ?? '', ...changed].join(' — ');
 }

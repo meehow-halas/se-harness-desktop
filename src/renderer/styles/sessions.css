@@ -2209,6 +2209,47 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   margin: 0;
   font: var(--text-caption);
 }
+/* Changes to build (107): direct children of the task view, so a short pane takes from the list first. */
+.tasks-changes__heading,
+.tasks-changes__log {
+  flex: none;
+  margin: 0;
+  padding-inline: var(--space-2);
+}
+.tasks-changes__heading {
+  font: var(--text-caption);
+  font-weight: var(--weight-strong);
+}
+.tasks-changes {
+  flex: 0 1 auto;
+  margin: 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font: var(--text-caption);
+  max-height: 8lh;
+}
+.tasks-changes__log {
+  padding-block-end: var(--space-1);
+}
+.tasks-changes__log .link-button {
+  padding-inline: 0;
+}
+.tasks-doc:has(.tasks-changes) {
+  overflow-y: auto;
+}
+.tasks-doc:has(.tasks-changes) > .tasks-doc__views,
+.tasks-doc:has(.tasks-changes) > .tasks-tracker {
+  min-height: 160px;
+}
+.tasks-seh-version {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1);
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
 .tasks-doc__views {
   display: flex;
   flex-direction: column;

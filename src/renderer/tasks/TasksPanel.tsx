@@ -101,15 +101,22 @@ export function TasksPanel(props: PanelProps) {
     return <State text={reason} action={STRINGS.tasks.retry} onAction={() => void refresh()} alert />;
   }
   if (snapshot.tasks.length === 0 && snapshot.folderErrors.length === 0 && snapshot.configError === null && picked.current?.scopeKey !== scopeKey) {
-    return <State text={STRINGS.tasks.empty} action={STRINGS.tasks.refreshShort} onAction={() => void refresh()} />;
+    return <State text={STRINGS.tasks.empty} note={sehLine(snapshot.sehSkew)} action={STRINGS.tasks.refreshShort} onAction={() => void refresh()} />;
   }
   return <TasksBody key={shellScopeKey(props.scope)} {...props} snapshot={snapshot} />;
 }
 
-function State({ text, action, onAction, alert = false }: { text: string; action: string; onAction(): void; alert?: boolean }) {
+// The line about a seh the app may not mirror (107); null when there is nothing to say.
+function sehLine(skew: Snapshot['sehSkew']): string | null {
+  if (skew === null) return null;
+  return skew.version === null ? STRINGS.tasks.sehUnknown : STRINGS.tasks.sehNewer(skew.version);
+}
+
+function State({ text, note = null, action, onAction, alert = false }: { text: string; note?: string | null; action: string; onAction(): void; alert?: boolean }) {
   return (
     <div className="tasks-panel tasks-panel__state tasks-panel--no-rows" role={alert ? 'alert' : 'status'}>
       <p>{text}</p>
+      {note === null ? null : <p className="tasks-seh-version">{note}</p>}
       <Button type="button" className="compact" onPress={onAction}>
         {action}
       </Button>
@@ -738,6 +745,13 @@ function TasksBody({
             onShowItem={remote === null || !canShowItem(task) ? undefined : { label: STRINGS.tasks.showItem(remote.name), run: (opener) => showItem(task, STRINGS.tasks.showItem(remote.name), opener) }}
             onRemove={task.byKey ? () => removeByKey(task) : undefined}
             onOpenSession={onOpenSession}
+            onShowLog={() => {
+              setItemFor(null);
+              patch({ view: 'log' });
+              // Said again on a repeated press: the text has to differ to be announced.
+              setAnnouncement((said) => (said === STRINGS.tasks.logShown ? `${said}\u00a0` : STRINGS.tasks.logShown));
+            }}
+            focusFallback={() => (itemFor?.key === task.key ? backRef.current : panelRef.current?.querySelector<HTMLElement>('.tasks-doc__views [role="tab"][aria-selected="true"]'))}
           />
           {itemFor?.key === task.key && task.tracker !== null ? (
             <TrackerItemView
@@ -814,6 +828,7 @@ function TasksBody({
           </Button>
         ) : null}
       </div>
+      {snapshot.sehSkew === null ? null : <p className="tasks-seh-version">{sehLine(snapshot.sehSkew)}</p>}
       {remote !== null && !allowed && (remote.always || pending !== null) ? (
         <Banner className="tasks-tracker__banner">
           <p>

@@ -1,7 +1,7 @@
 ---
 id: 107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change
 title: Offer Run it and Do it for a task with an open change
-status: todo
+status: done
 type: feature
 depends: []
 relates: [108-feature-extract-task-running-and-session-takeover-from-projectsview, 109-feature-task-actions-without-seh-skills, 100-feature-run-seh-skills-from-the-tasks-tab, 101-feature-tracker-only-task-content-in-the-tasks-tab]

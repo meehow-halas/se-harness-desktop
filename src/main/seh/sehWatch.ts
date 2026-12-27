@@ -46,7 +46,7 @@ async function targets(directory: string): Promise<Targets> {
       dirs.add(path.join(repo.commonDir, 'seh-worktrees'));
     }
     for (const root of roots) {
-      marks.push(await mark(path.join(root, 'harness.config.json')), await mark(path.join(root, 'harness.config.local.json')));
+      for (const name of ['harness.config.json', 'harness.config.local.json', '.seh/VERSION']) marks.push(await mark(path.join(root, name)));
       for (const sub of DOC_DIRS) {
         const dir = path.join(root, sub);
         dirs.add(dir);

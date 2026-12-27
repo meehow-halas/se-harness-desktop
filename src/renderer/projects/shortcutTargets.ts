@@ -129,6 +129,8 @@ export interface PaletteItem {
   // Worktree rows (095): the text the query matches in place of `name`, and the chips, which it never matches.
   matchName?: string;
   chips?: readonly string[];
+  // A task row with an open change (107): the tooltip says it too.
+  changed?: boolean;
   // Task rows (102): the key, title and tracker key, the only texts the query matches.
   searchFields?: readonly string[];
   // Destructive items show only for a query, last in their group.

@@ -53,6 +53,10 @@ export interface SehTaskDto {
   unreadDepends: string[];
   // Those whose status is the tracker's: they are read beside the task (101).
   trackerDepends: string[];
+  // The texts of the open changes of a built task (107); empty: none. The actions, the mark and the list come from it.
+  changes: string[];
+  // Set when the log of such a task was not read, so a change may be open (107).
+  logUnread: 'file' | 'tracker' | null;
 }
 
 // What the tracker's item holds (101). A part is null when it was not read.
@@ -117,6 +121,8 @@ export type SehSnapshotDto =
       folderErrors: { path: string; reason: string }[];
       // null without a configured tracker (101).
       tracker: SehTrackerDto | null;
+      // The project's seh may not behave as the app shows (107): a newer major version, or `null` for an unknown one.
+      sehSkew: { version: string | null } | null;
       // True when no active task folder could be read.
       unreadable: boolean;
     };

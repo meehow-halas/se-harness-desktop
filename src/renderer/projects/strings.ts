@@ -1,5 +1,8 @@
 import { SESSION_NOT_RUNNING } from '../../shared/api';
 // UI text for the projects view, in one place (no i18n library in this project). Short, plain English.
+// At most three names, then how many are left (107).
+const fewNames = (names: readonly string[]): string => `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`;
+
 export const STRINGS = {
   canvasLabel: 'Workspace canvas',
   newSessionSoon: 'Sessions arrive with the terminal feature',
@@ -408,7 +411,7 @@ export const STRINGS = {
     removeFromList: 'Remove from list',
     removedFromList: (key: string): string => `${key} removed from the list`,
     undo: 'Undo',
-    couldNotCheck: (keys: readonly string[]): string => `Couldn't check ${keys.join(', ')}`,
+    couldNotCheck: (keys: readonly string[]): string => `Couldn't check ${fewNames(keys)}`,
     failures: {
       consent: (tracker: string): string => `Reading from ${tracker} is not allowed`,
       credentials: (tracker: string): string => `No ${tracker} credentials`,
@@ -437,7 +440,17 @@ export const STRINGS = {
     autonomously: (action: string): string => `${action} autonomously`,
     sessionEnded: 'Session has ended',
     noWorkspace: 'No workspace belongs to this seh project',
-    needsDone: (keys: readonly string[]): string => `Needs ${keys.join(', ')} to be done`,
+    needsDone: (keys: readonly string[]): string => `Needs ${fewNames(keys)} to be done`,
+    // A change made after the task was built (107).
+    changedChip: 'changed',
+    changedLine: 'Changed after it was built. Build the change before you check the task.',
+    changesHeading: 'Changes to build',
+    showLog: 'Show log',
+    logShown: 'Log shown',
+    logNotReadTracker: (tracker: string): string => `The log was not read from ${tracker}, so a change may be open.`,
+    logNotReadFile: 'The log file could not be read, so a change may be open.',
+    sehNewer: (version: string): string => `seh ${version} is newer than this app knows. What you see may differ from what seh does.`,
+    sehUnknown: 'The seh version is unknown. What you see may differ from what seh does.',
     needsDesign: 'Needs design first',
     startingSession: 'Starting a session…',
     noActions: {

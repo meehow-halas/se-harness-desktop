@@ -20,6 +20,7 @@
 
 ### Changed
 
+- 107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change (2026-12-27): A built task (implemented or in review) with an open spec or UX change offers Run it and Do it instead of Check it, is marked changed in the list and palette, and shows the changes; the Tasks tab says when the project's seh is newer than the app knows.
 - The Changes header labels the comparison select "Compare" and aligns it with the Worktree select (2026-12-25).
 - 105-feature-insert-file-paths-into-the-harness-as-at-references (2026-12-23): File paths go into Claude Code and omp sessions as @ references relative to the harness's current directory, so the harness attaches the file; Option (macOS) or Ctrl (Linux) at a drop keeps the plain path.
 - 103-feature-colour-the-markdown-preview-and-source-views (2026-12-23): Markdown preview and source views in Files, Artifacts and Tasks tracker content are coloured (front matter, fences, headings, links, quotes); Changes diffs of Markdown stay plain.

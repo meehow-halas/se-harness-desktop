@@ -14,7 +14,7 @@ import { ToastProvider } from '../../src/renderer/ui/Toasts';
 import { IPC, type ShellScopeDto } from '../../src/shared/api';
 import type { SehTaskSessionDto, SehTasksChangedEvent } from '../../src/shared/sehTasks';
 import { ALL_OFF, ALL_ON, calls, item, memoryStore, trackerRepo, trackerService } from '../fixtures/sehTracker';
-import { spec, tempDir, write } from '../fixtures/sehProject';
+import { spec, STATUSES, tempDir, write } from '../fixtures/sehProject';
 
 // 101 in the real Tasks panel, over the real main-process handlers, service and a stub script.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -362,5 +362,177 @@ describe('tracker content in the Tasks tab (101)', () => {
     expect(text()).not.toContain('No spec file');
     await click(button('Show Jira item'));
     await until(() => expect(text()).toContain('Seven spec'));
+  });
+});
+
+// 107: a built task with an open change.
+describe('a change made after the task was built', () => {
+  const head = '| date | agent | action | note |\n|------|-------|--------|------|\n';
+  const row107 = (agent: string, action: string, note: string): string => `| 2026-12-27 | ${agent} | ${action} | ${note} |\n`;
+  const change = row107('architect', 'spec change', 'spec change: first one<br>continued');
+  const closed = row107('implementer', 'implemented', 'done');
+  const logFile = 'docs/feature-log/010-built.log.md';
+  const built = (log: string) => (): void => {
+    write(repo, 'docs/features/010-built.feature.md', spec('Built one', 'Gotowe kodowo'));
+    write(repo, 'docs/prompt/010-built.prompt.md', 'p\n');
+    write(repo, logFile, head + log);
+  };
+  const actions = (): string[] => [...container.querySelectorAll('.split-button__main')].map((b) => b.textContent ?? '');
+  const main = (label: string): HTMLButtonElement | undefined => [...container.querySelectorAll<HTMLButtonElement>('.split-button__main')].find((b) => b.textContent === label);
+  const described = (el: Element | null | undefined): string[] => (el?.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '');
+  const changes = (): string[] => [...container.querySelectorAll('.tasks-changes li')].map((li) => li.textContent ?? '');
+  const CHANGED = 'Changed after it was built. Build the change before you check the task.';
+
+  // The watch may arm late, so the file is written again until the window follows.
+  async function rewrite(log: string, check: () => void): Promise<void> {
+    let n = 0;
+    await until(() => {
+      write(repo, logFile, `${head}${log}${'\n'.repeat((n += 1))}`);
+      check();
+    });
+  }
+  async function focus(el: HTMLElement | null | undefined): Promise<void> {
+    await act(async () => el?.focus());
+  }
+
+  it('offers Run it and Do it with the mark and the changes, and Check it once the change is built', async () => {
+    await open(ALL_OFF, built(row107('architect', 'spec change', 'spec change: old') + closed + change + row107('designer', 'ux change', 'ux change: second<br>D1: not part')));
+    await click(row('Built one'));
+    await until(() => expect(actions()).toEqual(['Run it', 'Do it']));
+    expect(row('Built one')?.querySelector('.chip')?.textContent).toBe('changed');
+    expect(changes()).toEqual(['first one\ncontinued', 'second']);
+    expect(document.getElementById(container.querySelector('.tasks-changes')?.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Changes to build');
+    expect(described(main('Run it'))).toEqual([CHANGED]);
+    expect(container.querySelector('.tasks-changes')?.hasAttribute('tabindex')).toBe(false);
+
+    const said = (): string | undefined => [...container.querySelectorAll('[role="status"].visually-hidden')].map((s) => s.textContent ?? '').find((s) => s.startsWith('Log shown'));
+    await focus(button('Show log'));
+    await click(button('Show log'));
+    expect(container.querySelector('.tasks-doc__views [role="tab"][aria-selected="true"]')?.textContent).toBe('Log');
+    expect(document.activeElement).toBe(button('Show log'));
+    const first = said();
+    await click(button('Show log'));
+    expect(said()).not.toBe(first);
+    expect(first).toBe('Log shown');
+
+    // Show log goes away with the change: focus goes to the first action.
+    await rewrite(change + closed, () => expect(actions()).toEqual(['Check it']));
+    expect(document.activeElement).toBe(main('Check it'));
+    expect(changes()).toEqual([]);
+    expect(row('Built one')?.textContent).not.toContain('changed');
+    expect(text()).not.toContain(CHANGED);
+
+    // Focus on a button that goes away, and focus elsewhere.
+    await rewrite(change, () => expect(actions()).toEqual(['Run it', 'Do it']));
+    expect(document.activeElement).toBe(main('Run it'));
+    await focus(search());
+    await rewrite(closed, () => expect(actions()).toEqual(['Check it']));
+    expect(document.activeElement).toBe(search());
+  }, 40_000);
+
+  it('disables the actions for the reasons of todo, and leaves focus on the document tab when none is left', async () => {
+    const file = 'docs/features/010-built.feature.md';
+    await open(ALL_OFF, () => {
+      write(repo, 'harness.config.json', JSON.stringify({ agents: { statuses: STATUSES, designer: { enabled: true } } }));
+      for (let n = 1; n <= 5; n += 1) write(repo, `docs/features/02${n}-dep.feature.md`, spec('Dep', 'Nowe'));
+      write(repo, file, spec('Built one', 'W przeglądzie', 'ui: true\ndepends: [021-dep, 022-dep, 023-dep, 024-dep, 025-dep]\n'));
+      write(repo, logFile, head + change);
+    });
+    await click(row('Built one'));
+    await until(() => expect(actions()).toEqual(['Run it', 'Do it']));
+    const needs = 'Run it, Do it: Needs 021-dep, 022-dep, 023-dep and 2 more to be done';
+    expect(described(main('Run it'))).toEqual([CHANGED, needs]);
+    expect(described(main('Do it'))).toEqual([CHANGED, needs]);
+    await focus(main('Do it'));
+    let n = 0;
+    await until(() => {
+      write(repo, file, `${spec('Built one', 'Zrobione')}${'\n'.repeat((n += 1))}`);
+      expect(actions()).toEqual([]);
+    });
+    expect(changes()).toEqual([]);
+    expect(document.activeElement).toBe(container.querySelector('.tasks-doc__views [role="tab"][aria-selected="true"]'));
+  }, 30_000);
+
+  it('opens the Log tab from the tracker item view', async () => {
+    await open(ALL_OFF, () => {
+      built(change)();
+      write(repo, 'docs/features/010-built.feature.md', spec('Built one', 'Gotowe kodowo', 'tracker: GG-1\n'));
+    });
+    await click(row('Built one'));
+    await until(() => expect(button('Show Jira item')).toBeDefined());
+    await click(button('Show Jira item'));
+    await click(button('Allow reading'));
+    await until(() => expect(button('Back to local files')).toBeDefined());
+    await click(button('Show log'));
+    expect(button('Back to local files')).toBeUndefined();
+    expect(container.querySelector('.tasks-doc__views [role="tab"][aria-selected="true"]')?.textContent).toBe('Log');
+  }, 30_000);
+
+  it('closes the menu of an action that goes away', async () => {
+    await open(ALL_OFF, built(change));
+    await click(row('Built one'));
+    await until(() => expect(actions()).toContain('Do it'));
+    await focus(button('More Do it options'));
+    await click(button('More Do it options'));
+    await until(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
+    await rewrite(change + closed, () => expect(actions()).toEqual(['Check it']));
+    await until(() => expect(document.activeElement).toBe(main('Check it')));
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+  }, 30_000);
+
+  it('follows the tracker log: said while not read, dropped after Stop reading', async () => {
+    const NOT_READ = 'The log was not read from Jira, so a change may be open.';
+    await open(ALL_ON, () => {
+      write(repo, 'docs/features/001-local.feature.md', spec('Local one', 'Gotowe kodowo', 'tracker: GG-1\n'));
+      item(repo, 'GG-1', { status: 'Coding done', spec: 'S', prompt: 'P', log: 'architect · spec change\nspec change: from the tracker' });
+    });
+    await click(row('Local one'));
+    await until(() => expect(text()).toContain(NOT_READ));
+    expect(actions()).toEqual(['Check it']);
+    expect(described(main('Check it'))).toEqual([NOT_READ]);
+    await click(button('Allow reading'));
+    await until(() => expect(changes()).toEqual(['from the tracker']));
+    expect(actions()).toEqual(['Run it', 'Do it']);
+    expect(text()).not.toContain(NOT_READ);
+
+    // A failed re-read keeps what was read before.
+    write(repo, 'stub/GG-1.fail', 'BLOCKED: Jira HTTP 500 — retry\n');
+    await click(button('Refresh tasks'));
+    await until(() => expect(text()).toContain('HTTP 500'));
+    expect(changes()).toEqual(['from the tracker']);
+    expect(text()).not.toContain(NOT_READ);
+    fs.rmSync(path.join(repo, 'stub/GG-1.fail'));
+
+    await focus(button('Show log'));
+    await click(button('Tracker reading'));
+    await click([...document.querySelectorAll('[role="menuitem"]')].find((m) => m.textContent === 'Stop reading from Jira'));
+    await until(() => expect(actions()).toEqual(['Check it']));
+    expect(changes()).toEqual([]);
+    expect(text()).toContain(NOT_READ);
+    expect(row('Local one')?.textContent).not.toContain('changed');
+    expect(document.activeElement).toBe(button('Refresh tasks'));
+
+    await click(button('Allow reading'));
+    await until(() => expect(changes()).toEqual(['from the tracker']));
+  }, 40_000);
+
+  it('says what it knows about the seh version, above the banners', async () => {
+    await open(ALL_ON, () => write(repo, '.seh/VERSION', '5.0.0\n'));
+    const line = container.querySelector('.tasks-seh-version');
+    expect(line?.textContent).toBe('seh 5.0.0 is newer than this app knows. What you see may differ from what seh does.');
+    const banner = container.querySelector('.tasks-tracker__banner');
+    expect(banner && line && line.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says an unknown version in the empty project too', async () => {
+    await open(ALL_OFF);
+    act(() => root?.unmount());
+    fs.rmSync(path.join(repo, 'docs'), { recursive: true });
+    write(repo, '.seh/VERSION', 'garbled');
+    scope = { kind: 'session', id: `empty${(view += 1)}` };
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(ToastProvider, null, createElement(Pane))));
+    await until(() => expect(text()).toContain('No tasks yet.'));
+    expect(container.querySelector('.tasks-seh-version')?.textContent).toBe('The seh version is unknown. What you see may differ from what seh does.');
   });
 });

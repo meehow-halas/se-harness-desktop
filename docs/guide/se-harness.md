@@ -90,17 +90,33 @@ In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a
 |--------|---------|
 | `todo`, `in progress` | **Run it**, **Do it** |
 | `implemented`, `in review` | **Check it** |
+| `implemented`, `in review` with an open change | **Run it**, **Do it** (no **Check it**) |
 | status kept in the tracker | **Run it** |
 | `done`, archived | none |
 
 - The main button runs the skill in its default mode. The arrow next to it offers **with critical questions** and **autonomously**, which add a `Mode:` line under the command.
 - In an open session the command goes into that session. In a workspace or project pane it opens a new session and is inserted once the harness is ready (up to 60 seconds). With several workspaces in the same seh project you choose one.
 - A disabled action says why under the row: an unfinished `depends` entry, a missing design section (`ui: true` with the Designer on), no prompt file, or an ended session. seh checks its own rules again when the command runs.
+- A disabled action or a note that names unfinished or unchecked `depends` entries shows three of them, then how many are left.
 - The app uses `seh.generatedPrefix` for the skill names.
 - A session is named after the task when the command is submitted, for example **Run 100 Login screen**; a new session opened from an action has the name at once. The last command wins. A name you gave is never replaced. Submitting the inserted prompt reference names a session that still has its default name; a plain path to the prompt file does too.
 - **Sessions: N** counts the open sessions that worked on the task and goes to them.
 - The command is inserted only when the harness accepts pasted text; otherwise a message shows the command so you can type it. tmux 3.4 cannot report this, so there the app inserts only into Claude Code, Cursor and omp sessions that have started.
 - omp loads skills only from the directory it starts in. In a workspace set to a subdirectory of the project the command is inserted and names the session, but omp does not find the skill; Claude Code does.
+
+#### A change made after the task was built
+
+seh lets you change the spec of a built task (`spec change:` by the Architect, `ux change:` by the Designer in the log). The change is open until the Implementer logs `implemented` or the Reviewer logs a review report after it. While it is open:
+
+- the task offers **Run it** and **Do it** instead of **Check it**, so the change is built before the task is checked;
+- it is marked **changed** in the list and in the command palette;
+- **Changes to build** lists the open changes under the actions, and **Show log** opens the log.
+
+The log is read where it is kept: the task's log file, or the tracker once it is read. When it cannot be read (no consent, a failed read, **Stop reading from** the tracker, an unreadable file), the task keeps **Check it** and says that a change may be open.
+
+#### Another seh version
+
+The app mirrors the rules of seh 4.0.0. When `.seh/VERSION` of the project has a newer major version, or is missing or unreadable in an existing `.seh/`, the tab says so in one line. Nothing is disabled: seh checks its own rules when a command runs.
 
 ## Where things live
 

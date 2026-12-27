@@ -65,7 +65,8 @@ export function taskActions(task: SehTaskDto, configUnreadable: boolean, place: 
   const none = whyNone(task, configUnreadable);
   if (none !== null) return { actions: [], none };
   // A status kept in the tracker is not known here: runit finds the stage itself.
-  const skills = task.status.kind === 'group' && !runOnly(task) ? STEP_SKILLS[task.status.group] : (['runit'] as const);
+  // A built task with an open change offers what `todo` offers: the change is built before it is checked (107).
+  const skills = task.status.kind === 'group' && !runOnly(task) ? STEP_SKILLS[task.changes.length > 0 ? 0 : task.status.group] : (['runit'] as const);
   const reasonFor = (skill: SehSkill): DisabledReason | null => {
     if (place.ended) return { kind: 'ended', text: STRINGS.tasks.sessionEnded };
     if (place.noWorkspace !== null) return { kind: 'workspace', text: place.noWorkspace };
