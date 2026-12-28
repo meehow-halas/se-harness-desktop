@@ -99,7 +99,7 @@ const press = (el: Element, type = 'click'): void => void act(() => void el.disp
 const key = (name: string, extra: KeyboardEventInit = {}): void => void act(() => void document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...extra })));
 
 function type(value: string): void {
-  const input = container.querySelector<HTMLInputElement>('.tasks-toolbar input') as HTMLInputElement;
+  const input = container.querySelector<HTMLInputElement>('.list-toolbar input') as HTMLInputElement;
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));

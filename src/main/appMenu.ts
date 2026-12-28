@@ -55,7 +55,7 @@ export function appMenuTemplate(send: (command: string) => void, state: MenuStat
         item('Previous Session', 'previousSession'),
         item('Next Needing Input', 'nextNeedsInput'),
         { type: 'separator' },
-        item('Search History', 'search'),
+        item('Find', 'search'),
         item('Focus Session Bar', 'focusBar'),
         item('Switch Between Session and Terminal', 'toggleShell'),
         item('Browse Files', 'files'),

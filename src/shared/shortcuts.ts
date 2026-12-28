@@ -202,6 +202,7 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
         row('Command palette', chordsFor('palette', platform)),
         row('Keyboard shortcuts', chordsFor('shortcutList', platform)),
         row('Settings', chordsFor('settings', platform)),
+        row('Find: session history, the list of a side-pane tab, or the text of a document or open diff', chordsFor('search', platform)),
         row('Close dialog or menu', ['Esc']),
       ],
     },
@@ -238,7 +239,6 @@ export function shortcutGroups(platform: ShortcutPlatform): ShortcutGroup[] {
     {
       title: 'Terminal',
       rows: [
-        row('Search in terminal', chordsFor('search', platform)),
         row('Focus session bar', chordsFor('focusBar', platform)),
         row('Switch between session and shell', chordsFor('toggleShell', platform)),
         row('Switch between session and files', chordsFor('files', platform)),
@@ -324,6 +324,7 @@ export function menuItemEnabled(action: ShortcutAction, state: MenuStateDto): bo
     case 'worktrees':
       return state.sessionOpen;
     case 'search':
+      return state.sessionOpen || state.paneOpen === true;
     case 'focusBar':
     case 'switchFocus':
     case 'toggleSidePaneMode':

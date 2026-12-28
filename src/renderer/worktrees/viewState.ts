@@ -65,3 +65,14 @@ export function copyExpansion(fromKey: string, toKey: string): void {
   setArtifactsFolders(toKey, artifactsViewState(fromKey).folders);
   setChangesExpanded(toKey, changesExpanded(fromKey));
 }
+
+// The search text above a list (120), per view, kept while the app runs.
+const searches = new Map<string, string>();
+
+export function listSearchText(key: string): string {
+  return searches.get(key) ?? '';
+}
+
+export function setListSearchText(key: string, text: string): void {
+  searches.set(key, text);
+}

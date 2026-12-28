@@ -1,11 +1,11 @@
-import { IPC, type FileEntryDto, type FilePreviewDto, type FilesChangedEvent, type ShellScopeDto } from '../../shared/api';
+import { IPC, type FileEntryDto, type FilePreviewDto, type FileSearchDto, type FilesChangedEvent, type ShellScopeDto } from '../../shared/api';
 import type { IpcHandleTarget } from '../ipc';
 import type { KeyValueStore } from '../db/keyValueStore';
 import { parseShellScope, shellKey } from '../shells/ipc';
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { relativeUnder } from '../../shared/revealPath';
-import { FileNotFoundError, hiddenPatternsFrom, isHiddenAnywhere, listDirectory, resolveListableDirectory } from './fileTree';
+import { FileNotFoundError, hiddenPatternsFrom, isHiddenAnywhere, listDirectory, resolveListableDirectory, searchFiles } from './fileTree';
 import { readPreview } from './preview';
 import { FolderWatchers } from './watchers';
 import type { ShellScope } from '../shells/shellService';
@@ -74,6 +74,22 @@ export function registerFilesIpc(ipc: IpcHandleTarget, deps: FilesIpcDeps): void
     const relPath = parseRelPath(relValue);
     const patterns = hiddenPatternsFrom(deps.settings.get(HIDDEN_PATTERNS_KEY, undefined));
     return listDirectory(view.root, relPath, patterns);
+  });
+  // The search (120). A newer one of the same view stops the walk of the older.
+  const searches = new Map<string, number>();
+  let searched = 0;
+  ipc.handle(IPC.filesSearch, async (_e, scopeValue: unknown, queryValue: unknown, worktreeValue?: unknown): Promise<FileSearchDto> => {
+    const { scope, view } = await viewOf(scopeValue, worktreeValue);
+    if (typeof queryValue !== 'string') throw new Error('A search text is required');
+    const key = shellKey(scope) + view.keySuffix;
+    const token = (searched += 1);
+    searches.set(key, token);
+    const patterns = hiddenPatternsFrom(deps.settings.get(HIDDEN_PATTERNS_KEY, undefined));
+    try {
+      return await searchFiles(view.root, queryValue, patterns, () => searches.get(key) !== token);
+    } finally {
+      if (searches.get(key) === token) searches.delete(key);
+    }
   });
   // Reveal (054): an absolute path under the view's root, relative to it; null outside the root. The root is compared
   // by its real path, since git reports the top-level already resolved.

@@ -25,7 +25,9 @@ import { ReviewNotesBar } from '../notes/ReviewNotesBar';
 import type { ReviewNotesApi } from '../notes/useReviewNotes';
 import { ArtifactPreview } from './ArtifactPreview';
 import { useArtifactNotes } from './useArtifactNotes';
-import { artifactsViewState, setArtifactsFolders, setArtifactsPreview } from '../worktrees/viewState';
+import { artifactsViewState, listSearchText, setArtifactsFolders, setArtifactsPreview, setListSearchText } from '../worktrees/viewState';
+import { ListSearch } from '../find/ListSearchRow';
+import { normalizeQuery, searchArtifacts } from '../find/listSearch';
 import { STRINGS } from '../projects/strings';
 import { runExport, useExportRunning } from './exportState';
 
@@ -170,7 +172,19 @@ function ArtifactsPanelBody({
   }, [load, refreshContext]);
 
   const nodes = tree?.nodes ?? [];
-  const rows = useMemo(() => flattenArtifacts(nodes, expanded), [tree, expanded]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The search above the tree (120): its own open folders, so clearing it brings back the folders open before.
+  const searchKey = `artifacts:${viewKey}`;
+  const [query, setQueryState] = useState(() => listSearchText(searchKey));
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const searching = normalizeQuery(query) !== '';
+  function setQuery(text: string): void {
+    setListSearchText(searchKey, text);
+    setQueryState(text);
+    setToggled({});
+  }
+  const found = useMemo(() => (searching ? searchArtifacts(nodes, query, toggled) : null), [tree, query, toggled]); // eslint-disable-line react-hooks/exhaustive-deps
+  const treeRows = useMemo(() => flattenArtifacts(nodes, expanded), [tree, expanded]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = found?.rows ?? treeRows;
   const nodeByRef = useMemo(() => new Map(nodes.map((n) => [n.ref, n])), [tree]); // eslint-disable-line react-hooks/exhaustive-deps
   const previewNode = previewRef === null ? undefined : nodeByRef.get(previewRef);
   const previewVersion = previewNode?.version;
@@ -178,6 +192,8 @@ function ArtifactsPanelBody({
 
   // Opens an artifact from a note: its folders unfold, the row is selected and the preview shows it.
   function openArtifact(target: string): void {
+    // A target the search hides is made visible (120).
+    if (searching && !rows.some((r) => r.node.ref === target)) setQuery('');
     setExpanded((set) => {
       const next = new Set(set);
       for (let parent = parentOfRef(target); parent !== null; parent = parentOfRef(parent)) next.add(parent);
@@ -295,6 +311,10 @@ function ArtifactsPanelBody({
 
   function toggleRow(row: ArtifactRow): void {
     if (row.node.kind !== 'folder') return;
+    if (searching) {
+      setToggled((t) => ({ ...t, [row.node.ref]: !row.expanded }));
+      return;
+    }
     setExpanded((set) => {
       const next = new Set(set);
       if (next.has(row.node.ref)) next.delete(row.node.ref);
@@ -458,7 +478,42 @@ function ArtifactsPanelBody({
 
   const loadingFirst = tree === null && error === null;
 
+  function focusFirstMatch(): void {
+    const first = searching ? rows.find((r) => found?.matched.has(r.node.ref)) : rows[0];
+    if (first === undefined) return;
+    setFocusRef(first.node.ref);
+    previewIfFile(first.node);
+    treeRef.current?.querySelector<HTMLElement>(`[data-ref="${CSS.escape(first.node.ref)}"]`)?.focus();
+  }
+
   const treeBody = (
+    <div className="files-panel__column">
+      <ListSearch id={`artifacts-search-${viewKey}`} label={STRINGS.artifacts.search} value={query} onChange={setQuery} onArrowDown={focusFirstMatch}>
+        <Button type="button" iconOnly aria-label={STRINGS.artifacts.refresh} title={STRINGS.artifacts.refresh} className="icon-button compact" onPress={() => { void load(); refreshContext(); }}>
+          <Icon name="refresh" />
+        </Button>
+      </ListSearch>
+      <div className="list-actions">
+        <Button
+          type="button"
+          className="compact"
+          aria-busy={exportBusy}
+          // Nothing to export or another export running: the button stays focusable and says why.
+          {...(exportEmpty ? { 'aria-disabled': true, 'aria-describedby': exportReasonId } : {})}
+          isDisabled={exportRunning !== null && !exportBusy}
+          onPress={() => {
+            if (hasFile(null) && exportRunning === null) void exportRefs(null, exportOrigin());
+          }}
+        >
+          {exportBusy ? STRINGS.artifacts.exporting : STRINGS.artifacts.exportAll}
+        </Button>
+        {exportEmpty ? (
+          <span id={exportReasonId} className="files-panel__head-hint">
+            {STRINGS.artifacts.nothingToExport}
+          </span>
+        ) : null}
+      </div>
+      <p className="list-note" role="status">{searching && tree !== null && rows.length === 0 ? STRINGS.artifacts.noMatch : null}</p>
     <div
       className="files-panel__tree"
       onContextMenu={(e) => {
@@ -500,7 +555,7 @@ function ArtifactsPanelBody({
         <div className="files-panel__skeleton" role="status" aria-label={STRINGS.artifacts.loading} aria-busy="true">
           <span /> <span /> <span />
         </div>
-      ) : tree !== null && rows.length === 0 ? (
+      ) : tree !== null && rows.length === 0 && !searching ? (
         <p className="files-row--status files-panel__empty">{STRINGS.artifacts.empty}</p>
       ) : tree !== null ? (
         <>
@@ -596,6 +651,7 @@ function ArtifactsPanelBody({
         </>
       ) : null}
     </div>
+    </div>
   );
 
   const previewBody =
@@ -642,35 +698,12 @@ function ArtifactsPanelBody({
 
   return (
     <div className="files-panel artifacts-panel" ref={rootRef}>
-      <div className="files-panel__head">
-        <Button type="button" iconOnly aria-label={STRINGS.artifacts.refresh} title={STRINGS.artifacts.refresh} className="icon-button compact" onPress={() => { void load(); refreshContext(); }}>
-          <Icon name="refresh" />
-        </Button>
-        <Button
-          type="button"
-          className="compact"
-          aria-busy={exportBusy}
-          // Nothing to export or another export running: the button stays focusable and says why.
-          {...(exportEmpty ? { 'aria-disabled': true, 'aria-describedby': exportReasonId } : {})}
-          isDisabled={exportRunning !== null && !exportBusy}
-          onPress={() => {
-            if (hasFile(null) && exportRunning === null) void exportRefs(null, exportOrigin());
-          }}
-        >
-          {exportBusy ? STRINGS.artifacts.exporting : STRINGS.artifacts.exportAll}
-        </Button>
-        {exportEmpty ? (
-          <span id={exportReasonId} className="files-panel__head-hint">
-            {STRINGS.artifacts.nothingToExport}
-          </span>
-        ) : null}
-      </div>
       {!supported ? (
         <Banner role="status">
           <span id={bannerId}>{STRINGS.artifacts.unsupported}</span>
         </Banner>
       ) : null}
-      <FilesSplit preview={previewBody} tree={treeBody} />
+      <FilesSplit preview={previewBody} tree={treeBody} documentKey={previewRef} />
       <Menu
         menu={menu}
         label={STRINGS.artifacts.menuLabel}

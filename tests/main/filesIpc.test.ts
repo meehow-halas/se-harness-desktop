@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { IPC, type FileEntryDto, type FilePreviewDto } from '../../src/shared/api';
+import { IPC, type FileEntryDto, type FilePreviewDto, type FileSearchDto } from '../../src/shared/api';
 import { openDatabase, type Db } from '../../src/main/db/database';
 import { KeyValueStore } from '../../src/main/db/keyValueStore';
 import { runMigrations } from '../../src/main/db/migrate';
@@ -218,5 +218,25 @@ describe('files:readPreview IPC', () => {
     fs.writeFileSync(path.join(root, '.env.example'), 'KEY=value');
     const result = await preview(PROJECT, '.env.example');
     expect(result).toEqual(expect.objectContaining({ kind: 'text', text: 'KEY=value' }));
+  });
+});
+
+describe('files:search IPC', () => {
+  const search = (query: unknown): Promise<FileSearchDto> =>
+    Promise.resolve().then(() => handlers.get(IPC.filesSearch)?.(undefined, PROJECT, query) as FileSearchDto);
+
+  it('searches the scope root with the stored hidden list', async () => {
+    fs.writeFileSync(path.join(root, 'src', 'readme.txt'), '');
+    const settings = setup(() => root);
+    expect((await search('readme')).entries.map((e) => e.path)).toEqual(['src', 'README.md', 'src/readme.txt']);
+    settings.set(HIDDEN_PATTERNS_KEY, ['src']);
+    expect((await search('readme')).entries.map((e) => e.path)).toEqual(['README.md']);
+  });
+
+  it('stops an older search of the same view when a newer one starts', async () => {
+    setup(() => root);
+    const [older, newer] = await Promise.all([search('readme'), search('src')]);
+    expect(older.entries).toEqual([]);
+    expect(newer.entries.map((e) => e.path)).toEqual(['src']);
   });
 });

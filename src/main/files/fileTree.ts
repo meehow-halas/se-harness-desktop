@@ -3,6 +3,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_HIDDEN_PATTERN_LIST, hiddenPatternsFrom } from '../../shared/filesSettings';
 import { inSehRepository } from '../seh/sehDirectory';
+import { FILE_SEARCH_LIMIT, nameMatches, normalizeQuery } from '../../shared/textSearch';
 
 export { DEFAULT_HIDDEN_PATTERN_LIST as DEFAULT_HIDDEN_PATTERNS, hiddenPatternsFrom };
 
@@ -153,7 +154,8 @@ export async function gitIgnoredNames(directory: string, relPaths: readonly stri
   return new Promise((resolve) => {
     const child = execFile(
       'git',
-      ['-C', directory, 'check-ignore', '--stdin'],
+      // NUL in and out: a name is never quoted (120).
+      ['-C', directory, 'check-ignore', '--stdin', '-z'],
       { timeout: 10_000, maxBuffer: 16 * 1024 * 1024 },
       (err, stdout) => {
         // Exit 1 means nothing matched; other failures (not a repository, git missing) also mean nothing is dimmed.
@@ -161,12 +163,12 @@ export async function gitIgnoredNames(directory: string, relPaths: readonly stri
           resolve(new Set());
           return;
         }
-        resolve(new Set(stdout.split('\n').map((line) => line.trim()).filter((line) => line !== '')));
+        resolve(new Set(stdout.split('\0').filter((name) => name !== '')));
       },
     );
     child.on('error', () => resolve(new Set()));
     child.stdin?.on('error', () => undefined);
-    child.stdin?.end(`${relPaths.join('\n')}\n`);
+    child.stdin?.end(`${relPaths.join('\0')}\0`);
   });
 }
 
@@ -207,11 +209,122 @@ export async function listDirectory(
     ignored: ignored.has(v.name),
   }));
 
-  entries.sort((a, b) => {
-    const aDir = a.kind === 'directory' ? 0 : 1;
-    const bDir = b.kind === 'directory' ? 0 : 1;
-    if (aDir !== bDir) return aDir - bDir;
-    return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-  });
-  return entries;
+  return entries.sort(byTreeOrder);
+}
+
+function byTreeOrder(a: FileEntry, b: FileEntry): number {
+  const aDir = a.kind === 'directory' ? 0 : 1;
+  const bDir = b.kind === 'directory' ? 0 : 1;
+  if (aDir !== bDir) return aDir - bDir;
+  return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+}
+
+// Folders read at the same time by a search.
+const SEARCH_BATCH = 16;
+
+export interface FileSearch {
+  // The matches and the folders on the way to them, in the order of the tree within one folder.
+  entries: (FileEntry & { matched: boolean })[];
+  // More than FILE_SEARCH_LIMIT entries match.
+  truncated: boolean;
+}
+
+interface Found {
+  name: string;
+  path: string;
+  kind: FileEntryKind;
+}
+
+// A folder to read, with the nearest folder above it (or itself) whose repository decides what is ignored in it.
+interface Level {
+  path: string;
+  base: string;
+}
+
+// Searches the names of the whole directory (120), level by level, so the matches nearest the root come first when the
+// list is cut. Hidden entries are left out, a symbolic link is never entered, and an ignored folder is found but not
+// entered. A folder below the root that cannot be read is skipped.
+export async function searchFiles(
+  root: string,
+  search: string,
+  patterns: readonly string[],
+  aborted: () => boolean = () => false,
+  limit = FILE_SEARCH_LIMIT,
+): Promise<FileSearch> {
+  const query = normalizeQuery(search);
+  const none: FileSearch = { entries: [], truncated: false };
+  if (query === '') return none;
+  await resolveListableDirectory(root, '');
+  const folders = new Map<string, FileEntry>();
+  const results = new Map<string, FileEntry & { matched: boolean }>();
+  let count = 0;
+  let level: Level[] = [{ path: '', base: '' }];
+
+  const addFolder = (folder: string): void => {
+    if (folder === '' || results.has(folder)) return;
+    const entry = folders.get(folder);
+    if (entry === undefined) return;
+    addFolder(folder.slice(0, Math.max(0, folder.lastIndexOf('/'))));
+    results.set(folder, { ...entry, matched: false });
+  };
+
+  while (level.length > 0) {
+    // Entries of this level by the repository that judges them.
+    const byBase = new Map<string, Found[]>();
+    const nextBase = new Map<string, string>();
+    for (let i = 0; i < level.length; i += SEARCH_BATCH) {
+      if (aborted()) return none;
+      const batch = level.slice(i, i + SEARCH_BATCH);
+      const read = await Promise.all(
+        batch.map(async ({ path: folder, base }) => {
+          try {
+            return { folder, base, dirents: await readdir(path.join(root, folder), { withFileTypes: true }) };
+          } catch (err) {
+            if (folder === '') throw err;
+            return { folder, base, dirents: [] };
+          }
+        }),
+      );
+      for (const { folder, base, dirents } of read) {
+        // A folder with its own `.git` judges what is inside it.
+        const own = dirents.some((d) => d.name === '.git') ? folder : base;
+        for (const dirent of dirents) {
+          const rel = folder === '' ? dirent.name : `${folder}/${dirent.name}`;
+          if (isHiddenPath(rel, patterns)) continue;
+          const kind: FileEntryKind = dirent.isSymbolicLink() ? 'symlink' : dirent.isDirectory() ? 'directory' : 'file';
+          // Only folders (to know which to enter) and matches are asked about.
+          if (kind !== 'directory' && !nameMatches(dirent.name, rel, query)) continue;
+          const list = byBase.get(own) ?? [];
+          list.push({ name: dirent.name, path: rel, kind });
+          byBase.set(own, list);
+          if (kind === 'directory') nextBase.set(rel, own);
+        }
+      }
+    }
+
+    const found: FileEntry[] = [];
+    for (const [base, list] of byBase) {
+      if (aborted()) return none;
+      const relative = (p: string): string => (base === '' ? p : p.slice(base.length + 1));
+      const ignored = await gitIgnoredNames(path.join(root, base), list.map((f) => relative(f.path)));
+      for (const f of list) found.push({ ...f, absolutePath: path.join(root, f.path), ignored: ignored.has(relative(f.path)) });
+    }
+    found.sort((a, b) => a.path.localeCompare(b.path));
+
+    level = [];
+    for (const entry of found) {
+      if (entry.kind === 'directory') {
+        folders.set(entry.path, entry);
+        if (!entry.ignored) level.push({ path: entry.path, base: nextBase.get(entry.path) ?? '' });
+      }
+      if (!nameMatches(entry.name, entry.path, query)) continue;
+      if (count === limit) return { entries: [...results.values()].sort(byTreeOrder), truncated: true };
+      count += 1;
+      addFolder(entry.path.slice(0, Math.max(0, entry.path.lastIndexOf('/'))));
+      const known = results.get(entry.path);
+      if (known) known.matched = true;
+      else results.set(entry.path, { ...entry, matched: true });
+    }
+  }
+  return { entries: [...results.values()].sort(byTreeOrder), truncated: false };
 }

@@ -14,6 +14,7 @@ import { ToastProvider } from '../../src/renderer/ui/Toasts';
 import { IPC, type ShellScopeDto } from '../../src/shared/api';
 import type { SehTaskSessionDto, SehTasksChangedEvent } from '../../src/shared/sehTasks';
 import { ALL_OFF, ALL_ON, calls, item, memoryStore, trackerRepo, trackerService } from '../fixtures/sehTracker';
+import { FIND_EVENT } from '../../src/renderer/find/FindBar';
 import { spec, STATUSES, tempDir, write } from '../fixtures/sehProject';
 
 // 101 in the real Tasks panel, over the real main-process handlers, service and a stub script.
@@ -311,6 +312,19 @@ describe('tracker content in the Tasks tab (101)', () => {
     expect(container.querySelector('.tasks-tracker__doc pre')?.textContent).toBe('Seven spec');
     expect(fs.readFileSync(path.join(repo, 'docs/features/001-local.feature.md'), 'utf8')).toContain('Body of Local one');
     expect(fs.readdirSync(path.join(repo, 'docs/features')).sort()).toEqual(['001-local.feature.md', '005-remote.feature.md']);
+  });
+
+  it('closes the document find when "Show item" replaces the local text (120)', async () => {
+    await open(ALL_OFF, () => item(repo, 'GG-5', { summary: 'Fifth', status: 'Backlog', spec: 'Five spec' }));
+    await click(row('005-remote'));
+    await until(() => expect(container.querySelector('[data-find-text]')).not.toBeNull());
+    const content = container.querySelector('.files-split__preview .files-preview__content') as HTMLElement;
+    await act(async () => void content.dispatchEvent(new CustomEvent(FIND_EVENT, { bubbles: true })));
+    expect(container.querySelector('.find-bar')).not.toBeNull();
+    await click(button('Show Jira item'));
+    if (button('Allow reading')) await click(button('Allow reading'));
+    await until(() => expect(button('Back to local files')).toBeDefined());
+    expect(container.querySelector('.find-bar')).toBeNull();
   });
 
   it('has no "Show item" for a task whose documents all come from the tracker, and blocks on a read, unfinished dependency', async () => {

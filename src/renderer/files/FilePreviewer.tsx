@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { inFindField } from '../find/FindBar';
 import type { FileEntryDto, FilePreviewDto, ShellScopeDto } from '../../shared/api';
 import { matchShortcut, platformOf } from '../../shared/shortcuts';
 import { fileNoteCount, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
@@ -200,6 +201,8 @@ export function FilePreviewer({
   useEffect(() => {
     const unfreezeCheck = () => {
       const held = heldRef.current;
+      // Typing in the find field leaves the held change as it is (120).
+      if (inFindField()) return;
       if (held === null || held !== entryRef.current?.path || isFrozen()) return;
       heldRef.current = null;
       setChangedPath(null);
@@ -704,7 +707,7 @@ function PreviewContent({
           </>,
         )}
         {markdownView === 'formatted' ? (
-          <div className="files-preview__content files-preview__markdown" tabIndex={0}><div className="files-preview__markdown-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />{overlay}</div>
+          <div className="files-preview__content files-preview__markdown" tabIndex={0}><div className="files-preview__markdown-body" data-find-text="" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />{overlay}</div>
         ) : (
           <CodeLines text={text} fileName={name} highlight={highlightMarkdownSource} overlay={overlay} />
         )}
@@ -747,15 +750,16 @@ function PreviewContent({
             {overlay}{model.capped ? <div className="files-preview__strip" role="status">{STRINGS.files.csvCap(model.rows.length)}</div> : null}
             <DataTable
               className="files-preview__table"
-              headers={['#', ...model.header, STRINGS.files.checkColumn]}
+              findText
+              headers={[<span data-find-skip="">#</span>, ...model.header, <span data-find-skip="">{STRINGS.files.checkColumn}</span>]}
               rows={model.rows.map((row) => ({
                 key: row.number,
                 className: row.fieldCountDiffers ? 'files-preview__row--mismatch' : undefined,
                 cells: [
-                  row.number,
+                  <span data-find-skip="">{row.number}</span>,
                   ...row.cells,
                   row.fieldCountDiffers ? (
-                    <span className="files-preview__mismatch">
+                    <span className="files-preview__mismatch" data-find-skip="">
                       <Icon name="alert-circle" /> {STRINGS.files.fieldCountDiffers}
                     </span>
                   ) : null,
@@ -794,7 +798,7 @@ function TextLines({ text, tabLabel, overlay }: { text: string; tabLabel: string
   return (
     <div className="files-preview__content files-preview__code" tabIndex={0} role="region" aria-label={STRINGS.files.previewRegion(tabLabel)}>
       <div className="files-preview__gutter" aria-hidden="true">{numbers}</div>
-      <pre className="files-preview__text">{text}</pre>
+      <pre className="files-preview__text" data-find-text="">{text}</pre>
       {overlay}
     </div>
   );
@@ -808,7 +812,7 @@ function CodeLines({ text, fileName, highlight = highlightCode, overlay }: { tex
   return (
     <div className="files-preview__content files-preview__code" tabIndex={0} role="region" aria-label={STRINGS.files.previewRegion(fileName)}>
       <div className="files-preview__gutter" aria-hidden="true">{numbers}</div>
-      <pre className="files-preview__text" dangerouslySetInnerHTML={{ __html: html }} />
+      <pre className="files-preview__text" data-find-text="" dangerouslySetInnerHTML={{ __html: html }} />
       {overlay}
     </div>
   );

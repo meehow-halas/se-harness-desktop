@@ -207,9 +207,9 @@ describe('the header', () => {
     expect(trigger().getAttribute('aria-expanded')).toBe('false');
     expect(container.querySelector('.changes-toolbar')?.textContent).toContain('1 file');
     expect(container.querySelector('.changes-toolbar')?.textContent).toContain('+1 −1');
-    // Two rows: the Worktree select, then the toolbar with the options button last.
+    // Three rows: the Worktree select, the toolbar with the options button last, the search (120).
     const rows = Array.from(container.querySelector('.changes-panel__head')?.children ?? []).map((el) => el.className);
-    expect(rows).toEqual(['worktree-select', 'changes-toolbar']);
+    expect(rows).toEqual(['worktree-select', 'changes-toolbar', 'list-toolbar']);
     expect(container.querySelector('.changes-toolbar')?.lastElementChild?.getAttribute('aria-label')).toBe('Changes options');
   });
 

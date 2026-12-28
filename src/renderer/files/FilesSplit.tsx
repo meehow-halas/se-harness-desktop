@@ -1,11 +1,28 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { KEY_STEP_PCT, MAX_WIDTH_PCT, MIN_WIDTH_PCT } from '../shells/sessionLayout';
 import { STRINGS } from '../projects/strings';
+import { FIND_EVENT, FindBar } from '../find/FindBar';
 import { PREVIEW_SPLIT_KEY, clampSplitForWidth, parsePreviewSplit, splitFromPointer, DEFAULT_PREVIEW_SPLIT_PCT } from './previewSplit';
 
 // The Files area's two columns (032): the previewer on the left, the tree on the right. The splitter moves by pointer
 // and by arrow keys; the chosen value is saved in the settings store and read back on the next launch.
-export function FilesSplit({ preview, tree }: { preview: ReactNode; tree: ReactNode }) {
+export function FilesSplit({ preview, tree, documentKey = null }: { preview: ReactNode; tree: ReactNode; documentKey?: string | null }) {
+  // The find field of the shown document (120): 0 when closed, grows with each request.
+  const [find, setFind] = useState(0);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => setFind(0), [documentKey]);
+  useEffect(() => {
+    const el = previewRef.current;
+    if (el === null) return;
+    const open = (): void => setFind((n) => n + 1);
+    el.addEventListener(FIND_EVENT, open);
+    return () => el.removeEventListener(FIND_EVENT, open);
+  }, []);
+  const roots = (): HTMLElement[] => Array.from(previewRef.current?.querySelectorAll<HTMLElement>('[data-find-text]') ?? []);
+  function closeFind(): void {
+    previewRef.current?.querySelector<HTMLElement>('.files-preview__content')?.focus();
+    setFind(0);
+  }
   const [stored, setStored] = useState(DEFAULT_PREVIEW_SPLIT_PCT);
   const [bodyWidth, setBodyWidth] = useState(0);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -69,8 +86,9 @@ export function FilesSplit({ preview, tree }: { preview: ReactNode; tree: ReactN
 
   return (
     <div className="files-split" ref={bodyRef}>
-      <div className="files-split__preview" style={{ width: `${pct}%` }}>
+      <div className="files-split__preview" ref={previewRef} style={{ width: `${pct}%` }}>
         {preview}
+        {find > 0 ? <FindBar hostRef={previewRef} viewport=".files-preview__content" roots={roots} label={STRINGS.find.inDocument} signal={find} onClose={closeFind} /> : null}
       </div>
       <div
         role="separator"
