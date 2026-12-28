@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import asar from '@electron/asar';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  checkDependencies,
   checkElectronDist,
   checkExecutables,
   checkSpawnHelpers,
@@ -109,5 +111,43 @@ describe('helpers in the repository', () => {
   it('are executable, so the packed copies pass check:packaged (069)', () => {
     const resources = path.join(__dirname, '../../resources');
     expect(checkExecutables(resources, REQUIRED_HELPERS)).toEqual({ ok: true });
+  });
+});
+
+describe('checkDependencies', () => {
+  async function pack(manifests: Record<string, object>): Promise<string> {
+    for (const [dir, manifest] of Object.entries(manifests)) {
+      const file = path.join(root, 'app', dir, 'package.json');
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(manifest));
+    }
+    const out = path.join(root, 'app.asar');
+    await asar.createPackage(path.join(root, 'app'), out);
+    return out;
+  }
+
+  const app = { name: 'app', dependencies: { direct: '1' }, devDependencies: { builder: '1' } };
+  const direct = { name: 'direct', dependencies: { deep: '1', '@scope/nested': '1' } };
+
+  it('passes when hoisted and nested dependencies resolve, ignoring dev and optional ones', async () => {
+    const file = await pack({
+      '.': app,
+      'node_modules/direct': { ...direct, optionalDependencies: { gone: '1' }, dependencies: { ...direct.dependencies, gone: '1' } },
+      'node_modules/deep': { name: 'deep' },
+      'node_modules/direct/node_modules/@scope/nested': { name: '@scope/nested', dependencies: { deep: '1' } },
+    });
+    expect(checkDependencies(file)).toEqual({ ok: true });
+  });
+
+  it('names a dependency of a dependency that was left out', async () => {
+    const file = await pack({ '.': app, 'node_modules/direct': direct });
+    const result = checkDependencies(file);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain('deep (needed by direct)');
+    expect(result.reason).toContain('@scope/nested (needed by direct)');
+  });
+
+  it('fails when app.asar is not there', () => {
+    expect(checkDependencies(path.join(root, 'none.asar')).ok).toBe(false);
   });
 });

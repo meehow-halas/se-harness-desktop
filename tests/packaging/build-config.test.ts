@@ -24,3 +24,12 @@ describe('electron-builder config', () => {
     await expect(validate(build)).rejects.toThrow(/configuration\.linux/);
   });
 });
+
+describe('dist scripts', () => {
+  // A user's `depth=0` in ~/.npmrc would otherwise leave dependencies of dependencies out of the package.
+  it('run every electron-builder call with the whole npm dependency tree', () => {
+    const scripts = Object.values(pkg.scripts).filter((s) => s.includes('electron-builder '));
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const script of scripts) expect(script).toContain('npm_config_depth=Infinity electron-builder ');
+  });
+});
