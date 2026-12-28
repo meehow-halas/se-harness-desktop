@@ -67,6 +67,8 @@ export interface SehTaskDto {
   // Opened by its tracker key, with no local file (101).
   byKey: boolean;
   docs: Record<SehDocKind, SehDocDto>;
+  // The front matter block of the local stub of a spec the tracker keeps, when it names `depends` or `relates` (121).
+  stub?: string;
   // seh's own gates, mirrored so an action can be disabled with its reason (100); seh still enforces them.
   // The spec has `ui: true`, the Designer is enabled and there is no UX/UI decisions section.
   needsDesign: boolean;

@@ -6,6 +6,8 @@ export interface TasksViewState {
   selected: string | null;
   // The selected parked item (115), as it was last read: not set together with `selected`.
   item: SehItemDto | null;
+  // The name a followed link or back did not find (121): the removed-task message stays when the tab is left.
+  missing: string | null;
   view: SehDocKind;
   opened: Record<string, boolean>;
   closedInSearch: Record<string, boolean>;
@@ -16,7 +18,7 @@ export interface TasksViewState {
 const states = new Map<string, TasksViewState>();
 
 export function tasksViewState(key: string): TasksViewState {
-  return states.get(key) ?? { selected: null, item: null, view: 'spec', opened: {}, closedInSearch: {}, search: '', scroll: 0 };
+  return states.get(key) ?? { selected: null, item: null, missing: null, view: 'spec', opened: {}, closedInSearch: {}, search: '', scroll: 0 };
 }
 
 // A task and a parked item are never selected together: taking up a task drops the item.
@@ -52,4 +54,27 @@ export function carrySharedItem(scopeKey: string, viewKey: string, matches: (ite
 // The next change of project brings its own selection ("Show <project>").
 export function keepOwnSelection(scopeKey: string): void {
   shown.delete(scopeKey);
+}
+
+// The back steps of followed front matter links (121), per scope and across the projects of a seh directory. `at`: the
+// task they led to; any other selection drops them.
+export interface TaskStep {
+  project: string | null;
+  key: string;
+}
+
+export interface Trail {
+  steps: TaskStep[];
+  at: TaskStep;
+}
+
+const trails = new Map<string, Trail>();
+
+export function taskTrail(scopeKey: string): Trail | null {
+  return trails.get(scopeKey) ?? null;
+}
+
+export function setTaskTrail(scopeKey: string, trail: Trail | null): void {
+  if (trail === null || trail.steps.length === 0) trails.delete(scopeKey);
+  else trails.set(scopeKey, trail);
 }

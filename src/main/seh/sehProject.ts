@@ -2,6 +2,7 @@ import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { SehDocDto, SehDocKind, SehPlain, SehSnapshotDto, SehStatusDto, SehTaskDto, SehTaskTrackerDto, SehTrackerName, SehTrackerReadDto } from '../../shared/sehTasks';
 import { relativeUnder } from '../../shared/revealPath';
+import { FRONTMATTER, frontmatterList, isTaskKey } from '../../shared/frontMatter';
 import { parseWorktreePorcelain } from '../../shared/worktrees';
 import { runGit } from '../changes/gitChanges';
 import { configValues, merge, STEPS, str, type SehConfig, type SehTrackerConfig } from './sehConfigValues';
@@ -223,8 +224,6 @@ export async function readBaseBranch(directory: string): Promise<string | null> 
   }
 }
 
-const FRONTMATTER = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/;
-
 export function frontmatter(text: string, key: string): string {
   const block = FRONTMATTER.exec(text);
   const line = block && new RegExp(`^${key}:[ \\t]*(.*)$`, 'm').exec(block[1]);
@@ -235,21 +234,6 @@ export function frontmatter(text: string, key: string): string {
   const double = /^"((?:[^"\\]|\\.)*)"/.exec(raw);
   if (double) return double[1].replace(/\\(["\\])/g, '$1');
   return raw.replace(/(^|\s+)#.*$/, '');
-}
-
-// A list value of the frontmatter: `[a, b]`, also over several lines, or `- a` lines.
-export function frontmatterList(text: string, key: string): string[] {
-  const block = FRONTMATTER.exec(text);
-  const value = block && new RegExp(`^${key}:((?:.*)(?:\\r?\\n(?![A-Za-z_][\\w-]*:).*)*)`, 'm').exec(block[1]);
-  if (!value) return [];
-  return value[1]
-    .split(/\r?\n/)
-    .map((line) => line.replace(/(^|\s+)#.*$/, '').replace(/^\s*-\s+/, ''))
-    .join(',')
-    .split(/[[\],]/)
-    .map((entry) => entry.trim().replace(/^(["'])(.*)\1$/, '$2'))
-    // An indented mapping under the key is not a list entry.
-    .filter((entry) => entry !== '' && !/^[\w-]+:(\s|$)/.test(entry));
 }
 
 const UX_SECTION = /^#{1,6}[ \t]+UX\/UI decisions[ \t]*#*[ \t]*\r?$/im;
@@ -289,11 +273,6 @@ export async function readFiles(root: string, errors: { path: string; reason: st
     }
   }
   return { files, readable };
-}
-
-// A task is named by its basename or by the key of its tracker item.
-export function isTaskKey(task: SehTaskDto, name: string): boolean {
-  return task.key === name || task.tracker?.key === name;
 }
 
 export type DependencyState = 'done' | 'unmet' | 'unread';
@@ -500,6 +479,11 @@ export async function readTasks(
       changes: [],
       logUnread: null,
     };
+    if (docs.spec.state === 'tracker') {
+      // The block as the renderer reads it: from the first `---`, without a byte order mark.
+      const stub = FRONTMATTER.exec(spec ?? '')?.[0].replace(/^\uFEFF/, '');
+      if (stub !== undefined && ['depends', 'relates'].some((list) => frontmatterList(stub, list).length > 0)) task.stub = stub;
+    }
     Object.assign(task, await readChanges(task, files.log.get(key)));
     tasks.push(task);
     if (raw === '' && kept('status')) heldThere.add(task);

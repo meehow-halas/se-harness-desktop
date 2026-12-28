@@ -15,7 +15,8 @@ import { NoteComposer } from '../notes/NoteComposer';
 import type { ReviewNotesApi } from '../notes/useReviewNotes';
 import { csvTableModel } from './csvTable';
 import { highlightCode } from './codeHighlight';
-import { renderMarkdown } from './markdownPreview';
+import type { FrontMatterLinks } from './frontMatterLinks';
+import { MarkdownBody } from './MarkdownBody';
 import { highlightMarkdownSource } from './markdownSource';
 import { prettyJson } from './jsonView';
 import { textPreviewKindFor } from './previewKind';
@@ -81,6 +82,7 @@ export function FilePreviewer({
   onMarkerPress,
   onMarkerEdit,
   onMarkerDelete,
+  frontMatterLinks,
 }: {
   source?: PreviewSource;
   // Replaces the default message of a file that cannot be read; `retry` reads it again.
@@ -108,6 +110,8 @@ export function FilePreviewer({
   // A marker's context menu: Edit opens the first note for editing, Delete removes the notes it stands for.
   onMarkerEdit?(ids: string[]): void;
   onMarkerDelete?(ids: string[]): void;
+  // Links in the front matter of the formatted view (121): the spec of the Tasks tab only.
+  frontMatterLinks?: FrontMatterLinks;
 }) {
   // A change on disk while a selection or the note field exists is held: "Changed, refresh" shows instead (059).
   // The file path whose change was held (null: none). Only a held change of the shown file is shown (059).
@@ -239,7 +243,8 @@ export function FilePreviewer({
     setMarks(root && entry ? measureMarks(root, notes?.state.notes ?? [], entry.absolutePath) : []);
     // Measured after each render that changes what is shown or marked.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [content, markdownView, jsonView, csvView, notes?.state.notes, entryPath]);
+    // A link in the front matter makes its lines higher, which moves the blocks below.
+  }, [content, markdownView, jsonView, csvView, notes?.state.notes, entryPath, frontMatterLinks?.resolve]);
   // A resize moves the text (Markdown reflows, CSV columns change width): the marks are measured again.
   useEffect(() => {
     const remeasure = () => {
@@ -519,6 +524,7 @@ export function FilePreviewer({
   return (
     <div ref={hostRef} style={{ display: 'contents' }}>
       <PreviewContent
+        frontMatterLinks={frontMatterLinks}
         entry={entry}
         content={content}
         showLoading={showLoading}
@@ -578,7 +584,9 @@ function PreviewContent({
   onRefresh,
   overlay,
   errorContent,
+  frontMatterLinks,
 }: {
+  frontMatterLinks?: FrontMatterLinks;
   errorContent: ReactNode;
   entry: FileEntryDto | null;
   content: Content;
@@ -707,7 +715,7 @@ function PreviewContent({
           </>,
         )}
         {markdownView === 'formatted' ? (
-          <div className="files-preview__content files-preview__markdown" tabIndex={0}><div className="files-preview__markdown-body" data-find-text="" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />{overlay}</div>
+          <div className="files-preview__content files-preview__markdown" tabIndex={0}><MarkdownBody text={text} links={frontMatterLinks} />{overlay}</div>
         ) : (
           <CodeLines text={text} fileName={name} highlight={highlightMarkdownSource} overlay={overlay} />
         )}

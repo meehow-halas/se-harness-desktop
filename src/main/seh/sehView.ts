@@ -1,11 +1,12 @@
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { SehCountDto, SehSnapshotDto, SehTrackerDto, SehViewDto } from '../../shared/sehTasks';
+import { isTaskKey } from '../../shared/frontMatter';
 import { readProjectConfig } from './sehComposed';
 import { STEPS, str, type SehTrackerConfig } from './sehConfigValues';
 import { exists, isObject, readJsonFile } from './sehDirectory';
 import { runGit } from '../changes/gitChanges';
-import { frontmatter, isArchivedDone, isTaskKey, latest, NO_SOURCE, NOT_READ, readFiles, readSehRepo, readTasks, setupCommand, specStatus, TASK_KINDS, type DependencyState, type Files, type TaskFile, type TaskPlace, type TrackerSource } from './sehProject';
+import { frontmatter, isArchivedDone, latest, NO_SOURCE, NOT_READ, readFiles, readSehRepo, readTasks, setupCommand, specStatus, TASK_KINDS, type DependencyState, type Files, type TaskFile, type TaskPlace, type TrackerSource } from './sehProject';
 import { locatePlace, readRegistry, type SehEntry, type SehRegistry } from './sehRegistry';
 import type { SehPrompts } from './sessionTasks';
 import { refusalNote, sehSkew } from './sehVersion';

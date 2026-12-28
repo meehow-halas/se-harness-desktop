@@ -645,3 +645,46 @@ describe('the name, number and file of a row (117)', () => {
     expect(number('GG-7')).toBeNull();
   });
 });
+
+describe('front matter links of a tracker-kept spec (121)', () => {
+  const link = (entry: string, within = ''): HTMLAnchorElement | null => container.querySelector(`${within} a.md-entry[data-entry="${entry}"]`);
+  const stub = (): Element | null => container.querySelector('.tasks-stub');
+  const front = '---\ndepends: [001-local]\n---\n';
+
+  async function openRemote(tracker: string): Promise<void> {
+    await open(ALL_ON, () => {
+      write(repo, 'docs/features/005-remote.feature.md', '---\ntitle: Remote five\ntracker: GG-5\ndepends: [001-local]\n---\n');
+      item(repo, 'GG-5', { status: 'Coding done', spec: tracker });
+    });
+    await click(row('005-remote'));
+  }
+
+  it('shows the stub block before the tracker is allowed, then the tracker text with its links, and keeps the focus on the entry', async () => {
+    await openRemote(`${front}Tracker spec of five`);
+    await until(() => expect(link('001-local', '.tasks-stub')).not.toBeNull());
+    expect(stub()?.textContent).toContain('Local front matter');
+    expect(calls(repo)).toEqual([]);
+
+    await act(async () => link('001-local')?.focus());
+    await act(async () => {
+      await (window as unknown as { seh: { tasks: { trackerAllow(s: ShellScopeDto): Promise<void>; trackerRefresh(s: ShellScopeDto): Promise<void> } } }).seh.tasks.trackerAllow(scope);
+      await (window as unknown as { seh: { tasks: { trackerRefresh(s: ShellScopeDto): Promise<void> } } }).seh.tasks.trackerRefresh(scope);
+    });
+    await until(() => expect(text()).toContain('Tracker spec of five'));
+    expect(stub()).toBeNull();
+    expect(document.activeElement).toBe(link('001-local'));
+
+    await click(link('001-local'));
+    expect(document.activeElement).toBe(row('001-local'));
+  });
+
+  it('keeps the stub block above tracker text that does not name its entries', async () => {
+    await openRemote('Tracker spec of five');
+    await click(button('Allow reading'));
+    await until(() => expect(text()).toContain('Tracker spec of five'));
+    expect(stub()).not.toBeNull();
+    await click(link('001-local', '.tasks-stub'));
+    expect(document.activeElement).toBe(row('001-local'));
+    expect(button('Back to 005-remote')).toBeDefined();
+  });
+});

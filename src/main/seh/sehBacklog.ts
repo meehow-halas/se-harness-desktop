@@ -2,7 +2,8 @@ import { readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { SehItemDto, SehSnapshotDto } from '../../shared/sehTasks';
 import { relativeUnder } from '../../shared/revealPath';
-import { frontmatter, frontmatterList, isItemName } from './sehProject';
+import { frontmatterList } from '../../shared/frontMatter';
+import { frontmatter, isItemName } from './sehProject';
 
 // The parked items of `docs/backlog/` (115). Read only for the view that shows them, apart from the tasks. Read-only.
 

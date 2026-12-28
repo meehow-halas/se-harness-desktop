@@ -1,7 +1,7 @@
 ---
 id: 121-open-related-tasks-from-the-front-matter-in-the-tasks-tab
 title: Open related tasks from the front matter in the Tasks tab
-status: todo
+status: done
 type: feature
 depends: []
 relates: [122-open-and-update-a-tracker-item-from-one-button-in-the-tasks-tab, 099-feature-tasks-tab-for-seh-projects, 100-feature-run-seh-skills-from-the-tasks-tab, 101-feature-tracker-only-task-content-in-the-tasks-tab, 102-feature-search-seh-tasks-in-the-command-palette, 103-feature-colour-the-markdown-preview-and-source-views, 111-feature-tasks-tab-for-the-projects-of-a-seh-directory, 112-feature-run-tasks-from-a-seh-directory-with-several-projects]

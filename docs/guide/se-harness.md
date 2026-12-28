@@ -86,6 +86,16 @@ The side pane of a session, workspace or project has a **Tasks** tab when `harne
 
 In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a task inserts its prompt, Shift+F10 opens the row menu.
 
+### Related tasks
+
+In the formatted view of a spec, an entry of `depends` or `relates` in the front matter that names a listed task, by its key or tracker key, is a link (click, or Tab and Enter). It shows that task on its spec: the task's group opens, the list scrolls to it, and a search that hides it is cleared. An entry with no listed task, and the task's own key, stay plain text. No link reads the tracker or opens the browser by itself.
+
+In a [seh directory](#seh-directory-with-several-projects) `<project>/<key>` of another registered project also switches the project.
+
+After a link, a back control at the top of the details returns one step at a time, switching the project back when needed; a task that is no longer listed is skipped. Picking a task or backlog item any other way, or changing the project, clears the steps. They are kept while the app runs.
+
+When a spec is kept in the tracker and only its local stub names `depends` or `relates` entries, the **Spec** view shows the stub's front matter above the tracker text, captioned **Local front matter**, with the same links.
+
 ### Backlog
 
 Ideas parked with the `_parkit` skill are listed in a **Backlog** group above the status groups, newest `date` first, and those without a valid date last. A row shows the title (the frontmatter `title`, else the file name without `.md`) and the `type`, and its tooltip is the path of the file; search matches the title, the file name and `tags`. The group starts closed when the project has tasks and open when it has none. An item is not a task: it is not counted, and its one action is **Plan it** (below). A selected item shows its file, and review notes work as in a task document.
