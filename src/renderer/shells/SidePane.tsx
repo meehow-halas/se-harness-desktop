@@ -2,6 +2,10 @@ import type { CSSProperties, ReactNode } from 'react';
 import { STRINGS } from '../projects/strings';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
+import { useToasts } from '../ui/Toasts';
+import { reasonOf } from '../projects/reasonOf';
+import { viewKinds } from './paneOrder';
+import { movePaneTab, usePaneOrder } from './paneOrderStore';
 import type { PaneKind } from './sessionLayout';
 import { platformOf } from '../../shared/shortcuts';
 import { isMacPlatform } from '../terminal/chords';
@@ -55,6 +59,15 @@ export function SidePane({
 }) {
   const platform = platformOf(isMacPlatform());
   const modeLabel = split ? modeButtonLabel(split.isSplit, platform) : '';
+  // The tabs of this view in the app's one order (118). The shown kind is a tab even when `kinds` lacks it.
+  const { ready, order } = usePaneOrder();
+  const shownKinds = viewKinds(order, [...kinds, kind]);
+  const toasts = useToasts();
+  const moveTab = (id: string, gap: number): void => {
+    movePaneTab(shownKinds, id as SidePaneKind, gap).catch((err: unknown) => {
+      toasts.show({ text: STRINGS.paneTabs.saveFailed(reasonOf(err)), retry: null });
+    });
+  };
   // The extras after the tabs: not tabs, aligned to the strip (055 D8).
   const extras = (
     <>
@@ -85,12 +98,20 @@ export function SidePane({
       {onKindChange ? (
         <Tabs
           label={STRINGS.files.switchLabel}
-          items={(kinds.includes(kind) ? kinds : [kind, ...kinds]).map((value) => ({ id: value, label: kindLabel(value), title: kindTooltip(value, platform) }))}
+          items={shownKinds.map((value) => ({ id: value, label: kindLabel(value), title: kindTooltip(value, platform) }))}
           selectedId={kind}
           onSelectionChange={(id) => onKindChange(id as SidePaneKind)}
           onTabClick={(id) => onKindPress?.(id as SidePaneKind)}
           barClassName="side-pane__bar side-pane__bar--tabs"
           bar={extras}
+          reorder={{
+            pending: !ready,
+            onMove: moveTab,
+            menuLabel: STRINGS.paneTabs.menuLabel,
+            moveLeft: STRINGS.paneTabs.moveLeft,
+            moveRight: STRINGS.paneTabs.moveRight,
+            movedText: STRINGS.paneTabs.moved,
+          }}
         >
           <TabPanelBox id={kind} className="side-pane__body">
             {children}
