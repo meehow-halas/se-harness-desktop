@@ -57,7 +57,7 @@ describe('consent', () => {
     start();
     await service.refresh('a', root);
     await service.open('a', root, '005-remote');
-    await service.show('a', root, '001-local', 'Show Jira item');
+    await service.show('a', root, '001-local', 'Update from Jira');
     expect(await service.openKey('a', root, 'GG-7', 'Open GG-7 from Jira')).toMatchObject({ ok: false, failure: { kind: 'consent' } });
     await service.turnEnded(root, [{ root, taskKey: '005-remote' }]);
     expect(calls(root)).toEqual([]);
@@ -116,7 +116,7 @@ describe('consent', () => {
   });
 });
 
-describe('"Show item" of a task opened by key', () => {
+describe('"Update from Jira" of a task opened by key', () => {
   it('says a failure where the stored parts are shown, and a later success clears it', async () => {
     start();
     item(root, 'GG-7', { summary: 'Seventh', status: 'Backlog', spec: 'Seven spec' });
@@ -124,7 +124,7 @@ describe('"Show item" of a task opened by key', () => {
     expect(await service.openKey('a', root, 'GG-7', 'Open GG-7 from Jira')).toEqual({ ok: true, taskKey: 'GG-7' });
     const answer = path.join(root, 'stub/GG-7.fail');
     fs.writeFileSync(answer, 'BLOCKED: Jira request failed — check the Jira URL and retry\n');
-    await service.show('a', root, 'GG-7', 'Show Jira item');
+    await service.show('a', root, 'GG-7', 'Update from Jira');
     await quiet();
     let tracker = (await task('GG-7')).tracker;
     expect(tracker?.read.failure?.kind).toBe('network');
@@ -132,7 +132,7 @@ describe('"Show item" of a task opened by key', () => {
     expect(tracker?.read.content?.spec).toBe('Seven spec');
 
     fs.rmSync(answer);
-    await service.show('a', root, 'GG-7', 'Show Jira item');
+    await service.show('a', root, 'GG-7', 'Update from Jira');
     await quiet();
     tracker = (await task('GG-7')).tracker;
     expect(tracker?.read.failure).toBeNull();
@@ -140,12 +140,12 @@ describe('"Show item" of a task opened by key', () => {
   });
 });
 
-describe('"Show item" with every write action off', () => {
+describe('"Update from Jira" with every write action off', () => {
   it('keeps the failure to the item: nothing the app reads itself failed', async () => {
     start(ALL_OFF);
     await service.allow(root);
     fs.writeFileSync(path.join(root, 'stub/GG-5.fail'), 'BLOCKED: Jira request failed — check the Jira URL and retry\n');
-    await service.show('a', root, '005-remote', 'Show Jira item');
+    await service.show('a', root, '005-remote', 'Update from Jira');
     await quiet();
     const tracker = (await task('005-remote')).tracker;
     expect(tracker?.item.failure?.kind).toBe('network');
@@ -154,7 +154,7 @@ describe('"Show item" with every write action off', () => {
 });
 
 describe('closing the panel', () => {
-  it('drops the queued "Show item" and "Open <KEY>" calls', async () => {
+  it('drops the queued "Update from Jira" and "Open <KEY>" calls', async () => {
     start();
     write(root, '.seh/scripts/jira', '#!/bin/sh\necho "$2" >> stub/calls\nwhile [ ! -f go ]; do sleep 0.05; done\n');
     await service.allow(root);
@@ -165,10 +165,10 @@ describe('closing the panel', () => {
     }
     await vi.waitFor(() => expect(calls(root)).toHaveLength(4), { timeout: 10_000 });
     write(root, 'docs/features/023-x.feature.md', spec('X', 'Nowe', 'tracker: GG-23\n'));
-    await service.show('a', root, '023-x', 'Show Jira item');
+    await service.show('a', root, '023-x', 'Update from Jira');
     const opened = service.openKey('a', root, 'GG-24', 'Open GG-24 from Jira');
     await vi.waitFor(() => {
-      expect(runner.has(`${root}\nGG-23`, 'Show Jira item')).toBe(true);
+      expect(runner.has(`${root}\nGG-23`, 'Update from Jira')).toBe(true);
       expect(runner.has(`${root}\nGG-24`, 'Open GG-24 from Jira')).toBe(true);
     }, { timeout: 10_000 });
     service.close('a');
@@ -200,7 +200,7 @@ describe('credentials', () => {
 });
 
 describe('what is read', () => {
-  it('with every write action off reads nothing by itself; "Show item" passes the clicked label', async () => {
+  it('with every write action off reads nothing by itself; "Update from Jira" passes the clicked label', async () => {
     start(ALL_OFF);
     write(root, 'docs/features/005-remote.feature.md', spec('Remote five', 'Nowe', 'tracker: GG-5\n'));
     await service.allow(root);
@@ -208,9 +208,9 @@ describe('what is read', () => {
     await service.open('a', root, '001-local');
     await service.turnEnded(root, [{ root, taskKey: '001-local' }]);
     expect(calls(root)).toEqual([]);
-    await service.show('a', root, '001-local', 'Show Jira item');
+    await service.show('a', root, '001-local', 'Update from Jira');
     await quiet();
-    expect(calls(root)).toEqual(['get|GG-1|--user-request|Show Jira item']);
+    expect(calls(root)).toEqual(['get|GG-1|--user-request|Update from Jira']);
     const found = await task('001-local');
     expect(found.tracker?.item.content).toMatchObject({ summary: 'Item GG-1', status: 'Doing', spec: 'Tracker spec of one', log: 'Tracker log' });
     // The local status still rules.

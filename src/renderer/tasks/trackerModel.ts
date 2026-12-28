@@ -16,9 +16,23 @@ export function hasLocalDocument(task: SehTaskDto): boolean {
   return TRACKER_PARTS.some((part) => task.docs[part].state === 'file');
 }
 
-// "Show <tracker> item": a bound task with a local document, or a task opened by key.
-export function canShowItem(task: SehTaskDto): boolean {
+// "Update from <tracker>": a bound task with a local document, or a task opened by key.
+export function canUpdate(task: SehTaskDto): boolean {
   return task.tracker !== null && (task.byKey || hasLocalDocument(task));
+}
+
+// Said while the item is read again and its content stays on screen (122): in the update view and for a task opened
+// by key. Without content the skeleton says it.
+export function rereadingLine(task: SehTaskDto, view: TrackerPart | 'tests', updateView: boolean): string | null {
+  const tracker = task.tracker;
+  if (tracker === null || !tracker.item.reading) return null;
+  let shown = false;
+  if (updateView) shown = tracker.item.content !== null;
+  else if (task.byKey && view !== 'tests') {
+    const read = tracker.writes[view] ? tracker.read : tracker.item;
+    shown = read.content !== null || !read.reading;
+  }
+  return shown ? STRINGS.tasks.readingFrom(tracker.name) : null;
 }
 
 export function failureText(failure: SehTrackerFailure, tracker: string, key: string): string {

@@ -1,9 +1,10 @@
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { SehOpenKeyResult, SehSnapshotDto, SehTaskDto, SehTrackerDto, SehTrackerReadDto } from '../../shared/sehTasks';
+import { isTaskKey } from '../../shared/frontMatter';
 import { readProjectConfig } from './sehComposed';
 import { writesAny, type SehTrackerConfig } from './sehConfigValues';
-import { isTaskKey, locateSeh, NOT_READ, readSehConfig, readSehSnapshot, type TrackerSource } from './sehProject';
+import { locateSeh, NOT_READ, readSehConfig, readSehSnapshot, type TrackerSource } from './sehProject';
 import { locatePlace, readRegistry, type SehEntry, type SehRegistry } from './sehRegistry';
 import { readSehPrompts, readSehViewSnapshot, type SehTrackerHooks, type SehViewOptions } from './sehView';
 import type { SehPrompts } from './sessionTasks';

@@ -10,6 +10,7 @@
 
 ### Added
 
+- 121-open-related-tasks-from-the-front-matter-in-the-tasks-tab (2026-12-28): Front matter depends and relates entries in the Tasks tab link to the named task, with a back control; a tracker-kept spec shows its local front matter.
 - 120-context-aware-search-in-files-artifacts-tasks-changes-and-sessions (2026-12-28): Search fields above the Files, Artifacts and Changes lists (Files searches the whole directory), and find in the shown document and in open diffs.
 - 118-reorder-side-pane-tabs-by-dragging (2026-12-28): Side pane tabs can be reordered by dragging or from their menu; one order applies to the whole app and survives a restart.
 - 116-feature-plan-a-parked-backlog-item-from-the-tasks-tab (2026-12-27): Plan it on a parked backlog item in the Tasks tab (with and without seh) inserts a planning request; sessions are named after the item and listed on it.
@@ -24,6 +25,7 @@
 
 ### Changed
 
+- 122-open-and-update-a-tracker-item-from-one-button-in-the-tasks-tab (2026-12-28): The Tasks tab has one tracker button in the action row that opens the Jira or Azure DevOps item and, from its menu, updates from the tracker.
 - 120-context-aware-search-in-files-artifacts-tasks-changes-and-sessions (2026-12-28): Cmd+F / Ctrl+Shift+F now searches what has the focus: session history, the list of Files, Artifacts, Tasks or Changes, or the shown document or open diffs; incompatible: from the side pane it no longer opens history search, and the menu item is named Find.
 - 119-canvas-shows-session-tiles-newest-first (2026-12-28): Canvas tiles, next/previous, next needing input and archive neighbour follow the sidebar's newest-first session order; return to canvas pans to a tile that moved out of view.
 - 117-show-task-numbers-titles-and-file-paths-in-the-tasks-tree (2026-12-28): Tasks tree rows show the task number as an outlined label and the title; row tooltips hold only the file path.

@@ -495,3 +495,145 @@ describe('tracker reading in a seh directory (114)', () => {
     await until(inserted);
   });
 });
+
+describe('front matter links (121)', () => {
+  const linked = (project: string, key: string, title: string, status: string, front: string): void =>
+    write(root, `projects/${project}/docs/features/${key}.feature.md`, `---\ntitle: ${title}\nstatus: ${status}\n${front}\n---\nbody\n`);
+  const link = (entry: string): HTMLAnchorElement | null => container.querySelector(`a.md-entry[data-entry="${entry}"]`);
+  const back = (): HTMLButtonElement | null => container.querySelector('.tasks-back button');
+  const selected = (): string | null => container.querySelector('.tasks-list [aria-selected="true"]')?.getAttribute('data-row') ?? null;
+  const focusedRow = (): string | null => document.activeElement?.getAttribute('data-row') ?? null;
+  const pick = (key: string): void => press(container.querySelector(`[data-row="task:${key}"]`) as Element);
+  const search = async (value: string): Promise<void> => {
+    const input = container.querySelector('input') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  // Follows the link and waits for the task's row to have the focus.
+  async function follow(entry: string, key: string): Promise<void> {
+    await until(() => link(entry) !== null);
+    press(link(entry) as Element);
+    await until(() => focusedRow() === `task:${key}`);
+  }
+  async function goBack(key: string): Promise<void> {
+    press(back() as Element);
+    await until(() => focusedRow() === `task:${key}`);
+  }
+
+  async function start(): Promise<void> {
+    linked('app', '001-a', 'App task', 'in review', 'depends: [002-b, gone, 001-a, app/001-a, nowhere/002-w]\nrelates: [web/002-w, web/999-x]');
+    linked('app', '002-b', 'Done one', 'done', 'depends:\n  - "003-c"');
+    linked('app', '003-c', 'Third', 'todo', 'relates: [001-a]');
+    await open(() => trigger() !== null && rows().length > 0);
+    pick('001-a');
+    await until(() => link('002-b') !== null);
+  }
+
+  it('links only listed tasks, named, and shows the target on its spec with its row focused', async () => {
+    await start();
+    expect([...container.querySelectorAll('a.md-entry')].map((a) => a.getAttribute('aria-label'))).toEqual(['Show 002-b: Done one', 'Show web/002-w', 'Show web/999-x']);
+    expect(back()).toBeNull();
+    // Its group is collapsed and the search hides it.
+    expect(rows()).not.toContain('Done one');
+    await search('app task');
+    await follow('002-b', '002-b');
+    expect(selected()).toBe('task:002-b');
+    expect((container.querySelector('input') as HTMLInputElement).value).toBe('');
+    expect(back()?.getAttribute('aria-label')).toBe('Back to 001-a');
+  });
+
+  it('keeps a search that matches the target', async () => {
+    await start();
+    await search('app');
+    await search('0');
+    await follow('002-b', '002-b');
+    expect((container.querySelector('input') as HTMLInputElement).value).toBe('0');
+  });
+
+  it('goes back one step at a time, and another selection clears the steps', async () => {
+    await start();
+    await follow('002-b', '002-b');
+    await follow('003-c', '003-c');
+    expect(back()?.textContent).toBe('002-b');
+    await goBack('002-b');
+    expect(back()?.textContent).toBe('001-a');
+    await goBack('001-a');
+    expect(back()).toBeNull();
+    await follow('002-b', '002-b');
+    pick('003-c');
+    await until(() => back() === null);
+    pick('002-b');
+    await tick();
+    expect(back()).toBeNull();
+  });
+
+  it('skips a step whose task is no longer listed', async () => {
+    await start();
+    await follow('002-b', '002-b');
+    await follow('003-c', '003-c');
+    fs.rmSync(`${root}/projects/app/docs/features/002-b.feature.md`);
+    act(() => notify());
+    await until(() => back()?.textContent === '001-a');
+    await goBack('001-a');
+    expect(back()).toBeNull();
+  });
+
+  it('switches the project for `<project>/<key>` and back', async () => {
+    await start();
+    press(link('web/002-w') as Element);
+    expect(document.activeElement).toBe(trigger());
+    await until(() => focusedRow() === 'task:002-w');
+    expect(trigger()?.textContent).toContain('web');
+    expect(container.textContent).toContain('Showing tasks of web');
+    expect(back()?.textContent).toBe('app/001-a');
+    await goBack('001-a');
+    expect(trigger()?.textContent).toContain('app');
+  });
+
+  it('says a missing task of another project is removed, under the back line, also with nothing to list', async () => {
+    fs.rmSync(`${root}/projects/web/docs/features/002-w.feature.md`);
+    await start();
+    press(link('web/999-x') as Element);
+    await until(() => text().includes('This task was removed.') && back() !== null);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(back()?.textContent).toBe('app/001-a');
+    // Left and opened again: the message stays under the back line.
+    act(() => view?.unmount());
+    await open(() => back() !== null);
+    expect(text()).toContain('This task was removed.');
+    await goBack('001-a');
+  });
+
+  it('says a task gone on the way back is removed, without a back line', async () => {
+    await start();
+    press(link('web/002-w') as Element);
+    await until(() => focusedRow() === 'task:002-w');
+    fs.rmSync(`${root}/projects/app/docs/features/001-a.feature.md`);
+    press(back() as Element);
+    await until(() => trigger()?.textContent?.includes('app') === true && text().includes('This task was removed.'));
+    expect(back()).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('leaves no back line after a refused switch', async () => {
+    await start();
+    (window as unknown as { seh: { tasks: { chooseProject(): Promise<void> } } }).seh.tasks.chooseProject = async () => Promise.reject(new Error('refused'));
+    press(link('web/002-w') as Element);
+    await until(() => link('002-b') !== null && back() === null);
+    expect(trigger()?.textContent).toContain('app');
+    pick('003-c');
+    await tick();
+    expect(back()).toBeNull();
+  });
+
+  it('clears the steps when the user changes the project', async () => {
+    await start();
+    await follow('002-b', '002-b');
+    await choose('web', () => rows().includes('Web task'));
+    expect(back()).toBeNull();
+    await choose('app', () => rows().includes('App task'));
+    expect(back()).toBeNull();
+  });
+});

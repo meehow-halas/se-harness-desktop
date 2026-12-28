@@ -13,9 +13,9 @@ import { useSehTasks } from '../../src/renderer/tasks/useSehTasks';
 import { ToastProvider } from '../../src/renderer/ui/Toasts';
 import { IPC, type ShellScopeDto } from '../../src/shared/api';
 import type { SehTaskSessionDto, SehTasksChangedEvent } from '../../src/shared/sehTasks';
-import { ALL_OFF, ALL_ON, calls, item, memoryStore, trackerRepo, trackerService } from '../fixtures/sehTracker';
+import { ALL_OFF, ALL_ON, calls, item, memoryStore, trackerConfig, trackerRepo, trackerService } from '../fixtures/sehTracker';
 import { FIND_EVENT } from '../../src/renderer/find/FindBar';
-import { spec, STATUSES, tempDir, write } from '../fixtures/sehProject';
+import { config, spec, STATUSES, tempDir, write } from '../fixtures/sehProject';
 
 // 101 in the real Tasks panel, over the real main-process handlers, service and a stub script.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -30,6 +30,10 @@ let runner: TrackerRunner;
 let inserted: string[];
 let linked: SehTaskSessionDto[];
 let stored: ReturnType<typeof memoryStore>;
+let opened: string[];
+let mode: 'session' | 'scope';
+// Every read has its own time, as with the real clock.
+let reads = 0;
 
 function mount(writes: Record<string, boolean>): void {
   repo = trackerRepo(dir, writes);
@@ -39,7 +43,7 @@ function mount(writes: Record<string, boolean>): void {
   stored = memoryStore();
   const tracker = trackerService(stored.settings, (scopeKeys) => {
     for (const scopeKey of scopeKeys) listeners.forEach((l) => l({ scopeKey }));
-  });
+  }, undefined, () => new Date(Date.UTC(2026, 11, 23, 10, 0, (reads += 1))).toISOString());
   runner = tracker.runner;
   registerSehTasksIpc(ipc, {
     rootFor: () => repo,
@@ -60,7 +64,7 @@ function mount(writes: Record<string, boolean>): void {
       return () => listeners.delete(listener);
     },
   };
-  (window as unknown as { seh: unknown }).seh = { tasks, shell: { openExternal: async () => undefined }, settings: { get: async (_key: string, fallback?: unknown) => fallback, set: async () => undefined } };
+  (window as unknown as { seh: unknown }).seh = { tasks, shell: { openExternal: async (url: string) => void opened.push(url) }, settings: { get: async (_key: string, fallback?: unknown) => fallback, set: async () => undefined } };
 }
 
 function Pane() {
@@ -68,7 +72,7 @@ function Pane() {
   return createElement(TasksPanel, {
     scope,
     name: 'Shop',
-    mode: 'session',
+    mode,
     tasks,
     context: { context: { sessions: linked, workspaces: [] }, failed: false },
     isStarting: () => false,
@@ -84,6 +88,8 @@ function Pane() {
 beforeEach(() => {
   dir = tempDir();
   inserted = [];
+  opened = [];
+  mode = 'session';
   linked = [];
   view += 1;
   scope = { kind: 'session', id: `s${view}` };
@@ -149,6 +155,16 @@ async function press(target: Element | null | undefined, key: string): Promise<v
   });
   await settle();
 }
+// The tracker button of the action row (122): the split button, or the one icon button of the only action.
+const trackerButton = (): HTMLElement | null => container.querySelector('.tasks-actions__row > .tasks-tracker-button');
+const chevron = (): HTMLButtonElement | undefined => button('More Jira actions');
+const canUpdate = (): boolean => chevron() !== undefined || button('Update from Jira') !== undefined;
+const menuItems = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+async function updateItem(): Promise<void> {
+  if (chevron() === undefined) return click(button('Update from Jira'));
+  await click(chevron());
+  await click(menuItems().find((m) => m.textContent === 'Update from Jira'));
+}
 const search = (): HTMLInputElement => container.querySelector('input') as HTMLInputElement;
 async function type(value: string): Promise<void> {
   await act(async () => {
@@ -190,29 +206,29 @@ describe('tracker content in the Tasks tab (101)', () => {
     expect(document.activeElement).toBe(button('Refresh tasks'));
   });
 
-  it('with every action off shows no banner until "Show Jira item", and replaces local files with the tracker version', async () => {
+  it('with every action off shows no banner until "Update from Jira", and replaces local files with the tracker version', async () => {
     await open(ALL_OFF);
     await click(row('001-local'));
     await until(() => expect(text()).toContain('Local one'));
     expect(text()).not.toContain('Allow reading');
-    await click(button('Show Jira item'));
+    await updateItem();
     expect(text()).toContain('Allow reading tasks from Jira?');
     expect(document.activeElement).toBe(button('Allow reading'));
     await click(button('Not now'));
     expect(text()).not.toContain('Allow reading');
-    expect(document.activeElement).toBe(button('Show Jira item'));
+    expect(document.activeElement).toBe(chevron());
     expect(calls(repo)).toEqual([]);
 
-    await click(button('Show Jira item'));
+    await updateItem();
     await click(button('Allow reading'));
     await until(() => expect(text()).toContain('Tracker spec of one'));
     // GG-9 is a `depends` key no local spec holds; no bound task is read by itself.
-    expect(calls(repo).filter((c) => !c.startsWith('get|GG-9'))).toEqual(['get|GG-1|--user-request|Show Jira item']);
+    expect(calls(repo).filter((c) => !c.startsWith('get|GG-9'))).toEqual(['get|GG-1|--user-request|Update from Jira']);
     expect(text()).toContain('Jira version, read ');
     expect(text()).not.toContain('Body of Local one');
     await click(button('Back to local files'));
     await until(() => expect(text()).toContain('Body of Local one'));
-    expect(document.activeElement).toBe(button('Show Jira item'));
+    expect(document.activeElement).toBe(chevron());
   });
 
   it('colours the source view of tracker content and keeps its text and its HTML as text (103)', async () => {
@@ -232,7 +248,7 @@ describe('tracker content in the Tasks tab (101)', () => {
   it('keeps local content out of a failed tracker view and says why', async () => {
     await open(ALL_OFF, () => write(repo, 'stub/GG-1.fail', 'BLOCKED: Jira request failed — check the Jira URL and retry\n'));
     await click(row('001-local'));
-    await click(button('Show Jira item'));
+    await updateItem();
     await click(button('Allow reading'));
     await until(() => expect(text()).toContain("Can't reach Jira"));
     expect(text()).toContain('BLOCKED: Jira request failed');
@@ -297,7 +313,7 @@ describe('tracker content in the Tasks tab (101)', () => {
     expect(text()).not.toContain('Allow reading');
   });
 
-  it('fills a by-key task in place, offers "Show item" only where local files or nothing are shown, and changes no file', async () => {
+  it('fills a by-key task in place, offers "Update from Jira" only where local files or nothing are shown, and changes no file', async () => {
     await open(ALL_OFF, () => item(repo, 'GG-7', { summary: 'Seventh', status: 'Backlog', spec: 'Seven spec' }));
     await type('GG-7');
     await click(row('Open GG-7'));
@@ -305,7 +321,7 @@ describe('tracker content in the Tasks tab (101)', () => {
     await until(() => expect(text()).toContain('Seven spec'));
     expect(calls(repo)).toContain('get|GG-7|--user-request|Open GG-7 from Jira');
     expect(button('Back to local files')).toBeUndefined();
-    expect(button('Show Jira item')).toBeDefined();
+    expect(canUpdate()).toBe(true);
     // A tracker document is not a file: no review note and no insert-path control.
     expect([...container.querySelectorAll('.tasks-tracker__doc button')].map((b) => b.textContent)).toEqual(['Source', 'Formatted']);
     await click(button('Source'));
@@ -314,20 +330,20 @@ describe('tracker content in the Tasks tab (101)', () => {
     expect(fs.readdirSync(path.join(repo, 'docs/features')).sort()).toEqual(['001-local.feature.md', '005-remote.feature.md']);
   });
 
-  it('closes the document find when "Show item" replaces the local text (120)', async () => {
+  it('closes the document find when "Update from Jira" replaces the local text (120)', async () => {
     await open(ALL_OFF, () => item(repo, 'GG-5', { summary: 'Fifth', status: 'Backlog', spec: 'Five spec' }));
     await click(row('005-remote'));
     await until(() => expect(container.querySelector('[data-find-text]')).not.toBeNull());
     const content = container.querySelector('.files-split__preview .files-preview__content') as HTMLElement;
     await act(async () => void content.dispatchEvent(new CustomEvent(FIND_EVENT, { bubbles: true })));
     expect(container.querySelector('.find-bar')).not.toBeNull();
-    await click(button('Show Jira item'));
+    await updateItem();
     if (button('Allow reading')) await click(button('Allow reading'));
     await until(() => expect(button('Back to local files')).toBeDefined());
     expect(container.querySelector('.find-bar')).toBeNull();
   });
 
-  it('has no "Show item" for a task whose documents all come from the tracker, and blocks on a read, unfinished dependency', async () => {
+  it('has no "Update from Jira" for a task whose documents all come from the tracker, and blocks on a read, unfinished dependency', async () => {
     await open(ALL_ON, () => {
       item(repo, 'GG-9', { status: 'Doing' });
       item(repo, 'GG-5', { status: 'Backlog', spec: 'S', prompt: 'P', log: 'L' });
@@ -336,7 +352,7 @@ describe('tracker content in the Tasks tab (101)', () => {
     await click(button('Allow reading'));
     await until(() => expect(text()).toContain('Needs GG-9 to be done'));
     expect(button('Run it')?.getAttribute('aria-disabled')).toBe('true');
-    expect(button('Show Jira item')).toBeUndefined();
+    expect(canUpdate()).toBe(false);
   });
 
   it('says a document could not be read, with "Retry" that reads it and focuses the view switch', async () => {
@@ -370,16 +386,171 @@ describe('tracker content in the Tasks tab (101)', () => {
       stored.settings.addKey(repo, 'GG-7');
     });
     await click(row('001-local'));
-    await click(button('Show Jira item'));
+    await updateItem();
     await click(button('Allow reading'));
     await until(() => expect(text()).toContain('Tracker spec of one'));
     await click(row('GG-7'));
     await until(() => expect(row('GG-7 Seventh')).toBeDefined());
     expect(text()).toContain('Not read from Jira yet');
     expect(text()).not.toContain('No spec file');
-    await click(button('Show Jira item'));
+    await updateItem();
     await until(() => expect(text()).toContain('Seven spec'));
   });
+});
+
+describe('the tracker button of the action row (122)', () => {
+  const lastInRow = (): Element | null | undefined => container.querySelector('.tasks-actions__row')?.lastElementChild;
+  const icons = (): (string | null)[] => [...(trackerButton()?.querySelectorAll('.icon') ?? [])].map((i) => i.getAttribute('data-icon'));
+  const toasts = (): string[] => [...document.querySelectorAll('.toast__text')].map((t) => t.textContent ?? '').filter((t) => t.endsWith('item read'));
+  const reading = (): string => [...container.querySelectorAll('.tasks-doc > [role="status"]')].map((s) => s.textContent).join('');
+  const fail = 'BLOCKED: Jira request failed — retry\n';
+
+  it('is one split button ending the row: the main part opens the item without consent or a tracker call, the menu updates', async () => {
+    await open(ALL_OFF);
+    await click(row('001-local'));
+    expect(lastInRow()).toBe(trackerButton());
+    expect(trackerButton()?.classList.contains('split-button')).toBe(true);
+    expect(button('Open GG-1')?.className).not.toContain('primary');
+    expect(icons()).toEqual(['external-link', 'chevron-down']);
+    expect(container.querySelector('.tasks-doc__head')?.textContent).not.toContain('Open GG-1');
+
+    await click(button('Open GG-1'));
+    expect(opened).toEqual(['https://x.atlassian.net/browse/GG-1']);
+    expect(text()).not.toContain('Allow reading');
+    expect(row('001-local')?.getAttribute('aria-selected')).toBe('true');
+    expect(calls(repo)).toEqual([]);
+
+    await click(chevron());
+    expect(menuItems().map((m) => m.textContent)).toEqual(['Update from Jira']);
+    await press(document.activeElement, 'Escape');
+    // Another task: the button acts on it.
+    await click(row('005-remote'));
+    await click(button('Open GG-5'));
+    expect(opened.at(-1)).toBe('https://x.atlassian.net/browse/GG-5');
+    expect(button('Open GG-1')).toBeUndefined();
+  });
+
+  it('is one icon button without the arrow when only one action is available, and none without any', async () => {
+    // No web address: update only. 005-remote with every part in the tracker has nothing to update.
+    await open(ALL_ON, () => write(repo, 'harness.config.json', trackerConfig(ALL_ON, 'x.atlassian.net')));
+    await click(row('001-local'));
+    expect(lastInRow()).toBe(trackerButton());
+    expect(trackerButton()).toBe(button('Update from Jira'));
+    expect(icons()).toEqual(['cloud-download']);
+    expect(chevron()).toBeUndefined();
+    await click(row('005-remote'));
+    expect(trackerButton()).toBeNull();
+  });
+
+  it('is one external-link button when the item cannot be updated', async () => {
+    await open(ALL_ON);
+    await click(row('005-remote'));
+    expect(trackerButton()).toBe(button('Open GG-5'));
+    expect(icons()).toEqual(['external-link']);
+    expect(chevron()).toBeUndefined();
+  });
+
+  it('stands alone in the row of a task with no other action', async () => {
+    mode = 'scope';
+    await open(ALL_OFF, () => write(repo, 'docs/features/007-done.feature.md', spec('Done one', 'Zrobione', 'tracker: GG-1\n')));
+    await click(row('Zrobione'));
+    await click(row('Done one'));
+    expect(button('Run it')).toBeUndefined();
+    expect(container.querySelector('.tasks-actions__row')?.children).toHaveLength(1);
+    expect(lastInRow()).toBe(trackerButton());
+  });
+
+  it('says once that the item was read, also when nothing changed, and that local files stay as they are', async () => {
+    // A script that waits while `stub/hold` is there. Changed before consent, which is tied to the scripts.
+    await open(ALL_OFF, () => {
+      const script = path.join(repo, '.seh/scripts/jira');
+      fs.writeFileSync(script, fs.readFileSync(script, 'utf8').replace('line=', 'while [ -f stub/hold ]; do sleep 0.05; done\nline='));
+      expect(fs.readFileSync(script, 'utf8')).toContain('stub/hold');
+    });
+    await click(row('001-local'));
+    const before = fs.readFileSync(path.join(repo, 'docs/features/001-local.feature.md'), 'utf8');
+    await updateItem();
+    expect(toasts()).toEqual([]);
+    await click(button('Allow reading'));
+    await until(() => expect(toasts()).toEqual(['Jira item read']));
+    expect(container.querySelector('.tasks-tracker__banner')?.textContent).toMatch(/^Jira version, read .+\. Local files are not changed\./);
+    expect(fs.readFileSync(path.join(repo, 'docs/features/001-local.feature.md'), 'utf8')).toBe(before);
+    await click(button('Back to local files'));
+    expect(document.activeElement).toBe(chevron());
+
+    // The same content again, read slowly: kept on screen with the reading line, then one more toast.
+    write(repo, 'stub/hold', '');
+    // Toasts time out, so the new ones are told apart by element, not counted.
+    const readToasts = (): Element[] => [...document.querySelectorAll('.toast__text')].filter((t) => t.textContent === 'Jira item read');
+    const earlier = new Set(readToasts());
+    const fresh = (): number => readToasts().filter((t) => !earlier.has(t)).length;
+    await updateItem();
+    await until(() => expect(reading()).toBe('Reading from Jira…'));
+    expect(text()).toContain('Tracker spec of one');
+    expect(fresh()).toBe(0);
+    fs.rmSync(path.join(repo, 'stub/hold'));
+    await until(() => expect(reading()).toBe(''));
+    await until(() => expect(fresh()).toBe(1));
+  }, 30_000);
+
+  it('shows the banner and no toast when the update fails', async () => {
+    await open(ALL_OFF, () => write(repo, 'stub/GG-1.fail', fail));
+    await click(row('001-local'));
+    await updateItem();
+    await click(button('Allow reading'));
+    await until(() => expect(container.querySelector('.tasks-doc [role="alert"]')?.textContent).toContain("Can't reach Jira"));
+    expect(toasts()).toEqual([]);
+    expect(text()).toContain('Jira version. Local files are not changed.');
+    fs.rmSync(path.join(repo, 'stub/GG-1.fail'));
+    await click(container.querySelector('.tasks-doc [role="alert"] button'));
+    await until(() => expect(toasts()).toEqual(['Jira item read']));
+  });
+
+  it('reads a task opened by key again in place, without the sentence about local files', async () => {
+    await open(ALL_OFF, () => item(repo, 'GG-7', { summary: 'Seventh', status: 'Backlog', spec: 'Seven spec' }));
+    await type('GG-7');
+    await click(row('Open GG-7'));
+    await click(button('Allow reading'));
+    await until(() => expect(text()).toContain('Seven spec'));
+    item(repo, 'GG-7', { summary: 'Seventh', status: 'Backlog', spec: 'Seven spec, again' });
+    await updateItem();
+    await until(() => expect(text()).toContain('Seven spec, again'));
+    await until(() => expect(toasts()).toContain('Jira item read'));
+    expect(text()).not.toContain('Local files are not changed');
+  });
+
+  it('retries a failed update of a task opened by key as an update, with parts kept in the tracker', async () => {
+    await open(ALL_ON, () => item(repo, 'GG-7', { summary: 'Seventh', status: 'Backlog', spec: 'Seven spec' }));
+    await type('GG-7');
+    await click(row('Open GG-7'));
+    if (button('Allow reading')) await click(button('Allow reading'));
+    await until(() => expect(text()).toContain('Seven spec'));
+    write(repo, 'stub/GG-7.fail', fail);
+    await updateItem();
+    const retry = (): HTMLButtonElement | null => container.querySelector('.tasks-doc [role="alert"] button');
+    await until(() => expect(retry()).not.toBeNull());
+    expect(toasts()).toEqual([]);
+    fs.rmSync(path.join(repo, 'stub/GG-7.fail'));
+    const asked = (): number => calls(repo).filter((c) => c === 'get|GG-7|--user-request|Update from Jira').length;
+    const before = asked();
+    await click(retry());
+    await until(() => expect(toasts()).toEqual(['Jira item read']));
+    expect(asked()).toBe(before + 1);
+  }, 30_000);
+
+  it('keeps the focus in the tab when the button changes its form or goes away', async () => {
+    await open(ALL_OFF);
+    await click(row('001-local'));
+    const focused = async (el: HTMLElement | undefined): Promise<void> => act(async () => el?.focus());
+    await focused(chevron());
+    write(repo, 'harness.config.json', trackerConfig(ALL_OFF, 'x.atlassian.net'));
+    await until(() => expect(chevron()).toBeUndefined());
+    await until(() => expect(document.activeElement).toBe(button('Update from Jira')));
+    write(repo, 'harness.config.json', config({}));
+    await until(() => expect(trackerButton()).toBeNull());
+    await until(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement?.closest('.tasks-panel')).not.toBeNull();
+  }, 30_000);
 });
 
 // 107: a built task with an open change.
@@ -394,7 +565,7 @@ describe('a change made after the task was built', () => {
     write(repo, 'docs/prompt/010-built.prompt.md', 'p\n');
     write(repo, logFile, head + log);
   };
-  const actions = (): string[] => [...container.querySelectorAll('.split-button__main')].map((b) => b.textContent ?? '');
+  const actions = (): string[] => [...container.querySelectorAll('.split-button:not(.tasks-tracker-button) .split-button__main')].map((b) => b.textContent ?? '');
   const main = (label: string): HTMLButtonElement | undefined => [...container.querySelectorAll<HTMLButtonElement>('.split-button__main')].find((b) => b.textContent === label);
   const described = (el: Element | null | undefined): string[] => (el?.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '');
   const changes = (): string[] => [...container.querySelectorAll('.tasks-changes li')].map((li) => li.textContent ?? '');
@@ -476,8 +647,8 @@ describe('a change made after the task was built', () => {
       write(repo, 'docs/features/010-built.feature.md', spec('Built one', 'Gotowe kodowo', 'tracker: GG-1\n'));
     });
     await click(row('Built one'));
-    await until(() => expect(button('Show Jira item')).toBeDefined());
-    await click(button('Show Jira item'));
+    await until(() => expect(canUpdate()).toBe(true));
+    await updateItem();
     await click(button('Allow reading'));
     await until(() => expect(button('Back to local files')).toBeDefined());
     await click(button('Show log'));
@@ -643,5 +814,48 @@ describe('the name, number and file of a row (117)', () => {
     await click([...document.querySelectorAll('[role="menuitem"]')].find((m) => m.textContent === 'Stop reading from Jira'));
     await until(() => expect(name('GG-7')).toBe('GG-7'));
     expect(number('GG-7')).toBeNull();
+  });
+});
+
+describe('front matter links of a tracker-kept spec (121)', () => {
+  const link = (entry: string, within = ''): HTMLAnchorElement | null => container.querySelector(`${within} a.md-entry[data-entry="${entry}"]`);
+  const stub = (): Element | null => container.querySelector('.tasks-stub');
+  const front = '---\ndepends: [001-local]\n---\n';
+
+  async function openRemote(tracker: string): Promise<void> {
+    await open(ALL_ON, () => {
+      write(repo, 'docs/features/005-remote.feature.md', '---\ntitle: Remote five\ntracker: GG-5\ndepends: [001-local]\n---\n');
+      item(repo, 'GG-5', { status: 'Coding done', spec: tracker });
+    });
+    await click(row('005-remote'));
+  }
+
+  it('shows the stub block before the tracker is allowed, then the tracker text with its links, and keeps the focus on the entry', async () => {
+    await openRemote(`${front}Tracker spec of five`);
+    await until(() => expect(link('001-local', '.tasks-stub')).not.toBeNull());
+    expect(stub()?.textContent).toContain('Local front matter');
+    expect(calls(repo)).toEqual([]);
+
+    await act(async () => link('001-local')?.focus());
+    await act(async () => {
+      await (window as unknown as { seh: { tasks: { trackerAllow(s: ShellScopeDto): Promise<void>; trackerRefresh(s: ShellScopeDto): Promise<void> } } }).seh.tasks.trackerAllow(scope);
+      await (window as unknown as { seh: { tasks: { trackerRefresh(s: ShellScopeDto): Promise<void> } } }).seh.tasks.trackerRefresh(scope);
+    });
+    await until(() => expect(text()).toContain('Tracker spec of five'));
+    expect(stub()).toBeNull();
+    expect(document.activeElement).toBe(link('001-local'));
+
+    await click(link('001-local'));
+    expect(document.activeElement).toBe(row('001-local'));
+  });
+
+  it('keeps the stub block above tracker text that does not name its entries', async () => {
+    await openRemote('Tracker spec of five');
+    await click(button('Allow reading'));
+    await until(() => expect(text()).toContain('Tracker spec of five'));
+    expect(stub()).not.toBeNull();
+    await click(link('001-local', '.tasks-stub'));
+    expect(document.activeElement).toBe(row('001-local'));
+    expect(button('Back to 005-remote')).toBeDefined();
   });
 });

@@ -82,9 +82,20 @@ The side pane of a session, workspace or project has a **Tasks** tab when `harne
 - A selected task shows **Spec**, **Prompt**, **Log** and, when `docs/tests/<key>.test.md` exists, **Tests**. Review notes work as in Files.
 - **Run it**, **Do it** and **Check it** put `/_runit`, `/_doit` or `/_checkit` with the task key into the harness input; you press Enter. See [Task actions](#task-actions).
 - **Insert prompt** (open session only) puts a reference to the prompt file into the harness input, without sending it: `@docs/prompt/<key>.prompt.md` in Claude Code and omp, which attach the file when you send it. See [How a file is inserted](files.md#how-a-file-is-inserted).
-- A task bound to Jira or Azure DevOps shows a link to the item. Text and status kept only there are read through the project's `.seh/scripts/jira` or `ado` `get`, once you press **Allow reading**; the banner shows the command. Nothing is written to the tracker, and **Stop reading from** in the **Tracker reading** menu takes the consent back. A changed script or tracker address asks again.
+- A task bound to Jira or Azure DevOps has one tracker button at the right end of its action row. Its main part, **Open <KEY>** (the external-link icon), opens the item in the default browser; it needs a web address in the configuration, not tracker reading. **Update from Jira** or **Update from Azure DevOps** in its menu reads the item and shows the tracker's version in the app: it changes no file and writes nothing to the tracker, and **Back to local files** returns. A message says when the item was read; a failure shows with **Retry**. Update is offered for a task with local documents and for a task opened by key, which is read again in place. With only one of the two actions, the button is a single icon without a menu.
+- Text and status kept only there are read through the project's `.seh/scripts/jira` or `ado` `get`, once you press **Allow reading**; the banner shows the command. Nothing is written to the tracker, and **Stop reading from** in the **Tracker reading** menu takes the consent back. A changed script or tracker address asks again.
 
 In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a task inserts its prompt, Shift+F10 opens the row menu.
+
+### Related tasks
+
+In the formatted view of a spec, an entry of `depends` or `relates` in the front matter that names a listed task, by its key or tracker key, is a link (click, or Tab and Enter). It shows that task on its spec: the task's group opens, the list scrolls to it, and a search that hides it is cleared. An entry with no listed task, and the task's own key, stay plain text. No link reads the tracker or opens the browser by itself.
+
+In a [seh directory](#seh-directory-with-several-projects) `<project>/<key>` of another registered project also switches the project.
+
+After a link, a back control at the top of the details returns one step at a time, switching the project back when needed; a task that is no longer listed is skipped. Picking a task or backlog item any other way, or changing the project, clears the steps. They are kept while the app runs.
+
+When a spec is kept in the tracker and only its local stub names `depends` or `relates` entries, the **Spec** view shows the stub's front matter above the tracker text, captioned **Local front matter**, with the same links.
 
 ### Backlog
 

@@ -1697,6 +1697,28 @@ button.archive-restore {
   font-size: var(--text-caption);
   white-space: pre-wrap;
 }
+/* Entries of `depends` and `relates` in the Tasks tab (121): targets of 24 px that keep their colour. */
+.files-preview__markdown .md-frontmatter--linked {
+  line-height: 24px;
+}
+.files-preview__markdown .md-entry {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: var(--radius-control);
+  color: inherit;
+  cursor: pointer;
+}
+.files-preview__markdown :is(.md-entry, .md-entry span) {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+.files-preview__markdown :is(.md-entry:hover, .md-entry:hover span) {
+  text-decoration-thickness: 2px;
+}
+.files-preview__markdown .md-entry:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
 .files-preview__markdown .md-link {
   color: var(--color-accent);
   text-decoration: underline;
@@ -2255,6 +2277,16 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   margin: 0;
   font: var(--text-caption);
 }
+/* The tracker button ends the row, also alone on its own line (122). */
+.tasks-actions__row > .tasks-tracker-button {
+  margin-inline-start: auto;
+}
+.tasks-reading {
+  margin: 0;
+  padding: 0 var(--space-2);
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
 /* Two tasks in one checkout (109): normal text colour, the icon marks it. */
 .tasks-actions__warning {
   display: flex;
@@ -2334,6 +2366,31 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+.tasks-back {
+  display: flex;
+  padding: var(--space-1) var(--space-2) 0;
+}
+.tasks-back__button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-block: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+.tasks-back__button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tasks-stub {
+  padding-bottom: 0;
+}
+.tasks-stub__caption {
+  margin: 0 0 var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--text-caption);
 }
 .tasks-doc__message {
   margin: 0;

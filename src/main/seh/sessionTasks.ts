@@ -3,13 +3,14 @@ import path from 'node:path';
 import { isSehSkill, type SehItemSessionDto, type SehPlain, type SehSkill, type SehSnapshotDto, type SehTaskDto, type SehTaskSessionDto } from '../../shared/sehTasks';
 import { submittedItem, type SubmittedItem } from '../../shared/itemPrompt';
 import { relativeUnder } from '../../shared/revealPath';
+import { isTaskKey } from '../../shared/frontMatter';
 import { leadingReference, resolveReference } from '../../shared/fileReference';
 import { leadingShellPath } from '../../shared/shellQuote';
 import type { Db } from '../db/database';
 import { cutName, firstPromptLine, TASK_NAME_MAX_LENGTH } from '../sessions/sessionName';
 import type { SessionStore } from '../sessions/sessionStore';
 import { itemAt, itemOfPrompt, type PlannedItem } from './sehItems';
-import { isTaskKey, readSehRepo, readSehSnapshot } from './sehProject';
+import { readSehRepo, readSehSnapshot } from './sehProject';
 
 // Session names from seh tasks and which sessions worked on a task (100), and the same for parked items (116).
 

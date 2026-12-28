@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode, type Ref } from 'react';
 import type { SehDocKind, SehTaskTrackerDto, SehTrackerFailure, SehTrackerReadDto } from '../../shared/sehTasks';
-import { renderMarkdown } from '../files/markdownPreview';
+import type { FrontMatterLinks } from '../files/frontMatterLinks';
+import { MarkdownBody } from '../files/MarkdownBody';
 import { highlightMarkdownSource } from '../files/markdownSource';
 import { STRINGS } from '../projects/strings';
 import { Banner } from '../ui/Banner';
@@ -24,9 +25,19 @@ export function FailureBanner({ failure, tracker, itemKey, alert, onRetry }: { f
   );
 }
 
-export function TrackerDocument({ text, readAt, tracker }: { text: string; readAt: string | null; tracker: string }) {
+interface DocumentProps {
+  text: string;
+  readAt: string | null;
+  tracker: string;
+  // 121, the spec only: the links of its front matter, and what stands above the text. Both belong to the formatted view;
+  // the source view stays the literal text.
+  links?: FrontMatterLinks;
+  above?: ReactNode;
+}
+
+export function TrackerDocument({ text, readAt, tracker, links, above = null }: DocumentProps) {
   const [formatted, setFormatted] = useState(true);
-  const html = useMemo(() => (formatted ? renderMarkdown(text) : highlightMarkdownSource(text)), [formatted, text]);
+  const source = useMemo(() => (formatted ? '' : highlightMarkdownSource(text)), [formatted, text]);
   const view = (value: boolean, label: string) => (
     <Button type="button" className="files-preview__switch-btn" aria-pressed={formatted === value ? 'true' : 'false'} data-pressed-state={String(formatted === value)} onPress={() => setFormatted(value)}>
       {label}
@@ -43,11 +54,12 @@ export function TrackerDocument({ text, readAt, tracker }: { text: string; readA
       </div>
       {formatted ? (
         <div className="files-preview__content files-preview__markdown" tabIndex={0}>
-          <div className="files-preview__markdown-body" data-find-text="" dangerouslySetInnerHTML={{ __html: html }} />
+          {above}
+          <MarkdownBody text={text} links={links} />
         </div>
       ) : (
         <div className="files-preview__content" tabIndex={0}>
-          <pre className="files-preview__text" data-find-text="" dangerouslySetInnerHTML={{ __html: html }} />
+          <pre className="files-preview__text" data-find-text="" dangerouslySetInnerHTML={{ __html: source }} />
         </div>
       )}
     </div>
@@ -62,20 +74,33 @@ interface ContentProps {
   // Said while nothing was read and nothing is on its way.
   unread: ReactNode;
   onRetry(): void;
+  links?: FrontMatterLinks;
+  above?: ReactNode;
 }
 
 // One part of one read: loading, failure, empty or the text; content read before stays through a re-read and a failure.
-export function TrackerPartView({ read, tracker, itemKey, part, unread, onRetry }: ContentProps) {
+export function TrackerPartView({ read, tracker, itemKey, part, unread, onRetry, links, above = null }: ContentProps) {
   const text = read.content?.[part] ?? null;
   const failure = read.failure === null ? null : <FailureBanner failure={read.failure} tracker={tracker} itemKey={itemKey} alert onRetry={onRetry} />;
   if (text === null) {
-    if (read.reading) return <SkeletonRows count={6} label={STRINGS.tasks.readingFrom(tracker)} status={STRINGS.tasks.readingFrom(tracker)} />;
-    return failure ?? <>{unread}</>;
+    return (
+      <>
+        {above}
+        {read.reading ? <SkeletonRows count={6} label={STRINGS.tasks.readingFrom(tracker)} status={STRINGS.tasks.readingFrom(tracker)} /> : (failure ?? unread)}
+      </>
+    );
   }
   return (
     <>
       {failure}
-      {text === '' ? <p className="tasks-doc__message">{STRINGS.tasks.itemHasNo(tracker, part)}</p> : <TrackerDocument text={text} readAt={read.readAt} tracker={tracker} />}
+      {text === '' ? (
+        <>
+          {above}
+          <p className="tasks-doc__message">{STRINGS.tasks.itemHasNo(tracker, part)}</p>
+        </>
+      ) : (
+        <TrackerDocument text={text} readAt={read.readAt} tracker={tracker} links={links} above={above} />
+      )}
     </>
   );
 }
@@ -88,10 +113,11 @@ interface ItemProps {
   onRetry(): void;
   backRef: Ref<HTMLButtonElement>;
   link: ReactNode;
+  links?: FrontMatterLinks;
 }
 
 // The tracker's version of a task that has local documents, in place of them.
-export function TrackerItemView({ item, view, onView, onBack, onRetry, backRef, link }: ItemProps) {
+export function TrackerItemView({ item, view, onView, onBack, onRetry, backRef, link, links }: ItemProps) {
   const { item: read, name, key } = item;
   const content = read.content;
   const kind: TrackerPart = view === 'tests' ? 'spec' : view;
@@ -99,16 +125,12 @@ export function TrackerItemView({ item, view, onView, onBack, onRetry, backRef, 
     <div className="tasks-tracker">
       <Banner className="tasks-tracker__banner">
         <span>
-          {STRINGS.tasks.trackerVersion(name)}
-          {content === null || read.readAt === null ? '' : STRINGS.tasks.readAt(readTime(read.readAt))}
+          {STRINGS.tasks.trackerVersion(name, content === null || read.readAt === null ? null : readTime(read.readAt))}
         </span>
         <Button type="button" className="compact" ref={backRef} onPress={onBack}>
           {STRINGS.tasks.backToLocal}
         </Button>
       </Banner>
-      <span role="status" className="visually-hidden">
-        {content !== null && !read.reading && read.failure === null ? STRINGS.tasks.itemRead(name) : ''}
-      </span>
       {content === null ? (
         read.failure === null ? (
           <SkeletonRows count={6} label={STRINGS.tasks.readingFrom(name)} status={STRINGS.tasks.readingFrom(name)} />
@@ -129,7 +151,7 @@ export function TrackerItemView({ item, view, onView, onBack, onRetry, backRef, 
             rootClassName="tasks-doc__views"
           >
             <TabPanelBox id={kind} className="tasks-doc__panel">
-              <TrackerPartView key={kind} read={{ ...read, failure: null }} tracker={name} itemKey={key} part={kind} unread={null} onRetry={onRetry} />
+              <TrackerPartView key={kind} read={{ ...read, failure: null }} tracker={name} itemKey={key} part={kind} unread={null} onRetry={onRetry} links={kind === 'spec' ? links : undefined} />
             </TabPanelBox>
           </Tabs>
         </>

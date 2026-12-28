@@ -4,6 +4,7 @@
 import DOMPurify from 'dompurify';
 import MarkdownIt from 'markdown-it';
 import { highlightAs } from './codeHighlight';
+import { linkFrontMatter, type FrontMatterResolver } from './frontMatterLinks';
 
 // A fence with a known language gets token classes; no language or an unknown one stays plain text. The source view reads its blocks from the same parser.
 export const markdown = new MarkdownIt({ html: false, linkify: false, typographer: false, highlight: highlightAs });
@@ -40,7 +41,8 @@ export function splitFrontMatter(source: string): { block: string; rest: string 
   return { block, rest: source.slice(block.length) };
 }
 
-export function renderMarkdown(source: string): string {
+// `resolve` (121, the Tasks tab only) makes entries of the front matter links; without it the output is as for every caller.
+export function renderMarkdown(source: string, resolve?: FrontMatterResolver): string {
   const { block, rest } = splitFrontMatter(source);
   let head = '';
   let body = source;
@@ -49,8 +51,9 @@ export function renderMarkdown(source: string): string {
     head = `<pre class="md-frontmatter">${highlightAs(inner.replace(/\r/g, ''), 'yaml')}</pre>`;
     body = '\n'.repeat(block.split('\n').length - 1) + rest;
   }
-  return DOMPurify.sanitize(head + markdown.render(body), {
+  const html = DOMPurify.sanitize(head + markdown.render(body), {
     FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'img', 'form', 'input', 'svg', 'math'],
     FORBID_ATTR: ['style'],
   });
+  return resolve === undefined || head === '' ? html : linkFrontMatter(html, resolve);
 }

@@ -2,10 +2,12 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import type { FileEntryDto, ShellScopeDto } from '../../shared/api';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
 import { shellScopeKey } from '../../shared/shellScope';
+import { isTaskKey } from '../../shared/frontMatter';
 import type { SehDocKind, SehItemDto, SehPlain, SehSnapshotDto, SehTaskDto, SehTaskSessionDto, SehTrackerFailure } from '../../shared/sehTasks';
 import { FilePreviewer, type PreviewSource } from '../files/FilePreviewer';
 import { FilesSplit } from '../files/FilesSplit';
 import type { SourceState } from '../files/filesStale';
+import type { FrontMatterLinks } from '../files/frontMatterLinks';
 import { useFileNotes } from '../notes/useFileNotes';
 import type { ReviewNotesApi } from '../notes/useReviewNotes';
 import { reasonOf } from '../projects/reasonOf';
@@ -21,11 +23,14 @@ import { TabPanelBox, Tabs } from '../ui/Tabs';
 import { ItemActions, type ItemRun } from './ItemActions';
 import { TaskActions, type TaskRun } from './TaskActions';
 import { BACKLOG_GROUP, itemChips, itemRowId, matches, matchesItem, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskFile, taskGroup, taskName, taskNumber, taskRows, type TaskRow } from './tasksModel';
-import { canShowItem, failureLines, failureText, trackerPromptLine, type TrackerPart } from './trackerModel';
+import { canUpdate, failureLines, failureText, rereadingLine, trackerPromptLine, type TrackerPart } from './trackerModel';
 import { FailureBanner, TrackerItemView, TrackerPartView } from './TrackerParts';
+import type { TrackerActions } from './TrackerButton';
 import { PlainNotice, useKeptInPanel } from './PlainNotice';
+import { relatedTask } from './relatedTasks';
+import { namesMore, StubFrontMatter } from './StubFrontMatter';
 import { noPrompt } from './taskRules';
-import { carrySharedItem, keepOwnSelection, selectionPatch, setTasksViewState, tasksViewState, type TasksViewState } from './viewState';
+import { carrySharedItem, keepOwnSelection, selectionPatch, setTaskTrail, setTasksViewState, tasksViewState, taskTrail, type TaskStep, type TasksViewState } from './viewState';
 import type { SehTaskContextState, SehTasksState } from './useSehTasks';
 
 interface Pending {
@@ -438,7 +443,7 @@ function TasksBody({
   const allowed = remote?.consent === 'allowed';
   // 101: the press waiting for consent, the tracker view shown in place of local files, and "Open <KEY>".
   const [pending, setPending] = useState<Pending | null>(null);
-  const [itemFor, setItemFor] = useState<{ key: string; label: string } | null>(null);
+  const [itemFor, setItemFor] = useState<string | null>(null);
   const [opening, setOpening] = useState<Opening | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const allowRef = useRef<HTMLButtonElement | null>(null);
@@ -582,25 +587,128 @@ function TasksBody({
     saidNamed.add(`${scope.id}\0${namedName}`);
     setAnnouncement(STRINGS.tasks.sessionWorksOn(namedName));
   }, [scope.id, namedName]);
-  // "Show <project>": that project, with the named task selected once its tasks are read.
-  const toShow = useRef<{ project: string; key: string } | null>(null);
-  function showNamed(of: { project: string; key: string }): void {
-    setTasksViewState(`${key}\0${of.project}`, { selected: of.key, search: '', closedInSearch: {} });
+  // 121: a task shown by a link, back, the palette or "Show <project>": its group opens, a search that hides it is
+  // cleared, and with `focus` its row is scrolled to and focused.
+  function showTask(found: SehTaskDto, how: { spec?: boolean; focus: boolean }): void {
+    const group = taskGroup(found);
+    const search = matches(found, view.search) ? view.search : '';
+    leaveTracker();
+    patch({
+      missing: null,
+      selected: found.key,
+      search,
+      closedInSearch: search.trim() === '' ? {} : { ...view.closedInSearch, [group]: false },
+      opened: { ...view.opened, [group]: true },
+      ...(how.spec === true ? { view: 'spec' as const } : {}),
+    });
+    setFocusId(rowId(found.key));
+    if (!how.focus) return;
+    focusLater(() => {
+      const el = listRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(rowId(found.key))}"]`);
+      el?.scrollIntoView?.({ block: 'nearest' });
+      return el;
+    });
+  }
+
+  // A task that is not there: said, with the focus on the list's tab stop.
+  function showMissing(name: string): void {
+    leaveTracker();
+    patch({ selected: name, item: null, missing: name });
+    setFocusId(null);
+    setAnnouncement(STRINGS.tasks.removed);
+    focusLater(() => listRef.current?.querySelector<HTMLElement>('[tabindex="0"]') ?? searchRef.current);
+  }
+
+  // The switch a link, back or "Show <project>" waits for. It is not another selection.
+  const arriving = useRef<{ project: string; key: string; by: 'named' | 'link' | 'back'; left: boolean } | null>(null);
+  const shownProject = seh?.project ?? null;
+  // Declared before the arrival below, which ends the wait.
+  useLayoutEffect(() => {
+    if (arriving.current !== null) return;
+    const trail = taskTrail(key);
+    if (trail !== null && (view.item !== null || trail.at.project !== shownProject || trail.at.key !== view.selected)) setTaskTrail(key, null);
+  });
+
+  // The steps that can still be followed: in the shown project only listed tasks, another project's is known on arrival.
+  const followable = (steps: TaskStep[]): TaskStep[] => steps.filter((s) => tasks.switching || s.project !== shownProject || snapshot.tasks.some((t) => t.key === s.key));
+
+  function switchProject(project: string, name: string, by: 'named' | 'link' | 'back'): void {
+    setTasksViewState(`${key}\0${project}`, by === 'named' ? { selected: name, search: '', closedInSearch: {} } : { selected: null, item: null });
     keepOwnSelection(key);
-    toShow.current = of;
-    chosen.current = of.project;
+    arriving.current = { project, key: name, by, left: false };
+    chosen.current = project;
     setAnnouncement('');
     panelRef.current?.querySelector<HTMLElement>('.tasks-project .select__trigger')?.focus();
-    tasks.choose(of.project);
+    tasks.choose(project);
   }
+
+  // "Show <project>": that project, with the named task selected once its tasks are read.
+  function showNamed(of: { project: string; key: string }): void {
+    switchProject(of.project, of.key, 'named');
+  }
+
+  // A step in the shown project.
+  function showHere(taskKey: string): void {
+    const found = snapshot.tasks.find((t) => t.key === taskKey);
+    if (found !== undefined) showTask(found, { spec: true, focus: true });
+  }
+
+  function follow(entry: string): void {
+    if (task === null) return;
+    const to = relatedTask(entry, { tasks: snapshot.tasks, project: shownProject, projects, shown: task.key });
+    if (to === null) return;
+    const at = { project: to.project ?? shownProject, key: to.key };
+    setTaskTrail(key, { steps: [...(taskTrail(key)?.steps ?? []), { project: shownProject, key: task.key }], at });
+    if (to.project !== null) switchProject(to.project, to.key, 'link');
+    else showHere(to.key);
+  }
+
+  // Back to the nearest step that can be followed; that step and those after it are gone.
+  function goBack(): void {
+    const steps = followable(taskTrail(key)?.steps ?? []);
+    const to = steps.pop();
+    if (to === undefined) return;
+    setTaskTrail(key, { steps, at: to });
+    if (to.project !== null && to.project !== shownProject) switchProject(to.project, to.key, 'back');
+    else showHere(to.key);
+  }
+
   useEffect(() => {
-    const wanted = toShow.current;
-    if (wanted === null || tasks.switching || seh?.project !== wanted.project) return;
-    const found = snapshot.tasks.find((t) => t.key === wanted.key);
-    toShow.current = null;
-    if (found === undefined) return;
-    patch({ opened: { ...view.opened, [taskGroup(found)]: true } });
-    setFocusId(rowId(found.key));
+    const wanted = arriving.current;
+    if (wanted === null) return;
+    if (tasks.switching) {
+      wanted.left = true;
+      return;
+    }
+    if (seh?.project !== wanted.project) {
+      // The switch was refused or the project left: nothing to wait for. A render drops what waited on it.
+      if (wanted.left) {
+        arriving.current = null;
+        setFocusAsked((n) => n + 1);
+      }
+      return;
+    }
+    arriving.current = null;
+    const found = snapshot.tasks.find((t) => (wanted.by === 'back' ? t.key === wanted.key : isTaskKey(t, wanted.key)));
+    if (wanted.by === 'named') {
+      if (found !== undefined) showTask(found, { focus: false });
+      return;
+    }
+    const trail = taskTrail(key);
+    if (found !== undefined) {
+      if (trail !== null) setTaskTrail(key, { ...trail, at: { project: wanted.project, key: found.key } });
+      showTask(found, { spec: true, focus: true });
+      return;
+    }
+    // Back to a task that is gone goes on to the step before it.
+    if (wanted.by === 'back' && followable(trail?.steps ?? []).length > 0) {
+      goBack();
+      return;
+    }
+    chosen.current = null;
+    if (trail !== null) setTaskTrail(key, { ...trail, at: { project: wanted.project, key: wanted.key } });
+    showMissing(wanted.key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seh?.project, tasks.switching, snapshot]);
 
   function leaveTracker(): void {
@@ -663,16 +771,35 @@ function TasksBody({
     refreshRef.current?.focus();
   }
 
-  function showItem(of: SehTaskDto, label: string, opener: HTMLElement): void {
+  // Updates asked for and not yet ended (122): the task and when its item was read before.
+  const updating = useRef(new Map<string, string | null>());
+  useEffect(() => updating.current.clear(), [viewKey]);
+  // Ended well once the item has a new read time; a failure has the banner, and a dropped call ends with neither.
+  useEffect(() => {
+    for (const [key, before] of updating.current) {
+      const item = snapshot.tasks.find((t) => t.key === key)?.tracker;
+      if (!item || item.item.reading || item.item.readAt === null || item.item.readAt === before) continue;
+      updating.current.delete(key);
+      toasts.add({ text: STRINGS.tasks.itemRead(item.name) });
+    }
+  }, [snapshot, toasts]);
+
+  function update(of: SehTaskDto): void {
+    if (of.tracker === null) return;
+    updating.current.set(of.key, of.tracker.item.readAt);
+    void window.seh.tasks.trackerShow(target, of.key, STRINGS.tasks.updateFrom(of.tracker.name)).catch(() => undefined);
+  }
+
+  function showItem(of: SehTaskDto, opener: HTMLElement): void {
     press({
       returnTo: opener,
       kind: 'show',
       run: () => {
         if (!of.byKey) {
-          setItemFor({ key: of.key, label });
+          setItemFor(of.key);
           focusLater(() => backRef.current);
         }
-        void window.seh.tasks.trackerShow(target, of.key, label).catch(() => undefined);
+        update(of);
       },
     });
   }
@@ -900,20 +1027,7 @@ function TasksBody({
       });
       return;
     }
-    const group = taskGroup(found);
-    const search = matches(found, view.search) ? view.search : '';
-    patch({
-      selected: found.key,
-      search,
-      closedInSearch: search.trim() === '' ? {} : { ...view.closedInSearch, [group]: false },
-      opened: { ...view.opened, [group]: true },
-    });
-    setFocusId(rowId(found.key));
-    focusLater(() => {
-      const el = listRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(rowId(found.key))}"]`);
-      el?.scrollIntoView?.({ block: 'nearest' });
-      return el;
-    });
+    showTask(found, { focus: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked, checked, snapshot]);
 
@@ -1022,11 +1136,58 @@ function TasksBody({
     }
   }
 
+  const projectNames = seh?.projects.map((p) => p.name).join('\0') ?? '';
+  const projects = useMemo(() => projectNames.split('\0'), [projectNames]);
+  const shownTaskKey = task?.key;
+  // Stable while nothing it reads changes, so the shown text is not rebuilt.
+  const resolveEntry = useMemo(
+    () =>
+      shownTaskKey === undefined
+        ? undefined
+        : (entry: string): string | null => relatedTask(entry, { tasks: snapshot.tasks, project: shownProject, projects, shown: shownTaskKey })?.label ?? null,
+    [snapshot.tasks, shownProject, projects, shownTaskKey],
+  );
+  const links: FrontMatterLinks | undefined = resolveEntry === undefined ? undefined : { resolve: resolveEntry, follow };
+
+  // The stub's block goes when the tracker's text names the same: focus stays on the entry (121).
+  const stubLink = useRef<Element | null>(null);
+  useEffect(() => {
+    const track = (e: Event): void => {
+      stubLink.current = (e.target as Element).closest?.('.tasks-stub a.md-entry') ?? null;
+    };
+    document.addEventListener('focusin', track);
+    document.addEventListener('pointerdown', track);
+    return () => {
+      document.removeEventListener('focusin', track);
+      document.removeEventListener('pointerdown', track);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const held = stubLink.current;
+    if (held === null || held.isConnected) return;
+    stubLink.current = null;
+    if (document.activeElement !== document.body) return;
+    const selector = `a.md-entry[data-entry="${CSS.escape(held.getAttribute('data-entry') ?? '')}"]`;
+    panelRef.current?.querySelector<HTMLElement>(`.tasks-stub ${selector}, .tasks-doc ${selector}`)?.focus();
+  });
+
   const failures = failureLines(snapshot);
   const menuTask = snapshot.tasks.find((t) => t.key === menuKey) ?? null;
   // With a selector, a project with nothing to list says so by itself, not through a saved search (111).
   const nothingToSearch = selector && (tasks.switching || (snapshot.tasks.length === 0 && items.length === 0));
   const noMatch = !nothingToSearch && view.search.trim() !== '' && !snapshot.tasks.some((t) => matches(t, view.search)) && !items.some((i) => matchesItem(i, view.search));
+
+  // The two tracker actions of a task (122), each where it is available.
+  const trackerActions = (of: SehTaskDto): TrackerActions | undefined => {
+    const tracker = of.tracker;
+    if (tracker === null) return undefined;
+    const url = tracker.url;
+    const open = url === null ? undefined : () => void window.seh.shell.openExternal(url).catch(() => undefined);
+    const updates = remote !== null && canUpdate(of) ? (opener: HTMLElement) => showItem(of, opener) : undefined;
+    return open === undefined && updates === undefined ? undefined : { tracker: tracker.name, itemKey: tracker.key, open, update: updates };
+  };
+
+  const rereading = task === null ? null : rereadingLine(task, kind, itemFor === task.key);
 
   const link = (of: SehTaskDto): ReactNode => {
     const tracker = of.tracker;
@@ -1039,7 +1200,7 @@ function TasksBody({
     );
   };
 
-  const previewer = (previewKey: string, shownEntry: FileEntryDto, cantRead: (reason: string) => string): ReactNode => (
+  const previewer = (previewKey: string, shownEntry: FileEntryDto, cantRead: (reason: string) => string, frontMatterLinks?: FrontMatterLinks): ReactNode => (
     <FilePreviewer
       key={previewKey}
       scope={scope}
@@ -1054,21 +1215,28 @@ function TasksBody({
         </div>
       )}
       {...fileNotes.previewProps}
+      frontMatterLinks={frontMatterLinks}
     />
   );
 
   const body = (of: SehTaskDto): ReactNode => {
-    if (entry !== null) return previewer(`${of.key}:${kind}`, entry, (message) => STRINGS.tasks.cantReadFile(kind, message));
+    if (entry !== null) return previewer(`${of.key}:${kind}`, entry, (message) => STRINGS.tasks.cantReadFile(kind, message), kind === 'spec' ? links : undefined);
     const item = of.docs[kind].state === 'tracker' ? of.tracker : null;
+    // What the app reads by itself, else what the user asked for.
+    const read = item === null || kind === 'tests' ? null : item.writes[kind] ? item.read : item.item;
+    const stub = kind === 'spec' && of.stub !== undefined && namesMore(of.stub, read?.content?.spec ?? '') ? <StubFrontMatter block={of.stub} links={links} /> : null;
     if (unreadTracker && item !== null && kind !== 'tests') {
       return (
-        <div className="tasks-doc__message">
-          <p>{STRINGS.tasks.partKept(kind, item.name)}</p>
-          {link(of)}
-        </div>
+        <>
+          {stub}
+          <div className="tasks-doc__message">
+            <p>{STRINGS.tasks.partKept(kind, item.name)}</p>
+            {link(of)}
+          </div>
+        </>
       );
     }
-    if (item === null || kind === 'tests' || remote === null) {
+    if (item === null || kind === 'tests' || read === null || remote === null) {
       return (
         <div className="tasks-doc__message">
           <p>{STRINGS.tasks.missing(kind)}</p>
@@ -1076,16 +1244,16 @@ function TasksBody({
       );
     }
     const part: TrackerPart = kind;
-    // What the app reads by itself, else what the user asked for.
-    const read = item.writes[part] ? item.read : item.item;
     const retry = (opener: HTMLElement | null): void => {
       press({
         returnTo: opener,
         kind: 'show',
         run: () => {
           focusLater(() => panelRef.current?.querySelector<HTMLElement>('.tasks-doc__views [role="tab"][aria-selected="true"]'), true);
-          if (item.writes[part]) void window.seh.tasks.trackerRead(target, of.key).catch(() => undefined);
-          else void window.seh.tasks.trackerShow(target, of.key, STRINGS.tasks.showItem(item.name)).catch(() => undefined);
+          // A failed update of a task opened by key is retried as one, so it ends like one (122).
+          const failedUpdate = of.byKey && item.item.failure !== null;
+          if (item.writes[part] && !failedUpdate) void window.seh.tasks.trackerRead(target, of.key).catch(() => undefined);
+          else update(of);
         },
       });
     };
@@ -1098,7 +1266,14 @@ function TasksBody({
         </Button>
       </div>
     );
-    if (!allowed) return said(STRINGS.tasks.notAllowedPart(kind, item.name));
+    if (!allowed) {
+      return (
+        <>
+          {stub}
+          {said(STRINGS.tasks.notAllowedPart(kind, item.name))}
+        </>
+      );
+    }
     const unread = item.writes[part] ? (
       said(STRINGS.tasks.notReadYet(item.name))
     ) : (
@@ -1107,14 +1282,27 @@ function TasksBody({
         {link(of)}
       </div>
     );
-    return <TrackerPartView key={`${of.key}:${part}`} read={read} tracker={item.name} itemKey={item.key} part={part} unread={unread} onRetry={() => retry(null)} />;
+    return <TrackerPartView key={`${of.key}:${part}`} read={read} tracker={item.name} itemKey={item.key} part={part} unread={unread} onRetry={() => retry(null)} links={part === 'spec' ? links : undefined} above={stub} />;
   };
 
   const views: SehDocKind[] =
     task !== null && task.docs.tests.state === 'file' ? ['spec', 'prompt', 'log', 'tests'] : ['spec', 'prompt', 'log'];
 
+  const trail = taskTrail(key);
+  const onTrail = trail !== null && (arriving.current !== null || (view.item === null && trail.at.project === shownProject && trail.at.key === view.selected));
+  const backStep = onTrail ? followable(trail.steps).at(-1) : undefined;
+  const backName = backStep === undefined ? null : backStep.project === shownProject || backStep.project === null ? backStep.key : `${backStep.project}/${backStep.key}`;
+
   const docPane = (
     <div className="tasks-doc">
+      {backName === null ? null : (
+        <div className="tasks-back">
+          <Button type="button" variant="link" compact className="tasks-back__button" aria-label={STRINGS.tasks.backTo(backName)} title={STRINGS.tasks.backTo(backName)} onPress={goBack}>
+            <Icon name="back" />
+            <span>{backName}</span>
+          </Button>
+        </div>
+      )}
       {opening?.failure && opening.moved !== true && remote !== null ? (
         <div className="tasks-doc__head">
           <strong>{opening.key}</strong>
@@ -1152,7 +1340,7 @@ function TasksBody({
             <div className="tasks-doc__panel">{previewer(itemRowId(parkedItem), entry, STRINGS.tasks.cantReadItem)}</div>
           </>
         )
-      ) : task === null && nothingToSearch ? null : task === null ? (
+      ) : task === null && nothingToSearch && (tasks.switching || view.missing === null || view.missing !== view.selected) ? null : task === null ? (
         <p className="tasks-doc__message">
           {view.selected !== null ? STRINGS.tasks.removed : snapshot.tasks.length === 0 && items.length > 0 ? STRINGS.tasks.selectItem : STRINGS.tasks.selectTask}
         </p>
@@ -1167,7 +1355,6 @@ function TasksBody({
                 {STRINGS.tasks.fromWorktree(task.worktree.branch)}
               </span>
             )}
-            {link(task)}
           </div>
           <TaskActions
             key={`${viewKey}:${task.key}`}
@@ -1182,7 +1369,7 @@ function TasksBody({
             refusedFor={refusedFor}
             onRun={(run) => onRun(snapshot, run)}
             onInsertPrompt={() => insert(task)}
-            onShowItem={remote === null || !canShowItem(task) ? undefined : { label: STRINGS.tasks.showItem(remote.name), run: (opener) => showItem(task, STRINGS.tasks.showItem(remote.name), opener) }}
+            tracker={trackerActions(task)}
             onRemove={task.byKey ? () => removeByKey(task) : undefined}
             onOpenSession={onOpenSession}
             onShowLog={() => {
@@ -1191,22 +1378,27 @@ function TasksBody({
               // Said again on a repeated press: the text has to differ to be announced.
               setAnnouncement((said) => (said === STRINGS.tasks.logShown ? `${said}\u00a0` : STRINGS.tasks.logShown));
             }}
-            focusFallback={() => (itemFor?.key === task.key ? backRef.current : panelRef.current?.querySelector<HTMLElement>('.tasks-doc__views [role="tab"][aria-selected="true"]'))}
+            focusFallback={() => (itemFor === task.key ? backRef.current : panelRef.current?.querySelector<HTMLElement>('.tasks-doc__views [role="tab"][aria-selected="true"]'))}
           />
-          {itemFor?.key === task.key && task.tracker !== null && remote !== null ? (
+          <p role="status" className={rereading === null ? 'visually-hidden' : 'tasks-reading'}>
+            {rereading}
+          </p>
+          {itemFor === task.key && task.tracker !== null && remote !== null ? (
             <TrackerItemView
               item={task.tracker}
               view={view.view}
               onView={(next) => patch({ view: next })}
               link={link(task)}
+              links={links}
               backRef={backRef}
               onBack={() => {
                 setItemFor(null);
-                focusLater(() => panelRef.current?.querySelector<HTMLElement>('[data-action="show-item"]'));
+                // The half that was used: the chevron of the split button, else the single button.
+                focusLater(() => panelRef.current?.querySelector<HTMLElement>('.tasks-tracker-button .split-button__more, button.tasks-tracker-button'));
               }}
               onRetry={() => {
                 focusLater(() => backRef.current, true);
-                void window.seh.tasks.trackerShow(target, task.key, itemFor.label).catch(() => undefined);
+                update(task);
               }}
             />
           ) : (
@@ -1249,6 +1441,7 @@ function TasksBody({
             }))}
             onSelectionChange={(name) => {
               if (name === seh.project) return;
+              arriving.current = null;
               chosen.current = name;
               setAnnouncement('');
               tasks.choose(name);
@@ -1502,7 +1695,7 @@ function TasksBody({
       className={['files-panel', 'tasks-panel', rows.length === 0 ? (selector ? 'tasks-panel--empty' : 'tasks-panel--no-rows') : null].filter(Boolean).join(' ')}
       ref={panelRef}
     >
-      <FilesSplit preview={docPane} tree={list} documentKey={`${view.item?.absolutePath ?? ''}|${view.selected ?? ''}|${view.item !== null ? '' : itemFor !== null && itemFor.key === task?.key ? `item:${view.view}` : kind}`} />
+      <FilesSplit preview={docPane} tree={list} documentKey={`${view.item?.absolutePath ?? ''}|${view.selected ?? ''}|${view.item !== null ? '' : itemFor !== null && itemFor === task?.key ? `item:${view.view}` : kind}`} />
       {session ? (
         <Menu
           menu={menu}

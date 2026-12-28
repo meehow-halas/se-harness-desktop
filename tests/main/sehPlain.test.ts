@@ -164,7 +164,7 @@ describe('the tracker without seh', () => {
     const before = JSON.stringify([...values]);
     await service.refresh('k', tracked);
     await service.open('k', tracked, '005-remote');
-    await service.show('k', tracked, '001-local', 'Show Jira item');
+    await service.show('k', tracked, '001-local', 'Update from Jira');
     expect(await service.openKey('k', tracked, 'GG-9', 'Open GG-9')).toMatchObject({ ok: false });
     const snapshot = await service.snapshot(tracked);
     if (snapshot.state !== 'ok') throw new Error('no tasks');
