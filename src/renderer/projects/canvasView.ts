@@ -65,7 +65,7 @@ export function tileStale(staleIds: Record<string, boolean>, sessionId: string, 
   return statusStale || staleIds[sessionId] === true;
 }
 
-type WorldRect = { x: number; y: number; width: number; height: number };
+export type WorldRect = { x: number; y: number; width: number; height: number };
 
 // True when the whole world rectangle lies inside the viewport at this view's zoom (a partly visible rect is not).
 export function fullyVisible(view: CanvasView, rect: WorldRect, viewport: { width: number; height: number }): boolean {

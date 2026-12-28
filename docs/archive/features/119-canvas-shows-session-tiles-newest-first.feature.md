@@ -1,7 +1,7 @@
 ---
 id: 119-canvas-shows-session-tiles-newest-first
 title: Canvas shows session tiles newest first
-status: todo
+status: done
 type: feature
 depends: []
 relates: [004-projects-and-workspaces, 018-keyboard-shortcuts, 030-cycle-sessions-within-the-current-workspace, 042-bug-sidebar-session-order-newest-first, 047-feature-new-session-row-layout, 049-feature-session-archive-navigation]

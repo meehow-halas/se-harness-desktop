@@ -84,7 +84,7 @@ import { FIT_ALL_EVENT, matchShortcut, parseMenuCommand, platformOf, primaryChor
 import { archiveNeighbourTarget, canvasShellTarget, cycleSessionTarget, currentWorkspaceId, frameOrder, nextNeedsInput, type PaletteItem, type SessionRef } from './shortcutTargets';
 import { CommandPalette } from './CommandPalette';
 import { SidebarSearchButton } from './SidebarSearchButton';
-import { loadArchived, loadTree, paletteSessionItems, paletteTarget, type ArchivedTreeSession, type TreeData } from './appTree';
+import { loadArchived, loadTree, needsInputEntries, paletteSessionItems, paletteTarget, type ArchivedTreeSession, type TreeData } from './appTree';
 import { takeOverlayRequest } from './overlayRequest';
 import { ShortcutListDialog } from './ShortcutListDialog';
 import { endedBannerText, type SessionTileAction } from '../sessions/SessionTile';
@@ -103,7 +103,7 @@ import { formatCost } from '../cost/costFormat';
 import { TreeStatus, liveSummary, treeStatusDescId } from '../status/TreeStatus';
 import { useCostSummaries, valueFor } from '../cost/useCostSummary';
 import { CursorHooksConsentDialog } from '../status/CursorHooksConsentDialog';
-import { centreOn, DEFAULT_VIEW, returnView, scaleOf, screenToWorld, visibleWorld, type CanvasView } from './canvasView';
+import { centreOn, DEFAULT_VIEW, returnView, scaleOf, screenToWorld, visibleWorld, type CanvasView, type WorldRect } from './canvasView';
 import { PositionDialog, ProjectDialog, WorkspaceDialog, type PositionValues } from './dialogs';
 import { STRINGS } from './strings';
 import { TreeRow } from './TreeRow';
@@ -282,7 +282,7 @@ function reasonOf(err: unknown): string {
 
 // Focus that shows the ring though it was moved by script (the close chord): the last input was the keyboard.
 const FOCUS_RETRY_FRAMES = 10;
-const KEYBOARD_FOCUS: FocusOptions & { focusVisible: boolean } = { focusVisible: true };
+const KEYBOARD_FOCUS: FocusOptions & { focusVisible: boolean } = { focusVisible: true, preventScroll: true };
 
 export function ProjectsView() {
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -327,9 +327,9 @@ export function ProjectsView() {
 
   // Sessions of the loaded workspaces, their last thumbnails, and the one open terminal (006).
   const [sessionsByWorkspace, setSessionsByWorkspace] = useState<Record<string, SessionDto[]>>({});
-  // The open session came from outside the canvas (sidebar, palette, needs input, shortcuts): returning pans the view
-  // when its tile is not fully visible (035 req. 8). A session opened from its tile leaves the view alone.
-  const returnPan = useRef<string | null>(null);
+  // The tile a session was opened from, with its place on the canvas. Return then pans only when that tile moved (119);
+  // a session opened from anywhere else has none, and return pans when its tile is not fully visible (035 req. 8).
+  const openedTile = useRef<{ id: string; x: number; y: number } | null>(null);
   // DOM focus after a delete (014): set by the delete handlers, applied after the render.
   const [domFocus, setDomFocus] = useState<{ selector: string; nonce: number } | null>(null);
   useEffect(() => {
@@ -1272,8 +1272,11 @@ export function ProjectsView() {
   }
 
   function onTileAction(session: SessionDto, action: SessionTileAction) {
-    // A session opened from its own tile does not move the canvas on return (035 req. 8).
-    returnPan.current = null;
+    if (action === 'open' || action === 'search' || action === 'shell' || action === 'resume' || action === 'restart') {
+      // No tile while a session view is open (its menu): what was recorded at opening stays.
+      const tile = tileWorldRect(currentView, session.id);
+      if (tile) openedTile.current = { id: session.id, x: tile.x, y: tile.y };
+    }
     if (action === 'sendNow') {
       // Send now (016 D6): on failure the toast says why and the pending indicator stays (it is still queued).
       // Success is announced by the pending count going to zero (wakeAnnouncement), not here, so it is said once.
@@ -1308,11 +1311,17 @@ export function ProjectsView() {
     else if (plan === 'searchTarget') setSearchTarget(session);
     else if (plan === 'resume') {
       // Resume (043, user decision): the session opens, so its failure and progress show in its view.
+      if (openSession?.id !== session.id) openedTile.current = null;
       setOpenSession(session);
       resume.start(session.id);
     }
     else if (plan === 'shell') openShell({ kind: 'session', id: session.id }, session.name);
-    else onTileAction(session, action);
+    else {
+      onTileAction(session, action);
+      // From the sidebar, not from the tile, also where the action later opens the session (a failed restart).
+      // Only that row's own record: a dialog on another row leaves the open session's.
+      if (openSession?.id !== session.id && openedTile.current?.id === session.id) openedTile.current = null;
+    }
   }
 
   // Leaving the open view also closes the history panel: it belongs to one session's view.
@@ -1326,35 +1335,46 @@ export function ProjectsView() {
         beforeFocus();
         beforeFocus = undefined;
       }
-      tile?.focus(byKeyboard ? KEYBOARD_FOCUS : undefined);
+      // The canvas must not scroll to the tile by itself: only the return pan moves the view (119).
+      tile?.focus(byKeyboard ? KEYBOARD_FOCUS : { preventScroll: true });
       if (tile !== null && document.activeElement === tile) return;
       if (framesLeft > 0) focusTileWhenReady(sessionId, byKeyboard, framesLeft - 1, beforeFocus);
     });
   }
-  // Return to canvas after a session opened outside it (035 req. 8): the view moves only when the tile is not fully
-  // visible at the current zoom. The rectangles are measured on screen, so the tile's and the frame's layout stay CSS's.
-  function panForReturn(view: CanvasView, sessionId: string, workspaceId: string): void {
+  // The canvas rectangle of an element on screen; null while the canvas is not drawn.
+  function worldRect(view: CanvasView, selector: string): WorldRect | null {
     const host = hostRef.current;
-    const tileEl = document.querySelector<HTMLElement>(`article.session-tile[data-session-id="${CSS.escape(sessionId)}"]`);
-    const frameEl = document.querySelector<HTMLElement>(`[data-workspace-id="${CSS.escape(workspaceId)}"]`);
-    if (!host || !tileEl || !frameEl) return;
+    const el = document.querySelector<HTMLElement>(selector);
+    if (!host || !el) return null;
     const hostBox = host.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const topLeft = screenToWorld(view, { x: box.left - hostBox.left, y: box.top - hostBox.top });
     const scale = scaleOf(view);
-    const toWorld = (el: HTMLElement) => {
-      const box = el.getBoundingClientRect();
-      const topLeft = screenToWorld(view, { x: box.left - hostBox.left, y: box.top - hostBox.top });
-      return { x: topLeft.x, y: topLeft.y, width: box.width / scale, height: box.height / scale };
-    };
-    const next = returnView(view, toWorld(tileEl), toWorld(frameEl), { width: hostBox.width, height: hostBox.height });
+    return { x: topLeft.x, y: topLeft.y, width: box.width / scale, height: box.height / scale };
+  }
+  function tileWorldRect(view: CanvasView, sessionId: string): WorldRect | null {
+    return worldRect(view, `article.session-tile[data-session-id="${CSS.escape(sessionId)}"]`);
+  }
+  // Return to canvas (035 req. 8, 119): the view moves only when the tile is not fully visible at the current zoom, and
+  // for a session opened from its own tile only when that tile moved meanwhile. The rectangles are measured on screen,
+  // so the tile's and the frame's layout stay CSS's.
+  function panForReturn(view: CanvasView, sessionId: string, workspaceId: string, from: { x: number; y: number } | null): void {
+    const host = hostRef.current;
+    const tile = tileWorldRect(view, sessionId);
+    const frame = worldRect(view, `[data-workspace-id="${CSS.escape(workspaceId)}"]`);
+    if (!host || !tile || !frame) return;
+    // Within a world pixel is the same place: screen rectangles carry rounding.
+    if (from !== null && Math.abs(tile.x - from.x) < 1 && Math.abs(tile.y - from.y) < 1) return;
+    const hostBox = host.getBoundingClientRect();
+    const next = returnView(view, tile, frame, { width: hostBox.width, height: hostBox.height });
     if (next !== view) setView(next);
   }
   // byKeyboard: the chord returns focus to the tile with a focus ring; a click does not (focusVisible, Chromium 109+).
   function closeOpenView(byKeyboard = false) {
     const returnTo = openSession?.id ?? null;
     const returnWorkspace = openSession?.workspaceId ?? null;
-    // Only the session that was opened from outside the canvas pans on return.
-    const pan = returnTo !== null && returnPan.current === returnTo;
-    returnPan.current = null;
+    const from = openedTile.current?.id === returnTo ? openedTile.current : null;
+    openedTile.current = null;
     setOpenSession(null);
     setHistoryOpen(false);
     // The shell pane is part of the open view; its process keeps running after the view closes.
@@ -1362,7 +1382,7 @@ export function ProjectsView() {
     // Focus returns to the tile the session was opened from (006 D15); the canvas re-renders first, so wait a frame.
     if (returnTo !== null) {
       const view = currentView;
-      focusTileWhenReady(returnTo, byKeyboard, FOCUS_RETRY_FRAMES, pan && returnWorkspace !== null ? () => panForReturn(view, returnTo, returnWorkspace) : undefined);
+      focusTileWhenReady(returnTo, byKeyboard, FOCUS_RETRY_FRAMES, returnWorkspace !== null ? () => panForReturn(view, returnTo, returnWorkspace, from) : undefined);
     }
   }
 
@@ -1377,7 +1397,9 @@ export function ProjectsView() {
   });
   const [hintVisible, setHintVisible] = useState(false);
   const platform = platformOf(isMacPlatform());
-  // The current project's workspaces and their sessions in canvas order (018 "current" rules).
+  // A workspace's sessions as its canvas tiles show them (119).
+  const tilesOf = (workspaceId: string): SessionDto[] => sessionsNewestFirst(sessionsByWorkspace[workspaceId] ?? []);
+  // The current project's workspaces and their sessions in canvas order (018 "current" rules, 119 tile order).
   function appContext() {
     const projectWorkspaces = selectedProject && workspacesFor === selectedProject.id ? frameOrder(workspaces.filter((w) => w.projectId === selectedProject.id)) : [];
     const currentId = currentWorkspaceId({
@@ -1385,7 +1407,7 @@ export function ProjectsView() {
       selectedWorkspaceId: selection?.kind === 'workspace' ? selection.id : null,
       projectWorkspaceIds: projectWorkspaces.map((w) => w.id),
     });
-    const order: SessionRef[] = projectWorkspaces.flatMap((w) => (sessionsByWorkspace[w.id] ?? []).map((s) => ({ id: s.id, workspaceId: w.id })));
+    const order: SessionRef[] = projectWorkspaces.flatMap((w) => tilesOf(w.id).map((s) => ({ id: s.id, workspaceId: w.id })));
     return { projectWorkspaces, currentId, order };
   }
   // Shows a session from any project: its project becomes the selected one (018: opening makes its workspace current).
@@ -1393,7 +1415,7 @@ export function ProjectsView() {
     setSelection({ kind: 'workspace', id: session.workspaceId, projectId });
     setDetailsProjectId(null);
     setHistoryOpen(false);
-    returnPan.current = session.id;
+    openedTile.current = null;
     setOpenSession(session);
     setAnnouncement(`Terminal opened: ${session.name}`);
   }
@@ -1513,7 +1535,7 @@ export function ProjectsView() {
       const openId = openSession?.id ?? null;
       readTree().then(
         (tree) => {
-          const result = nextNeedsInput({ entries: tree.sessions.map((s) => ({ id: s.session.id, needsInput: s.needsInput })), openSessionId: openId });
+          const result = nextNeedsInput({ entries: needsInputEntries(tree), openSessionId: openId });
           if (result.kind === 'message') {
             toasts.show({ text: result.text, retry: null });
             return;
@@ -2146,7 +2168,7 @@ export function ProjectsView() {
     }
     setSelection({ kind: 'workspace', id: request.workspaceId, projectId: request.projectId });
     setExpanded((list) => (list.includes(request.projectId) ? list : [...list, request.projectId]));
-    returnPan.current = session.id;
+    openedTile.current = null;
     setOpenSession(session);
     setAnnouncement(`Terminal opened: ${session.name}`);
   }
@@ -3029,6 +3051,7 @@ export function ProjectsView() {
               onClose={() => setSearchTarget(null)}
               // A jump shows the line in the session: the session opens here, on the user's own choice.
               onJumped={() => {
+                if (openSession?.id !== searchNow?.id) openedTile.current = null;
                 setOpenSession(searchNow);
                 setSearchTarget(null);
               }}
@@ -3628,8 +3651,8 @@ export function ProjectsView() {
           onArchived={() => {
             const deleted = sessionDialog.session;
             const wasOpen = openSession?.id === deleted.id;
-            // 049: archiving the open session lands on its neighbour in the workspace list (previous, else next), else the canvas.
-            const list = sessionsByWorkspace[deleted.workspaceId] ?? [];
+            // 049: archiving the open session lands on its neighbour in the workspace's tile order (119: previous, else next), else the canvas.
+            const list = tilesOf(deleted.workspaceId);
             const neighbourRef = wasOpen ? archiveNeighbourTarget({ order: list, archivedId: deleted.id }) : null;
             const neighbour = neighbourRef ? (list.find((s) => s.id === neighbourRef.id) ?? null) : null;
             const projectId = workspaces.find((w) => w.id === deleted.workspaceId)?.projectId ?? null;
@@ -3646,9 +3669,8 @@ export function ProjectsView() {
             setOpenSession((open) => (open?.id === deleted.id ? null : open));
             setAnnouncement(wasOpen ? `"${deleted.name}" moved to the archive. Showing the project canvas.` : `Session archived: "${deleted.name}"`);
             // Focus (014 rule): the next tile in the frame, else the previous one, else the frame.
-            const frame = sessionsByWorkspace[deleted.workspaceId] ?? [];
-            const index = frame.findIndex((x) => x.id === deleted.id);
-            const rest = frame.filter((x) => x.id !== deleted.id);
+            const index = list.findIndex((x) => x.id === deleted.id);
+            const rest = list.filter((x) => x.id !== deleted.id);
             const target = rest[index] ?? rest[index - 1] ?? null;
             if (target) setDomFocus({ selector: `[data-session-id="${target.id}"] .session-tile__open`, nonce: Date.now() });
             else setFocusRequest({ id: deleted.workspaceId, nonce: nextFocusNonce() });
@@ -3678,7 +3700,6 @@ export function ProjectsView() {
             setSessionDialog(null);
             resume.setRestartFailure(session.id, reason);
             setSessionsByWorkspace((prev) => ({ ...prev, [session.workspaceId]: (prev[session.workspaceId] ?? []).map((s) => (s.id === session.id ? session : s)) }));
-            returnPan.current = null;
             setOpenSession(session);
             setFocusResumeId(session.id);
           }}

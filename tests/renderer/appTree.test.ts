@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadArchived, loadTree, paletteSessionItems, paletteTarget, sessionDisplayStatus, type ArchivedTreeSession, type TreeData, type TreeSource } from '../../src/renderer/projects/appTree';
+import { loadArchived, loadTree, needsInputEntries, paletteSessionItems, paletteTarget, sessionDisplayStatus, type ArchivedTreeSession, type TreeData, type TreeSource } from '../../src/renderer/projects/appTree';
 import type { ArchiveListGroupDto, ArchiveListSessionDto, ProjectDto, SessionDto, WorkspaceDto } from '../../src/shared/api';
 
 const project = (id: string, name: string) => ({ id, name }) as ProjectDto;
@@ -43,6 +43,20 @@ describe('loadTree (018 palette and next needing input)', () => {
   it('marks a running session waiting for input, and an exited one never', async () => {
     const tree = await loadTree(projects, source(data, sessions, ['b', 'd']));
     expect(tree.sessions.filter((s) => s.needsInput).map((s) => s.session.id)).toEqual(['d']);
+  });
+
+  it('walks needing input in tile order, newest first, and leaves the tree (so the palette) in store order (119)', async () => {
+    const at = (id: string, workspaceId: string, day: number) => ({ ...session(id, workspaceId), createdAt: `2026-12-0${day}T00:00:00Z` });
+    const tree = await loadTree(
+      projects,
+      source(data, { 'w-left': [at('old', 'w-left', 1), at('new', 'w-left', 2)], 'w-right': [at('newest', 'w-right', 3)] }, ['old']),
+    );
+    expect(needsInputEntries(tree)).toEqual([
+      { id: 'new', needsInput: false },
+      { id: 'old', needsInput: true },
+      { id: 'newest', needsInput: false },
+    ]);
+    expect(tree.sessions.map((s) => s.session.id)).toEqual(['old', 'new', 'newest']);
   });
 
   it('fails as a whole when one read fails, so the caller can offer Retry', async () => {
