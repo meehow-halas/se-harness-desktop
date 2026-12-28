@@ -1,7 +1,7 @@
 ---
 id: 122-open-and-update-a-tracker-item-from-one-button-in-the-tasks-tab
 title: Open and update a tracker item from one button in the Tasks tab
-status: todo
+status: done
 type: feature
 depends: []
 relates: [121-open-related-tasks-from-the-front-matter-in-the-tasks-tab, 100-feature-run-seh-skills-from-the-tasks-tab, 101-feature-tracker-only-task-content-in-the-tasks-tab, 107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change, 114-feature-read-trackers-of-seh-projects-in-a-seh-directory]

@@ -821,7 +821,7 @@ describe('tasks without seh (109)', () => {
     await until(() => expect(toasts()).toContain('Prompt is kept in Jira'));
     expect(inserted).toEqual([]);
     expect(button('Open ABC-4')).toBeDefined();
-    expect(button('Show Jira item')).toBeUndefined();
+    expect(button('Update from Jira')).toBeUndefined();
     expect(button('Allow reading')).toBeUndefined();
     await click(button('Do it'));
     await until(() => expect(inserted.length).toBe(1));

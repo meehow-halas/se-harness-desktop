@@ -484,9 +484,10 @@ export const STRINGS = {
     readingFrom: (tracker: string): string => `Reading from ${tracker}…`,
     readFrom: (tracker: string, time: string): string => `Read from ${tracker} at ${time}`,
     viewMode: 'Document view',
-    showItem: (tracker: string): string => `Show ${tracker} item`,
-    trackerVersion: (tracker: string): string => `${tracker} version`,
-    readAt: (time: string): string => `, read ${time}`,
+    updateFrom: (tracker: string): string => `Update from ${tracker}`,
+    moreActions: (tracker: string): string => `More ${tracker} actions`,
+    // The banner of the update view (122): without a time before the first read.
+    trackerVersion: (tracker: string, time: string | null): string => `${tracker} version${time === null ? '' : `, read ${time}`}. Local files are not changed.`,
     backToLocal: 'Back to local files',
     itemRead: (tracker: string): string => `${tracker} item read`,
     itemHasNo: (tracker: string, kind: string): string => `The ${tracker} item has no ${kind}`,

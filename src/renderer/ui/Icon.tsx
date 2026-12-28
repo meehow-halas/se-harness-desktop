@@ -23,6 +23,8 @@ import {
   CircleHelp,
   CircleOff,
   Clock,
+  CloudDownload,
+  ExternalLink,
   Ellipsis,
   Hourglass,
   Info,
@@ -90,6 +92,9 @@ export const ICONS = {
   off: CircleOff,
   file: FileIcon,
   link: Link2,
+  // The tracker item of a task (122).
+  'external-link': ExternalLink,
+  'cloud-download': CloudDownload,
   refresh: RefreshCw,
   // Scope icons of the Artifacts tree (084): project, workspace.
   package: Package,

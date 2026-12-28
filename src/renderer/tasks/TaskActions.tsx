@@ -6,6 +6,7 @@ import { Menu, useMenu } from '../ui/Menu';
 import { SplitButton } from '../ui/SplitButton';
 import type { SehTaskContextState } from './useSehTasks';
 import { Icon } from '../ui/Icon';
+import { TrackerButton, type TrackerActions } from './TrackerButton';
 import { collision, type Collision } from './sharedCheckout';
 import { isFinished, noPrompt, reasonLines, taskActions, type ActionPlace, type TaskMode } from './taskRules';
 
@@ -37,8 +38,8 @@ interface Props {
   refusedFor?: string | null;
   onRun(run: TaskRun): void;
   onInsertPrompt(): void;
-  // "Show <tracker> item" and "Remove from list" (101); absent where they do not apply.
-  onShowItem?: { label: string; run(opener: HTMLElement): void };
+  // The tracker button (122) and "Remove from list" (101); absent where they do not apply.
+  tracker?: TrackerActions;
   onRemove?(): void;
   onOpenSession(session: SehTaskSessionDto): void;
   // "Show log" under the changes (107).
@@ -108,7 +109,7 @@ export function SessionsLink({ sessions, currentId, onOpen }: { sessions: readon
 }
 
 // The controls that a change of the log, or of where actions can run, can take away (107, 112).
-const PASSING = '.split-button, .tasks-changes, .tasks-changes__log, .tasks-elsewhere';
+const PASSING = '.split-button, .tasks-tracker-button, .tasks-changes, .tasks-changes__log, .tasks-elsewhere';
 
 // Keeps focus on the actions (107): when the focused one, or the one whose menu is open, goes away, the menu closes and
 // focus moves to the first action shown now. A control that stays keeps it.
@@ -140,15 +141,18 @@ export function useKeptFocus(root: { current: HTMLDivElement | null }, menus: re
     }
     // "Run in new session" gives way to the first action, else the task's row or the search field, not to the tabs (112).
     const elsewhere = held.current.classList.contains('tasks-elsewhere');
+    // The tracker button that changed its form keeps the focus (122); no other control gives it to that button.
+    const tracked = held.current.classList.contains('tasks-tracker-button');
     held.current = null;
     const active = document.activeElement;
     if (active !== null && active !== document.body && !active.closest('.menu')) return;
-    const main = root.current?.querySelector<HTMLElement>('.split-button__main');
+    const own = tracked ? root.current?.querySelector<HTMLElement>('button.tasks-tracker-button, .tasks-tracker-button .split-button__main') : null;
+    const main = root.current?.querySelector<HTMLElement>('.split-button:not(.tasks-tracker-button) .split-button__main');
     const panel = root.current?.closest('.tasks-panel');
     const listed = elsewhere
       ? (panel?.querySelector<HTMLElement>('.tasks-list [aria-selected="true"]') ?? panel?.querySelector<HTMLElement>('.list-toolbar input'))
       : null;
-    (main ?? listed ?? fallback())?.focus();
+    (own ?? main ?? listed ?? fallback())?.focus();
   });
 }
 
@@ -189,7 +193,7 @@ function ChangeList({ changes, labelledBy }: { changes: readonly string[]; label
   );
 }
 
-export function TaskActions({ task, configUnreadable, context: state, session, starting, plain, seh, tasks, refusedFor = null, onRun, onInsertPrompt, onShowItem, onRemove, onOpenSession, onShowLog, focusFallback }: Props) {
+export function TaskActions({ task, configUnreadable, context: state, session, starting, plain, seh, tasks, refusedFor = null, onRun, onInsertPrompt, tracker, onRemove, onOpenSession, onShowLog, focusFallback }: Props) {
   const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
   const { context, failed } = state;
@@ -275,7 +279,7 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
   ].filter((s): s is string => s !== null);
   // One plain sentence has no period; the blocked one holds two.
   const dependencyLine = sentences.length > 1 || blocked.length > 0 ? sentences.map((s) => `${s}.`).join(' ') : (sentences[0] ?? '');
-  if (actions.length === 0 && none === null && insert === null && sessions.length === 0 && !onShowItem && !onRemove && dependencyLine === '' && !changed) return null;
+  if (actions.length === 0 && none === null && insert === null && sessions.length === 0 && !tracker && !onRemove && dependencyLine === '' && !changed) return null;
   return (
     <>
       <div ref={root} className="tasks-actions">
@@ -301,17 +305,13 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
               {insert.label}
             </Button>
           )}
-          {onShowItem === undefined ? null : (
-            <Button type="button" compact data-action="show-item" onPress={(e) => onShowItem.run(e.target as HTMLElement)}>
-              {onShowItem.label}
-            </Button>
-          )}
           {onRemove === undefined ? null : (
             <Button type="button" compact onPress={onRemove}>
               {STRINGS.tasks.removeFromList}
             </Button>
           )}
           <SessionsLink sessions={sessions} currentId={session?.id} onOpen={onOpenSession} />
+          {tracker === undefined ? null : <TrackerButton {...tracker} />}
         </div>
         {logLine === null ? null : (
           <p id={`${id}-log`} className="tasks-actions__reason">

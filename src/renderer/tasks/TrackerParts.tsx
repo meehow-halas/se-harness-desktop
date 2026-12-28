@@ -125,16 +125,12 @@ export function TrackerItemView({ item, view, onView, onBack, onRetry, backRef, 
     <div className="tasks-tracker">
       <Banner className="tasks-tracker__banner">
         <span>
-          {STRINGS.tasks.trackerVersion(name)}
-          {content === null || read.readAt === null ? '' : STRINGS.tasks.readAt(readTime(read.readAt))}
+          {STRINGS.tasks.trackerVersion(name, content === null || read.readAt === null ? null : readTime(read.readAt))}
         </span>
         <Button type="button" className="compact" ref={backRef} onPress={onBack}>
           {STRINGS.tasks.backToLocal}
         </Button>
       </Banner>
-      <span role="status" className="visually-hidden">
-        {content !== null && !read.reading && read.failure === null ? STRINGS.tasks.itemRead(name) : ''}
-      </span>
       {content === null ? (
         read.failure === null ? (
           <SkeletonRows count={6} label={STRINGS.tasks.readingFrom(name)} status={STRINGS.tasks.readingFrom(name)} />

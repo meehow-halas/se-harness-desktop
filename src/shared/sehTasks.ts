@@ -115,7 +115,7 @@ export interface SehTaskTrackerDto {
   writes: { spec: boolean; prompt: boolean; log: boolean; status: boolean };
   // Reads the app makes by itself: only what the tracker stores.
   read: SehTrackerReadDto;
-  // Reads the user asked for ("Show item", "Open <KEY>"): every part.
+  // Reads the user asked for ("Update from <tracker>", "Open <KEY>"): every part.
   item: SehTrackerReadDto;
 }
 

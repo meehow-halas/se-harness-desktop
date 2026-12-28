@@ -77,7 +77,7 @@ export function memoryStore(): { values: Map<string, unknown>; settings: Tracker
   };
 }
 
-export function trackerService(settings: TrackerSettings, changed: (scopeKeys: string[]) => void = () => undefined, choose?: TrackerServiceDeps['choose']) {
+export function trackerService(settings: TrackerSettings, changed: (scopeKeys: string[]) => void = () => undefined, choose?: TrackerServiceDeps['choose'], now: () => string = () => '2026-12-23T10:00:00.000Z') {
   const runner = new TrackerRunner({ env: () => process.env });
-  return { runner, service: new TrackerService({ settings, runner, changed, choose, now: () => '2026-12-23T10:00:00.000Z' }) };
+  return { runner, service: new TrackerService({ settings, runner, changed, choose, now }) };
 }

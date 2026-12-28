@@ -23,8 +23,9 @@ import { TabPanelBox, Tabs } from '../ui/Tabs';
 import { ItemActions, type ItemRun } from './ItemActions';
 import { TaskActions, type TaskRun } from './TaskActions';
 import { BACKLOG_GROUP, itemChips, itemRowId, matches, matchesItem, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskFile, taskGroup, taskName, taskNumber, taskRows, type TaskRow } from './tasksModel';
-import { canShowItem, failureLines, failureText, trackerPromptLine, type TrackerPart } from './trackerModel';
+import { canUpdate, failureLines, failureText, rereadingLine, trackerPromptLine, type TrackerPart } from './trackerModel';
 import { FailureBanner, TrackerItemView, TrackerPartView } from './TrackerParts';
+import type { TrackerActions } from './TrackerButton';
 import { PlainNotice, useKeptInPanel } from './PlainNotice';
 import { relatedTask } from './relatedTasks';
 import { namesMore, StubFrontMatter } from './StubFrontMatter';
@@ -442,7 +443,7 @@ function TasksBody({
   const allowed = remote?.consent === 'allowed';
   // 101: the press waiting for consent, the tracker view shown in place of local files, and "Open <KEY>".
   const [pending, setPending] = useState<Pending | null>(null);
-  const [itemFor, setItemFor] = useState<{ key: string; label: string } | null>(null);
+  const [itemFor, setItemFor] = useState<string | null>(null);
   const [opening, setOpening] = useState<Opening | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const allowRef = useRef<HTMLButtonElement | null>(null);
@@ -770,16 +771,35 @@ function TasksBody({
     refreshRef.current?.focus();
   }
 
-  function showItem(of: SehTaskDto, label: string, opener: HTMLElement): void {
+  // Updates asked for and not yet ended (122): the task and when its item was read before.
+  const updating = useRef(new Map<string, string | null>());
+  useEffect(() => updating.current.clear(), [viewKey]);
+  // Ended well once the item has a new read time; a failure has the banner, and a dropped call ends with neither.
+  useEffect(() => {
+    for (const [key, before] of updating.current) {
+      const item = snapshot.tasks.find((t) => t.key === key)?.tracker;
+      if (!item || item.item.reading || item.item.readAt === null || item.item.readAt === before) continue;
+      updating.current.delete(key);
+      toasts.add({ text: STRINGS.tasks.itemRead(item.name) });
+    }
+  }, [snapshot, toasts]);
+
+  function update(of: SehTaskDto): void {
+    if (of.tracker === null) return;
+    updating.current.set(of.key, of.tracker.item.readAt);
+    void window.seh.tasks.trackerShow(target, of.key, STRINGS.tasks.updateFrom(of.tracker.name)).catch(() => undefined);
+  }
+
+  function showItem(of: SehTaskDto, opener: HTMLElement): void {
     press({
       returnTo: opener,
       kind: 'show',
       run: () => {
         if (!of.byKey) {
-          setItemFor({ key: of.key, label });
+          setItemFor(of.key);
           focusLater(() => backRef.current);
         }
-        void window.seh.tasks.trackerShow(target, of.key, label).catch(() => undefined);
+        update(of);
       },
     });
   }
@@ -1157,6 +1177,18 @@ function TasksBody({
   const nothingToSearch = selector && (tasks.switching || (snapshot.tasks.length === 0 && items.length === 0));
   const noMatch = !nothingToSearch && view.search.trim() !== '' && !snapshot.tasks.some((t) => matches(t, view.search)) && !items.some((i) => matchesItem(i, view.search));
 
+  // The two tracker actions of a task (122), each where it is available.
+  const trackerActions = (of: SehTaskDto): TrackerActions | undefined => {
+    const tracker = of.tracker;
+    if (tracker === null) return undefined;
+    const url = tracker.url;
+    const open = url === null ? undefined : () => void window.seh.shell.openExternal(url).catch(() => undefined);
+    const updates = remote !== null && canUpdate(of) ? (opener: HTMLElement) => showItem(of, opener) : undefined;
+    return open === undefined && updates === undefined ? undefined : { tracker: tracker.name, itemKey: tracker.key, open, update: updates };
+  };
+
+  const rereading = task === null ? null : rereadingLine(task, kind, itemFor === task.key);
+
   const link = (of: SehTaskDto): ReactNode => {
     const tracker = of.tracker;
     if (tracker === null || tracker.url === null) return null;
@@ -1218,8 +1250,10 @@ function TasksBody({
         kind: 'show',
         run: () => {
           focusLater(() => panelRef.current?.querySelector<HTMLElement>('.tasks-doc__views [role="tab"][aria-selected="true"]'), true);
-          if (item.writes[part]) void window.seh.tasks.trackerRead(target, of.key).catch(() => undefined);
-          else void window.seh.tasks.trackerShow(target, of.key, STRINGS.tasks.showItem(item.name)).catch(() => undefined);
+          // A failed update of a task opened by key is retried as one, so it ends like one (122).
+          const failedUpdate = of.byKey && item.item.failure !== null;
+          if (item.writes[part] && !failedUpdate) void window.seh.tasks.trackerRead(target, of.key).catch(() => undefined);
+          else update(of);
         },
       });
     };
@@ -1321,7 +1355,6 @@ function TasksBody({
                 {STRINGS.tasks.fromWorktree(task.worktree.branch)}
               </span>
             )}
-            {link(task)}
           </div>
           <TaskActions
             key={`${viewKey}:${task.key}`}
@@ -1336,7 +1369,7 @@ function TasksBody({
             refusedFor={refusedFor}
             onRun={(run) => onRun(snapshot, run)}
             onInsertPrompt={() => insert(task)}
-            onShowItem={remote === null || !canShowItem(task) ? undefined : { label: STRINGS.tasks.showItem(remote.name), run: (opener) => showItem(task, STRINGS.tasks.showItem(remote.name), opener) }}
+            tracker={trackerActions(task)}
             onRemove={task.byKey ? () => removeByKey(task) : undefined}
             onOpenSession={onOpenSession}
             onShowLog={() => {
@@ -1345,9 +1378,12 @@ function TasksBody({
               // Said again on a repeated press: the text has to differ to be announced.
               setAnnouncement((said) => (said === STRINGS.tasks.logShown ? `${said}\u00a0` : STRINGS.tasks.logShown));
             }}
-            focusFallback={() => (itemFor?.key === task.key ? backRef.current : panelRef.current?.querySelector<HTMLElement>('.tasks-doc__views [role="tab"][aria-selected="true"]'))}
+            focusFallback={() => (itemFor === task.key ? backRef.current : panelRef.current?.querySelector<HTMLElement>('.tasks-doc__views [role="tab"][aria-selected="true"]'))}
           />
-          {itemFor?.key === task.key && task.tracker !== null && remote !== null ? (
+          <p role="status" className={rereading === null ? 'visually-hidden' : 'tasks-reading'}>
+            {rereading}
+          </p>
+          {itemFor === task.key && task.tracker !== null && remote !== null ? (
             <TrackerItemView
               item={task.tracker}
               view={view.view}
@@ -1357,11 +1393,12 @@ function TasksBody({
               backRef={backRef}
               onBack={() => {
                 setItemFor(null);
-                focusLater(() => panelRef.current?.querySelector<HTMLElement>('[data-action="show-item"]'));
+                // The half that was used: the chevron of the split button, else the single button.
+                focusLater(() => panelRef.current?.querySelector<HTMLElement>('.tasks-tracker-button .split-button__more, button.tasks-tracker-button'));
               }}
               onRetry={() => {
                 focusLater(() => backRef.current, true);
-                void window.seh.tasks.trackerShow(target, task.key, itemFor.label).catch(() => undefined);
+                update(task);
               }}
             />
           ) : (
@@ -1658,7 +1695,7 @@ function TasksBody({
       className={['files-panel', 'tasks-panel', rows.length === 0 ? (selector ? 'tasks-panel--empty' : 'tasks-panel--no-rows') : null].filter(Boolean).join(' ')}
       ref={panelRef}
     >
-      <FilesSplit preview={docPane} tree={list} documentKey={`${view.item?.absolutePath ?? ''}|${view.selected ?? ''}|${view.item !== null ? '' : itemFor !== null && itemFor.key === task?.key ? `item:${view.view}` : kind}`} />
+      <FilesSplit preview={docPane} tree={list} documentKey={`${view.item?.absolutePath ?? ''}|${view.selected ?? ''}|${view.item !== null ? '' : itemFor !== null && itemFor === task?.key ? `item:${view.view}` : kind}`} />
       {session ? (
         <Menu
           menu={menu}

@@ -1,6 +1,6 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { Button } from './Button';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { Menu, useMenu } from './Menu';
 
 // A main action with an attached chevron that opens its variants (100). Built from Button and Menu; no choice is kept.
@@ -14,6 +14,9 @@ export interface SplitButtonItem {
 
 interface Props {
   label: string;
+  // The main button shows this icon instead of the label, which is then its name and tooltip (122).
+  icon?: IconName;
+  className?: string;
   // The accessible name of the chevron and of its menu.
   moreLabel: string;
   items: readonly SplitButtonItem[];
@@ -26,7 +29,7 @@ interface Props {
   onChoose(key: string | null, opener: HTMLElement, group: HTMLElement): void;
 }
 
-export function SplitButton({ label, moreLabel, items, primary = false, softDisabled = false, describedBy, onChoose }: Props) {
+export function SplitButton({ label, icon, className, moreLabel, items, primary = false, softDisabled = false, describedBy, onChoose }: Props) {
   const menu = useMenu();
   const group = useRef<HTMLSpanElement | null>(null);
   const main = useRef<HTMLButtonElement | null>(null);
@@ -46,9 +49,9 @@ export function SplitButton({ label, moreLabel, items, primary = false, softDisa
   };
 
   return (
-    <span ref={group} className="split-button">
-      <Button ref={main} type="button" compact variant={variant} softDisabled={softDisabled} aria-describedby={describedBy} className="split-button__main" onPress={() => choose(null, main.current)}>
-        {label}
+    <span ref={group} className={['split-button', className].filter(Boolean).join(' ')}>
+      <Button ref={main} type="button" compact variant={variant} softDisabled={softDisabled} aria-describedby={describedBy} className="split-button__main" {...(icon === undefined ? {} : { 'aria-label': label, title: label })} onPress={() => choose(null, main.current)}>
+        {icon === undefined ? label : <Icon name={icon} />}
       </Button>
       <Button
         ref={chevron}

@@ -270,10 +270,10 @@ describe('icon names (026 D11)', () => {
     'check-circle', 'alert-circle', 'stop', 'question', 'warning', 'info', 'clock', 'archive', 'search', 'spinner', 'fit',
     'terminal', 'off',
   ];
-  it('IconName is today’s set plus restore, check, folder, trash, edit, the Files pane icons, the preview view icons and the Artifacts scope icons (028 D11, 031, 032, 075)', () => {
+  it('IconName is today’s set plus restore, check, folder, trash, edit, the Files pane icons, the preview view icons, the Artifacts scope icons and the tracker button icons (028 D11, 031, 032, 075, 122)', () => {
     const PREVIEW_VIEWS: IconName[] = ['view-source', 'view-formatted', 'view-pretty', 'view-raw', 'view-table'];
     expect(Object.keys(ICONS).sort()).toEqual(
-      [...TODAY, 'restore', 'check', 'folder', 'trash', 'file', 'link', 'refresh', 'edit', 'git-branch', 'layers', 'package', ...PREVIEW_VIEWS, 'chevron-up'].sort(),
+      [...TODAY, 'restore', 'check', 'folder', 'trash', 'file', 'link', 'refresh', 'edit', 'git-branch', 'layers', 'package', ...PREVIEW_VIEWS, 'chevron-up', 'external-link', 'cloud-download'].sort(),
     );
   });
 });
