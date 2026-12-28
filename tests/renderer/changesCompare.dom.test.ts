@@ -561,6 +561,8 @@ describe('review notes', () => {
     await act(async () => {
       composer()?.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     });
+    // Adding a note moves focus to the file's header one frame later; a popover opened before that would lose it.
+    await act(async () => new Promise((resolve) => requestAnimationFrame(resolve)));
   }
   const markers = (): number => container.querySelectorAll('.changes-diff__marker-button').length;
   async function openShared(mark: string): Promise<void> {

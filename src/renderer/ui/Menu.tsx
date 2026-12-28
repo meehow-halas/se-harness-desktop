@@ -93,8 +93,9 @@ export function useMenu() {
 
 export type MenuState = ReturnType<typeof useMenu>;
 
-// The press that ran an item goes no further: a held key would type into what the action opened (097).
-function swallowHeld(code: string): void {
+// The press that ran an item goes no further: a held key would type into what the action opened (097). Also the
+// Escape that ended a tab drag (118).
+export function swallowHeld(code: string): void {
   const stop = (): void => {
     window.removeEventListener('keydown', down, true);
     window.removeEventListener('keyup', up, true);

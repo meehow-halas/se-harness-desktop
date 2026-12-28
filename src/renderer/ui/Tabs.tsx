@@ -1,5 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Tab, TabList, TabPanel, Tabs as AriaTabs, type Key } from 'react-aria-components';
+import { Menu } from './Menu';
+import { KeepTabFocus, useTabReorder, type TabReorder } from './useTabReorder';
 
 // Tabs (026 requirement 1): React Aria Tabs. Arrow keys move between tabs and Home / End; the selected panel is
 // labelled by its tab. Panels are passed as children (TabPanelBox), so each view decides what its panel holds.
@@ -22,6 +24,7 @@ export function Tabs({
   barClassName,
   rootClassName,
   bar,
+  reorder,
 }: {
   label: string;
   items: readonly TabItem[];
@@ -38,28 +41,54 @@ export function Tabs({
   rootClassName?: string;
   // Controls drawn on the strip's row, after the tabs. They are not tabs and get no tab look.
   bar?: ReactNode;
+  // Lets the user move tabs (118). Absent: the strip has a fixed order.
+  reorder?: TabReorder;
 }) {
   const barRef = useRef<HTMLDivElement>(null);
+  const order = items.map((item) => item.id).join(' ');
   // Keeps the selected tab reachable when the strip scrolls sideways (narrow side pane).
   useEffect(() => {
     barRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  }, [selectedId]);
+  }, [selectedId, order]);
+  const moving = useTabReorder(reorder, items, barRef);
+  const { drag } = moving;
   return (
-    <AriaTabs selectedKey={selectedId} onSelectionChange={(key: Key) => onSelectionChange(String(key))} className={['tabs', rootClassName].filter(Boolean).join(' ')}>
-      <div ref={barRef} className={['tabs__bar', barClassName].filter(Boolean).join(' ')}>
-        <TabList aria-label={label} className={['tabs__list', className].filter(Boolean).join(' ')}>
-          {items.map((item) => (
-            <Tab key={item.id} id={item.id} className="tabs__tab" onClick={() => onTabClick?.(item.id)}>
-              <span className="tabs__label" data-label={item.label} title={item.title}>
-                {item.label}
-              </span>
-            </Tab>
-          ))}
-        </TabList>
-        {bar}
-      </div>
-      {children}
-    </AriaTabs>
+    <>
+      <AriaTabs selectedKey={selectedId} onSelectionChange={(key: Key) => onSelectionChange(String(key))} className={['tabs', rootClassName].filter(Boolean).join(' ')}>
+        <div ref={barRef} className={['tabs__bar', barClassName, reorder ? 'tabs__bar--reorder' : null].filter(Boolean).join(' ')} {...moving.barProps}>
+          <TabList aria-label={label} className={['tabs__list', className, reorder?.pending ? 'tabs__list--pending' : null].filter(Boolean).join(' ')}>
+            {items.map((item) => (
+              <Tab
+                key={item.id}
+                id={item.id}
+                className={drag?.id === item.id ? 'tabs__tab tabs__tab--dragged' : 'tabs__tab'}
+                onClick={() => {
+                  if (moving.isClick()) onTabClick?.(item.id);
+                }}
+              >
+                {/* No tooltip during a drag. */}
+                <span className="tabs__label" data-label={item.label} data-tab-id={item.id} title={drag ? undefined : item.title}>
+                  {item.label}
+                </span>
+              </Tab>
+            ))}
+          </TabList>
+          {drag?.line ? <span className="tabs__drop" aria-hidden="true" style={drag.line} /> : null}
+          {bar}
+        </div>
+        {children}
+      </AriaTabs>
+      {/* Outside React Aria's Tabs: the menu inside it would read the tabs' collection context. */}
+      {reorder ? (
+        <>
+          <KeepTabFocus order={order} barRef={barRef} />
+          <span role="status" className="visually-hidden">
+            {moving.said}
+          </span>
+          <Menu menu={moving.menu} label={moving.menuLabel} items={moving.menuItems} />
+        </>
+      ) : null}
+    </>
   );
 }
 

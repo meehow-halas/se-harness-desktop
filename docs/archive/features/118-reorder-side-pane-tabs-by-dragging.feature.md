@@ -1,7 +1,7 @@
 ---
 id: 118-reorder-side-pane-tabs-by-dragging
 title: Reorder side pane tabs by dragging
-status: todo
+status: done
 type: feature
 depends: []
 relates: []

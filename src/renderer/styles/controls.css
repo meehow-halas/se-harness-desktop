@@ -132,6 +132,13 @@
   color: var(--color-fg);
 }
 
+/* Other tabs show no hover look during a drag. */
+body.tab-dragging .tabs__tab[data-hovered]:not([aria-selected='true']),
+body.tab-dragging .tabs__tab[data-pressed]:not([aria-selected='true']) {
+  background: transparent;
+  color: var(--color-muted);
+}
+
 .tabs__list .tabs__tab[aria-selected='true'] {
   border-bottom-color: var(--color-accent);
   color: var(--color-fg);
@@ -141,6 +148,45 @@
 /* The side pane's strip: the list reaches the divider so the selected line sits on it. */
 .side-pane__bar--tabs .tabs__list {
   margin-bottom: -5px;
+}
+
+/* Reordering (118): the dragged tab dims in place and one line marks where it would land. The line belongs to the bar,
+   so the list's clipping does not cut it. */
+.tabs__bar--reorder {
+  position: relative;
+}
+
+.tabs__bar--reorder .tabs__list {
+  user-select: none;
+}
+
+.tabs__list--pending .tabs__label {
+  visibility: hidden;
+}
+
+.tabs__tab--dragged {
+  opacity: 0.5;
+}
+
+.tabs__drop {
+  position: absolute;
+  z-index: 1;
+  width: 2px;
+  background: var(--color-accent);
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .tabs__drop {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+
+body.tab-dragging,
+body.tab-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
 }
 
 .tabs__tab[data-disabled] {

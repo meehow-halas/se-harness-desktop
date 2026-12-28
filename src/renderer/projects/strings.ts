@@ -61,6 +61,13 @@ export const STRINGS = {
     worktrees: 'Focus: Worktrees',
     artifacts: 'Focus: Artifacts',
   },
+  paneTabs: {
+    menuLabel: (tab: string): string => `${tab} tab options`,
+    moveLeft: 'Move left',
+    moveRight: 'Move right',
+    moved: (tab: string, position: number, count: number): string => `${tab} tab moved, position ${position} of ${count}`,
+    saveFailed: (reason: string): string => `Could not save the tab order: ${reason}`,
+  },
   shell: {
     open: 'Open shell',
     hide: 'Hide shell',

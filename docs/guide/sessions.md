@@ -39,6 +39,15 @@ Closing the window (not quitting) keeps sessions running. The app stays in the d
 
 If a session's tmux session is missing, it shows as **lost**: "This session ended and has no live terminal." Its last stored screen is shown when available. Its history is in project details.
 
+## Side pane tabs
+
+You can change the order of the side pane tabs (Terminal, Changes, Files, Worktrees, Artifacts, Tasks):
+
+- Drag a tab left or right. A line shows where it will land. Press Escape to leave the order as it was.
+- Or open the tab's menu (right-click, the ContextMenu key or Shift+F10) and choose **Move left** or **Move right**.
+
+The order applies to the whole app: every session, workspace and project pane, also after a restart. A pane that has fewer tabs shows its own in the same order. Shortcuts still open the same tab.
+
 ## Requirements
 
 - tmux 3.4 or newer. Without it, sessions do not start. See [Troubleshooting](troubleshooting.md).

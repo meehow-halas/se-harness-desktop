@@ -10,6 +10,7 @@
 
 ### Added
 
+- 118-reorder-side-pane-tabs-by-dragging (2026-12-28): Side pane tabs can be reordered by dragging or from their menu; one order applies to the whole app and survives a restart.
 - 116-feature-plan-a-parked-backlog-item-from-the-tasks-tab (2026-12-27): Plan it on a parked backlog item in the Tasks tab (with and without seh) inserts a planning request; sessions are named after the item and listed on it.
 - 115-feature-show-parked-backlog-items-in-the-tasks-tab (2026-12-27): Tasks tab lists parked docs/backlog items in a Backlog group (search, read, review notes); status group headings are capitalised.
 - 106-feature-mark-changed-files-in-the-files-tree (2026-12-25): The Files tree marks changed files with the letter chips of Changes and shows on each folder how many changes it holds, following the comparison chosen in Changes.
