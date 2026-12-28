@@ -142,7 +142,7 @@ afterEach(async () => {
 describe('the seh project selector', () => {
   it('names each project with its count, switches the list and says so once', async () => {
     await open(() => trigger()?.textContent?.includes('app, 1 in review') === true);
-    expect(rows()).toEqual(['001-a App task']);
+    expect(rows()).toEqual(['App task']);
     expect(container.textContent).toContain('seh project');
     act(() => {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
@@ -150,19 +150,19 @@ describe('the seh project selector', () => {
     });
     await until(() => document.querySelector('[role="tooltip"]')?.textContent === 'app · 1 in review');
     await choose('web', () => container.textContent?.includes('Showing tasks of web') === true);
-    expect(rows()).toEqual(['002-w Web task']);
+    expect(rows()).toEqual(['Web task']);
     expect(container.textContent).toContain('Showing tasks of web');
     expect(trigger()?.textContent).toContain('web');
   });
 
   it('falls back with a toast when the chosen project leaves, and the focus stays off the body', async () => {
     await open(() => trigger() !== null);
-    await choose('web', () => rows()[0] === '002-w Web task');
+    await choose('web', () => rows()[0] === 'Web task');
     act(() => trigger()?.focus());
     write(root, 'seh.workspace.json', { projects: { app: 'app' }, artifacts: {} });
     act(() => notify());
-    await until(() => text().includes('web is no longer') && rows()[0] === '001-a App task');
-    expect(rows()).toEqual(['001-a App task']);
+    await until(() => text().includes('web is no longer') && rows()[0] === 'App task');
+    expect(rows()).toEqual(['App task']);
     expect(trigger()).toBeNull();
     expect(text()).toContain('web is no longer a seh project here. Showing app.');
     expect(document.activeElement).not.toBe(document.body);
@@ -198,7 +198,7 @@ describe('the seh project selector', () => {
 
   it('shows one empty state, not the saved search and no document prompt, for a project without tasks', async () => {
     await open(() => trigger() !== null);
-    await choose('web', () => rows()[0] === '002-w Web task');
+    await choose('web', () => rows()[0] === 'Web task');
     const search = container.querySelector('.tasks-toolbar input') as HTMLInputElement;
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, 'nothing');
@@ -292,10 +292,10 @@ describe('task actions of a seh directory (112)', () => {
     deps = { rootFor: () => root, namedBy: () => ({ sehDir: root, project: 'web', key: '002-w' }) };
     (window as unknown as { seh: unknown }).seh = stub();
     await open(() => text().includes('This session works on web/002-w.'));
-    expect(rows()).toEqual(['001-a App task']);
+    expect(rows()).toEqual(['App task']);
     press(button('Show web') as Element);
-    await until(() => rows().includes('002-w Web task') && !text().includes('This session works on'));
-    expect(container.querySelector('.tasks-list [aria-selected="true"]')?.textContent).toContain('002-w');
+    await until(() => rows().includes('Web task') && !text().includes('This session works on'));
+    expect(container.querySelector('.tasks-list [aria-selected="true"]')?.getAttribute('data-row')).toBe('task:002-w');
   });
 
   it('disables every action of a project whose directory is gone', async () => {
@@ -349,7 +349,7 @@ describe('task actions of a seh directory (112)', () => {
     act(() => notify());
     await until(() => button('Run in new session') === undefined);
     await until(() => (document.activeElement?.textContent ?? '').startsWith('Run it'));
-    expect(container.querySelector('.tasks-list [aria-selected="true"]')?.textContent).toContain('001-a');
+    expect(container.querySelector('.tasks-list [aria-selected="true"]')?.getAttribute('data-row')).toBe('task:001-a');
   });
 
   it('moves focus to the selected row when the install command goes away', async () => {
@@ -361,7 +361,7 @@ describe('task actions of a seh directory (112)', () => {
     act(() => notify());
     await until(() => button('Copy install command') === undefined);
     await until(() => document.activeElement?.closest('.tasks-list') !== null && document.activeElement !== document.body);
-    expect(document.activeElement?.textContent).toContain('001-a');
+    expect(document.activeElement?.getAttribute('data-row')).toBe('task:001-a');
   });
 
   it('names a dependency of another project, and says that its merge was not checked', async () => {
@@ -471,13 +471,13 @@ describe('tracker reading in a seh directory (114)', () => {
     deps = { tracker: tracked.service, choices, harnessDirectoryOf: () => harness };
     (window as unknown as { seh: unknown }).seh = stub();
     await open(() => trigger() !== null);
-    await choose('web', () => rows().some((r) => r.includes('006-p')));
-    press([...container.querySelectorAll('.tasks-row')].find((r) => r.textContent?.includes('006-p')) as Element);
+    await choose('web', () => rows().includes('Prompted'));
+    press(container.querySelector('[data-row="task:006-p"]') as Element);
     const reason = 'The prompt of web can be read only from the seh directory or from web.';
     await until(() => text().includes(reason));
     expect(button('Insert prompt')?.getAttribute('aria-disabled')).toBe('true');
     // Enter on the row inserts nothing, and the row menu item says why.
-    const row = [...container.querySelectorAll('.tasks-row')].find((r) => r.textContent?.includes('006-p')) as HTMLElement;
+    const row = container.querySelector('[data-row="task:006-p"]') as HTMLElement;
     const inserted = (): boolean => sent.includes('Read the implementation prompt of web/006-p (.seh/scripts/jira --project web get 006-p)');
     act(() => void row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     act(() => void row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));

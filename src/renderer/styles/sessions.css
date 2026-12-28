@@ -2318,6 +2318,38 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 .tasks-list .tasks-row[aria-level='2'] {
   padding-inline-start: var(--space-5);
 }
+/* Task and backlog rows (117) wrap instead of scrolling sideways. The name block asks for its number and 8ch of title:
+   chips that do not fit beside that go to further lines, and in a narrower row the title goes under the number. Further
+   lines are indented by a padding that the first line takes back. */
+.tasks-list .tasks-row--wrap {
+  --tasks-row-indent: var(--space-3);
+  flex-wrap: wrap;
+  padding-block: calc((var(--control-h-sm) - var(--chip-size)) / 2);
+  padding-inline-start: calc(var(--space-1) + var(--tasks-row-indent));
+}
+.tasks-list .tasks-row--wrap[aria-level='2'] {
+  padding-inline-start: calc(var(--space-5) + var(--tasks-row-indent));
+}
+.tasks-row__head {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  margin-inline-start: calc(-1 * var(--tasks-row-indent));
+  padding-inline-start: var(--tasks-row-indent);
+}
+.tasks-row__head > :first-child {
+  margin-inline-start: calc(-1 * var(--tasks-row-indent));
+}
+.tasks-row--wrap .files-row__name {
+  flex: 1 1 auto;
+  width: 8ch;
+}
+.tasks-row--wrap .chip {
+  flex: 0 1 auto;
+}
 
 /* Tracker content in the Tasks pane (101). */
 .tasks-tracker {

@@ -257,7 +257,8 @@ async function openSession(): Promise<void> {
 const tabs = (): string[] => [...container.querySelectorAll('.side-pane [role="tablist"] [role="tab"]')].filter((t) => !t.closest('.tasks-doc')).map((t) => t.textContent?.trim() ?? '');
 const selectedTab = (): string | undefined => container.querySelector('.side-pane__bar [role="tab"][aria-selected="true"]')?.textContent?.trim();
 const rows = (): string[] => [...container.querySelectorAll('.tasks-list [role="treeitem"]')].map((r) => r.textContent ?? '');
-const row = (text: string): HTMLElement | undefined => [...container.querySelectorAll<HTMLElement>('.tasks-list [role="treeitem"]')].find((r) => r.textContent?.includes(text));
+// By task key, or by text the row shows.
+const row = (text: string): HTMLElement | undefined => [...container.querySelectorAll<HTMLElement>('.tasks-list [role="treeitem"]')].find((r) => r.dataset.row === `task:${text}` || r.textContent?.includes(text));
 const button = (text: string): HTMLButtonElement | undefined => [...container.querySelectorAll('button')].find((b) => b.textContent === text);
 
 describe('the Tasks tab (099)', () => {
@@ -267,7 +268,7 @@ describe('the Tasks tab (099)', () => {
     await until(() => expect(rows().length).toBeGreaterThan(0));
     expect(tabs().at(-1)).toBe('Tasks');
     expect(selectedTab()).toBe('Tasks');
-    expect(rows()).toEqual(['Nowe1', '002-login Login screen', 'W toku1', '010-search Search box', 'Zrobione1', 'Archived1']);
+    expect(rows()).toEqual(['Nowe1', '002 Login screen', 'W toku1', '010 Search box', 'Zrobione1', 'Archived1']);
     await until(() => expect(document.activeElement?.closest('.tasks-list')).not.toBeNull());
     await chord();
     expect(container.querySelector('.side-pane')).toBeNull();
@@ -288,6 +289,19 @@ describe('the Tasks tab (099)', () => {
     expect(pasted[0].endsWith(' ')).toBe(true);
   });
 
+  it('names the file of an archived task and of a task in its own worktree in the row tooltip (117)', async () => {
+    const tree = path.join(repo, '.git', 'seh-worktrees', '010-search');
+    git(repo, 'worktree', 'add', '-q', '-b', '010-search', tree);
+    await openSession();
+    await chord();
+    await until(() => expect(row('010-search')?.title).toBe(path.join(tree, 'docs/features/010-search.feature.md')));
+    // The session is in `frontend/`, so the project's files are outside the view's directory.
+    await click(row('Archived'));
+    expect(row('000-old')?.title).toBe(path.join(repo, 'docs/archive/features/000-old.feature.md'));
+    // The tab remembers its groups between tests.
+    await click(row('Archived'));
+  });
+
   it('works by keyboard: headers open and close, Enter on a task inserts', async () => {
     await openSession();
     await chord();
@@ -295,7 +309,7 @@ describe('the Tasks tab (099)', () => {
     await press(document.activeElement as Element, { key: 'End' });
     expect(document.activeElement?.textContent).toBe('Archived1');
     await press(document.activeElement as Element, { key: 'Enter' });
-    expect(rows().at(-1)).toContain('000-old');
+    expect(document.activeElement?.nextElementSibling?.getAttribute('data-row')).toBe('task:000-old');
     await press(document.activeElement as Element, { key: 'Home' });
     await press(document.activeElement as Element, { key: 'ArrowDown' });
     await press(document.activeElement as Element, { key: 'Enter' });
