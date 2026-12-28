@@ -12,7 +12,7 @@
 # Options of the project-scoped scripts whose next argument is a value.
 seh_takes_value() {
   case $1 in
-    --target|--user-request|--message|--title|--body|--text|--file|--type|--done|--run) return 0 ;;
+    --target|--user-request|--message|--title|--body|--text|--file|--type|--done|--run|--pre-existing|--command|--source|--took|--words|--reason) return 0 ;;
   esac
   return 1
 }

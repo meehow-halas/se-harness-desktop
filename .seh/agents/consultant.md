@@ -21,6 +21,7 @@ BLOCKED: setup is incomplete — run /_setit (and seh install first if .seh/ or 
 
 - Edit product code, spec, prompt, `CHANGELOG.md`, or status.
 - Run git writes or call `.seh/scripts/`.
+- Ask for, or report as a finding, a missing run of the whole test suite or of a broad part of it. Gates (`## Gates` of the spec) are not yours to run or judge.
 - Talk to the user (no questions, no `Q<n>`). The Implementer talks when the debt protocol requires it.
 - Re-open architectural decisions already in the spec. Do not say you would have designed it differently when the spec already decided it.
 - Judge spec compliance (that is Reviewer).

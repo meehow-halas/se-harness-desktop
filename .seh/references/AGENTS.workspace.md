@@ -25,6 +25,7 @@ This directory is a **seh workspace** root and the **seh repo**: one seh install
 - Config: the root `harness.config.json` holds the values of the whole team, each project file only that project’s own and its exceptions. The user’s settings are in `harness.config.local.json` in the root (every project) and `harness.config.project.local.json` in an artifacts dir (one project), both ignored. Where this file names `harness.config.json` as a project’s config, it means these composed; read them with `.seh/scripts/config`.
 - Code, tests, version files, task branches, worktrees and PRs are in the project directory. Write no seh file there, and do not change the project’s own `AGENTS.md`, `CLAUDE.md` or `CHANGELOG.md` for seh. Commits and PRs there do not mention seh.
 - Before working in a project, read `AGENTS.md` in its artifacts dir, the project’s own `AGENTS.md` or `CLAUDE.md` when one exists, and its config (`.seh/scripts/config --project <name>`).
+- `mirror-*` rule files point at a project’s own rules. After a pull in a project run `.seh/scripts/rules-mirror` here.
 - Commit seh files of a project only with `.seh/scripts/commit-artifacts --project <name>`, never with `git add -A` here.
 <!-- /variant -->
 - Take the project from the request and the registry. Ambiguous: ask one question. An existing task is `<project>/<key>`.

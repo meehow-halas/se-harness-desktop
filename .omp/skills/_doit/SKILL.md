@@ -128,7 +128,8 @@ Report per task:
 
 - the task key, its `worktree:` (git and `worktree` enabled only), and the status read from its store after the run: `implemented`, or unchanged with a `null` tracker map (or that task’s `BLOCKED:` / `Q<n>`);
 - Consultant verdict per phase;
-- **Open items**: each open item from the Implementer's **Close-out** with its category (`decision Q<n>`, `environment`, `deferred`, `pre-existing`) and its evidence, as the Implementer logged it (`open:` items). None → say "none". An item without a category or evidence is shown as it is, marked "no category" or "no evidence": the Reviewer turns it into ❌;
+- **Gates**: each gate with its id, kind and state (`.seh/scripts/gate list <task>`; `.seh/references/orchestration.md` R13, **Reports**);
+- **Open items**: each open item from the Implementer's **Close-out** with its category (`decision Q<n>`, `environment`, `deferred`, `pre-existing`) and its evidence, as the Implementer logged it (`open:` items). None → say "none". A failure proven on the base is one of these items: show its failing tests. An item without a category or evidence is shown as it is, marked "no category" or "no evidence": the Reviewer turns it into ❌;
 - **Handed off**: work left to another role on purpose (the change record to the Reviewer). Not an open item;
 - the Implementer's `/_learnthelesson` offer for a new verification method, when it made one.
 

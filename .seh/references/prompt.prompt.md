@@ -4,7 +4,7 @@ Files tracker path: `docs/prompt/<basename>.prompt.md`. Example basename: `001-f
 
 ## Goal
 
-What this task must leave working.
+What this task must leave working. What has to be shown is in the spec's `## Gates`; do not repeat it here.
 
 ## Order
 

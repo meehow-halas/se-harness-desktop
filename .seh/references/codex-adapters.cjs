@@ -10,7 +10,7 @@
 //
 // agent / openai-yaml print the file body. rules-section prints the full new
 // AGENTS.md text (input unchanged when the section is already current). It also
-// lists the lesson-* rule files found in <rulesDir> (resolved from the
+// lists the lesson-* and mirror-* rule files found in <rulesDir> (resolved from the
 // AGENTS.md directory), so a regenerate that passes only seh-* files keeps them.
 
 const fs = require("fs");
@@ -178,7 +178,7 @@ function main(argv) {
     const dir = path.resolve(path.dirname(agentsFile), rulesDir);
     const files = new Map(rules.map((f) => [path.basename(f), f]));
     for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
-      if (/^lesson-.*\.mdc?$/.test(name) && !files.has(name)) files.set(name, path.join(dir, name));
+      if (/^(lesson|mirror)-.*\.mdc?$/.test(name) && !files.has(name)) files.set(name, path.join(dir, name));
     }
     const entries = [...files].map(([name, f]) => ({
       file: rulesDir.replace(/\/+$/, "") + "/" + name,

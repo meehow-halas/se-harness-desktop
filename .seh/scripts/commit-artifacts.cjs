@@ -15,6 +15,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { spawnSync } = require("child_process");
 
 class Refused extends Error {}
 
@@ -59,15 +60,30 @@ function physical(file) {
   return path.join(fs.realpathSync(dir), ...tail);
 }
 
-// Root files lessons-render writes for this project or for all of them.
-function isLessonOutput(rel, project, hosts) {
+// Root files lessons-render writes for this project or for all of them, and the
+// mirrored rules of any project: the root AGENTS.md lists those of all.
+function isRuleOutput(rel, project, hosts) {
   if (rel === "AGENTS.md" || rel === ".opencode/opencode.json") return true;
   return hosts.some(
     (h) =>
       path.posix.dirname(rel) === h.rulesDir.replace(/\/+$/, "") &&
-      path.posix.basename(rel).startsWith(`lesson-${project}-`) &&
+      [`lesson-${project}-`, "mirror-"].some((p) => path.posix.basename(rel).startsWith(p)) &&
       rel.endsWith(h.rulesExt)
   );
+}
+
+// Every mirrored rule the repo has or could add, removed ones included: the
+// pointers of AGENTS.md and the files of all hosts travel together.
+function mirrorRules(root, project, hosts) {
+  const dirs = [...new Set(hosts.map((h) => h.rulesDir.replace(/\/+$/, "")))];
+  const r = spawnSync("git", ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...dirs], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (r.status !== 0) throw new Refused("git cannot list the rule directories");
+  return r.stdout
+    .split("\0")
+    .filter((rel) => rel && path.posix.basename(rel).startsWith("mirror-") && isRuleOutput(rel, project, hosts));
 }
 
 function paths(root, artifacts, project, hostsFile, out, ...listed) {
@@ -78,11 +94,12 @@ function paths(root, artifacts, project, hostsFile, out, ...listed) {
     const rel = path.relative(root, full).split(path.sep).join("/");
     const own = full === artifacts || full.startsWith(artifacts + path.sep);
     // The shared team config goes with any project.
-    if (!own && rel !== "harness.config.json" && !isLessonOutput(rel, project, hosts)) {
+    if (!own && rel !== "harness.config.json" && !isRuleOutput(rel, project, hosts)) {
       throw new Refused(`path ${given} is not in the artifacts dir of project ${project}`);
     }
     return rel;
   });
+  if (result.includes("AGENTS.md")) result.push(...mirrorRules(root, project, hosts));
   refuseSecrets(result);
   writeList(out, result);
 }

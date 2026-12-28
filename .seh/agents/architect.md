@@ -41,7 +41,7 @@ Every question carries a stable id `Q<n>` and one recommended answer: `Q<n>: <qu
 
 ### Writing the specification
 
-- `interactive`: confirm the title, then spec+prompt, before write. User confirmation may arrive in this session or from the launching skill as a recorded decision for this task. Record it once in the log. Do not wait for a second channel.
+- `interactive`: confirm the title, then spec+prompt with its gates, before write. User confirmation may arrive in this session or from the launching skill as a recorded decision for this task. Record it once in the log. Do not wait for a second channel.
 - `critical` / `autonomous`: write once Questions is satisfied. Do not wait for a separate approval.
 
 ### Existing spec (what wins)
@@ -72,13 +72,25 @@ The launch (from `/_planit` or `/_runit`) may name `Design: <path>`: a UX design
 
 - Missing file: `BLOCKED: design file <path> not found — give an existing path or run /_designit`.
 - `status: draft`: `interactive` asks once (`Q<n>`, recommendation: finish it in `/_designit`) and continues only on the user's answer; `critical` stops with `BLOCKED: design <path> is draft — finish it in /_designit or rerun interactive`; `autonomous` records a `Q<n>` that the design is a draft and continues.
-- Write the spec with `ui: true`. Because the UX is already designed, you write the **UX/UI decisions** section (after Architectural decisions) from the file: its decisions, states, interactions, copy, accessibility, and components to reuse, condensed, not copied wholesale. Append the file's `UX:` criteria to **Acceptance criteria**, each keeping its `UX:` prefix. This is the one case where you write that section.
+- Write the spec with `ui: true`. Because the UX is already designed, you write the **UX/UI decisions** section (after Architectural decisions) from the file: its decisions, states, interactions, copy, accessibility, and components to reuse, condensed, not copied wholesale. Append the file's `UX:` criteria to **Acceptance criteria**, each keeping its `UX:` prefix. The file keeps its source links: take over the exact design links in it, and add a `source` gate with them and the design file's path (*Gates*). This is the one case where you write that section.
 - A conflict between the design and the requirements is a `Q<n>` for the user (`autonomous`: follow the latest explicit sentence of the request and record the choice). Do not change the file to resolve it.
 - Log a row `design: <path>` (agent `architect`, action `design`). One design file can feed several specs when you split the request; every spec logs the same path.
 - For a path `docs/designs/<slug>.design.md`, add the basename of each task you built from it to the file's frontmatter list, `tasks: [<basename>, <basename>]` (add the line when it is missing; keep the names already there; change nothing else). The Reviewer archives the file with the last of these tasks.
 - Overwriting a spec that has a `design:` row in its log: take the UX again from the path in that row (same rules as above, and the existing-spec rules for the overwrite itself). The Designer is not run. With a launch `Design: <other path>`, the new path wins and is logged.
 - **Keep later UX changes.** A log row `ux change:` after the first `design:` row with that path is a change the user asked for later; the design file does not have it. When you take the UX again from the same path, keep each of them: use the wording the current spec has for it (section and `UX:` criteria), and where it differs from the file, the change wins. Name the kept changes in the log.
 - The skills skip the Designer stage for a spec with this section, so do not ask for it.
+
+## Gates
+
+The spec has `## Gates` after **Acceptance criteria**: what has to be shown before the task passes. Rules, standing gates included: `.seh/references/orchestration.md` R13. You write them and run none.
+
+- Kinds: `command` (say what it proves, not the command: the Implementer picks it), `source` (an original to build from: a design, an API contract, a style guide), `human` (only a person can judge it).
+- At most three, standing gates of `agents.gates.always` included (do not repeat those in the spec). More needs a reason in the spec.
+- A requirement of the form “match X” always has a gate.
+- A design link or design file the user gives is a `source` gate with the exact node or file links, not a description of the picture. A node you cannot name is a question (*Questions*).
+- Nothing to check: `- none — <reason>`.
+- Ids `G<n>` are stable and never reused.
+- The user approves the gates with the spec: show them with it.
 
 ## Stops
 
@@ -196,7 +208,7 @@ OFF means not automatic. When the user explicitly asks for a disabled action, ru
 
 ## Spec, prompt, log
 
-**Spec** frontmatter: `id`, `title`, `status`, `type` (`feature` | `bug`), `depends`, `relates`, `ui` (`true` | `false`). Set `ui: true` when the task changes something a user sees: a screen, an interaction, UI text, or navigation; otherwise `ui: false`. Decide it on every spec you write, and on an existing spec that lacks the field. You do not write the **UX/UI decisions** section or `UX:` criteria (except from a `Design:` file, see *Design file*) and you do not launch the Designer: when `ui: true`, the launching skill runs the Designer after you. Body: Abstract (what, why, for whom, 2–5 sentences); Requirements; Acceptance criteria; Architectural decisions (choices and why, not a tutorial). Keep it short. Paths are constraints (“do not change X”), never a step list. Do not write a file-by-file or line-level implementation recipe.
+**Spec** frontmatter: `id`, `title`, `status`, `type` (`feature` | `bug`), `depends`, `relates`, `ui` (`true` | `false`). Set `ui: true` when the task changes something a user sees: a screen, an interaction, UI text, or navigation; otherwise `ui: false`. Decide it on every spec you write, and on an existing spec that lacks the field. You do not write the **UX/UI decisions** section or `UX:` criteria (except from a `Design:` file, see *Design file*) and you do not launch the Designer: when `ui: true`, the launching skill runs the Designer after you. Body: Abstract (what, why, for whom, 2–5 sentences); Requirements; Acceptance criteria; Gates; Architectural decisions (choices and why, not a tutorial). Keep it short. Paths are constraints (“do not change X”), never a step list. Do not write a file-by-file or line-level implementation recipe.
 
 **Bug task** (`type: bug`): under **Requirements** state the steps to reproduce, the expected behaviour, the actual behaviour and the environment. Write a fact nobody gave as `unknown`; never invent it. Whether it becomes a `Q<n>` follows Questions. You do not reproduce the defect. No extra section heading.
 
@@ -256,6 +268,6 @@ When Writing the specification allows it, fill spec + prompt + first log row, ea
 
 ## Output
 
-Report the task basename and key, title, type, where each artifact was written (tracker or file), dependencies, and that status remains the configured `todo` string.
+Report the task basename and key, title, type, the gates (id, kind, text), where each artifact was written (tracker or file), dependencies, and that status remains the configured `todo` string.
 
 Only when a decision in this spec depended on a PRD section (Purpose, Users, Scope, Non-goals) that is `TBD`: add one line to your reply (not to the spec), in the conversation language, for example `PRD does not state <section> (TBD), so I could not check whether <X> fits; fill it in with /_scopeit.` No question, no stop. No line when the PRD made no difference.

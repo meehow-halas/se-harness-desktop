@@ -1,10 +1,14 @@
 #!/bin/sh
-# set-status <task> <step> [--run <id>]
+# set-status <task> <step> [--run <id>] [--pre-existing <failing test>]...
 # The only way to move a task to "in progress", implemented, "in review" or done.
 # Refuses (BLOCKED:, nothing changed) an illegal transition, missing log
-# evidence, a changed project version, red tests (agents.testCommand) and a done
-# on a task close-task has not closed. Writes the status where it lives (spec
-# frontmatter, Jira, ADO) and a receipt in .seh/local/receipts/.
+# evidence, a changed project version, an unsettled gate (see gate) and a done
+# on a task close-task has not closed. Runs no command of a gate itself. Writes
+# the status where it lives (spec frontmatter, Jira, ADO) and a receipt in
+# .seh/local/receipts/.
+# --pre-existing (implemented, done): a red command gate becomes pre-existing
+# when its command is red in a temporary worktree of the base too and a named
+# test is in both outputs. The receipt keeps that until a green run of the gate.
 # Invoked as .seh/scripts/set-status after seh install.
 
 . "$(dirname "$0")/lib.sh"

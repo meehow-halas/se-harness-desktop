@@ -1,0 +1,52 @@
+#!/bin/sh
+# rules-mirror [--root <dir>]
+# Separate artifacts repo only: writes into every host rulesDir of the workspace
+# root one mirror-<project>-<path-slug><rulesExt> per rule file of each
+# registered project. The mirror points at the source; no rule text is copied.
+# Removes mirror-* files without a source and keeps the AGENTS.md rules section
+# current. Never writes in a project and does not commit.
+# Output: OK + "written: <path>" / "removed: <path>" lines, UNCHANGED, or
+# BLOCKED:. "warning:" lines name sources with unreadable frontmatter.
+
+. "$(dirname "$0")/lib.sh"
+
+root=
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    --root)
+      if [ $# -lt 2 ] || [ -z "$2" ]; then
+        blocked "missing value for --root" "pass rules-mirror --root <dir>"
+      fi
+      root=$2
+      shift 2
+      ;;
+    *)
+      blocked "unknown argument $1" "pass rules-mirror [--root <dir>]"
+      ;;
+  esac
+done
+
+if [ -z "$root" ]; then
+  root=$(project_root)
+fi
+
+if [ ! -d "$root" ]; then
+  blocked "$root is not a directory" "pass --root <workspace root>"
+fi
+root=$(CDPATH= cd -- "$root" && pwd -P)
+
+ws=$(CDPATH= cd -- "$root" && seh_find_workspace) || ws=$root
+if [ ! -f "$ws/seh.workspace.json" ]; then
+  printf 'UNCHANGED\n'
+  exit 0
+fi
+if [ "$ws" != "$root" ]; then
+  blocked "rules are mirrored for all projects" "run rules-mirror in the workspace root $ws"
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  blocked "node is required to mirror rules" "install node, then retry rules-mirror"
+fi
+
+exec node "$(dirname "$0")/rules-mirror.cjs" "$ws"

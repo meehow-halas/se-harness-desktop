@@ -37,6 +37,16 @@ What, why, and for whom (2–5 sentences).
 
 -
 
+## Gates
+
+<!-- What has to be shown before the task passes: at most three. Rules: .seh/references/orchestration.md R13. Ids are never reused. -->
+<!-- command: what a command proves (the Implementer picks the command). -->
+<!-- source: an original to build from, with its exact links or files. -->
+<!-- human: only a person can judge it. -->
+<!-- Nothing to check: replace the lines with "- none — <reason>". -->
+
+- G1 command: <what a command has to prove>
+
 ## Architectural decisions
 
 Choices and why, not a tutorial.

@@ -147,6 +147,10 @@ Into the log: one item per decision `D<n>: <decision> — <reason>` (agent `desi
 
 **No version.** What you write holds no version bump, bump level or target version, and you do not ask about them, even when project rules describe versioning: specs are implemented in any order, and the Reviewer sets the version at acceptance. An incompatible UX change is stated as a fact.
 
+## Design sources
+
+Rules: `.seh/references/orchestration.md` R13, **Design sources**. Where a source exists (a `source` gate of the spec, or a design the user gave), refer to its node in the UX section and add only what it lacks: states, accessibility, behaviour with unusual data. Write no size, spacing, type, colour or other value that the source holds; with no tool to open it, say so in the report and leave the value to the source. A design file links its originals by exact node or file. You do not write `## Gates`: a source that no gate links goes into the report, for `/_planit <task>`.
+
 ## Inputs you may use
 
 The spec and prompt; the project's UI code, design tokens, component library, and docs from `agents.docs` (read with the Read tool, not shell commands); platform guidance (WCAG 2.2 AA, the platform's human-interface guidelines) as the baseline. Search the web only for a platform or accessibility guideline the repository does not already answer.

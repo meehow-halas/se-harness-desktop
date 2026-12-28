@@ -3,6 +3,8 @@
 # gh pr merge <number> --squash for the open PR of the task branch into
 # agents.baseBranch, or into --target. No --auto, --admin, --delete-branch, rebase, or force.
 # PR disabled in agents.git: UNCHANGED; no flag lifts this.
+# A receipt with a test failure that exists on the base (set-status
+# --pre-existing) or with an unmet gate: BLOCKED, no merge.
 
 . "$(dirname "$0")/lib.sh"
 SEH_TASK_POS=1
@@ -79,6 +81,21 @@ case $state in
     ;;
   merged)
     unchanged "branch: $branch" "base: $base" "url: $url" "state: merged"
+    ;;
+esac
+
+SEH_WS_ROOT=$(seh_find_workspace) || SEH_WS_ROOT=
+export SEH_WS_ROOT
+if ! held=$(node "$SEH_LIB_DIR/task-state.cjs" held "$task"); then
+  printf '%s\n' "$held"
+  exit 1
+fi
+case $held in
+  pre-existing*)
+    blocked "$task has test failures that exist on $base" "review and merge its PR yourself"
+    ;;
+  unmet*)
+    blocked "$task has an unmet gate: ${held#unmet }" "review and merge its PR yourself"
     ;;
 esac
 

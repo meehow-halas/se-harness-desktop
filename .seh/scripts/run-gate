@@ -1,7 +1,9 @@
 #!/bin/sh
 # run-gate prompt|check --host <id>      (host hooks, JSON on stdin)
 # run-gate tasks <run> <key>... [--mode interactive|critical|autonomous]
-# run-gate stop <run> --blocked <text> --evidence <text>
+# run-gate stop <run> --blocked <text> --evidence <text> --kind other
+# run-gate stop <run> --blocked <text> --evidence <text> --kind tests
+#   (--attempt <text> x3, all different | --base-output <file>)
 # run-gate stop <run> --question <Q<n>> --kind <kind> --text <text>
 # run-gate stop <run> --handed-off <session>...
 # run-gate resume <run>

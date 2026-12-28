@@ -8,7 +8,7 @@ Parseable defaults: `harness.config.json` in this directory. External tracker sh
 
 `seh.generatedFrom` is set by setup to the contents of `.seh/VERSION`. `seh.generatedPrefix` is set by setup to the contents of `.seh/PREFIX` (the skill-name prefix; may be empty). `agents.baseBranch` has no value until setup asks (suggested default `dev`). **Empty string or `null` disables git** for the harness: no worktrees, branches, commits or PRs; tasks run sequentially; the git scripts print `UNCHANGED` + `git: disabled` (except `next-task`: `OK` + `git: disabled`). Setup leaves it empty when the project has no git repo or the user answers “no git”. Optional role `rules`; reviewer may use `checklist`. `jiraOffer` is `declined` when they decline the first offer (`null` until then). `agents.brainstorm.consult` is `any` | `significant` (default if unset) | `broad`. `agents.git` (booleans `worktree`, `commit`, `push`, `pr`) says which git operations seh runs; setup asks it in one question when a base branch is set. With a base branch and no `agents.git` all four are `true` (a later `/_setit` asks once); with git disabled it is ignored. Chain `pr` ⇒ `push` ⇒ `commit` ⇒ `worktree`: an operation is enabled only when it and every one before it are `true`; a disabled one answers `UNCHANGED` + `git: <op> disabled`, and `/_shipit` needs all four. Off means not automatic: on the user's explicit request, `--user-request "<the user's words>"` on `start-task`, `commit-task`, `push-task` or `open-pr` runs that one operation for that call, also when an earlier one is off; with `worktree` off, a requested `commit-task` on the base branch creates the task branch in that checkout, switches to it and commits; on another checked-out branch (not detached) it commits there, whatever its name, and `push-task` and `open-pr` use that branch (empty value: `BLOCKED:`; words from this session or a launch line carrying them verbatim; seh never adds the flag for its own steps). It does not override git disabled, does not widen who may merge, and does not satisfy the `/_shipit` requirement. `agents.reportChange` (boolean) is asked by setup (proposal `true` when project-root `CHANGELOG.md` exists, else `false`; a later run asks once when the key is missing). At run time a missing key means `true`. `false` means agents write no change entries (the project may still keep a changelog by hand). `record-change` then writes nothing and `commit-task` does not add `CHANGELOG.md` by itself (it still commits it when listed); the flow does not stop. `record-change` puts entries under `## [Unreleased]` → `### Changed` (created above the first `## ` heading when missing). Members themselves are not this template’s job.
 
-`agents.testCommand` is the project's test command, one string run by `sh` in the task worktree (the launch checkout when git or `worktree` is off) by `.seh/scripts/set-status` before `implemented` and `done`; exit 0 passes. The string comes from the committed `harness.config.json` of the launch checkout and is run by the shell, so review changes to it like code. `false`: the project has no tests. Missing or empty: `BLOCKED: no test command — run /_setit`. It is a shared project key: a local value is refused, because it would let one user weaken the gate. In a workspace it is per project.
+`agents.gates` holds what every task of the project has to meet, next to the gates its spec names. `agents.gates.always` (default `[]`) is the list of standing gates: `{ "kind", "text", "command", "when" }`. `kind` is `command` (the command exits 0), `source` (the text links a design source that was read, by URL or file path) or `human` (a person accepted it); `text` says what is checked; `command` is required for a `command` gate, one string run by `sh`; `when` is `ui` or `bug`, and absent means every task. They get the ids `P1`, `P2`, … by position. The command comes from the committed config and is run by the shell, so review changes to it like code. It is a team key: a local value is refused, because one user could weaken or change the team’s gates. `agents.gates.timeLimit` is the time limit of one gate command in seconds (missing: `180`, at most `2147483`); at the limit its process group is killed, while processes that left the group (containers, a build daemon) are not. It depends on the machine, so a local file may set it. A wrong shape of either key is `BLOCKED:` naming the key.
 
 `agents.lessons.enabled` (boolean) switches lesson recording by `/_learnthelesson`. A missing key means `true`. The first `/_setit` run does not ask about it and does not write it (leave the `lessons` block of this skeleton out of the live file); a later run changes it only when the user asks. It is read at run time: no regeneration. `false`: no proactive offers, recording is `BLOCKED: lessons are disabled — enable them in /_setit`, existing lessons stay loaded, listing and removal still work.
 
@@ -29,8 +29,9 @@ The user’s own settings: a partial config next to `harness.config.json`, ignor
 | `agents.brainstorm.model` | map host `id` → string |
 | `agents.commitTrailer` | string |
 | `agents.tracker.user` | string; applies only when `harness.config.json` has `agents.tracker` |
+| `agents.gates.timeLimit` | positive number of seconds |
 
-Merge: objects merge deeply, arrays and other values replace, nothing can be removed. A partial `agents.git` on a project without that block keeps the other operations on. Team keys (`product`, `agents.baseBranch`, `agents.statuses`, the rest of `agents.tracker`, `agents.docs`, `packsIgnored`, `agents.contentLanguage`, role `rules` / `checklist`, `seh.*`, …) stay in `harness.config.json`.
+Merge: objects merge deeply, arrays and other values replace, nothing can be removed. A partial `agents.git` on a project without that block keeps the other operations on. Team keys (`product`, `agents.baseBranch`, `agents.statuses`, the rest of `agents.tracker`, `agents.docs`, `agents.gates.always`, `packsIgnored`, `agents.contentLanguage`, role `rules` / `checklist`, `seh.*`, …) stay in `harness.config.json`.
 
 In a workspace the local file is the root `harness.config.local.json`, for every project; one in a project is `BLOCKED:`. With `artifacts` a project may also have `harness.config.project.local.json` in its artifacts dir (**Shared config**). In a single project a task worktree uses the file of the launch checkout.
 
@@ -55,16 +56,17 @@ Where a key of the two team files belongs. A key in the wrong file is `BLOCKED:`
 |-----|-------|
 | `seh.generatedFrom`, `seh.generatedPrefix`, `agents.harnesses`, `jiraOffer` | shared file only |
 | `agents.roles.<role>.model`, `agents.brainstorm.model` | shared file only; the root local file may override |
-| `product`, `packsIgnored`, `agents.baseBranch`, `agents.testCommand`, `agents.docs`, `agents.brainstorm.members` | project file only |
-| `agents.contentLanguage`, `agents.statuses`, `agents.git`, `agents.reportChange`, `agents.lessons.enabled`, `agents.commitTrailer`, `agents.brainstorm.consult` | shared default, the project may override |
+| `product`, `packsIgnored`, `agents.baseBranch`, `agents.docs`, `agents.brainstorm.members` | project file only |
+| `agents.contentLanguage`, `agents.statuses`, `agents.git`, `agents.reportChange`, `agents.lessons.enabled`, `agents.commitTrailer`, `agents.brainstorm.consult`, `agents.gates.timeLimit` | shared default, the project may override |
 | `agents.roles.<role>.rules`, `checklist` | both; added, shared entries first (a string counts as a list of one) |
+| `agents.gates.always` | both; added, shared entries first |
 | `agents.tracker` | shared default, the project may override (below) |
 
 The local files take the keys of **Local override**. `harness.config.project.local.json` takes the same except the two model maps, which hold for the whole workspace.
 
 A git operation that no file sets is on once any file has `agents.git`; `config where` names no file for it (exit 3).
 
-Merge: objects merge key by key; arrays and other values replace; a value that is not an object where a lower layer has an object is `BLOCKED:`. `agents.tracker` in the project file: another `kind` replaces the whole shared block, the same `kind` or none merges key by key (a shared block without `kind` but with `url` and `user` is `jira`). When any layer sets `agents.git`, the operations none sets are `true`.
+Merge: objects merge key by key; arrays and other values replace, except `agents.gates.always` and role `rules` / `checklist`, which are added; a value that is not an object where a lower layer has an object is `BLOCKED:`. `agents.tracker` in the project file: another `kind` replaces the whole shared block, the same `kind` or none merges key by key (a shared block without `kind` but with `url` and `user` is `jira`). When any layer sets `agents.git`, the operations none sets are `true`.
 
 Removing: only `"tracker": null` in a project file removes a value (that project has no tracker); in the shared file it is the same as no key. Elsewhere `null` is an ordinary value. `"tracker": {}` keeps the shared tracker and records that the project was asked.
 
@@ -98,7 +100,9 @@ Removing: only `"tracker": null` in a project file removes a value (that project
       "critic": { "model": { "claude-code": "sonnet", "cursor": "cursor-grok-4.6-medium", "opencode": "anthropic/claude-sonnet-5-5", "codex": "gpt-6.1-sol" } }
     },
     "brainstorm": { "consult": "significant" },
-    "testCommand": "",
+    "gates": {
+      "always": []
+    },
     "reportChange": true,
     "lessons": { "enabled": true },
     "git": { "worktree": true, "commit": true, "push": true, "pr": true }

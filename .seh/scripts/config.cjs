@@ -27,6 +27,7 @@ const LAYER_FILES = { shared: BASE, project: PROJECT, local: LOCAL, projectLocal
 const REGISTRY = "seh.workspace.json";
 const ROLES = ["architect", "designer", "critic", "implementer", "consultant", "reviewer"];
 const GIT_OPS = ["worktree", "commit", "push", "pr"];
+const GATE_KINDS = ["command", "source", "human"];
 
 class Invalid extends Error {
   constructor(message, hint) {
@@ -52,6 +53,12 @@ const consult = {
   expect: "any, significant or broad",
   ok: (v) => ["any", "significant", "broad"].includes(v),
 };
+// The longest delay a timer of node takes, in seconds: a longer one fires at once.
+const MAX_SECONDS = 2147483;
+const seconds = {
+  expect: `a positive number up to ${MAX_SECONDS}`,
+  ok: (v) => typeof v === "number" && v > 0 && v <= MAX_SECONDS,
+};
 
 // Everything a local file may set. All other keys belong to the team.
 const ALLOWED = {
@@ -62,6 +69,7 @@ const ALLOWED = {
     brainstorm: { consult, model: models },
     commitTrailer: text,
     tracker: { user: text },
+    gates: { timeLimit: seconds },
   },
 };
 
@@ -88,7 +96,6 @@ const PLACES = {
   product: "project",
   packsIgnored: "project",
   "agents.baseBranch": "project",
-  "agents.testCommand": "project",
   "agents.docs": "project",
   "agents.brainstorm.members": "project",
   "agents.contentLanguage": "both",
@@ -101,6 +108,7 @@ const PLACES = {
   "agents.roles.*.rules": "both",
   "agents.roles.*.checklist": "both",
   "agents.tracker": "both",
+  "agents.gates": "both",
 };
 
 const exact = (segments) => PLACES[segments.map((s, i) => (i === 2 && segments[1] === "roles" ? "*" : s)).join(".")];
@@ -131,6 +139,33 @@ function validate(value, rule, key, file, layer, teamFile) {
     }
     validate(child, rule[name], at, file, layer, teamFile);
   }
+}
+
+// BLOCKED for a malformed agents.gates of a team file. A missing or null key is
+// unset; keys seh does not know pass.
+function validateGates(data, layer, file) {
+  const fail = (key, what) => {
+    throw fault(layer, key, `${file}: ${key} ${what}`);
+  };
+  const unset = (v) => v === undefined || v === null;
+  const filled = (v) => typeof v === "string" && v.trim() !== "";
+  const gates = lookup(data, "agents.gates");
+  if (unset(gates)) return;
+  if (!isObject(gates)) fail("agents.gates", "must be an object");
+  const { timeLimit, always } = gates;
+  if (!unset(timeLimit) && !seconds.ok(timeLimit)) fail("agents.gates.timeLimit", `must be ${seconds.expect}`);
+  if (unset(always)) return;
+  if (!Array.isArray(always)) fail("agents.gates.always", "must be a list");
+  always.forEach((gate, i) => {
+    const at = `agents.gates.always[${i}]`;
+    if (!isObject(gate)) fail(at, "must be an object");
+    if (!GATE_KINDS.includes(gate.kind)) fail(`${at}.kind`, "must be command, source or human");
+    if (!filled(gate.text)) fail(`${at}.text`, "must be a non-empty string");
+    if (gate.kind === "command" && !filled(gate.command)) fail(`${at}.command`, "must be a non-empty string");
+    // gate.cjs owns what counts as a link.
+    if (gate.kind === "source" && !require("./gate.cjs").links(gate.text).length) fail(`${at}.text`, "must link a source");
+    if (![undefined, "ui", "bug"].includes(gate.when)) fail(`${at}.when`, "must be ui or bug");
+  });
 }
 
 // BLOCKED for a key of a team file that belongs in the other one.
@@ -319,6 +354,13 @@ function ontoShared(config, data) {
       delete base[name];
     }
   }
+  // Standing gates add up, shared first: a project cannot switch one off.
+  const shared = lookup(config, "agents.gates.always");
+  const own = lookup(over, "agents.gates.always");
+  if (Array.isArray(shared) && own !== undefined) {
+    over.agents.gates.always = shared.concat(own || []);
+    delete config.agents.gates.always;
+  }
   return over;
 }
 
@@ -333,6 +375,7 @@ function compose(data, files = {}) {
   }
   validatePlaces(data.shared, "shared", fileOf("shared"), `${PROJECT} of each project`);
   validatePlaces(data.project, "project", fileOf("project"), fileOf("shared"));
+  for (const name of ["shared", "project"]) validateGates(data[name], name, fileOf(name));
   const teamFile = (key) => (placeOf(key) === "project" ? fileOf("project") : fileOf("shared"));
   const localRules = { local: ALLOWED, projectLocal: ALLOWED_PROJECT };
   for (const [name, rule] of Object.entries(localRules)) {
@@ -412,6 +455,7 @@ function load(root) {
   const base = path.join(homeOf(root, project), BASE);
   if (!fs.existsSync(base)) throw new Invalid(`${BASE} is missing`, "run /_setit in this project");
   const team = readJson(base);
+  validateGates(team, "shared", base);
   const layers = localLayers(root, project).map((layer) => ({ file: layer.file, data: applicable(layer.data, team) }));
   let config = team;
   // Without agents.git every operation is on: a partial local block keeps that.

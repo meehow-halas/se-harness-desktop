@@ -155,10 +155,38 @@ A typed `/_runit`, `/_doit` or `/_checkit` may add a **run id** to your context 
 - As soon as the task keys are known: `.seh/scripts/run-gate tasks <run> <key>... --mode <mode>`.
 - Every `set-status` of the run takes `--run <run>`; every Implementer and Reviewer launch takes `Run: <run>`. A status changed without it does not complete the run.
 - Before a turn ends short of that status, register why, then print the usual `BLOCKED:` line or question:
-  - a stop (`BLOCKED:`, a failed guard, a usage error, a task that needs nothing): `run-gate stop <run> --blocked "<what stopped>" --evidence "<the failing line>"`;
+  - a stop (`BLOCKED:`, a failed guard, a usage error, a task that needs nothing): `run-gate stop <run> --blocked "<what stopped>" --evidence "<the failing line>" --kind <tests|other>`. `tests` (a red check after the attempts) also needs `--attempt "<what you tried>"` three times, each different, or `--base-output <file>` with the output of the check on the base. Everything else, also a red check with no proof on the base possible, is `other`;
   - a question the mode allows (`autonomous`: none): `run-gate stop <run> --question Q<n> --kind <requirement|design|technical|consent> --text "<question>"`. A question about a version, its level or a release number is kind `version`, which is always refused: the Reviewer sets the version after acceptance, so go on;
   - keys that run in other sessions: `run-gate stop <run> --handed-off <session>...`.
 - When an answer arrives for a paused run: `run-gate resume <run>`.
+
+## R13 Gates
+
+A gate is one thing that has to be shown before a task passes. The spec names the gates of a task in `## Gates` (`command`, `source` or `human`; template `.seh/references/spec.feature.md`); the project's standing gates are `agents.gates.always` (ids `P1`, `P2`, …). This section is for skills and for every agent that reads or settles gates; an agent file adds only what its role does with them.
+
+**Script.** Never edit the receipt by hand.
+
+```text
+.seh/scripts/gate list <task>                     each gate and its state
+.seh/scripts/gate run <task> <G> --command "<cmd>"   (a standing gate: no --command)
+.seh/scripts/gate read <task> <G> --source <link or path> --took "<values>"
+.seh/scripts/gate accept|waive <task> <G> --words "<verbatim>"
+.seh/scripts/gate unmet <task> <G> --reason "<text>"
+```
+
+States: `open`, `met`, `stale`, `red`, `timed-out`, `pre-existing`, `waived`, `unmet`. `stale`: the gate line or, for a `command` gate, the code changed after the result. A `command` gate is run once per state of the code, under a time limit (`agents.gates.timeLimit`, seconds, default 180), one at a time on a machine.
+
+**Whose words.** `--words` of `accept` and `waive` are only the user's own words, copied verbatim: from this session, or from a launch line `User acceptance: <words>` (X2). Never paraphrase or infer them. Words about a gate settle that gate only: they are not acceptance of the task. Only a person gives a gate up; an `environment` open item does not close one.
+
+**Unmet gate** (it cannot be checked and nobody waived it). `interactive`, `critical`: one `Q<n>`: help to meet it, waive it, or go on with it unmet. `autonomous`: no question; `gate unmet`, and the run goes on. A `red` gate is not unmet: it is fixed or proven on the base. A task with an `unmet` gate is never auto-merged: the PR names it and a person reviews it. With no PR to end on (git off, or `worktree`, `commit`, `push` or `pr` off) it is not `done`: it stays `in review` until a person meets or waives the gate.
+
+**No whole suites.** No agent runs the whole test suite of a project in a task, also not to hunt an unstable test: CI does that, or an explicit request of the user. A standing gate runs as the project configured it.
+
+**Design sources.** A design the user gives (a link, an image, a design file) is the original; the spec is not a copy of it. A `source` gate links the exact nodes or files. The source wins over the text of the spec, unless the log holds a decision of the user. Nobody writes from memory a value the source holds, and an agent with no tool to open the source says so and leaves the value to it. To check a design nobody starts the app, takes screenshots or compares pictures, unless the spec asks for it; that it was not done is neither an open item nor a ⚠️.
+
+**Every mode alike.** Limits and rules do not depend on the mode; it only decides who is asked about an unmet gate. `autonomous` does not mean that the user has time to wait.
+
+**Reports.** The report of `/_doit`, `/_runit` and `/_shipit` lists each gate of each task with its id, kind and state, and names what is left for an `open`, `red` or `unmet` one.
 
 ## X1 Offer the next step
 

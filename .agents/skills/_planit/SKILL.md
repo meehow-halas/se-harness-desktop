@@ -90,7 +90,7 @@ Run only when the Designer ran in this session and finished without `BLOCKED:` o
 
 With `artifacts` (orchestration R10 **Saving seh files**): first, after the Architect, Designer and Critic are done, run `.seh/scripts/commit-artifacts --project <name> <task> -- <paths>` once per task written or changed. A parent that started child sessions does not; each child does. This is not one of the git scripts this skill avoids.
 
-Report the task's name and key (basename), title, type, where the task description and the other files were written, whether a design file was used (its path), whether the Designer ran (and its number of design decisions `D<n>` and design checks `UX:`), the critic's verdict and any `must` item left open, and that the task is still marked as to do (the configured `todo` string).
+Report the task's name and key (basename), title, type, where the task description and the other files were written, what the task has to pass before it counts as finished (each gate, in everyday words, X5), whether a design file was used (its path), whether the Designer ran (and its number of design decisions `D<n>` and design checks `UX:`), the critic's verdict and any `must` item left open, and that the task is still marked as to do (the configured `todo` string).
 
 For a change to a task in `implemented` or `in review`, report instead that the status did not change, and offer `$_doit <task>` (builds only the change) or `$_runit <task>` (builds it and reviews). Read the log (R6): the newest `spec change:` row names what changed.
 

@@ -133,7 +133,7 @@ When woken (sehd: by a `[sehd] <name> (<id>) is idle…` message), read `list_se
 1. A session that ended: run `.seh/scripts/pr-state <KEY>` (with a target add `--target <branch>`).
    - Finished (*Resolve*) → the key is finished: add it to `--done`. Record `merged_at:` and `merge_commit:`.
    - Not finished and the session waits on the user (open `Q<n>`, or interactive acceptance) → still running: keep it in `--keys` and `--running`; its dependents stay `waiting`. The user answers in that session; do not relay it.
-   - Anything else (no PR, open PR, a final `BLOCKED:`) → the key did **not** finish. Remove it from `--keys` (and from `--running` unless its session is still alive) on the next planner call, so its dependents report `blocked`. Also drop that key's own `--depends KEY:DEP` entries (the planner refuses a `--depends` entry whose key is not in `--keys`); entries that name it as the dependency stay. Keep its `BLOCKED:` line and the session link for the report.
+   - Anything else (no PR, open PR, a final `BLOCKED:`; also the PR left open because of a failure proven on the base or an `unmet` gate) → the key did **not** finish. Remove it from `--keys` (and from `--running` unless its session is still alive) on the next planner call, so its dependents report `blocked`. Also drop that key's own `--depends KEY:DEP` entries (the planner refuses a `--depends` entry whose key is not in `--keys`); entries that name it as the dependency stay. Keep its `BLOCKED:` line and the session link for the report.
 2. A session still running → `--running`.
 3. Call `fanout-plan` again with the updated lists and start the next `ready` keys.
 
@@ -173,11 +173,11 @@ Written by the parent when the fan-out ends: `ready` is empty and no session is 
 Sections, in this order:
 
 1. **Header**: run start / end, total duration, mode, host, `agents.baseBranch`, base commit before (`git rev-parse origin/<base>` at start) and after (at end), with a target also the target, its commit before and after (`commit:` of `start-target <branch> --check` at start and at end), and the final pull request URL when one was asked for, key selection (named keys or "all `todo`"), `--max`.
-2. **Summary counts**: merged / blocked / not started (dependency blocked) / skipped (already merged before the run).
-3. **Per-task table**: key, title (from spec), wave number, session link, start, end, duration, status, PR URL, merge commit, merged at, result (`merged` / `BLOCKED: …` / `Q<n>` / not started).
+2. **Summary counts**: merged / blocked / open PR (failure on the base or unmet gate) / not started (dependency blocked) / skipped (already merged before the run).
+3. **Per-task table**: key, title (from spec), wave number, session link, start, end, duration, status, PR URL, merge commit, merged at, result (`merged` / `BLOCKED: …` / `Q<n>` / open PR (failure on the base or unmet gate) / not started), gates (each id, kind and state; `.seh/references/orchestration.md` R13, **Reports**: from `gates` in the task’s receipt `.seh/local/receipts/<KEY>.json`, in a workspace `.seh/local/receipts/<project>/<KEY>.json`; a `source` record `read` on a `done` task is `met`; `n/a` without a receipt).
 4. **Done**: per merged task, what was delivered (one or two lines from the spec goal / the change record line the child added).
 5. **Agent runs**: one line per task, counts only, read from the task log, plus the log path (do not copy log rows; `Implementer phases N` is the number of phases in the newest `phases:` entry, `C items N` the number of distinct ids `C<phase>.<n>` in the verdict items, a `C<id>:` line is not counted twice): `Implementer phases N · Consultant passes N (C items N, debt accepted N) · Reviewer rounds N (❌ N, ⚠️ N)`. A task log read from the tracker (`log` ON, via `get`): Consultant `n/a` (not logged on the work item); the other counts come from the entries’ `<agent> · <entry kind>` headers and notes. Brainstorm personae are not reported (they do not run inside `/_shipit`).
-6. **Not done and why**: per task not merged, the exact `BLOCKED:` line or open `Q<n>` and the session where it is; tasks never started and which dependency stopped them.
+6. **Not done and why**: per task not merged, the exact `BLOCKED:` line or open `Q<n>` and the session where it is; for a PR left open because of a failure proven on the base, the failing tests (`proof.names` of the gate in `gates` of that receipt; a check with no gate: the `open:` item of the task log) and that a person has to review and merge the PR; for one left open or `in review` over an `unmet` gate, the gate, its reason and what a person does (meet it or waive it); tasks never started and which dependency stopped them.
 7. **Decisions taken by agents** (`autonomous` / `critical`): the `Q<n>` decisions recorded in each task log, as facts, so the user can review them.
 8. **Open warnings**: ⚠️ items the Reviewer left (not blocking, not fixed).
 9. **Dependency graph and actual order**: edges from `depends` and the waves as they ran.
@@ -192,7 +192,9 @@ A short table plus the report path; the file holds the detail:
 
 | Key | Session | State |
 |-----|---------|-------|
-| `<KEY>` | `[title](#local_<id>)` | `merged` / `BLOCKED: …` / `Q<n>` / waiting / not started |
+| `<KEY>` | `[title](#local_<id>)` | `merged` / `BLOCKED: …` / `Q<n>` / open PR (failure on the base or unmet gate) / waiting / not started |
+
+Under the table: each gate of each task with its state (R13, **Reports**).
 
 Then: `Run report: docs/run-reports/<file>`. In `autonomous` mode the report asks nothing: no follow-up question, no choice buttons.
 

@@ -167,17 +167,18 @@ Do not start a fourth Reviewer round.
 
 ### 5. Finish
 
-- `interactive`: stop on agent questions (already handled). After a clean review, Reviewer waits for explicit acceptance, then the enabled git operations (commit, push, PR, return to base). Do not merge unless *Auto-merge* applies.
+- `interactive`: stop on agent questions (already handled). After a clean review, Reviewer waits for explicit acceptance (its question lists the open `human` gates; the user's answer goes on verbatim, X2), then the enabled git operations (commit, push, PR, return to base). Do not merge unless *Auto-merge* applies.
 - `critical` / `autonomous`: a clean Reviewer run is acceptance. Report the PR URL (with a git operation disabled: what the Reviewer says is left to the user; and the merge result when *Auto-merge* applies). Do not merge otherwise.
 - `autonomous`: the final report asks nothing. List the agents' recorded decisions (`Q<n>`) as done facts; no follow-up question, no choice buttons, no "should I change X?". The user changes a decision with a new request.
 
 The final report, in every mode and also at a stop, has:
 
-- **Open items**: each open item from the Implementer's last **Close-out**, with its category (`decision Q<n>`, `environment`, `deferred`, `pre-existing`) and evidence, and the Reviewer's verdict on it: ❌ with its evidence when a close-out ❌ names it, otherwise accepted. None → say "none".
+- **Gates**: each gate with its id, kind and state, as the Reviewer reported them, else from `.seh/scripts/gate list <task>` (`.seh/references/orchestration.md` R13, **Reports**). With an `unmet` gate, say that the PR names it and a person reviews and merges it, or that the task stays `in review` when there is no PR.
+- **Open items**: each open item from the Implementer's last **Close-out**, with its category (`decision Q<n>`, `environment`, `deferred`, `pre-existing`) and evidence, and the Reviewer's verdict on it: ❌ with its evidence when a close-out ❌ names it, otherwise accepted. None → say "none". A failure proven on the base is listed here with its failing tests; say that the PR names it and a person merges it, also with `Auto-merge: yes`.
 - **Handed off**: work left to another role on purpose (the change record to the Reviewer). Not an open item.
 - The Implementer's `/_learnthelesson` offer for a new verification method, when it made one (an offer, not a question in `autonomous`).
 
-The Reviewer runs the enabled git operations and sets `done`; the final report names what a disabled one left (uncommitted worktree path and branch, local commit, or pushed branch without PR). Without `Auto-merge: yes` the user merges it on GitHub. With it, the Reviewer merges through `merge-pr`; report `merged` (URL), or the final `BLOCKED:` line from `merge-pr`. This skill is finished.
+The Reviewer runs the enabled git operations and sets `done`; the final report names what a disabled one left (uncommitted worktree path and branch, local commit, or pushed branch without PR). Without `Auto-merge: yes` the user merges it on GitHub. With it, the Reviewer merges through `merge-pr`; report `merged` (URL), the final `BLOCKED:` line from `merge-pr`, or, with a failure proven on the base or an `unmet` gate, the open PR (URL) and that reason. This skill is finished.
 
 ## Auto-merge
 

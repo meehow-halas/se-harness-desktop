@@ -108,10 +108,6 @@ Change any role models for <host label>? Reply skip or no to keep the table as s
 
 First run and later run use the same questions.
 
-### Test command question
-
-`agents.testCommand`: the command `.seh/scripts/set-status` runs before a task becomes `implemented` or `done`; a red result refuses the change. Propose one detected from this project's files (for example the `test` script of `package.json` → `npm test`, `dotnet test`, `pytest`, `cargo test`, `mvn test`, `./gradlew test`, `go test ./...`, a `Makefile` `test` target) and name the file it comes from; detect nothing → say so and propose nothing. One question: accept it, type another command, or say the project has no tests. Say that the string is run by the shell and is committed with the config, shared by everyone. No tests → `false`. Never write a proposal without an answer, and never write an empty string: until a command or `false` is set, `set-status` answers `BLOCKED: no test command`. A documentation-only project may use its docs build or link check. Do not ask project or local: it has no local override.
-
 ### Changelog question
 
 `agents.reportChange` (boolean): whether agents write change entries to project-root `CHANGELOG.md`. One yes / no question. State the proposal and why: **yes** when project-root `CHANGELOG.md` exists, **no** when it does not. Check that file in this project; do not take it from another directory. The user answers; never write the proposal without an answer. Yes → `true`. No → `false`: agents write no change entries (the project may still keep a changelog by hand).
@@ -193,13 +189,11 @@ Do not write `harness.config.json` or generate live files until these are confir
 
 **Changelog.** Ask the **Changelog question** once.
 
-**Test command.** Ask the **Test command question** once.
-
 **Project rule (optional).** One question, after models, content language, base branch, git operations, and changelog. Say what it is: a standing instruction for the agents on this project, beyond the generated framework packs — for example “never edit the legacy billing module”, “PRs always target `develop`”, “tests only through pytest”. Store it on the roles (`rules`; reviewer `checklist` when it is a review constraint). **Skip is the default:** empty is fine. Do not ask for a list or a second rule. If the user already stated such a rule earlier in this conversation, record it and do not ask again.
 
 **Packs.** After detection (below), state which packs you will generate. Honour `packsIgnored` if the user names packs to skip.
 
-Start the live config from `.seh/references/harness.config.json`. Fill answers, including `agents.testCommand`, `agents.reportChange` and, when asked, `agents.git`. When `agents.baseBranch` is empty, remove `agents.git` from the live config: it was not asked, and a later connect asks it. Remove the `agents.lessons` block from the live config and do not ask about lessons: a missing key means enabled, and only a later run changes it, when the user asks. Leave `agents.statuses` at the skeleton defaults unless the user confirmed other strings. Leave `jiraOffer` `null` until the tracker offer. Omit `agents.tracker`. Set `seh.generatedFrom` to the trimmed contents of `.seh/VERSION`. Do not put credentials in config.
+Start the live config from `.seh/references/harness.config.json`. Fill answers, including `agents.reportChange` and, when asked, `agents.git`. When `agents.baseBranch` is empty, remove `agents.git` from the live config: it was not asked, and a later connect asks it. Remove the `agents.lessons` block from the live config and do not ask about lessons: a missing key means enabled, and only a later run changes it, when the user asks. Leave `agents.statuses` at the skeleton defaults unless the user confirmed other strings. Leave `jiraOffer` `null` until the tracker offer. Omit `agents.tracker`. Leave `agents.gates.always` empty and ask nothing about gates. Set `seh.generatedFrom` to the trimmed contents of `.seh/VERSION`. Do not put credentials in config.
 
 ### 4. Generate from `.seh/`
 
@@ -213,7 +207,7 @@ The seh source is `.seh/references/AGENTS.md`.
 
 Treat a symlink as the target’s body, read once. If `CLAUDE.md` already links to `AGENTS.md` (or the reverse), that is one existing document, not two. If a named path exists but the symlink is broken, treat that path as missing and use the other file if it exists.
 
-Build the **proposed** `AGENTS.md` in this order; **do not write yet**. When a host row has `rulesIndex` `agents-md` and its `rulesDir` holds `seh-*` or `lesson-*` rule files, append the seh-managed rules section from **Rule packs** to the proposed body:
+Build the **proposed** `AGENTS.md` in this order; **do not write yet**. When a host row has `rulesIndex` `agents-md` and its `rulesDir` holds `seh-*`, `lesson-*` or `mirror-*` rule files, append the seh-managed rules section from **Rule packs** to the proposed body:
 
 | What exists at project root | Merge input (then always merge with the seh template) |
 |-----------------------------|--------------------------------------------------------|
@@ -282,11 +276,12 @@ If any of these is missing, regenerate live agents, work skills, host commands, 
 
 **Tracker write migration (once, on a later run).** If `agents.tracker` exists and has no `write` key, the config predates 2.0. `readOnly: true` → all five actions (`create`, `spec`, `prompt`, `log`, `status`) `false`. `readOnly: false` or no `readOnly` → all five `true`. Write `agents.tracker.write`, delete `readOnly`, and show the user the resulting table. Do not ask which actions to enable here. An action turned on this way that still lacks a mapping asks for it as in **Tracker** → **Mappings**. A config that has a `write` key is already migrated: do not run this again; delete a leftover `readOnly` and keep `write`.
 
+**Test command migration (once, on a later run).** A config with the key `agents.testCommand` predates task gates: each task now names its own checks, and scripts ignore the key. Remove it. `false`, empty or `null`: remove it without a question; when the key is missing, do nothing. A command: show it and ask one question: remove it (recommended), or keep it as a standing gate. Say that a standing gate runs in every task and is stopped at the time limit (`agents.gates.timeLimit`, default 180 s). Keep it → append `{ "kind": "command", "text": "<what the command checks>", "command": "<the old string>" }` to `agents.gates.always` of the same file, then remove the key. Write nothing before the answer. A single project: `harness.config.json`. A workspace: once per project, naming it, in that project's `harness.config.json`. A separate seh repo: once per project, in its `harness.config.project.json` (an **Old full config**: see there).
+
 **Unanswered tracker actions (later run).** `agents.tracker.write` is `null`: an earlier **Add** stopped before the actions question. Do not migrate and do not fill it in. Finish the **Add**: **Token step** if `meta` is not `OK` yet, then the **Tracker actions question** and **Mappings**.
 
 **Missing keys (once each, on a later run).**
 
-- `agents.testCommand` missing (or empty) → ask the **Test command question** and write the answer. Until answered `set-status` refuses `implemented` and `done`.
 - `agents.reportChange` missing → ask the **Changelog question** and write the answer. Until answered it counts as `true`.
 - `agents.baseBranch` set, git connected (see **`agents.baseBranch`** under **First run**), and `agents.git` missing → ask the **Git operations question** and write the answer. Until answered all four count as `true`.
 - `agents.lessons.enabled` missing → do not ask and do not write it. It means `true`.
@@ -298,7 +293,8 @@ Then **one change at a time**. Show current and new value, wait for confirmation
 | Role `model` cell `(role, host)` | Ask project or local (**Local overrides**). Rewrite that live agent’s **frontmatter** `model:` only, with the effective value, in **that** host’s `agentsDir`. If the user names a role without a host, ask which host. Do not regenerate the body. Do not rewrite other hosts. |
 | `packsIgnored` or detected frameworks | Regenerate rule packs. |
 | `agents.baseBranch` | `harness.config.json` only. **Connect** (empty → branch): only when git is detected (repo + `origin`); otherwise refuse and say what is missing. **Disconnect** (branch → empty): always allowed, including when git is no longer detected; confirm that worktrees, commits and PRs stop and runs become sequential. If the value is set but git is no longer detected, say so and offer to disconnect. After a connect, if `agents.git` is missing, ask the **Git operations question** next. Disconnect keeps `agents.git`; it is ignored while git is disabled. When the value is empty and git is detected, offer to connect only if the user names git or the base branch; do not nag on other runs. Existing task branches and worktrees are left alone either way. |
-| `agents.testCommand` | **Test command question**, showing the current value. `harness.config.json` only (no local override). |
+| `agents.gates.always` | Show the current list. Add, change or remove one standing gate: `kind` (`command`, `source`, `human`), `text` (of a `source` gate it must link the source: a URL or a file path), the `command` of a `command` gate, `when` (`ui`, `bug`, or absent for every task); shape in `.seh/references/harness.config.md`. Say that a standing gate runs in every task it applies to and a command is stopped at the time limit. Team key, no local override. Config only. |
+| `agents.gates.timeLimit` | Positive number of seconds; missing = 180. Ask project or local. Config only. |
 | `agents.reportChange` | **Changelog question**, showing the current value. Config only. |
 | `agents.git` | Only when git is connected and `agents.baseBranch` is set: **Git operations question**, showing the current effective set. Ask project or local. Config only. |
 | Tracker write actions (`agents.tracker.write`) | See **Tracker** → **Change**. Config only. |
@@ -552,17 +548,17 @@ When the host `id` is `opencode`, after writing that host’s `seh-*` rule files
 **`rulesIndex` `agents-md`** (today Codex reads only `AGENTS.md`, so a rules directory alone is never loaded). After writing that host’s `seh-*` rule files and running **Lesson rules**, keep one seh-managed section in project-root `AGENTS.md`. Build the new text with
 
 ```text
-node .seh/references/codex-adapters.cjs rules-section AGENTS.md <rulesDir> <the seh-* rule files just written>
+node .seh/references/codex-adapters.cjs rules-section AGENTS.md <rulesDir> <every seh-* rule file now in rulesDir>
 ```
 
-(stdout is the full new `AGENTS.md`; the helper also lists the `lesson-*` files in `<rulesDir>`, and with no rule files of either kind it removes the section). Text outside the `<!-- seh:rules:start -->` … `<!-- seh:rules:end -->` markers is never changed; rerun with the same rules changes nothing. Pointers are advisory (Codex does not scope by `paths`). **Show the managed section to the user and wait for acceptance before writing**, the same way as the rest of `AGENTS.md`:
+(stdout is the full new `AGENTS.md`; pass every `seh-*` file that is there, also on a run that wrote none, or its entry is lost. The helper itself adds the `lesson-*` and `mirror-*` files of `<rulesDir>`, and with no rule file of any of these kinds it removes the section). Text outside the `<!-- seh:rules:start -->` … `<!-- seh:rules:end -->` markers is never changed; rerun with the same rules changes nothing. Pointers are advisory (Codex does not scope by `paths`). **Show the managed section to the user and wait for acceptance before writing**, the same way as the rest of `AGENTS.md`:
 
 - First run: add it to the proposed `AGENTS.md` of step 5 (rule files are generated before that step), so the user accepts it with the rest.
 - Later run: only when the helper’s output differs from the current file, show just the section and write it after acceptance. This is the one exception to “Do not remake or re-merge `AGENTS.md`”. An `AGENTS.md` that does not exist yet is created from the section alone only after the same acceptance. If the helper reports an unbalanced marker, stop with `BLOCKED: unbalanced seh:rules marker in AGENTS.md — fix the file, then /_setit again`.
 
 Codex caps combined `AGENTS.md` size (32 KiB by default); mention it only if the file is near that.
 
-On regenerate: in **each** `rulesDir`, delete existing `seh-*` files this skill wrote, then write the current filtered set. Do not delete rule files that are not `seh-` prefixed. Leave the OpenCode `instructions` glob in place. Never delete or edit `lesson-*` files here. When a regenerate leaves a `rulesIndex` host with no `seh-*` and no `lesson-*` files, remove its managed section (same acceptance step).
+On regenerate: in **each** `rulesDir`, delete existing `seh-*` files this skill wrote, then write the current filtered set. Do not delete rule files that are not `seh-` prefixed. Leave the OpenCode `instructions` glob in place. Never delete or edit `lesson-*` files here. When a regenerate leaves a `rulesIndex` host with no `seh-*`, `lesson-*` or `mirror-*` files, remove its managed section (same acceptance step).
 
 ### Lesson rules
 
@@ -657,7 +653,7 @@ First run `node .seh/scripts/workspace.cjs projects .`. On failure: say what it 
 3. If **any** project's `seh.generatedFrom` ≠ the root `.seh/VERSION`, or its `seh.generatedPrefix` ≠ `.seh/PREFIX`: **Root generation** and update **every** project's config. For a version change give the rename message of **Later run** and mention that no `AGENTS.md` was rewritten. With a separate seh repo the user commits the diff in the seh repo: do not speak of a PR.
 4. **Local agents out of date**, as in **Later run**: `.seh/local/agents-version` in the root is missing or differs from `.seh/VERSION`, and step 3 regenerated nothing. Regenerate only the live agents in the root and write the marker.
 5. **Missing generated files (repair)**: check the root host trees, also the pointer rule of every project on every `projectPointer` row.
-6. Status migration, tracker write migration, unanswered tracker actions and missing keys: per project, naming it.
+6. Status migration, test command migration, tracker write migration, unanswered tracker actions and missing keys: per project, naming it.
 7. **Interrupted setup.** Setup may have stopped after the configs and before the agents files. Complete only what is missing, with the same acceptance before each write:
    - the root `AGENTS.md` is missing or has no `## Workspace` section: **Root `AGENTS.md` / `CLAUDE.md`** of **First run**;
    - a project's `AGENTS.md` is missing or has no `## seh workspace project` section: the **Then per project** steps of **First run** for that project. Skip the tracker offer when `agents.tracker` exists or `jiraOffer` is `declined`, and the PRD step when it has a PRD.
@@ -665,7 +661,7 @@ First run `node .seh/scripts/workspace.cjs projects .`. On failure: say what it 
 
 **Local overrides** in a workspace: `harness.config.local.json` is in the **root** (`.gitignore` line in the root); never create one in a project. “Local” writes there and applies to every project. With files in the projects it is the only local file, and for `agents.roles.<role>.model` and `agents.brainstorm.model` “project” means written into every project’s config. Whether projects agree on a shared model is judged on the merged values (`.seh/scripts/config --project <name>`), so a model set in the root file is no disagreement for that host. Generation reads models with `.seh/scripts/config --project <name>` from any project.
 
-Then **one change at a time**, as in **Later run**. With files in the projects: `agents.testCommand` is per project: ask it for each project (detected from that project) and write it to that project's config. A parameter change first asks which project (skip the question when the user named it). Shared values are not per project: role models and `agents.brainstorm.model` are written to every config. A tracker change runs `meta` with `--project <name>`. A change of `packsIgnored` or of a project's frameworks reruns **Root generation** for rules.
+Then **one change at a time**, as in **Later run**. With files in the projects: a parameter change first asks which project (skip the question when the user named it). Shared values are not per project: role models and `agents.brainstorm.model` are written to every config. A tracker change runs `meta` with `--project <name>`. A change of `packsIgnored` or of a project's frameworks reruns **Root generation** for rules.
 
 - **Add a project**: when the user asks. If the root holds git repositories that the registry does not list, name them in one line; do not nag. Check the entry (**Detection** step 4), write the registry, then step 1 above, and update the project table in the root `AGENTS.md`.
 - **Remove a project**: confirm, drop it from `seh.workspace.json`, run **Root generation** (its rules, pointer rules and lessons go away) and update the project table. Leave every file in its repository. The last project cannot be removed; to end the workspace use `seh uninstall` (only `/_moveit`, returning it to the project, removes it).
@@ -678,7 +674,7 @@ Only when the registry has the `artifacts` key, or the user has just chosen this
 - **Project directory**: the project's own git repository, the directory the registry names. **Read only for setup**: create, change, link and delete nothing there, `.gitignore`, `.ignore`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md` and docs generator config included.
 - **Artifacts dir**: `<artifacts.dir>/<name>/` in the root, by default `projects/<name>/`.
 
-Wherever this skill names a path of the project (`harness.credentials.local.json`, `docs/…`, the PRD, `CHANGELOG.md`, `AGENTS.md`), it is a path in the artifacts dir. What setup detects from code (git and `origin`, base branch, test command, frameworks, docs directory) it reads in the project directory.
+Wherever this skill names a path of the project (`harness.credentials.local.json`, `docs/…`, the PRD, `CHANGELOG.md`, `AGENTS.md`), it is a path in the artifacts dir. What setup detects from code (git and `origin`, base branch, frameworks, docs directory) it reads in the project directory.
 
 #### Config files
 
@@ -753,10 +749,10 @@ Start from `.seh/references/harness.config.json`, keeping only: `jiraOffer` (`nu
 **3. Each project**, in registry order, naming it in every question:
 
 - **First run** steps 1 and 2. PRD: look in the artifacts dir, then in the project directory. One that stays in the project goes into `agents.docs` by its path there; seh only reads it.
-- Base branch (probe with `git -C <dir>`), **Test command question** and packs (state them; `packsIgnored`). From the second project on, offer the previous project's answer as in **Workspace** → **First run**; a project with an **Old full config** is offered its own old values instead.
+- Base branch (probe with `git -C <dir>`) and packs (state them; `packsIgnored`). From the second project on, offer the previous project's answer as in **Workspace** → **First run**; a project with an **Old full config** is offered its own old values instead.
 - A base branch is set and no file sets `agents.git` (no project had git when the shared values were asked): ask the **Git operations question** and write the answer to the shared file. Never leave it unasked: without the key all four operations are on.
 - One question with a table of the shared values a project may override or extend (`agents.contentLanguage`, `agents.statuses`, `agents.git` when the project has a base branch, `agents.reportChange`, `agents.lessons.enabled`, `agents.commitTrailer`, `agents.brainstorm.consult`, role `rules` / `checklist`): “what differs in this project?” `skip` = nothing.
-- Write `<artifacts dir>/harness.config.project.json` with `product`, `packsIgnored`, `agents.baseBranch`, `agents.testCommand`, `agents.docs` and only the differences from that table. Rules and checklist entries are added to the shared ones, so write only the new entries. For a project with an **Old full config** write nothing before its yes.
+- Write `<artifacts dir>/harness.config.project.json` with `product`, `packsIgnored`, `agents.baseBranch`, `agents.docs` and only the differences from that table. Rules and checklist entries are added to the shared ones, so write only the new entries. For a project with an **Old full config** write nothing before its yes.
 
 **4. Generation and agents files.**
 
@@ -776,11 +772,11 @@ Write no `.gitignore` in an artifacts dir or a project.
 
 A `harness.config.json` in an artifacts dir is the full config of an earlier setup. Scripts do not read it and answer `BLOCKED:` for that project. There is no separate procedure: its values are the suggested answers of the usual questions.
 
-- **Before comparing**, apply to the old values the migrations of **Later run** (statuses, tracker write actions) and **Role model maps**; a tracker without `kind` gets `kind: "jira"`. `seh.*` is dropped; an old `seh.generatedPrefix` that differs from `.seh/PREFIX` still counts as an old prefix: delete its directories and files as in **Work skills** and **Host commands**.
+- **Before comparing**, apply to the old values the migrations of **Later run** (statuses, test command, tracker write actions; a test command kept as a gate goes to the project file) and **Role model maps**; a tracker without `kind` gets `kind: "jira"`. `seh.*` is dropped; an old `seh.generatedPrefix` that differs from `.seh/PREFIX` still counts as an old prefix: delete its directories and files as in **Work skills** and **Host commands**.
 - **Shared questions** (when there is no shared file): the first old config in registry order suggests; show where the others differ.
 - **The project's table** of shared values has this project's differences filled in: `skip` keeps them; the shared value is taken only when the user picks it.
 - **Nothing is lost.** Every key setup does not ask about, an unknown one too, goes to the project file. Only a shared-file-only key goes to the shared file; when that already has another value, the shared one holds and you say so (role models too). A `null` `jiraOffer` counts as no value: an old `declined` is written over it. One project's value never becomes the default of another.
-- **Only differences.** Do not write a value equal to the shared one (`statuses` compared key by key; a missing `lessons.enabled` counts as `true`). Of `rules` and `checklist` write only entries the shared file lacks.
+- **Only differences.** Do not write a value equal to the shared one (`statuses` compared key by key; a missing `lessons.enabled` counts as `true`). Of `rules`, `checklist` and `agents.gates.always` write only entries the shared file lacks.
 - **Tracker**, with or without complete mappings, is written now, with the rest, because the old file is removed before the tracker step: into the shared file when that has none (the project file gets `"tracker": {}`), else into the project file (`{}`, only the differences, or the whole block of another tracker). Under a shared tracker of the same kind never write `write: null` into the project file (it is `BLOCKED:`): leave `write` out. A whole other block of that kind gets every key of its skeleton, so that nothing is inherited. An old config without a tracker always gives `"tracker": null`.
 - **A project file that is already there** keeps its values; show in the table where the old file disagrees and take the old value only when picked.
 
@@ -816,6 +812,9 @@ As in **Root generation** above, with these differences:
 - **Pointer rules** on **every** row of `hosts.json`, whatever its `projectPointer` says: Claude Code does not load the artifacts `AGENTS.md` by itself either. Also replace `{{artifacts}}` with the artifacts dir relative to the root. Frontmatter by `rulesExt` as for packs; on OpenCode the `instructions` glob covers the files.
 - **Rule packs** are detected in, and scoped to, the project directory. Do not ask the docs directory exclusion question: no seh file is in the project's docs, and its generator config is not touched.
 - **Lesson rules**: `lessons-render` reads the lessons from the artifacts dirs and scopes them to the project directories.
+- **Mirrored project rules**: run `.seh/scripts/rules-mirror` in the root, after the `seh-*` rules and `lessons-render` and before the seh-managed `AGENTS.md` section. It writes the `mirror-*` rules from the projects’ own rule files and removes those without a source, so a removed project loses its mirrors. Only this script writes them.
+
+**Running `rules-mirror`** (first run, every later run, repair, add project, remove project). Like `lessons-render`, it can rewrite the seh-managed section of `AGENTS.md`: note whether the file exists and what it holds before the run, put it back when the script changed it, then do the acceptance step of **`rulesIndex` `agents-md`** (pass every `seh-*` file now in `<rulesDir>`, also when this run wrote none; the helper lists the mirrors). `OK` and `UNCHANGED`: continue, and relay every `warning:` line. `BLOCKED:`: relay the line, do not write mirrors yourself, finish the rest of setup, and tell the user to fix the cause and run the script again in the root.
 
 #### Later run
 
@@ -845,6 +844,7 @@ Also:
 
 - Both ignore lines of every project are there, and `.gitignore` has `harness.config.project.local.json`; add a missing one and say so. Run the **Tracked project** check first.
 - Repair looks for the pointer rule of every project on every row.
+- **Mirrored project rules**: on every later run, also one that regenerates and repairs nothing, run `rules-mirror` (**Running `rules-mirror`**): a project’s rules change with no seh version change. Say what it wrote or removed.
 - The `CLAUDE.md` step is about the root only.
 - **Change `commit` or `push`** of the seh repo, only when the user asks: show the current and the new values, write `seh.workspace.json` after confirmation, validate it. `commit` off turns `push` off. Nothing is regenerated.
 - **Add a project**: **Detection** step 4, the **Tracked project** check, both ignore lines, **Moving a project's files** when it has a `harness.config.json` (or its artifacts dir has one and it still has `.seh/`), the registry (not for a project that stays out), then **First run** step 1 (leftovers) and step 3 for it, **Root generation**, its `AGENTS.md`, its row in the `## Workspace` table of the root `AGENTS.md` (show the changed section, write after acceptance), **Team tracker** and its PRD step. No answered shared question is asked again.
@@ -869,15 +869,15 @@ A key that the table gives to the project file only, or to the shared file only,
 
 | Key | Answers |
 |-----|---------|
-| `agents.git`, `agents.lessons.enabled`, `agents.brainstorm.consult`, `agents.commitTrailer`, `agents.tracker.user` | all four (`agents.tracker.user` without a shared tracker: no **all projects**) |
+| `agents.git`, `agents.lessons.enabled`, `agents.brainstorm.consult`, `agents.commitTrailer`, `agents.gates.timeLimit`, `agents.tracker.user` | all four (`agents.tracker.user` without a shared tracker: no **all projects**) |
 | `agents.roles.<role>.model`, `agents.brainstorm.model` | all projects, only me |
 | every other key with a shared default | all projects, this project |
 
 - Recommended: this project when the user named one, else all projects; for models and `agents.git` recommend **only me**. Ask which project only when the answer needs one; a project-file-only key with no project named needs one.
 - **Only me** creates the local file at that moment; first make sure the root `.gitignore` has its line.
-- When a higher file still sets the key (project file, then local, then project local), say which value still wins there and ask whether to remove it. Not for `rules` / `checklist`: they add up, so nothing wins; offer to remove only an entry that now duplicates a shared one.
+- When a higher file still sets the key (project file, then local, then project local), say which value still wins there and ask whether to remove it. Not for `rules` / `checklist` / `agents.gates.always`: they add up, so nothing wins; offer to remove only an entry that now duplicates a shared one.
 - A project value that now equals the shared one is removed from the project file; a tracker entry stays as `{}`.
-- Role `rules` / `checklist` for one project add to the shared entries and cannot switch one off.
+- Role `rules` / `checklist` and `agents.gates.always` for one project add to the shared entries and cannot switch one off.
 - **Remove the tracker.** For one project: `"tracker": null` in its project file. For all projects: drop the shared block and every project file's `agents.tracker` entry. Clear the credential key in the artifacts dir of each affected project.
 - A tracker **Add** the user asks for:
   - **All projects**: ask the kind unless named, then **Team tracker** steps 2–4. Also list the projects with `"tracker": null` and ask which of them join; drop the entry of those and ask them in step 4.

@@ -353,8 +353,20 @@ function sameAgent(seh, host, role, text, prefix) {
   return made !== null && body(made) === body(text);
 }
 
-// What seh generated in <source>, told by its own .seh/.
-function scanGenerated(source, config) {
+// The names lessons-render gives the lessons under <dirs>.
+const lessonRules = (dirs) =>
+  new Set(
+    dirs.flatMap((dir) =>
+      walk(path.join(dir, "docs", "lessons")).flatMap((rel) => {
+        const found = /^([^/]+)\/([^/]+)\.md$/.exec(rel);
+        return found ? [`lesson-${found[1]}-${found[2]}`] : [];
+      })
+    )
+  );
+
+// What seh generated in <source>, told by its own .seh/. <dest> holds the
+// lessons once the project's own are gone.
+function scanGenerated(source, dest, config) {
   const out = { generated: [], old: [], unsure: new Map(), edits: [], ignoreLines: [] };
   const seh = path.join(source, ".seh");
   const table = readJson(path.join(seh, "references", "hosts.json"));
@@ -369,6 +381,7 @@ function scanGenerated(source, config) {
   const outdated = first("VERSION") !== first(path.join("local", "agents-version"));
   const members = (config && config.agents && config.agents.brainstorm && config.agents.brainstorm.members) || [];
 
+  const lessons = lessonRules([source, dest]);
   // Never delete through a directory that leads out of the project.
   const own = (rel) => within(physical(path.dirname(path.join(source, rel))), source);
   const has = (rel) => Boolean(lstat(path.join(source, rel)));
@@ -413,7 +426,10 @@ function scanGenerated(source, config) {
     }
     if (host.rulesDir) {
       for (const name of list(path.join(source, host.rulesDir))) {
-        if (/^(seh|lesson)-/.test(name) && name.endsWith(host.rulesExt)) add(`${host.rulesDir}/${name}`);
+        if (!/^(seh|lesson)-/.test(name) || !name.endsWith(host.rulesExt)) continue;
+        const rel = `${host.rulesDir}/${name}`;
+        if (name.startsWith("seh-") || lessons.has(name.slice(0, -host.rulesExt.length))) add(rel);
+        else out.unsure.set(rel, "a lesson rule that no lesson in docs/lessons renders");
       }
     }
     if (host.brainstormDir) {
@@ -1181,7 +1197,7 @@ function survey(m) {
   else if (m.clone) surveyClone(m, s, keepPrd);
   else {
     const files = scanFiles(m.source, keepPrd);
-    const made = scanGenerated(m.source, config);
+    const made = scanGenerated(m.source, m.dest, config);
     s.move = files.move;
     s.links = files.links;
     s.generated = made.generated;
@@ -1212,7 +1228,7 @@ function survey(m) {
 // A clone that pulled a move someone else made: only ignored files are left.
 function surveyClone(m, s, keepPrd) {
   const files = scanFiles(m.source, keepPrd);
-  const made = scanGenerated(m.source, m.config);
+  const made = scanGenerated(m.source, m.dest, m.config);
   const tracked = new Set(s.repo ? (git(m.source, "ls-files", "-z") || "").split("\0").filter(Boolean) : []);
   const committed = (rel) => tracked.has(rel) || [...tracked].some((t) => t.startsWith(`${rel}/`));
   s.tracked =

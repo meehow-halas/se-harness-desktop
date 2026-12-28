@@ -93,7 +93,7 @@ For each resolved task:
 **`worktree` disabled** (`agents.git` present and `agents.git.worktree` not `true`): handle it as git disabled — no fan-out, no `start-task`, no `Worktree:` line, several keys one after another in the launch checkout in dependency order.
 
 1. Run `.seh/scripts/start-task <task> --existing` from the launch checkout if a worktree is not already printed for it (git or `worktree` disabled: skip). Always pass `--existing`: review needs work that already exists, so no new branch is created; on `BLOCKED:` stop that task. Copy `worktree:`. Do not compose `git`.
-2. Launch Reviewer with the R3 payload (task key, `Worktree: <abs>`, and `Target branch:` only when the task has a logged target), the user request (R7), and `User acceptance:` (X2) only when the user accepted this task's review.
+2. Launch Reviewer with the R3 payload (task key, `Worktree: <abs>`, and `Target branch:` only when the task has a logged target), the user request (R7), and `User acceptance:` (X2) only when the user accepted this task's review or answered about one of its gates; the words go verbatim.
 
 N>1: in parallel when the runtime allows; otherwise sequential worktrees. Interactive acceptance is **per task**; do not accept the whole list with one yes. A `Q<n>` or `BLOCKED:` on one task does not stop siblings.
 
@@ -105,7 +105,7 @@ Do not merge. After a clean accepted review, the Reviewer may open a PR; this sk
 
 ## After Reviewer finishes
 
-Read each status from its store (R6), then report each task key, ✅/⚠️/❌, status, `worktree:` (git and `worktree` enabled only), and any script `OK` / `UNCHANGED` / `BLOCKED:` lines.
+Read each status from its store (R6), then report each task key, ✅/⚠️/❌, each gate with its state (R13; a `human` gate still `open` is part of the acceptance question), status, `worktree:` (git and `worktree` enabled only), and any script `OK` / `UNCHANGED` / `BLOCKED:` lines.
 
 Each ❌ from the Reviewer's *Close-out check* is listed on its own: the open item or claim it challenges and the Reviewer's evidence (for example "`open: e2e not run — environment` has no attempt" or "says X cannot run: `<command>` shows it is available"). Do not fold them into a count or drop the evidence.
 

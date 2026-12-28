@@ -10,6 +10,8 @@ const { basename, changeOpen, frontmatter, parseLog } = require("./task-state.cj
 const MODES = ["interactive", "critical", "autonomous"];
 const KINDS = ["requirement", "design", "technical", "consent", "version"];
 const ASKABLE = KINDS.filter((k) => k !== "version");
+const STOPS = ["tests", "other"];
+const ATTEMPTS = 3;
 const RANK = { todo: 0, "in progress": 1, implemented: 2, "in review": 3, done: 4 };
 const LIMIT = 3;
 const MAX_AGE = 14 * 24 * 60 * 60 * 1000;
@@ -166,7 +168,7 @@ const gate = (root) => `${root === process.cwd() ? "" : `${root}/`}.seh/scripts/
 function howToStop(root, run) {
   const cmd = `${gate(root)} stop ${run.run}`;
   return [
-    `blocked: ${cmd} --blocked "<what stopped>" --evidence "<the failing line>"`,
+    `blocked: ${cmd} --blocked "<what stopped>" --evidence "<the failing line>" --kind ${STOPS.join("|")} (tests: also --attempt "<what you tried>" three times, or --base-output <file>)`,
     ...(run.mode === "autonomous" ? [] : [`question: ${cmd} --question Q<n> --kind ${ASKABLE.join("|")} --text "<question>"`]),
     `fan-out: ${cmd} --handed-off <session>...`,
   ].join("; ");
@@ -403,7 +405,8 @@ function options(args, names) {
       const name = args[i].slice(2);
       if (!names.includes(name)) throw new Blocked(`unknown option ${args[i]}`, "see the usage in run-gate");
       if (!args[i + 1] || args[i + 1].startsWith("--")) throw new Blocked(`missing value for ${args[i]}`, "pass it");
-      out[name] = args[++i];
+      if (name === "attempt") (out.attempt = out.attempt || []).push(args[++i]);
+      else out[name] = args[++i];
     }
   }
   return out;
@@ -431,6 +434,22 @@ function tasks(args) {
   return ["OK", `run: ${run.run}`, `tasks: ${[...new Set(keys)].join(", ")}`, `mode: ${mode || "not set"}`];
 }
 
+// A stop over red tests needs different attempts, or the output of the base.
+function testsProof(opt) {
+  const todo = `add ${ATTEMPTS} different --attempt "<what you tried>", or --base-output <file>`;
+  if (opt["base-output"] !== undefined) {
+    const file = path.resolve(opt["base-output"]);
+    const stat = exists(file) ? fs.statSync(file) : null;
+    if (!stat || !stat.isFile() || !stat.size) throw new Blocked(`no output of the base in ${file}`, todo);
+    return { baseOutput: file };
+  }
+  const attempts = [...new Set((opt.attempt || []).map((a) => a.trim().replace(/\s+/g, " ")).filter(Boolean))];
+  if (attempts.length < ATTEMPTS) {
+    throw new Blocked(`${attempts.length} different attempts, ${ATTEMPTS} are needed`, todo);
+  }
+  return { attempts };
+}
+
 function stop(args) {
   let handed = null;
   const at = args.indexOf("--handed-off");
@@ -438,7 +457,7 @@ function stop(args) {
     handed = args.slice(at + 1);
     args = args.slice(0, at);
   }
-  const opt = options(args, ["blocked", "evidence", "question", "kind", "text"]);
+  const opt = options(args, ["blocked", "evidence", "question", "kind", "text", "attempt", "base-output"]);
   const root = agentRoot();
   const run = loadRun(root, opt.rest[0]);
   if (run.state === "closed") throw new Blocked(`run ${run.run} is closed`, "nothing to register");
@@ -455,7 +474,11 @@ function stop(args) {
     if (!opt.evidence || !opt.evidence.trim()) {
       throw new Blocked("no evidence of the attempt", 'add --evidence "<the failing line>"');
     }
-    record = { type: "blocked", text: opt.blocked, evidence: opt.evidence };
+    if (!STOPS.includes(opt.kind)) {
+      throw new Blocked(opt.kind ? `unknown kind ${opt.kind}` : "missing --kind", `use --kind ${STOPS.join(" or --kind ")}`);
+    }
+    const proof = opt.kind === "tests" ? testsProof(opt) : {};
+    record = { type: "blocked", kind: opt.kind, text: opt.blocked, evidence: opt.evidence, ...proof };
   } else {
     const kinds = `use one of ${KINDS.join(", ")}`;
     if (!/^Q\d+$/.test(opt.question)) throw new Blocked("invalid question id", "--question Q<n>");

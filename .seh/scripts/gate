@@ -1,0 +1,23 @@
+#!/bin/sh
+# gate list <task>
+# gate run <task> <G> [--command "<cmd>"]     (no --command for a standing gate)
+# gate read <task> <G> --source <link or path> --took "<values>"
+# gate accept|waive <task> <G> --words "<verbatim>"
+# gate unmet <task> <G> --reason "<text>"
+# Shows, checks and records the gates of a task: the Gates section of its spec
+# and agents.gates.always. Results go into the task's receipt in
+# .seh/local/receipts/. run holds a machine-wide lock and ends the command and
+# its process group at agents.gates.timeLimit (seconds, default 180).
+# Invoked as .seh/scripts/gate after seh install.
+
+. "$(dirname "$0")/lib.sh"
+SEH_TASK_POS=2
+. "$(dirname "$0")/lib-project.sh"
+
+if ! command -v node >/dev/null 2>&1; then
+  blocked "node is not available" "install Node.js and retry gate"
+fi
+
+SEH_WS_ROOT=$(seh_find_workspace) || SEH_WS_ROOT=
+export SEH_WS_ROOT
+exec node "$SEH_LIB_DIR/gate.cjs" "$@"

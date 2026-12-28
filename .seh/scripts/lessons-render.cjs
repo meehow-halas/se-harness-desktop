@@ -198,7 +198,7 @@ function sectionEntries(root, rulesDir, planned) {
   const dir = rulesDir.replace(/\/+$/, "");
   const entries = [];
   for (const name of list(path.join(root, dir))) {
-    if (!/^seh-.*\.mdc?$/.test(name)) continue;
+    if (!/^(seh|mirror)-.*\.mdc?$/.test(name)) continue;
     entries.push({ file: `${dir}/${name}`, paths: codex.parseRulePaths(fs.readFileSync(path.join(root, dir, name), "utf8")) });
   }
   for (const [name, content] of planned) {

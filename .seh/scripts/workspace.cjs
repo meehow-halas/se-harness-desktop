@@ -25,7 +25,9 @@ function gitPath(dir, flag) {
   return r.status === 0 ? fs.realpathSync(path.resolve(dir, r.stdout.replace(/\n$/, ""))) : null;
 }
 
-function projects(root) {
+// allowMissing: a registered directory that is not there (a fresh clone of the
+// seh repo) is returned with missing: true instead of refusing the registry.
+function projects(root, { allowMissing = false } = {}) {
   let data;
   try {
     data = JSON.parse(fs.readFileSync(path.join(root, REGISTRY), "utf8"));
@@ -45,6 +47,10 @@ function projects(root) {
       throw bad("directory must be relative to the root, without ..");
     }
     const full = path.join(root, value);
+    if (allowMissing && !fs.existsSync(full)) {
+      const dir = physical(full);
+      return { name, dir, common: null, rel: path.relative(fs.realpathSync(root), dir), missing: true };
+    }
     if (!fs.existsSync(full) || !fs.statSync(full).isDirectory()) throw bad(`${value} is not a directory`);
     const dir = fs.realpathSync(full);
     if (gitPath(dir, "--show-toplevel") !== dir) throw bad(`${value} is not the top level of a git repo`);
