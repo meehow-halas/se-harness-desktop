@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { findInPane } from '../find/findChord';
 import { useToasts } from '../ui/Toasts';
 import type {
   CursorHooksOfferDto,
@@ -180,7 +181,7 @@ function paneHideLabel(kind: PaneKind): string {
 }
 const HINT_KEY = 'keyboard.hintSeen';
 // What the Tasks chord focuses (099): the selected row, else the first one, else the search field or the state's button.
-const TASKS_FOCUS = '.tasks-list [role="treeitem"][tabindex="0"], .tasks-panel--no-rows input, .tasks-panel--empty .tasks-toolbar input, .tasks-panel__state button';
+const TASKS_FOCUS = '.tasks-list [role="treeitem"][tabindex="0"], .tasks-panel--no-rows input, .tasks-panel--empty .list-toolbar input, .tasks-panel__state button';
 
 const NEEDS_INPUT_SOURCE: NeedsInputSource = {
   listWorkspaces: (projectId) => window.seh.projects.listWorkspaces(projectId),
@@ -1002,7 +1003,7 @@ export function ProjectsView() {
       if (kind === 'tasks') {
         focusPaneWhenReady(tasksFocus);
       } else if (kind === 'files' || kind === 'artifacts') {
-        document.querySelector<HTMLElement>('.files-tree [role="treeitem"][tabindex="0"], .artifacts-panel .files-panel__head button')?.focus();
+        document.querySelector<HTMLElement>('.files-tree [role="treeitem"][tabindex="0"], .artifacts-panel [data-list-search] button')?.focus();
       } else if (kind === 'worktrees') {
         document.querySelector<HTMLElement>('.worktrees-list .record:not([data-missing]) .record__main')?.focus();
       } else if (kind === 'changes') {
@@ -1024,6 +1025,31 @@ export function ProjectsView() {
       }
       focusPaneContent(kind);
     });
+  }
+
+  // Opens the history search; already open, its field takes the focus (a newly mounted panel focuses it itself) (120).
+  function openHistory(): void {
+    setHistoryOpen(true);
+    const field = document.querySelector<HTMLInputElement>('#history-query input, input#history-query');
+    field?.focus();
+    field?.select();
+  }
+
+  // The find chord and menu item (120): by the focus, and with nothing focused by the area used last.
+  function findHere(): void {
+    const active = document.activeElement;
+    const pane = document.querySelector<HTMLElement>('.side-pane');
+    if (openSession === null) {
+      if (fullPaneShown && pane !== null) findInPane(pane, active);
+      return;
+    }
+    const layout = sessionLayoutNow;
+    let inPane: boolean;
+    if (pane !== null && active !== null && pane.contains(active)) inPane = true;
+    else if (active !== null && active.closest('[class*="open-view"]') !== null) inPane = false;
+    else inPane = layout !== null && effectiveRegion(layout, displayedMode(layout, bodyPx) === 'split', focusRegionRef.current) === 'pane';
+    if (!inPane) openHistory();
+    else if (pane !== null) findInPane(pane, active);
   }
 
   // Focus chord (033): Split with the pane shown moves focus between harness and pane (pane kind, width, mode unchanged).
@@ -1548,7 +1574,7 @@ export function ProjectsView() {
     } else if (action === 'settings') {
       window.location.hash = '#settings';
     } else if (action === 'search') {
-      if (openSession) setHistoryOpen(true);
+      findHere();
     } else if (action === 'focusBar') {
       if (openSession) backButton.current?.focus();
     } else if (action === 'showReviewNotes') {
@@ -3211,7 +3237,7 @@ export function ProjectsView() {
                           pastesFiles
                           onBack={() => closeOpenView()}
                           onFocusBar={() => backButton.current?.focus()}
-                          onSearch={() => setHistoryOpen(true)}
+                          onSearch={openHistory}
                           starting={openNow.status === 'running' && (liveStatus[openNow.id] === undefined || liveStatus[openNow.id] === 'starting')}
                           harnessName={profileName(openNow.harnessProfileId)}
                         />

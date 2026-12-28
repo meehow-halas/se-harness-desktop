@@ -199,7 +199,7 @@ describe('the seh project selector', () => {
   it('shows one empty state, not the saved search and no document prompt, for a project without tasks', async () => {
     await open(() => trigger() !== null);
     await choose('web', () => rows()[0] === 'Web task');
-    const search = container.querySelector('.tasks-toolbar input') as HTMLInputElement;
+    const search = container.querySelector('.list-toolbar input') as HTMLInputElement;
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, 'nothing');
       search.dispatchEvent(new Event('input', { bubbles: true }));

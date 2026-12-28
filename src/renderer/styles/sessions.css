@@ -1532,6 +1532,14 @@ button.archive-restore {
   background: var(--term-bg);
   color: var(--term-fg);
 }
+/* A list column (120): the search row and its lines stay, the list under them scrolls. */
+.files-panel__column {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
 .files-panel__tree {
   position: relative;
   display: flex;
@@ -1776,6 +1784,7 @@ button.archive-restore {
 .changes-panel__head .tasks-named { padding: 0; }
 /* One label column, so the Worktree and Compare selects share a left edge. */
 .changes-panel__head .worktree-select__label { width: 9ch; }
+.changes-panel__head .list-toolbar { padding: 0; }
 .changes-toolbar { position: relative; display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-h-sm); }
 /* The trigger looks like the Worktree select, but is only as wide as its text. */
 .changes-toolbar > .changes-compare { flex: 0 1 auto; width: auto; min-height: var(--control-h-sm); padding: 0 var(--control-pad-sm); font: var(--text-caption); gap: var(--space-1); }
@@ -2142,23 +2151,43 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   text-align: center;
   color: var(--color-muted);
 }
-.tasks-toolbar {
+/* The row above a list (120): the field takes the free width and is centred with the row's other controls. */
+.list-toolbar {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
 }
-.tasks-toolbar__search {
+.list-toolbar__search {
   flex: 1;
   min-width: 0;
 }
-.tasks-toolbar__search label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+.list-toolbar .search-field {
+  margin-bottom: 0;
+}
+.list-toolbar .search-field input {
+  width: 100%;
+  min-width: 0;
+}
+.list-note {
+  flex: none;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-muted);
+  font: var(--text-caption);
+}
+.list-note:empty {
+  display: none;
+}
+/* Artifacts (120): Export all and its hint on the list column's second row. */
+.list-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-1);
 }
 .tasks-row--group {
   font-weight: var(--weight-strong);
@@ -2429,7 +2458,7 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 @container (max-width: 239px) {
   .tasks-project { flex-direction: column; align-items: stretch; gap: var(--space-1); }
 }
-.tasks-column > .tasks-toolbar,
+.tasks-column > .list-toolbar,
 .tasks-column > .banner,
 .tasks-column > .tasks-seh-version { flex: none; }
 /* At least four rows; below that the column scrolls. */
@@ -2463,7 +2492,6 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 /* The header line of Files or Worktrees, with the selects and the notice under each other. */
 .seh-head.seh-head--bar { flex: none; flex-direction: column; align-items: stretch; justify-content: flex-start; }
 .seh-head__row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.seh-head__row--end { align-items: flex-end; }
 .seh-head .tasks-named { padding: var(--space-1) 0 0; }
 .seh-head__selects { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .seh-head .worktree-select { min-height: var(--control-h-sm); min-width: 0; padding: 0; border: 0; background: none; }
@@ -2482,3 +2510,36 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
 .tasks-named > button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 /* In Changes one label column for both selects and the Compare toolbar (the header sets 9ch without a project). */
 .changes-panel__head:has(.seh-head) .worktree-select__label { width: 11ch; }
+
+/* Find in a document or in the open diffs (120): a floating card in the top right corner of the searched text. */
+.files-split__preview { position: relative; }
+.find-bar {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--elevation-overlay);
+  color: var(--color-fg);
+  font: var(--text-caption);
+}
+.find-bar .field { flex: 1 1 8rem; min-width: 0; margin-bottom: 0; }
+.find-bar .field input { box-sizing: border-box; width: 100%; min-width: 0; }
+.find-bar__controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1); }
+.find-bar__count:not(:empty) { padding: 0 var(--space-1); color: var(--color-muted); white-space: nowrap; }
+.find-bar__note { flex: 1 0 100%; padding: 0 var(--space-1); color: var(--color-muted); }
+.find-bar__note:empty { display: none; }
+.changes-diff:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+::highlight(seh-find) { background-color: var(--color-find-bg); color: var(--color-find-fg); }
+::highlight(seh-find-current) { background-color: var(--color-accent); color: var(--color-on-accent); text-decoration: underline; }
+@media (forced-colors: active) {
+  .find-bar { border: 1px solid CanvasText; }
+  ::highlight(seh-find) { background-color: Mark; color: MarkText; }
+  ::highlight(seh-find-current) { background-color: Highlight; color: HighlightText; }
+}

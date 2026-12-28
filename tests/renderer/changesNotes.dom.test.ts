@@ -14,6 +14,7 @@ import { EMPTY_SNAPSHOT } from '../../src/shared/changes';
 import type { ShellScopeDto } from '../../src/shared/api';
 import type { NoteRef, ReviewNote } from '../../src/shared/reviewNotes';
 import { itemKeys, itemText } from './menuItemText';
+import { FIND_EVENT } from '../../src/renderer/find/FindBar';
 
 // DOM tests (058): markers and their focus, the jump from a reference, stale re-check when the list expands, and the
 // freeze of diffs while text is selected. The git and file calls are mocked; the notes store is a spy.
@@ -842,5 +843,65 @@ describe('view restore (062)', () => {
     setChangesExpanded(key, ['gone.txt', FILE]);
     await render(notesApi([]));
     expect(changesExpanded(key)).toEqual([FILE]);
+  });
+});
+
+describe('find in open diffs (120)', () => {
+  const input = (): HTMLInputElement => container.querySelector('.find-bar input') as HTMLInputElement;
+  const count = (): string => container.querySelector('.find-bar__count')?.textContent ?? '';
+  const settle = (): Promise<void> => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+
+  async function open(query: string): Promise<HTMLElement> {
+    await render(notesApi([]));
+    await expandFile();
+    const diff = container.querySelector<HTMLElement>('.changes-diff') as HTMLElement;
+    await act(async () => void diff.dispatchEvent(new CustomEvent(FIND_EVENT, { bubbles: true })));
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input(), query);
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await settle();
+    return diff;
+  }
+
+  it('names the diff as one tab stop, searches lines but not hunk headers or line numbers, and Esc returns to it', async () => {
+    const diff = await open('x');
+    expect(diff.getAttribute('aria-label')).toBe(`Diff of ${FILE}`);
+    expect(diff.tabIndex).toBe(0);
+    expect(input().labels?.[0]?.textContent).toBe('Find in diffs');
+    expect(count()).toBe('1 of 3');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input(), '@@');
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(count()).toBe('No matches');
+    await act(async () => void input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(container.querySelector('.find-bar')).toBeNull();
+    expect(document.activeElement).toBe(diff);
+  });
+
+  it('closes when no diff is open, and the note chord does nothing in the field', async () => {
+    const notes = notesApi([]);
+    await open('x');
+    const chord = new KeyboardEvent('keydown', { code: 'KeyL', ...(isMacPlatform() ? { metaKey: true } : { ctrlKey: true, shiftKey: true }), bubbles: true, cancelable: true });
+    await act(async () => void input().dispatchEvent(chord));
+    expect(chord.defaultPrevented).toBe(false);
+    expect(notes.add).not.toHaveBeenCalled();
+    await act(async () => container.querySelector<HTMLButtonElement>('.changes-item__toggle')?.click());
+    await settle();
+    expect(container.querySelector('.find-bar')).toBeNull();
+  });
+});
+
+describe('list search with no match (120)', () => {
+  it('says only that nothing matches, not that the tree matches HEAD', async () => {
+    await render(notesApi([]));
+    const input = container.querySelector<HTMLInputElement>('[data-list-search] input') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'no-such-file');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('No changed files match');
+    expect(container.querySelector('.changes-panel__state')).toBeNull();
   });
 });

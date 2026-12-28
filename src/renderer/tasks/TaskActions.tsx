@@ -146,7 +146,7 @@ export function useKeptFocus(root: { current: HTMLDivElement | null }, menus: re
     const main = root.current?.querySelector<HTMLElement>('.split-button__main');
     const panel = root.current?.closest('.tasks-panel');
     const listed = elsewhere
-      ? (panel?.querySelector<HTMLElement>('.tasks-list [aria-selected="true"]') ?? panel?.querySelector<HTMLElement>('.tasks-toolbar input'))
+      ? (panel?.querySelector<HTMLElement>('.tasks-list [aria-selected="true"]') ?? panel?.querySelector<HTMLElement>('.list-toolbar input'))
       : null;
     (main ?? listed ?? fallback())?.focus();
   });

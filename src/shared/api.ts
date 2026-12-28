@@ -52,6 +52,7 @@ export const IPC = {
   filesUnwatch: 'files:unwatch',
   filesReadPreview: 'files:readPreview',
   filesRelativeTo: 'files:relativeTo',
+  filesSearch: 'files:search',
   filesChanged: 'files:changed',
   changesStatus: 'changes:status',
   changesDiff: 'changes:diff',
@@ -384,6 +385,12 @@ export interface FileEntryDto {
   kind: FileEntryKindDto;
   ignored: boolean;
 }
+// The Files search (120): the matches and the folders on the way to them.
+export interface FileSearchDto {
+  entries: (FileEntryDto & { matched: boolean })[];
+  // Only the first matches are listed.
+  truncated: boolean;
+}
 // A folder changed on disk while it is expanded (031: non-recursive watch of expanded folders only).
 export interface FilesChangedEvent {
   scopeKey: string;
@@ -399,6 +406,9 @@ export interface FilesApi {
   // worktree (061): an absolute worktree path of the scope's repository, or null for the scope's root; validated in main.
   list(scope: ShellScopeDto, relPath: string, worktree?: string | null): Promise<FileEntryDto[]>;
   readPreview(scope: ShellScopeDto, relPath: string, worktree?: string | null): Promise<FilePreviewDto>;
+  // 120: names (paths, for a query with `/`) anywhere under the root. A newer search of the same view makes an older one
+  // answer with nothing.
+  search(scope: ShellScopeDto, query: string, worktree?: string | null): Promise<FileSearchDto>;
   // 054: the path of an absolute file under the scope's root, relative to it; null when the file lies outside the root.
   // The absolute path must already be resolved (no symbolic link on the way): Changes passes its git top-level path.
   relativeTo(scope: ShellScopeDto, absolutePath: string, worktree?: string | null): Promise<string | null>;

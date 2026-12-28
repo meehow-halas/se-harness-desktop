@@ -43,11 +43,11 @@ export function TrackerDocument({ text, readAt, tracker }: { text: string; readA
       </div>
       {formatted ? (
         <div className="files-preview__content files-preview__markdown" tabIndex={0}>
-          <div className="files-preview__markdown-body" dangerouslySetInnerHTML={{ __html: html }} />
+          <div className="files-preview__markdown-body" data-find-text="" dangerouslySetInnerHTML={{ __html: html }} />
         </div>
       ) : (
         <div className="files-preview__content" tabIndex={0}>
-          <pre className="files-preview__text" dangerouslySetInnerHTML={{ __html: html }} />
+          <pre className="files-preview__text" data-find-text="" dangerouslySetInnerHTML={{ __html: html }} />
         </div>
       )}
     </div>

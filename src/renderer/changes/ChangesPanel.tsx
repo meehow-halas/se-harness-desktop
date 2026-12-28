@@ -13,6 +13,9 @@ import { TextAreaField } from '../ui/Forms';
 import { ChangesToolbar } from './ChangesToolbar';
 import { ComparePicker } from './ComparePicker';
 import { comparisonText, emptyText, goneText } from './compareText';
+import { ListSearch } from '../find/ListSearchRow';
+import { FIND_EVENT, FindBar, inFindField, inSearchField } from '../find/FindBar';
+import { filterChanges, normalizeQuery } from '../find/listSearch';
 import { goneNotice, readComparison, saveComparison, setGoneNotice } from './comparisonStore';
 import type { RefreshGate } from './refreshGate';
 import { startRefreshPolling } from './refreshPolling';
@@ -27,7 +30,7 @@ import { useNoteChipMenu } from '../notes/noteChipMenu';
 import { mayOpenComposer } from '../notes/editorGuard';
 import type { ComposerState, ReviewNotesApi } from '../notes/useReviewNotes';
 import { viewScopeKey } from '../worktrees/viewKey';
-import { changesExpanded, setChangesExpanded } from '../worktrees/viewState';
+import { changesExpanded, setChangesExpanded, listSearchText, setListSearchText } from '../worktrees/viewState';
 import { ChosenWorktreeNote, WorktreeSelect, type ViewPlace } from '../worktrees/WorktreeSelect';
 import { isProjectOnScreen, ProjectSelect, sayOutcome, SehNamedNotice, SehRegistryState, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
 import { useCommitState, type ActionKind } from '../seh/commitState';
@@ -109,10 +112,10 @@ function DiffBody({
   useEffect(() => () => onMarkerHover([]), [onMarkerHover]);
   const chipMenu = useNoteChipMenu(onMarkerEdit, onMarkerDelete);
   if (state === undefined || state.status === 'loading') return <p className="changes-diff__state">{STRINGS.changes.loadingDiff}</p>;
-  if (state.status === 'error') return <p className="changes-diff__state changes-diff__state--error">{STRINGS.changes.diffError(state.message)}</p>;
+  if (state.status === 'error') return <p data-unsearched="" className="changes-diff__state changes-diff__state--error">{STRINGS.changes.diffError(state.message)}</p>;
   const diff = state.diff;
-  if (diff.kind === 'binary') return <p className="changes-diff__state">{STRINGS.changes.binary}</p>;
-  if (diff.kind === 'large') return <p className="changes-diff__state">{STRINGS.changes.large(diff.size, diff.limit)}</p>;
+  if (diff.kind === 'binary') return <p data-unsearched="" className="changes-diff__state">{STRINGS.changes.binary}</p>;
+  if (diff.kind === 'large') return <p data-unsearched="" className="changes-diff__state">{STRINGS.changes.large(diff.size, diff.limit)}</p>;
   if (diff.lines.length === 0) return <p className="changes-diff__state">{STRINGS.changes.noDiff}</p>;
   const markerAt = new Map(markers.map((m) => [m.index, m]));
   return (
@@ -122,7 +125,7 @@ function DiffBody({
           {STRINGS.review.changedRefresh}
         </Button>
       ) : null}
-      <div className="changes-diff" role="group" aria-label={fileName}>
+      <div className="changes-diff" role="group" aria-label={STRINGS.changes.diffOf(path)} tabIndex={0} data-find-diff={path}>
         {diff.lines.map((line: DiffLineDto, i: number) => {
           const marker = markerAt.get(i);
           return (
@@ -158,7 +161,7 @@ function DiffBody({
                   <span aria-hidden="true">{markerOf(line)}</span>
                 )}
               </span>
-              <span className="changes-diff__code" dangerouslySetInnerHTML={{ __html: highlightCode(line.text, fileName) }} />
+              <span className="changes-diff__code" data-find-root={line.type === 'hunk' ? undefined : ''} dangerouslySetInnerHTML={{ __html: highlightCode(line.text, fileName) }} />
             </div>
           );
         })}
@@ -166,6 +169,12 @@ function DiffBody({
       {chipMenu.element}
     </>
   );
+}
+
+// Names a diff line's text among all open diffs, so the current match stays current after a refresh.
+function diffKey(root: HTMLElement): string {
+  const line = root.closest<HTMLElement>('.changes-diff__line');
+  return `${line?.dataset.path ?? ''}\0${line?.className.match(/--(add|del|context)/)?.[1] ?? ''}`;
 }
 
 const NO_PLAN = { markers: [] as MarkerView[], strip: new Set<number>(), hot: new Set<number>() };
@@ -258,6 +267,8 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const draft = notes.draft;
   const setDraft = notes.setDraft;
   const [selectionActive, setSelectionActive] = useState(false);
+  // The find field of the open diffs (120), with the diff it was asked for in.
+  const [find, setFind] = useState<{ signal: number; origin: HTMLElement | null } | null>(null);
   const [changedWhileFrozen, setChangedWhileFrozen] = useState<Set<string>>(() => new Set());
   const [barWarning, setBarWarning] = useState<{ text: string; tone: 'blocked' | 'warning' } | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -281,6 +292,13 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const [announce, setAnnounce] = useState('');
   const [capNote, setCapNote] = useState<string | null>(null);
   const [focusIndex, setFocusIndex] = useState(0);
+  const searchKey = `changes:${viewScopeKey(scope, worktree)}`;
+  const [query, setQueryState] = useState(() => listSearchText(searchKey));
+  function setQuery(text: string): void {
+    setListSearchText(searchKey, text);
+    setQueryState(text);
+    setFocusIndex(0);
+  }
   const baseId = useId();
   const headers = useRef<Array<HTMLButtonElement | null>>([]);
   const optionsTrigger = useRef<HTMLButtonElement | null>(null);
@@ -314,11 +332,23 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   useEffect(() => {
     const onSelection = () => {
       const sel = window.getSelection();
+      // Typing in the find field does not release the held diffs (120).
+      if (inFindField()) return;
       const inside = sel !== null && !sel.isCollapsed && sel.anchorNode !== null && panelRef.current?.contains(sel.anchorNode) === true;
       setSelectionActive(inside);
     };
     document.addEventListener('selectionchange', onSelection);
     return () => document.removeEventListener('selectionchange', onSelection);
+  }, []);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (panel === null) return;
+    const open = (e: Event): void => {
+      const origin = e.target instanceof Element ? e.target.closest<HTMLElement>('.changes-diff') : null;
+      setFind((f) => ({ signal: (f?.signal ?? 0) + 1, origin: f === null ? origin : f.origin }));
+    };
+    panel.addEventListener(FIND_EVENT, open);
+    return () => panel.removeEventListener(FIND_EVENT, open);
   }, []);
   const wasFrozen = useRef(false);
   useEffect(() => {
@@ -346,6 +376,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
 
   // Shows another comparison: no list and no diff of the previous one stays. The expanded paths stay for the new list.
   function applyComparison(next: ComparisonDto): void {
+    setFind(null);
     comparisonRef.current = next;
     setComparison(next);
     diffsRef.current = {};
@@ -479,23 +510,26 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     if (open && entry !== undefined && diffsRef.current[path]?.status !== 'ready') void loadDiff(entry, scopeRef.current, false);
   }
 
+  // Both act on the listed files (120): a diff the search hides stays as it is.
   function collapseAll(): void {
-    expandedRef.current = new Set();
-    setExpanded(new Set());
+    const hidden = new Set(expandedRef.current);
+    for (const entry of listed) hidden.delete(entry.path);
+    expandedRef.current = hidden;
+    setExpanded(hidden);
     setCapNote(null);
   }
 
   function expandAll(): void {
     if (snap === null) return;
-    const { paths, capped } = expandAllPaths(snap.entries);
-    const next = new Set(paths);
+    const { paths, capped } = expandAllPaths(listed);
+    const next = new Set([...expandedRef.current].filter((p) => !listed.some((e) => e.path === p)).concat(paths));
     expandedRef.current = next;
     setExpanded(next);
     for (const path of paths) {
       const entry = entryFor(path);
       if (entry !== undefined && diffsRef.current[path]?.status !== 'ready') void loadDiff(entry, scopeRef.current, false);
     }
-    const note = capped ? STRINGS.changes.expandCapped(paths.length, snap.entries.length) : null;
+    const note = capped ? STRINGS.changes.expandCapped(paths.length, listed.length) : null;
     setCapNote(note);
     if (note !== null) setAnnounce(note);
   }
@@ -505,9 +539,9 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   // The file a note is about when nothing is selected: the focused file when open, else the first open file.
   function openFileEntry(): ChangeEntryDto | undefined {
     if (snap === null) return undefined;
-    const focused = snap.entries[focusIndex];
+    const focused = listed[focusIndex];
     if (focused !== undefined && expandedRef.current.has(focused.path)) return focused;
-    return snap.entries.find((e) => expandedRef.current.has(e.path));
+    return listed.find((e) => expandedRef.current.has(e.path));
   }
 
   // The references of the selection: per file, the rendered diff lines from the first to the last selected line.
@@ -642,7 +676,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const displays = await Promise.all(refs.map((r) => displayPath(r.absolutePath)));
     const named = refs.map((r, i) => ({ ...r, path: displays[i] }));
-    const headerIndex = snap?.entries.findIndex((e) => e.path === refs[0].path) ?? -1;
+    const headerIndex = listed.findIndex((e) => e.path === refs[0].path);
     setDraft('');
     setComposing({ refs: named, position, returnFocus, headerIndex, anchor });
   }
@@ -791,6 +825,8 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     // A deleted file has a diff to go to only for a reference made in this very comparison.
     const hasDiff = entry !== undefined && (entry.letter !== 'D' || (here && ref.compare !== undefined));
     if (entry !== undefined && hasDiff && !inFiles) {
+      // A file the search hides is made visible (120).
+      if (!listed.includes(entry)) setQuery('');
       if (!expandedRef.current.has(entry.path)) setOpen(entry.path, true);
       // A reference of another comparison opens the file's diff here and goes to no line: the numbers are not this diff's.
       if (ref.startLine !== null && here) scrollToLine(entry.path, ref, 0);
@@ -876,9 +912,26 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     return value;
   }
 
-  const total = snap?.entries.length ?? 0;
   const ok = snap !== null && snap.state === 'ok';
-  const hasChanges = ok && total > 0;
+  // The search above the list (120) changes only what is listed: counts, commit and push still cover every change.
+  const searching = normalizeQuery(query) !== '';
+  const listed = filterChanges(snap?.entries ?? [], query);
+  const total = listed.length;
+  const hasChanges = ok && snap.entries.length > 0;
+  const hasListed = ok && total > 0;
+  // No diff open: the find field has nothing to search and goes.
+  const anyOpen = listed.some((e) => expanded.has(e.path));
+  useEffect(() => {
+    if (!anyOpen) setFind(null);
+  }, [anyOpen]);
+
+  // Back to the diff with the current match, else the one the field was asked for in.
+  function closeFind(current: HTMLElement | null): void {
+    const panel = panelRef.current;
+    const origin = find?.origin?.isConnected ? find.origin : null;
+    (current?.closest<HTMLElement>('.changes-diff') ?? origin ?? panel?.querySelector<HTMLElement>('.changes-diff'))?.focus();
+    setFind(null);
+  }
 
   function moveFocus(index: number): void {
     if (total === 0) return;
@@ -917,7 +970,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
     const onWindowKey = (e: globalThis.KeyboardEvent) => {
       if (matchShortcut(e, platformOf(isMacPlatform()))?.action !== 'addReviewNote') return;
       const panel = panelRef.current;
-      if (panel === null || composingRef.current !== null) return;
+      if (panel === null || composingRef.current !== null || inSearchField()) return;
       // Another text field or the terminal has focus: the chord belongs to it, even if a diff selection lingers.
       const active = document.activeElement;
       const elsewhereEditable = active !== null && !panel.contains(active) && (active.matches('input, textarea, [contenteditable="true"]') || active.closest('.xterm') !== null);
@@ -949,7 +1002,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       if (selected && target.getAttribute('role') !== 'tab') return;
       e.preventDefault();
       e.stopPropagation();
-      if (selected || !hasChanges) return;
+      if (selected || !hasListed) return;
       if (e.key === 'ArrowRight') expandAll();
       else collapseAll();
     };
@@ -1112,11 +1165,11 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       key: 'expand',
       label: STRINGS.changes.expandAll,
       shortcut: STRINGS.changes.shiftRight,
-      disabled: !hasChanges,
+      disabled: !hasListed,
       separatorBefore: true,
       onSelect: expandAll,
     },
-    { key: 'collapse', label: STRINGS.changes.collapseAll, shortcut: STRINGS.changes.shiftLeft, disabled: !hasChanges, onSelect: collapseAll },
+    { key: 'collapse', label: STRINGS.changes.collapseAll, shortcut: STRINGS.changes.shiftLeft, disabled: !hasListed, onSelect: collapseAll },
   ];
 
   const shownComparison = comparison ?? UNCOMMITTED;
@@ -1181,6 +1234,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
             }
           />
         )}
+        {noGit ? null : <ListSearch id={`${baseId}-search`} label={STRINGS.changes.search} value={query} onChange={setQuery} onArrowDown={() => moveFocus(0)} />}
       </header>
       <Menu menu={menuState} label={STRINGS.changes.optionsLabel} items={menuItems} />
       <span id={reasonsId} className="visually-hidden">{reasonsLine}</span>
@@ -1211,7 +1265,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
           </Button>
         </div>
       ) : null}
-      {ok && total === 0 ? (
+      {ok && !hasChanges ? (
         <div className="changes-panel__state">
           <p>{emptyText(snap, shownComparison)}</p>
           {offerAll ? (
@@ -1265,9 +1319,12 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
         </div>
         </div>
       ) : null}
-      {hasChanges ? (
+      <p className="list-note" role="status">
+        {searching && hasChanges ? (total === 0 ? STRINGS.changes.noMatch : STRINGS.changes.showing(total, snap.entries.length)) : null}
+      </p>
+      {hasListed ? (
         <ul className="changes-list" aria-label={STRINGS.changes.accordionLabel}>
-          {snap.entries.map((entry, index) => {
+          {listed.map((entry, index) => {
             const isOpen = expanded.has(entry.path);
             const { dir, name: fileName } = splitPath(entry.path);
             const bodyId = `${baseId}-body-${index}`;
@@ -1366,6 +1423,19 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
             );
           })}
         </ul>
+      ) : null}
+      {find !== null ? (
+        <FindBar
+          hostRef={panelRef}
+          viewport=".changes-list"
+          roots={() => Array.from(panelRef.current?.querySelectorAll<HTMLElement>('.changes-list [data-find-root]') ?? [])}
+          keyOf={diffKey}
+          origin={find.origin}
+          notSearched={() => panelRef.current?.querySelectorAll('.changes-list [data-unsearched]').length ?? 0}
+          label={STRINGS.find.inDiffs}
+          signal={find.signal}
+          onClose={closeFind}
+        />
       ) : null}
       {last?.state === 'ok' && actionError !== null ? (
         <p className="changes-panel__error" role="alert">

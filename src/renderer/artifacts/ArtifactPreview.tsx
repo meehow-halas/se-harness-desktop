@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { inFindField } from '../find/FindBar';
 import { artifactBlockRef, artifactLinesRef, artifactWholeRef } from '../../shared/artifactNotes';
 import { matchShortcut, platformOf } from '../../shared/shortcuts';
 import { fileNoteCount, refLabel, type NoteRef, type ReviewNote } from '../../shared/reviewNotes';
@@ -94,7 +95,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   }, [content, composerOpen]);
   useEffect(() => {
     const unfreezeCheck = () => {
-      if (contentRef.current === shownRef.current || isFrozen()) return;
+      if (inFindField() || contentRef.current === shownRef.current || isFrozen()) return;
       setShown(contentRef.current);
       setHeld(false);
     };
@@ -357,13 +358,13 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
         </div>
         {view === 'formatted' ? (
           <div className="files-preview__content files-preview__markdown" tabIndex={0} role="region" aria-label={STRINGS.artifacts.previewLabel}>
-            <div className="files-preview__markdown-body" dangerouslySetInnerHTML={{ __html: html }} />
+            <div className="files-preview__markdown-body" data-find-text="" dangerouslySetInnerHTML={{ __html: html }} />
             {overlay}
           </div>
         ) : (
           <div className="files-preview__content files-preview__code" tabIndex={0} role="region" aria-label={STRINGS.artifacts.previewLabel}>
             <div className="files-preview__gutter" aria-hidden="true">{numbers}</div>
-            <pre className="files-preview__text" dangerouslySetInnerHTML={{ __html: html }} />
+            <pre className="files-preview__text" data-find-text="" dangerouslySetInnerHTML={{ __html: html }} />
             {overlay}
           </div>
         )}

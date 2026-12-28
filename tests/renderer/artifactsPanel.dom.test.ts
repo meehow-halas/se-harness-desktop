@@ -357,7 +357,7 @@ describe('Artifacts pane export (078)', () => {
     });
   };
   const item = (label: string): HTMLElement => Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => itemText(i) === label) as HTMLElement;
-  const toolbar = (): HTMLElement => Array.from(container.querySelectorAll<HTMLElement>('.files-panel__head button')).find((b) => /Export all visible|Exporting/.test(b.textContent ?? '')) as HTMLElement;
+  const toolbar = (): HTMLElement => Array.from(container.querySelectorAll<HTMLElement>('.list-actions button')).find((b) => /Export all visible|Exporting/.test(b.textContent ?? '')) as HTMLElement;
 
   it('labels the entry by what is selected: file, folder, several nodes', async () => {
     await render(panel('scope'));

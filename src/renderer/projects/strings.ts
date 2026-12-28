@@ -130,6 +130,8 @@ export const STRINGS = {
   },
   // The Artifacts pane (075): the agents' kept notes, plans and reports, read-only.
   artifacts: {
+    search: 'Search artifacts',
+    noMatch: 'No files or folders match',
     title: 'Artifacts',
     region: (name: string): string => `Artifacts: ${name}`,
     hide: 'Hide artifacts',
@@ -274,6 +276,9 @@ export const STRINGS = {
     gridLabel: 'Notes list',
   },
   changes: {
+    search: 'Search changed files',
+    noMatch: 'No changed files match',
+    showing: (shown: number, all: number) => `Showing ${shown} of ${all} files`,
     title: 'Changes',
     region: (name: string): string => `Changes: ${name}`,
     hide: 'Hide changes',
@@ -379,6 +384,17 @@ export const STRINGS = {
     removedMarker: 'removed',
   },
   sessionNotStarted: (reason: string): string => `Could not start the session. ${reason}`,
+  find: {
+    placeholder: 'Find',
+    inDocument: 'Find in document',
+    inDiffs: 'Find in diffs',
+    count: (current: number, total: number) => `${current} of ${total}`,
+    none: 'No matches',
+    previous: 'Previous match (Shift+Enter)',
+    next: 'Next match (Enter)',
+    close: 'Close find (Esc)',
+    notSearched: (n: number) => `${n} open ${n === 1 ? 'file' : 'files'} not searched`,
+  },
   tasks: {
     title: 'Tasks',
     region: (name: string): string => `Tasks: ${name}`,
@@ -589,6 +605,12 @@ export const STRINGS = {
     cantReadFile: (kind: string, reason: string): string => `Can't read the ${kind} file. ${reason}`,
   },
   files: {
+    search: 'Search files',
+    noMatch: 'No files or folders match',
+    searching: 'Searching…',
+    truncated: (limit: number) => `Showing the first ${limit} matches. Refine your search.`,
+    searchFailed: (reason: string) => `Could not search files. ${reason}`,
+    retrySearch: 'Retry',
     title: 'Files',
     terminal: 'Terminal',
     region: (name: string): string => `Files: ${name}`,

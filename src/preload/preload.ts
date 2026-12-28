@@ -192,6 +192,8 @@ const api: SehApi = {
       ipcRenderer.invoke(IPC.filesList, scope, relPath, worktree ?? null),
     readPreview: (scope: ShellScopeDto, relPath: string, worktree?: string | null) =>
       ipcRenderer.invoke(IPC.filesReadPreview, scope, relPath, worktree ?? null),
+    search: (scope: ShellScopeDto, query: string, worktree?: string | null) =>
+      ipcRenderer.invoke(IPC.filesSearch, scope, query, worktree ?? null),
     relativeTo: (scope: ShellScopeDto, absolutePath: string, worktree?: string | null) =>
       ipcRenderer.invoke(IPC.filesRelativeTo, scope, absolutePath, worktree ?? null),
     watch: (scope: ShellScopeDto, relPath: string, worktree?: string | null) =>

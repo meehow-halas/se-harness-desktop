@@ -1,4 +1,4 @@
-import type { FileEntryDto } from '../../shared/api';
+import type { FileEntryDto, FileSearchDto } from '../../shared/api';
 import type { ChangeLetter, ChangeMarksDto } from '../../shared/changes';
 import { ARTIFACT_DRAG_TYPE } from '../../shared/artifacts';
 import { joinInserted } from '../../shared/fileReference';
@@ -54,6 +54,54 @@ export function flattenRows(
   };
   walk('', 1, null);
   return rows;
+}
+
+// The rows of a search (120): the matches under their folders, which are open. A folder matched by name, and every
+// folder inside one, shows its whole listing from `dirs` when open. `toggled` holds the user's choices for this query.
+// `listed` are the open folders whose whole listing the rows need.
+export function searchRows(
+  result: FileSearchDto,
+  dirs: Readonly<Record<string, DirState | undefined>>,
+  toggled: Readonly<Record<string, boolean>>,
+): { rows: TreeRow[]; matched: Set<string>; listed: string[] } {
+  const children = new Map<string, FileEntryDto[]>();
+  const matched = new Set<string>();
+  for (const { matched: isMatch, ...entry } of result.entries) {
+    const folder = entry.path.slice(0, Math.max(0, entry.path.lastIndexOf('/')));
+    const list = children.get(folder) ?? [];
+    list.push(entry);
+    children.set(folder, list);
+    if (isMatch) matched.add(entry.path);
+  }
+  const rows: TreeRow[] = [];
+  const listed: string[] = [];
+  const walk = (folder: string, level: number, parent: string | null, whole: boolean): void => {
+    let entries: readonly FileEntryDto[] = children.get(folder) ?? [];
+    if (whole) {
+      listed.push(folder);
+      const state = dirs[folder];
+      if (state === undefined || state.kind === 'loading') {
+        rows.push({ type: 'loading', key: `${folder}#loading`, level, parent: folder });
+        return;
+      }
+      if (state.kind === 'error') {
+        rows.push({ type: 'error', key: `${folder}#error`, level, parent: folder, reason: state.reason });
+        return;
+      }
+      if (state.entries.length === 0) {
+        rows.push({ type: 'empty', key: `${folder}#empty`, level, parent: folder });
+        return;
+      }
+      entries = state.entries;
+    }
+    for (const entry of entries) {
+      const open = entry.kind === 'directory' && (toggled[entry.path] ?? children.has(entry.path));
+      rows.push({ type: 'entry', key: entry.path, level, parent, entry, expanded: open });
+      if (open) walk(entry.path, level + 1, entry.path, whole || matched.has(entry.path));
+    }
+  };
+  walk('', 1, null, false);
+  return { rows, matched, listed };
 }
 
 // The change marks of the tree (106), by path relative to the root. Paths are NFC: git composes names on macOS, the disk

@@ -219,11 +219,12 @@ describe('shortcut list and menu (one map)', () => {
   // A workspace or project pane that fills the body: back, Terminal and Files act on it; session-only items do not.
   it('enables back, Terminal and Files in the menu for a full-body workspace or project pane', () => {
     const pane = { sessionOpen: false, canvas: false, hasWorkspace: true, paneOpen: true };
-    for (const action of ['backToCanvas', 'toggleShell', 'files'] as const) {
+    for (const action of ['backToCanvas', 'toggleShell', 'files', 'search'] as const) {
       expect(menuItemEnabled(action, pane)).toBe(true);
       expect(menuItemEnabled(action, { ...pane, paneOpen: false })).toBe(false);
     }
-    for (const action of ['search', 'focusBar', 'switchFocus', 'toggleSidePaneMode', 'zoomIn'] as const) {
+    // Find searches the pane's list or document (120).
+    for (const action of ['focusBar', 'switchFocus', 'toggleSidePaneMode', 'zoomIn'] as const) {
       expect(menuItemEnabled(action, pane)).toBe(false);
     }
     expect(isMenuStateDto(pane)).toBe(true);

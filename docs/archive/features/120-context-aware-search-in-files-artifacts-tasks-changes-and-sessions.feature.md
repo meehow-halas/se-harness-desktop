@@ -1,7 +1,7 @@
 ---
 id: 120-context-aware-search-in-files-artifacts-tasks-changes-and-sessions
 title: Context-aware search in Files, Artifacts, Tasks, Changes and sessions
-status: todo
+status: done
 type: feature
 depends: []
 relates:

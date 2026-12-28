@@ -11,6 +11,7 @@ import {
   isHiddenPath,
   listDirectory,
   resolveInsideRoot,
+  searchFiles,
 } from '../../src/main/files/fileTree';
 
 let root: string;
@@ -147,3 +148,58 @@ describe('listDirectory', () => {
 function execFileGit(args: string[]): void {
   execFileSync('git', ['-C', root, ...args], { stdio: 'ignore' });
 }
+
+describe('searchFiles', () => {
+  const found = async (query: string, patterns: readonly string[] = ['.git'], limit?: number) => {
+    const result = await searchFiles(root, query, patterns, undefined, limit);
+    return {
+      matched: result.entries.filter((e) => e.matched).map((e) => e.path).sort(),
+      parents: result.entries.filter((e) => !e.matched).map((e) => e.path).sort(),
+      ignored: result.entries.filter((e) => e.ignored).map((e) => e.path).sort(),
+      truncated: result.truncated,
+    };
+  };
+
+  it('finds names at any depth with their parents, by path only for a query with a slash, hidden entries left out', async () => {
+    touch('a/b/Needle.ts');
+    touch('needle/other.ts');
+    touch('skip/needle.md');
+    expect(await found('NEEDLE', ['skip'])).toEqual({ matched: ['a/b/Needle.ts', 'needle'], parents: ['a', 'a/b'], ignored: [], truncated: false });
+    expect((await found('b/nee')).matched).toEqual(['a/b/Needle.ts']);
+    expect((await found('  ')).matched).toEqual([]);
+  });
+
+  it('finds an ignored folder and an ignored file, not the folder contents, also in a nested repository with a non-ASCII name', async () => {
+    execFileGit(['init', '-q']);
+    writeFileSync(path.join(root, '.gitignore'), 'out-key/\nżółw-key.txt\n');
+    touch('out-key/inner-key.txt');
+    touch('żółw-key.txt');
+    mkdirSync(path.join(root, 'sub'));
+    execFileSync('git', ['init', '-q'], { cwd: path.join(root, 'sub') });
+    writeFileSync(path.join(root, 'sub', '.gitignore'), 'own-key.txt\n');
+    touch('sub/own-key.txt');
+    const result = await found('key');
+    expect(result.matched).toEqual(['out-key', 'sub/own-key.txt', 'żółw-key.txt'].sort());
+    expect(result.ignored).toEqual(['out-key', 'sub/own-key.txt', 'żółw-key.txt'].sort());
+  });
+
+  it('finds a symbolic link and never enters it', async () => {
+    touch('real/target.txt');
+    symlinkSync(path.join(root, 'real'), path.join(root, 'link-target'));
+    expect((await found('target')).matched).toEqual(['link-target', 'real/target.txt']);
+  });
+
+  it('cuts the list at the limit, nearest the root first, and says so only when more match', async () => {
+    touch('deep/x1.txt');
+    touch('x2.txt');
+    touch('x3.txt');
+    expect(await found('txt', [], 2)).toMatchObject({ matched: ['x2.txt', 'x3.txt'], truncated: true });
+    expect((await found('txt', [], 3)).truncated).toBe(false);
+  });
+
+  it('answers with nothing when stopped, and fails for a missing root', async () => {
+    touch('x.txt');
+    expect((await searchFiles(root, 'x', [], () => true)).entries).toEqual([]);
+    await expect(searchFiles(path.join(root, 'gone'), 'x', [])).rejects.toThrow('Folder not found');
+  });
+});

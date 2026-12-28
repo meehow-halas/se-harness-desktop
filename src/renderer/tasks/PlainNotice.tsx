@@ -73,7 +73,7 @@ export function useKeptInPanel(mode: string | null): void {
     const panel = document.querySelector('.tasks-panel');
     const next =
       panel?.querySelector<HTMLElement>('.tasks-list [aria-selected="true"]') ??
-      panel?.querySelector<HTMLElement>('.tasks-toolbar input') ??
+      panel?.querySelector<HTMLElement>('.list-toolbar input') ??
       panel?.querySelector<HTMLElement>('[data-action="refresh"]');
     next?.focus();
   });

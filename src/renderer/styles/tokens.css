@@ -21,6 +21,9 @@
   --color-accent-hover: #1a4fc4;
   --color-accent-active: #1743a6;
   --color-on-accent: #ffffff;
+  /* Find matches (120): the warm tint of every match, with its own text colour */
+  --color-find-bg: #ffe08a;
+  --color-find-fg: #141414;
   /* Status and danger */
   --color-need: #a34d14;
   --color-need-bg: #fbebd8;
@@ -165,6 +168,9 @@
   --color-accent-hover: #8fb9ff;
   --color-accent-active: #b0cfff;
   --color-on-accent: #141414;
+  /* Find matches (120): the warm tint of every match, with its own text colour */
+  --color-find-bg: #6b4e00;
+  --color-find-fg: #ffffff;
   /* Status and danger */
   --color-need: #ffb86c;
   --color-need-bg: #3d3328;

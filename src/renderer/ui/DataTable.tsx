@@ -8,9 +8,10 @@ export interface DataTableRow {
   className?: string;
 }
 
-export function DataTable({ headers, rows, className }: { headers: ReactNode[]; rows: DataTableRow[]; className?: string }) {
+// `findText`: the find field of a document searches the table's text (120).
+export function DataTable({ headers, rows, className, findText = false }: { headers: ReactNode[]; rows: DataTableRow[]; className?: string; findText?: boolean }) {
   return (
-    <table className={className}>
+    <table className={className} data-find-text={findText ? '' : undefined}>
       <thead>
         <tr>
           {headers.map((header, i) => (

@@ -13,7 +13,8 @@ import { useToasts } from '../ui/Toasts';
 import { STRINGS } from '../projects/strings';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
-import { SearchField, Select } from '../ui/Forms';
+import { ListSearch } from '../find/ListSearchRow';
+import { Select } from '../ui/Forms';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
 import { TabPanelBox, Tabs } from '../ui/Tabs';
@@ -89,7 +90,7 @@ function viewKeyOf(scopeKey: string, snapshot: SehSnapshotDto | null): string {
 
 // Controls with a focus target of their own when they go away (107), and the list, which keeps focus on its rows.
 const OWN_FOCUS = '.tasks-actions, .tasks-changes, .tasks-changes__log, .tasks-list, .tasks-plain, .tasks-consent';
-const KEPT_FOCUS = ['.tasks-project .select__trigger', '.tasks-list [aria-selected="true"]', '.tasks-toolbar input', '.tasks-panel__state button'];
+const KEPT_FOCUS = ['.tasks-project .select__trigger', '.tasks-list [aria-selected="true"]', '.list-toolbar input', '.tasks-panel__state button'];
 
 // When the app takes away the focused control, focus never stays on the body (111).
 function useFocusInPanel(): void {
@@ -935,17 +936,22 @@ function TasksBody({
 
   const openKeyText = openKeyOf(snapshot, view.search);
 
-  // Enter and Down in the search field (101): the key's task, or the "Open <KEY>" row.
-  function onSearchKey(e: KeyboardEvent<HTMLDivElement>): void {
-    if (e.key === 'ArrowDown' && openKeyText !== null) {
-      e.preventDefault();
-      focusRow(OPEN_ROW_ID);
-    } else if (e.key === 'Enter' && remote !== null) {
-      const text = view.search.trim();
-      const held = snapshot.tasks.find((t) => t.key === text || t.tracker?.key === text);
-      if (openKeyText !== null) openKey(openKeyText, searchRef.current);
-      else if (held) select(held);
+  // Down in the search field: the "Open <KEY>" row (101), else the first matching task or Backlog item (120).
+  function onSearchDown(): void {
+    if (openKeyText !== null) focusRow(OPEN_ROW_ID);
+    else if (view.search.trim() !== '') {
+      const first = rows.find((r) => r.type === 'task' || r.type === 'item');
+      if (first !== undefined) focusRow(first.id);
     }
+  }
+
+  // Enter in the search field (101): the key's task, or the "Open <KEY>" row.
+  function onSearchEnter(): void {
+    if (remote === null) return;
+    const text = view.search.trim();
+    const held = snapshot.tasks.find((t) => t.key === text || t.tracker?.key === text);
+    if (openKeyText !== null) openKey(openKeyText, searchRef.current);
+    else if (held) select(held);
   }
 
   function onSearch(search: string): void {
@@ -1258,17 +1264,16 @@ function TasksBody({
           </Button>
         </div>
       )}
-      <div className="tasks-toolbar">
-        <div className="tasks-toolbar__search" onKeyDownCapture={onSearchKey}>
-          <SearchField
-            id={`tasks-search-${key}`}
-            label={STRINGS.tasks.search}
-            placeholder={STRINGS.tasks.search}
-            value={view.search}
-            inputRef={searchRef}
-            onChange={onSearch}
-          />
-        </div>
+      <ListSearch
+        id={`tasks-search-${key}`}
+        label={STRINGS.tasks.search}
+        value={view.search}
+        inputRef={searchRef}
+        onChange={onSearch}
+        onArrowDown={onSearchDown}
+        onEnter={onSearchEnter}
+       
+      >
         <Button
           ref={refreshRef}
           type="button"
@@ -1296,7 +1301,7 @@ function TasksBody({
             <Icon name="link" />
           </Button>
         ) : null}
-      </div>
+      </ListSearch>
       {plain === null || snapshot.configError !== null ? null : <PlainNotice plain={plain} seh={plainProject(seh)} />}
       {snapshot.sehSkew === null ? null : <p className="tasks-seh-version">{sehLine(snapshot.sehSkew)}</p>}
       {remote !== null && !allowed && (remote.always || pending !== null) ? (
@@ -1497,7 +1502,7 @@ function TasksBody({
       className={['files-panel', 'tasks-panel', rows.length === 0 ? (selector ? 'tasks-panel--empty' : 'tasks-panel--no-rows') : null].filter(Boolean).join(' ')}
       ref={panelRef}
     >
-      <FilesSplit preview={docPane} tree={list} />
+      <FilesSplit preview={docPane} tree={list} documentKey={`${view.item?.absolutePath ?? ''}|${view.selected ?? ''}|${view.item !== null ? '' : itemFor !== null && itemFor.key === task?.key ? `item:${view.view}` : kind}`} />
       {session ? (
         <Menu
           menu={menu}

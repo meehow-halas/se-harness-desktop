@@ -1017,7 +1017,7 @@ describe('seh tasks in the command palette (102)', () => {
     await until(() => expect(row('010-search')).toBeDefined());
     await click(row('Nowe'));
     expect(row('002-login')).toBeUndefined();
-    const search = container.querySelector<HTMLInputElement>('.tasks-toolbar__search input')!;
+    const search = container.querySelector<HTMLInputElement>('.list-toolbar__search input')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, 'box');
       search.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1028,7 +1028,7 @@ describe('seh tasks in the command palette (102)', () => {
     await enter();
     await until(() => expect(document.activeElement).toBe(row('002-login')));
     expect(row('002-login')?.getAttribute('aria-selected')).toBe('true');
-    expect(container.querySelector<HTMLInputElement>('.tasks-toolbar__search input')?.value).toBe('');
+    expect(container.querySelector<HTMLInputElement>('.list-toolbar__search input')?.value).toBe('');
     await press(document.activeElement as Element, { key: 'Enter' });
     await vi.waitFor(() => expect(pasted).toEqual(['@docs/prompt/002-login.prompt.md ']));
   });
@@ -1099,5 +1099,42 @@ describe('seh tasks in the command palette (102)', () => {
     await type('login');
     expect(found()).toEqual([]);
     expect(container.querySelector('.palette [role="alert"]')).toBeNull();
+  });
+});
+
+describe('the find chord (120)', () => {
+  const find = (target: EventTarget): Promise<void> => press(target, { code: 'KeyF', ctrlKey: true, shiftKey: true });
+  const search = (): HTMLInputElement => container.querySelector('.side-pane [data-list-search] input') as HTMLInputElement;
+
+  it('focuses the list search from the list, and opens the document find from the document', async () => {
+    await openSession();
+    await chord();
+    await until(() => expect(row('010-search')).toBeDefined());
+    await click(row('010-search'));
+    await act(async () => row('010-search')?.focus());
+    await find(document.activeElement as Element);
+    expect(document.activeElement).toBe(search());
+    expect(container.querySelector('#history-query')).toBeNull();
+
+    await until(() => expect(container.querySelector('.side-pane [data-find-text]')).not.toBeNull());
+    const content = container.querySelector<HTMLElement>('.side-pane .files-split__preview .files-preview__content') as HTMLElement;
+    await act(async () => content.focus());
+    await find(content);
+    await until(() => expect(document.activeElement).toBe(container.querySelector('.find-bar input')));
+  });
+
+  it('opens the history search from the session bar', async () => {
+    await openSession();
+    const back = container.querySelector<HTMLElement>('.open-view__bar button') as HTMLElement;
+    await act(async () => back.focus());
+    await find(back);
+    await until(() => expect(container.querySelector('#history-query')).not.toBeNull());
+  });
+
+  it('does nothing on the canvas', async () => {
+    await openApp();
+    await find(window);
+    await settle();
+    expect(container.querySelector('#history-query, .find-bar')).toBeNull();
   });
 });
