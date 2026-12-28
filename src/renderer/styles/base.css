@@ -1036,6 +1036,23 @@ dialog h3,
   font-weight: var(--weight-bold);
 }
 
+/* An identifier, not a state (117): the number of a task in the Tasks tree. The same on every row. */
+.chip--outline {
+  border: 1px solid var(--color-muted);
+  border-radius: var(--radius-chip);
+  background: none;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+}
+
+/* The text of a chip that may be narrower than its content. */
+.chip__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .status-badge__icon {
   width: 12px;
   height: 12px;

@@ -124,11 +124,34 @@ export function statusChip(task: SehTaskDto): string | null {
   return STRINGS.tasks.noStatus;
 }
 
-// Where a task is from: its worktree, a tracker key that differs, "by key".
-export function originChips(task: SehTaskDto): string[] {
+// The name of a task's row (117): its key only without a title.
+export function taskName(task: SehTaskDto): string {
+  return task.title ?? task.key;
+}
+
+// Digits, or a Jira-style key, that end the key or stand before a hyphen.
+const KEY_NUMBER = /^(?:\d+|[A-Z][A-Z0-9_]*-\d+)(?=-|$)/;
+
+// The number of a task's row (117): the tracker key, else the number its key starts with. null also when the row is
+// named by a key that starts with it.
+export function taskNumber(task: SehTaskDto): string | null {
+  const number = task.tracker?.key ?? KEY_NUMBER.exec(task.key)?.[0] ?? null;
+  if (number === null) return null;
+  return task.title === null && `${task.key}-`.startsWith(`${number}-`) ? null : number;
+}
+
+// The file a task's row stands for (117): the first of spec, prompt and log that exists.
+export function taskFile(task: SehTaskDto): string | null {
+  const { spec, prompt, log } = task.docs;
+  return [spec, prompt, log].find((doc) => doc.state === 'file')?.path ?? null;
+}
+
+// Where a task is from: its worktree, a tracker key that differs, "by key". A row shows the tracker key as its number
+// and leaves it out here (117).
+export function originChips(task: SehTaskDto, { trackerKey } = { trackerKey: true }): string[] {
   const chips: string[] = [];
   if (task.worktree !== null) chips.push(STRINGS.tasks.worktreeChip);
-  if (task.tracker !== null && task.tracker.key !== task.key) chips.push(task.tracker.key);
+  if (trackerKey && task.tracker !== null && task.tracker.key !== task.key) chips.push(task.tracker.key);
   if (task.byKey) chips.push(STRINGS.tasks.byKeyChip);
   return chips;
 }
@@ -139,7 +162,7 @@ export function changedChips(task: SehTaskDto): string[] {
 }
 
 export function rowChips(task: SehTaskDto, openSessions = 0): string[] {
-  const chips = [...changedChips(task), ...originChips(task)];
+  const chips = [...changedChips(task), ...originChips(task, { trackerKey: false })];
   const status = statusChip(task);
   if (status !== null) chips.push(status);
   if (openSessions > 0) chips.push(STRINGS.tasks.sessions(openSessions));

@@ -19,7 +19,7 @@ import { Menu, useMenu } from '../ui/Menu';
 import { TabPanelBox, Tabs } from '../ui/Tabs';
 import { ItemActions, type ItemRun } from './ItemActions';
 import { TaskActions, type TaskRun } from './TaskActions';
-import { BACKLOG_GROUP, itemChips, itemRowId, matches, matchesItem, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskGroup, taskRows, type TaskRow } from './tasksModel';
+import { BACKLOG_GROUP, itemChips, itemRowId, matches, matchesItem, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskFile, taskGroup, taskName, taskNumber, taskRows, type TaskRow } from './tasksModel';
 import { canShowItem, failureLines, failureText, trackerPromptLine, type TrackerPart } from './trackerModel';
 import { FailureBanner, TrackerItemView, TrackerPartView } from './TrackerParts';
 import { PlainNotice, useKeptInPanel } from './PlainNotice';
@@ -282,6 +282,29 @@ function CoveredNames({ id, text, menu = false }: { id: string; text: string; me
     >
       {text}
     </div>
+  );
+}
+
+// The first part of a task or backlog row (117): the number, then the title, which goes under it in a narrow list. The
+// space keeps the two apart as words where the layout does not.
+function RowName({ number = null, name }: { number?: string | null; name: string }) {
+  return (
+    <span className="tasks-row__head">
+      {number === null ? null : (
+        <>
+          <RowChip text={number} outline />{' '}
+        </>
+      )}
+      <span className="files-row__name">{name}</span>
+    </span>
+  );
+}
+
+function RowChip({ text, outline = false }: { text: string; outline?: boolean }) {
+  return (
+    <span className={outline ? 'chip chip--outline' : 'chip'}>
+      <span className="chip__text">{text}</span>
+    </span>
   );
 }
 
@@ -1417,8 +1440,8 @@ function TasksBody({
                 aria-level={2}
                 aria-selected={selected}
                 tabIndex={tabIndex}
-                title={[row.item.title, row.item.path, ...(row.item.date === null ? [] : [row.item.date])].join('\n')}
-                className={['files-row', 'tasks-row', selected ? 'is-selected' : null].filter(Boolean).join(' ')}
+                title={row.item.path}
+                className={['files-row', 'tasks-row', 'tasks-row--wrap', selected ? 'is-selected' : null].filter(Boolean).join(' ')}
                 onFocus={() => setFocusId(row.id)}
                 onClick={() => {
                   setFocusId(row.id);
@@ -1426,18 +1449,15 @@ function TasksBody({
                 }}
                 onContextMenu={(e) => e.preventDefault()}
               >
-                <span className="files-row__name">{row.item.title}</span>
+                <RowName name={row.item.title} />
                 {itemChips(row.item, context.context?.itemSessions?.filter((s) => s.item === row.item.realPath).length).map((chip, i) => (
-                  <span key={i} className="chip">
-                    {chip}
-                  </span>
+                  <RowChip key={i} text={chip} />
                 ))}
               </div>
             );
           }
           const chips = rowChips(row.task, context.context?.sessions.filter((s) => s.taskKey === row.task.key || s.taskKey === row.task.tracker?.key).length);
           const selected = row.task.key === view.selected;
-          const label = row.task.title === null ? row.task.key : `${row.task.key} ${row.task.title}`;
           return (
             <div
               key={row.id}
@@ -1446,8 +1466,8 @@ function TasksBody({
               aria-level={row.group === null ? 1 : 2}
               aria-selected={selected}
               tabIndex={tabIndex}
-              title={label}
-              className={['files-row', 'tasks-row', selected ? 'is-selected' : null].filter(Boolean).join(' ')}
+              title={taskFile(row.task) ?? undefined}
+              className={['files-row', 'tasks-row', 'tasks-row--wrap', selected ? 'is-selected' : null].filter(Boolean).join(' ')}
               onFocus={() => setFocusId(row.id)}
               onClick={() => {
                 setFocusId(row.id);
@@ -1461,11 +1481,9 @@ function TasksBody({
                 openMenuFor(row.task, () => menu.openAtPoint(clientX, clientY, el));
               }}
             >
-              <span className="files-row__name">{label}</span>
+              <RowName number={taskNumber(row.task)} name={taskName(row.task)} />
               {chips.map((chip) => (
-                <span key={chip} className="chip">
-                  {chip}
-                </span>
+                <RowChip key={chip} text={chip} />
               ))}
             </div>
           );

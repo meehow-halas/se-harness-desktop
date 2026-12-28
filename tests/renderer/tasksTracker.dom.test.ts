@@ -132,7 +132,8 @@ async function open(writes: Record<string, boolean>, before?: () => void): Promi
   await until(() => expect(rows().length).toBeGreaterThan(0));
 }
 const rows = (): string[] => [...container.querySelectorAll('[role="treeitem"]')].map((r) => r.textContent ?? '');
-const row = (text: string): HTMLElement | undefined => [...container.querySelectorAll<HTMLElement>('[role="treeitem"]')].find((r) => r.textContent?.includes(text));
+// By task key, or by text the row shows.
+const row = (text: string): HTMLElement | undefined => [...container.querySelectorAll<HTMLElement>('[role="treeitem"]')].find((r) => r.dataset.row === `task:${text}` || r.textContent?.includes(text));
 const button = (text: string): HTMLButtonElement | undefined => [...document.querySelectorAll('button')].find((b) => b.textContent === text || b.getAttribute('aria-label') === text);
 const text = (): string => container.textContent ?? '';
 async function click(el: Element | null | undefined): Promise<void> {
@@ -245,7 +246,7 @@ describe('tracker content in the Tasks tab (101)', () => {
     await until(() => expect(button('Allow reading')).toBeUndefined());
     await type('GG-1');
     expect(rows().join()).not.toContain('Open GG-1');
-    expect(rows().join()).toContain('001-local');
+    expect(row('001-local')).toBeDefined();
     await type('nothing');
     expect(rows()).toEqual([]);
     await type('GG-99');
@@ -401,7 +402,7 @@ describe('a change made after the task was built', () => {
     await open(ALL_OFF, built(row107('architect', 'spec change', 'spec change: old') + closed + change + row107('designer', 'ux change', 'ux change: second<br>D1: not part')));
     await click(row('Built one'));
     await until(() => expect(actions()).toEqual(['Run it', 'Do it']));
-    expect(row('Built one')?.querySelector('.chip')?.textContent).toBe('changed');
+    expect(row('Built one')?.querySelector('.chip:not(.chip--outline)')?.textContent).toBe('changed');
     expect(changes()).toEqual(['first one\ncontinued', 'second']);
     expect(document.getElementById(container.querySelector('.tasks-changes')?.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Changes to build');
     expect(described(main('Run it'))).toEqual([CHANGED]);
@@ -536,5 +537,97 @@ describe('a change made after the task was built', () => {
     await act(async () => root?.render(createElement(ToastProvider, null, createElement(Pane))));
     await until(() => expect(text()).toContain('No tasks yet.'));
     expect(container.querySelector('.tasks-seh-version')?.textContent).toBe('The seh version is unknown. What you see may differ from what seh does.');
+  });
+});
+
+describe('the name, number and file of a row (117)', () => {
+  const taskRow = (key: string): HTMLElement => {
+    const el = container.querySelector<HTMLElement>(`[data-row="task:${key}"]`);
+    if (el === null) throw new Error(`no row of ${key}`);
+    return el;
+  };
+  const number = (key: string): string | null => taskRow(key).querySelector('.chip--outline')?.textContent ?? null;
+  const name = (key: string): string | null => taskRow(key).querySelector('.files-row__name')?.textContent ?? null;
+  const chips = (key: string): string[] => [...taskRow(key).querySelectorAll('.chip:not(.chip--outline)')].map((c) => c.textContent ?? '');
+
+  it('shows the number before the title as an element of its own, and the path alone as the tooltip', async () => {
+    await open(ALL_OFF, () => {
+      write(repo, 'docs/features/002-login.feature.md', spec('Login screen', 'Nowe'));
+      write(repo, 'docs/features/GG-24-pay.feature.md', spec('Payments', 'Nowe'));
+      write(repo, 'docs/features/2fa-login.feature.md', spec('Second factor', 'Nowe'));
+      write(repo, 'docs/features/003-bare.feature.md', '---\nstatus: Nowe\n---\n');
+      write(repo, 'docs/feature-log/004-logged.log.md', '| d |\n');
+      write(repo, 'docs/prompt/006-asked.prompt.md', 'Ask.\n');
+      write(repo, 'docs/feature-log/006-asked.log.md', '| d |\n');
+    });
+    const login = taskRow('002-login');
+    expect(login.textContent).toBe('002 Login screen');
+    expect(login.title).toBe('docs/features/002-login.feature.md');
+    expect([number('001-local'), name('001-local'), chips('001-local')]).toEqual(['GG-1', 'Local one', []]);
+    expect([number('GG-24-pay'), name('GG-24-pay')]).toEqual(['GG-24', 'Payments']);
+    expect([number('2fa-login'), name('2fa-login')]).toEqual([null, 'Second factor']);
+    expect([number('003-bare'), name('003-bare')]).toEqual([null, '003-bare']);
+    expect([name('004-logged'), taskRow('004-logged').title]).toEqual(['004-logged', 'docs/feature-log/004-logged.log.md']);
+    expect([name('006-asked'), taskRow('006-asked').title]).toEqual(['006-asked', 'docs/prompt/006-asked.prompt.md']);
+
+    // The number has no tooltip or focus stop of its own; a click on it selects the task, whose header is unchanged.
+    const label = login.querySelector<HTMLElement>('.chip--outline');
+    expect(label?.closest('[title]')).toBe(login);
+    expect(login.querySelector('[title], [tabindex]')).toBeNull();
+    await click(label);
+    expect(login.getAttribute('aria-selected')).toBe('true');
+    expect(container.querySelector('.tasks-doc__title')?.textContent).toBe('002-login Login screen');
+  });
+
+  it('keeps two tasks with one title apart', async () => {
+    await open(ALL_OFF, () => {
+      for (const key of ['011-twin', '012-twin']) write(repo, `docs/features/${key}.feature.md`, spec('Twin', 'Nowe'));
+    });
+    expect(taskRow('011-twin').title).not.toBe(taskRow('012-twin').title);
+    for (const [key, other] of [['011-twin', '012-twin'], ['012-twin', '011-twin']]) {
+      await click(taskRow(key));
+      expect([taskRow(key), taskRow(other)].map((r) => r.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+      expect(container.querySelector('.tasks-doc__title')?.textContent).toBe(`${key} Twin`);
+    }
+  });
+
+  it('takes the title from the tracker once it is read, with focus and selection kept', async () => {
+    await open(ALL_ON, () => {
+      write(repo, 'docs/features/041-kept.feature.md', '---\ntracker: GG-7\n---\n');
+      item(repo, 'GG-7', { summary: 'Seventh', status: 'Backlog', prompt: 'Do seven' });
+      write(repo, 'stub/GG-7.fail', 'BLOCKED: Jira HTTP 500 — retry\n');
+    });
+    // A spec that is only a stub is no file, so the row has no tooltip.
+    expect([number('041-kept'), name('041-kept'), taskRow('041-kept').hasAttribute('title')]).toEqual(['GG-7', '041-kept', false]);
+    await click(taskRow('041-kept'));
+    await click(button('Allow reading'));
+    await until(() => expect(text()).toContain('HTTP 500'));
+    const before = taskRow('041-kept');
+    await act(async () => before.focus());
+    expect(name('041-kept')).toBe('041-kept');
+    fs.rmSync(path.join(repo, 'stub/GG-7.fail'));
+    await click(button('Refresh tasks'));
+    await until(() => expect(name('041-kept')).toBe('Seventh'));
+    // The refresh still reads the project, which the test removes at its end.
+    await until(() => expect(button('Refresh tasks')?.getAttribute('aria-busy')).not.toBe('true'));
+    expect(number('041-kept')).toBe('GG-7');
+    expect(document.activeElement).toBe(before);
+    expect(before.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('shows a task opened by key once before its title is read, and as its number after', async () => {
+    await open(ALL_ON, () => item(repo, 'GG-7', { summary: 'Seventh', status: 'Backlog' }));
+    await click(button('Allow reading'));
+    await until(() => expect(button('Allow reading')).toBeUndefined());
+    await type('GG-7');
+    await press(search(), 'Enter');
+    await until(() => expect(name('GG-7')).toBe('Seventh'));
+    expect(number('GG-7')).toBe('GG-7');
+    expect(taskRow('GG-7').hasAttribute('title')).toBe(false);
+    expect(chips('GG-7')).toContain('by key');
+    await click(button('Tracker reading'));
+    await click([...document.querySelectorAll('[role="menuitem"]')].find((m) => m.textContent === 'Stop reading from Jira'));
+    await until(() => expect(name('GG-7')).toBe('GG-7'));
+    expect(number('GG-7')).toBeNull();
   });
 });

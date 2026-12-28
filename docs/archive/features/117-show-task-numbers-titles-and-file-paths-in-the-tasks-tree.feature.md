@@ -1,7 +1,7 @@
 ---
 id: 117-show-task-numbers-titles-and-file-paths-in-the-tasks-tree
 title: Show task numbers, titles and file paths in the Tasks tree
-status: todo
+status: done
 type: feature
 depends: []
 relates: [099-feature-tasks-tab-for-seh-projects, 115-feature-show-parked-backlog-items-in-the-tasks-tab]

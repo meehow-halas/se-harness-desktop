@@ -22,6 +22,7 @@
 
 ### Changed
 
+- 117-show-task-numbers-titles-and-file-paths-in-the-tasks-tree (2026-12-28): Tasks tree rows show the task number as an outlined label and the title; row tooltips hold only the file path.
 - 114-feature-read-trackers-of-seh-projects-in-a-seh-directory (2026-12-27): In a seh directory the Tasks tab reads each project's tracker (Jira or Azure DevOps) with one consent per seh directory and tracker address, names the covered projects and the server, and inserts tracker-kept prompts with the project named; incompatible: there an earlier per-project consent does not count and the inserted line has a new form.
 - 113-feature-changes-files-and-worktrees-for-the-chosen-seh-project (2026-12-27): In a seh directory, Changes, Worktrees and the change marks of Files follow the chosen seh project, Changes shows the number of changed files per project, and the Terminal opens a worktree of any project; incompatible: there Changes and Worktrees show the chosen project's repository, Files can show its directory, and the Terminal lists the worktrees of all projects.
 - 112-feature-run-tasks-from-a-seh-directory-with-several-projects (2026-12-27): In a seh directory the Tasks tab actions run tasks of the chosen project with `<project>/<key>` commands or plain prompts, start sessions in the seh directory, offer Run in new session, name and link sessions per project and check dependencies across projects; incompatible: there commands carry the project and sessions no longer start in the workspace directory.

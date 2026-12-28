@@ -141,7 +141,7 @@ describe('Backlog in an ordinary project', () => {
     spec('docs/features/002-b.feature.md', 'wip now');
     item('docs/backlog/idea.md', 'title: Idea');
     await open(() => names().length > 0);
-    expect(names()).toEqual(['Backlog', 'To do', '001-a Login', 'Wip now', '002-b Login']);
+    expect(names()).toEqual(['Backlog', 'To do', 'Login', 'Wip now', 'Login']);
     expect(row('Backlog').getAttribute('aria-expanded')).toBe('false');
     act(() => row('Backlog').focus());
     key('Enter');
@@ -161,18 +161,18 @@ describe('Backlog in an ordinary project', () => {
     await open(() => names().length === 3);
     expect(text()).toContain('Select a backlog item to read it');
     expect(text()).not.toContain('No tasks yet');
-    expect(row('Idea').title).toBe('Idea\ndocs/backlog/idea.md\n2026-02-03');
-    expect(row('undated').title).toBe('undated\ndocs/backlog/undated.md');
+    expect(row('Idea').title).toBe('docs/backlog/idea.md');
+    expect(row('undated').title).toBe('docs/backlog/undated.md');
     expect([...row('Idea').querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['fix']);
     spec('docs/features/001-a.feature.md', 'to do');
-    await reload(() => names().includes('001-a Login'));
+    await reload(() => names().includes('Login'));
     expect(row('Backlog').getAttribute('aria-expanded')).toBe('true');
     for (const query of ['ide', 'idea.md', 'zet']) {
       type(query);
       expect(names()).toEqual(['Backlog', 'Idea']);
     }
     type('login');
-    expect(names()).toEqual(['To do', '001-a Login']);
+    expect(names()).toEqual(['To do', 'Login']);
     type('nothing');
     expect(text()).toContain('No tasks or backlog items match');
   });
@@ -234,7 +234,7 @@ describe('Backlog in an ordinary project', () => {
     await reload(() => text().includes(path.join(root, 'docs/backlog')));
     fs.chmodSync(path.join(root, 'docs/backlog'), 0o755);
     fs.chmodSync(file, 0o644);
-    expect(names()).toContain('001-a Login');
+    expect(names()).toEqual(['Backlog', 'idea', 'To do', 'Login']);
   });
 });
 
@@ -261,7 +261,7 @@ describe('Backlog in a seh directory', () => {
     await open(() => names().includes('All'));
     expect([...row('All').querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['idea', 'shared']);
     await choose('web', () => names().includes('Todo'));
-    press(row('002-w Login'));
+    press(row('Login'));
     await choose('app', () => names().includes('Code'));
     press(row('All'));
     const revealed: (string | null | undefined)[] = [];
@@ -272,7 +272,7 @@ describe('Backlog in a seh directory', () => {
     expect(revealed).toContain('All');
     expect(row('Backlog').getAttribute('aria-expanded')).toBe('true');
     expect(row('All').getAttribute('aria-selected')).toBe('true');
-    expect(row('002-w Login').getAttribute('aria-selected')).toBe('false');
+    expect(row('Login').getAttribute('aria-selected')).toBe('false');
     await choose('app', () => names().includes('Code'));
     press(row('Code'));
     await choose('web', () => names().includes('Todo'));
