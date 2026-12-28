@@ -1,6 +1,7 @@
 // Pure checks shared by the CI scripts and their tests. No Electron needed.
 import fs from 'node:fs';
 import path from 'node:path';
+import asar from '@electron/asar';
 
 // The status helpers (008 sehd-hook, 016 sehd, 013 statusline) must be packed unpacked and executable.
 export const REQUIRED_HELPERS = ['sehd-hook', 'sehd', 'claude-statusline.sh'];
@@ -53,6 +54,33 @@ export function checkExecutables(unpackedDir, names) {
     else if (!hits.every(isExecutable)) problems.push(`${name} not executable`);
   }
   return problems.length === 0 ? { ok: true } : { ok: false, reason: problems.join('; ') };
+}
+
+// electron-builder collects node_modules through `npm ls`, so an npm setting such as `depth=0` silently drops the
+// dependencies of dependencies. Every production dependency, at any level, must resolve inside app.asar.
+export function checkDependencies(asarFile) {
+  if (!fs.existsSync(asarFile)) return { ok: false, reason: `${asarFile} is missing` };
+  const files = new Set(asar.listPackage(asarFile, {}).map((f) => f.split(path.sep).join('/').replace(/^\//, '')));
+  // Node resolution: the nearest node_modules/<name> at or above the dependent's directory.
+  const locate = (from, name) => {
+    for (let dir = from; ; dir = path.posix.dirname(dir)) {
+      const candidate = path.posix.join(dir, 'node_modules', name);
+      if (files.has(`${candidate}/package.json`)) return candidate;
+      if (dir === '.') return null;
+    }
+  };
+  const missing = [];
+  const seen = new Set(['.']);
+  for (const dir of seen) {
+    const manifest = JSON.parse(asar.extractFile(asarFile, path.join(dir, 'package.json')).toString('utf8'));
+    for (const name of Object.keys(manifest.dependencies ?? {})) {
+      if (manifest.optionalDependencies?.[name]) continue;
+      const found = locate(dir, name);
+      if (found) seen.add(found);
+      else missing.push(`${name} (needed by ${manifest.name})`);
+    }
+  }
+  return missing.length === 0 ? { ok: true } : { ok: false, reason: `missing from app.asar: ${missing.join(', ')}` };
 }
 
 // The packed app prints one line {"packagingSmoke":{"ok":...,"pty":{...},"sqlite":{...}}} (src/main/main.ts). The smoke

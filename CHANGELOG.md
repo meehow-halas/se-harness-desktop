@@ -51,6 +51,7 @@
 
 ### Fixed
 
+- The packaged app no longer drops dependencies of dependencies when npm is set to `depth=0`; it had started without the login shell's PATH and could not find tmux or any harness. `check:packaged` now fails on a missing dependency.
 - Thumbnails: a tile no longer keeps a stale (or blank) thumbnail when the pane prints more output in the same second as the capture.
 - bug-empty-card-over-side-pane (2026-12-23): The "No workspaces in this project" card no longer lies over an open project pane (Terminal, Files, Artifacts).
 
