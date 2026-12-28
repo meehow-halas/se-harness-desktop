@@ -3,6 +3,7 @@ import { isDisplayStatus, type DisplayStatus } from '../status/display';
 import { sessionStatusView } from '../status/sessionStatus';
 import type { PaletteItem } from './shortcutTargets';
 import { frameOrder } from './shortcutTargets';
+import { sessionsNewestFirst } from './treeModel';
 
 // The whole tree for the palette and "next session needing input" (018): every project, its workspaces and sessions in
 // tree order, and which sessions wait for input.
@@ -47,6 +48,16 @@ export async function loadTree(projects: readonly ProjectDto[], source: TreeSour
     }
   }
   return { projects: [...projects], workspaces: allWorkspaces, sessions: all };
+}
+
+// The sessions "next session needing input" walks (018): workspaces in tree order, the sessions of each in tile order
+// (119). The tree itself keeps the store order, which the palette lists.
+export function needsInputEntries(tree: TreeData): { id: string; needsInput: boolean }[] {
+  return tree.workspaces.flatMap((workspace) => {
+    const rows = tree.sessions.filter((s) => s.workspace.id === workspace.id);
+    const waiting = new Set(rows.filter((s) => s.needsInput).map((s) => s.session.id));
+    return sessionsNewestFirst(rows.map((s) => s.session)).map(({ id }) => ({ id, needsInput: waiting.has(id) }));
+  });
 }
 
 // The 011 status of a session as its tile shows it (022 palette rows and status matching): a running session takes its

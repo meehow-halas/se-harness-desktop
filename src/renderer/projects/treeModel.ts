@@ -1,7 +1,8 @@
 import type { SessionDto, WorkspaceDto } from '../../shared/api';
 
-// The session rows of a workspace in the sidebar: newest creation first. Equal times keep the store order (stable sort);
-// an unparsable creation time counts as oldest. Only the sidebar uses this; the store and other session lists keep their order.
+// The order of a workspace's sessions in the sidebar, on the canvas and in session navigation (119): newest creation
+// first. Equal times keep the store order (stable sort); an unparsable creation time counts as oldest. The store, the
+// palette and the archive lists keep their own order.
 export function sessionsNewestFirst(sessions: readonly SessionDto[]): SessionDto[] {
   const time = (s: SessionDto): number => {
     const t = Date.parse(s.createdAt);

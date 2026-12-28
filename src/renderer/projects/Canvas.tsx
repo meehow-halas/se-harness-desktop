@@ -29,6 +29,7 @@ import {
 } from '../../shared/canvasLayout';
 import { centreOn, gridBackground, revealView, scaleOf, tileStale, zoomAround, type CanvasView, wheelZoom } from './canvasView';
 import { STRINGS } from './strings';
+import { sessionsNewestFirst } from './treeModel';
 import { workspaceMenuItems, type WorkspaceAction } from './objectMenus';
 import { ZoomControl } from './ZoomControl';
 import { withChord } from '../ui/shortcutHint';
@@ -484,7 +485,7 @@ export function Canvas(props: CanvasProps) {
             const p = preview && preview.id === w.id ? preview : null;
             const rect = p ? p.rect : (pushed?.get(w.id) ?? base);
             const warning = p ? p.collidesWith : null;
-            const frameSessions = sessions[w.id] ?? [];
+            const frameSessions = sessionsNewestFirst(sessions[w.id] ?? []);
             const isSelected = selectedId === w.id;
             const isCollapsed = collapsed.includes(w.id);
             return (
