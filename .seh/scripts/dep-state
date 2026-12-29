@@ -73,6 +73,9 @@ CDPATH= cd -- "$dir" || blocked "could not enter $dir" "check the project direct
 require_local_config
 # Empty when git is disabled or the config cannot say: then only the checkout counts.
 base=$(_extract_base_branch "$(config_path)" 2>/dev/null) || base=
+# A project without a repo has no base to fetch or merge into: pr-state, asked
+# for a target, is then BLOCKED.
+has_own_repo || base=
 apart=
 if artifacts_apart; then
   apart=yes

@@ -1,10 +1,15 @@
 #!/bin/sh
-# commit-artifacts --project <name> [<task>] [--message <text>] -- <path> ...
-# Commit the listed seh files of one project on the current branch of the seh
-# repo (a workspace root with artifacts) and push that branch. Relative paths
-# resolve against the root. A path that is gone and was never committed is
-# reported as "missing:", not refused: a repeated call may name it.
-# Reads artifacts.commit and artifacts.push of seh.workspace.json, not agents.git.
+# commit-artifacts --project <name> [<task>] [--message <text>]
+#   [--user-request <words> [--push]] -- <path> ...
+# Commit the listed seh files of one project in the seh repo (a workspace root
+# with artifacts) and push that branch. Relative paths resolve against the root.
+# A path that is gone and was never committed is reported as "missing:", not
+# refused: a repeated call may name it.
+# Reads agents.artifactsGit (baseBranch, commit, push) and agents.commitTrailer
+# of the project's composed config, not agents.git. An empty baseBranch or
+# commit off prints UNCHANGED, also when the root is not a git repo. Commits only
+# on baseBranch and never switches branches. --user-request commits once with
+# commit off; with push off it pushes only with --push too.
 # Other sessions work in the same checkout: only the listed paths are committed,
 # one call runs at a time, and commits are rebased in a temporary worktree.
 # After a failed push the local commit stays; the next call pushes it.
@@ -13,24 +18,30 @@
 . "$(dirname "$0")/lib.sh"
 . "$(dirname "$0")/lib-workspace.sh"
 
-usage="usage: commit-artifacts --project <name> [<task>] [--message <text>] -- <path> ..."
+usage="usage: commit-artifacts --project <name> [<task>] [--message <text>] [--user-request <words> [--push]] -- <path> ..."
 helper="$SEH_SCRIPTS/commit-artifacts.cjs"
 
 project=
 task=
 message=
+requested=no
+ask_push=no
 while [ $# -gt 0 ]; do
   case $1 in
-    --project|--message)
+    --project|--message|--user-request)
       if [ -z "${2-}" ]; then
         blocked "missing value for $1" "$usage"
       fi
-      if [ "$1" = "--project" ]; then
-        project=$2
-      else
-        message=$2
-      fi
+      case $1 in
+        --project) project=$2 ;;
+        --message) message=$2 ;;
+        *) requested=yes ;;
+      esac
       shift 2
+      ;;
+    --push)
+      ask_push=yes
+      shift
       ;;
     --)
       shift
@@ -47,8 +58,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-require_git
+if [ "$ask_push" = "yes" ] && [ "$requested" = "no" ]; then
+  blocked "--push needs --user-request" "$usage"
+fi
+
 if ! ws=$(seh_find_workspace) || ! seh_has_artifacts "$ws"; then
+  require_git
   blocked "no artifacts in seh.workspace.json" "commit the seh files with the code; this script is for a separate seh repo"
 fi
 seh_load_workspace "$ws"
@@ -70,12 +85,63 @@ if [ $# -eq 0 ]; then
   blocked "no paths listed" "$usage"
 fi
 
-switches=$(node "$SEH_SCRIPTS/workspace.cjs" artifacts "$ws")
-if [ "${switches%%"$SEH_TAB"*}" = "false" ]; then
-  branch=$(git -C "$ws" symbolic-ref --quiet --short HEAD) || branch=none
-  unchanged "git: commit disabled" "branch: $branch" "commit: none" "push: none"
+if ! command -v git >/dev/null 2>&1; then
+  blocked "git is not available" "install git and retry this script"
+fi
+directory=$(seh_project_field "$project" 2)
+rc=0
+config=$(node "$SEH_SCRIPTS/config.cjs" check "$directory") || rc=$?
+case $rc in
+  0) ;;
+  2) blocked "${config%%"$SEH_TAB"*}" "${config#*"$SEH_TAB"}" ;;
+  *) blocked "could not read the config" "check the node error above" ;;
+esac
+# state, base branch, commit, push, trailer: one per line.
+settings=$(SEH_CONFIG_JSON="$config" node -e '
+var a = JSON.parse(process.env.SEH_CONFIG_JSON).agents || {};
+var g = a.artifactsGit || {};
+var base = typeof g.baseBranch === "string" ? g.baseBranch.trim() : "";
+var state = !("baseBranch" in g) ? "unset" : base ? "on" : "disabled";
+var trailer = typeof a.commitTrailer === "string" ? a.commitTrailer.trim() : "";
+process.stdout.write([state, base, g.commit !== false, g.push !== false, trailer].join("\n"));
+')
+{
+  IFS= read -r state
+  IFS= read -r base
+  IFS= read -r may_commit
+  IFS= read -r may_push
+  trailer=$(cat)
+} <<EOF
+$settings
+EOF
+
+# skip <why>: nothing is committed, and the root needs no repo.
+skip() {
+  # A repo around the root is not the seh repo.
+  branch=none
+  if [ -e "$ws/.git" ]; then
+    branch=$(git -C "$ws" symbolic-ref --quiet --short HEAD) || branch=none
+  fi
+  unchanged "$1" "branch: $branch" "commit: none" "push: none"
+}
+case $state in
+  unset) blocked "agents.artifactsGit.baseBranch is not set" "run /_setit in the workspace root" ;;
+  disabled) skip "git: disabled" ;;
+esac
+if [ "$may_commit" = "false" ] && [ "$requested" = "no" ]; then
+  skip "git: commit disabled"
+fi
+if [ "$ask_push" = "yes" ]; then
+  may_push=true
 fi
 
+top=
+if [ -e "$ws/.git" ]; then
+  top=$(git -C "$ws" rev-parse --show-toplevel 2>/dev/null) || top=
+fi
+if [ "$top" != "$ws" ]; then
+  blocked "the root is not a git repo: $ws" "run git init there, or set agents.artifactsGit.commit to false in harness.config.json"
+fi
 CDPATH= cd -- "$ws"
 common=$(abs_git_common_dir)
 lock="$common/seh-commit-artifacts.lock"
@@ -135,7 +201,11 @@ for state in rebase-merge:rebase rebase-apply:rebase MERGE_HEAD:merge CHERRY_PIC
   fi
 done
 if [ -z "$branch" ]; then
-  blocked "detached HEAD in $ws" "check out a branch there, then retry commit-artifacts"
+  blocked "detached HEAD in $ws, not on $base" "check out $base there, then retry commit-artifacts"
+fi
+# Every session shares this checkout: seh never switches its branch.
+if [ "$branch" != "$base" ]; then
+  blocked "$ws is on $branch, not on $base (agents.artifactsGit.baseBranch)" "check out $base there, then retry commit-artifacts"
 fi
 
 # --- commit ---
@@ -193,7 +263,11 @@ if [ -s "$work/changed" ]; then
     fi
   fi
   node "$helper" committable "$work/changed" "$work/listed"
-  if ! out=$(git commit -q --only -m "${message:-$project${task:+/$task}}" --pathspec-from-file="$work/listed" --pathspec-file-nul 2>&1); then
+  set -- -m "${message:-$project${task:+/$task}}"
+  if [ -n "$trailer" ]; then
+    set -- "$@" -m "$trailer"
+  fi
+  if ! out=$(git commit -q --only "$@" --pathspec-from-file="$work/listed" --pathspec-file-nul 2>&1); then
     blocked "git commit failed ($(one_line "$out"))" "fix the git error, then retry commit-artifacts"
   fi
   intent=no
@@ -225,7 +299,7 @@ blocked_push() {
 
 # --- push ---
 
-if [ "${switches#*"$SEH_TAB"}" = "false" ]; then
+if [ "$may_push" = "false" ]; then
   finish none "git: push disabled"
 fi
 

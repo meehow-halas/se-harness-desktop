@@ -35,7 +35,7 @@ Any git operation disabled (`agents.git` present and one of `worktree`, `commit`
 BLOCKED: /_shipit needs worktree, commit, push and pr enabled — change them in /_setit
 ```
 
-`artifacts.commit` and `artifacts.push` of the seh repo are not required: when off, the end report names them.
+The git of the seh repo (`agents.artifactsGit`) is not required. When it is off (`baseBranch` empty), or its `commit` or `push` is off (the root `harness.config.local.json` over the root `harness.config.json`; a missing key is on; `commit` off stops `push` too), the end report names which.
 
 An explicit user request does not satisfy this requirement. A disabled tracker action or git operation is off automatically only: a child does it on the user's explicit request made in that child's session (agent files, `--user-request`). The parent never adds `--user-request` and adds no line to the child prompt for it.
 
@@ -43,7 +43,7 @@ An explicit user request does not satisfy this requirement. A disabled tracker a
 
 Only in a workspace root (R10). Keys are `<project>/<key>` and may span projects; the rules below hold per project, with that project's config, and scripts take `--project <name>` (`fanout-plan` takes qualified keys instead). Differences:
 
-- **Guard:** select the keys first. Every project with a key in the run must pass the guard and have git with all four operations; the `BLOCKED:` line names the project. A project without a key needs neither.
+- **Guard:** select the keys first. Every project with a key in the run must pass the guard, be a git repository of its own and have git with all four operations; the `BLOCKED:` line names the project. A project without a key needs neither.
 - **Key selection** without keys: every `todo` task with spec and prompt of **all** projects. A project whose tracker has `status` ON needs keys: `BLOCKED: /_shipit needs keys for project <name> — name the keys`.
 - **`depends`:** cross-project edges are `--depends p1/K1:p2/K2`. A dependency outside the invocation is judged in its own project: **Resolve** as written, with that `--project`; with a target, `--target` only when that project has a key in the run. When that project has git or the `pr` operation off, there is no pull request to read: judge it with `.seh/scripts/dep-state <project>/<key>` without `--target` (`satisfied: yes`).
 - **Target branch:** the same name in every project with a key (a generated one must be free in all of them, section 7); `start-target` once per such project, before any session. A final pull request, when asked, is one per such project.
@@ -183,7 +183,7 @@ Sections, in this order:
 10. **What is left**: tasks still `todo` / `in progress` / with an open PR, with their status.
 11. **Next actions for the user**: concrete commands or steps (answer `Q<n>` in session X, merge PR Y by hand (resolve its conflict first if it has one), `/_planit <KEY>`, rerun `/_shipit <keys>` for the rest, commit the report), most important first.
 
-**With `artifacts`** (orchestration R10 **Saving seh files**): the report is in the artifacts dir of each project with a key, and “never committed” above does not apply. After writing it, the parent runs `.seh/scripts/commit-artifacts --project <name> --message "<name>: run report" -- <report path>` once per such project. A `BLOCKED:` goes in the end report with the command to retry. A key whose PR is merged but whose status is not `done` is not finished, at **Resolve** and between waves: do not pass it in `--done`; drop it from `--keys` as a key that did not finish, so its dependents are `blocked`. Name `/_checkit <KEY>` for it in **Next actions** and in the end report, then a rerun of `shipit`.
+**With `artifacts`** (orchestration R10 **Saving seh files**): the report is in the artifacts dir of each project with a key, and “never committed” above does not apply. After writing it, the parent runs `.seh/scripts/commit-artifacts --project <name> --message "<name>: run report" -- <report path>` once per such project. A `BLOCKED:` goes in the end report with its reason and the command to run again, the whole `.seh/scripts/commit-artifacts --project <name> --message "<name>: run report" -- <report path>` with real values. A key whose PR is merged but whose status is not `done` is not finished, at **Resolve** and between waves: do not pass it in `--done`; drop it from `--keys` as a key that did not finish, so its dependents are `blocked`. Name `/_checkit <KEY>` for it in **Next actions** and in the end report, then a rerun of `shipit`.
 
 ## End report (chat)
 

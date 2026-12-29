@@ -9,7 +9,7 @@ This directory is a **seh workspace** root: one seh install for several projects
 
 <!-- /variant -->
 <!-- variant: artifacts -->
-This directory is a **seh workspace** root and the **seh repo**: one seh install for several projects, in a git repo of its own that holds every seh file. It is not a project. `.seh/`, the host files, `seh.workspace.json` (the project registry) and the artifacts dir of each project live here. A project directory is a separate git repo with only code, ignored by this one.
+This directory is a **seh workspace** root and the **seh repo**: one seh install for several projects, that holds every seh file, in a git repo of its own when seh commits there (`agents.artifactsGit` in `harness.config.json`). It is not a project. `.seh/`, the host files, `seh.workspace.json` (the project registry) and the artifacts dir of each project live here. A project directory holds only code, is ignored by this one and is usually its own git repo; run no git command in one that is not.
 
 | Project | Directory (code) | Artifacts dir (seh files) |
 |---------|------------------|---------------------------|
@@ -17,7 +17,7 @@ This directory is a **seh workspace** root and the **seh repo**: one seh install
 
 <!-- /variant -->
 <!-- variant: projects -->
-- Each project is a separate git repo with its own `AGENTS.md`, `harness.config.json`, `harness.credentials.local.json`, task files, PRD, `CHANGELOG.md` and `docs/lessons/`. Where this file names any of these, it means the ones of the project being worked on; the root has none. The user’s `harness.config.local.json` is the exception: one file in the root, for every project.
+- Each project is a separate git repo (or a directory without git, where no git command runs) with its own `AGENTS.md`, `harness.config.json`, `harness.credentials.local.json`, task files, PRD, `CHANGELOG.md` and `docs/lessons/`. Where this file names any of these, it means the ones of the project being worked on; the root has none. The user’s `harness.config.local.json` is the exception: one file in the root, for every project.
 - Before working in a project, read its `AGENTS.md` and its config (`.seh/scripts/config --project <name>`).
 <!-- /variant -->
 <!-- variant: artifacts -->

@@ -90,8 +90,15 @@ function context(task) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(task)) {
     throw new Blocked(`invalid task ${task}`, "pass the task basename or issue key");
   }
-  const top = git(process.cwd(), "rev-parse", "--show-toplevel");
-  const here = fs.realpathSync(top || process.cwd());
+  // In a workspace .seh/ exists only in the root. A project without a repo of
+  // its own must not be taken for the repo around it.
+  const ws = process.env.SEH_WS_ROOT;
+  const registry = ws ? require("./workspace.cjs") : null;
+  const list = registry ? registry.projects(ws) : [];
+  const cwd = fs.realpathSync(process.cwd());
+  const plain = registry && registry.plainProject(list, cwd);
+  const top = plain ? null : git(cwd, "rev-parse", "--show-toplevel");
+  const here = plain ? plain.dir : fs.realpathSync(top || cwd);
   const rawCommon = top === null ? null : git(here, "rev-parse", "--git-common-dir");
   const common = rawCommon === null ? null : fs.realpathSync(path.resolve(here, rawCommon));
   const worktrees = common && path.join(common, "seh-worktrees") + path.sep;
@@ -114,17 +121,12 @@ function context(task) {
   const taskWorktree = common && path.join(common, "seh-worktrees", name);
   const work = gitOn && exists(taskWorktree) ? fs.realpathSync(taskWorktree) : launch;
 
-  // In a workspace .seh/ exists only in the root.
   let local = path.join(launch, ".seh", "local");
   let project = "";
-  const ws = process.env.SEH_WS_ROOT;
-  if (ws && common) {
-    const { projects } = require("./workspace.cjs");
-    const hit = projects(ws).find((p) => p.common === common);
-    if (hit) {
-      local = path.join(ws, ".seh", "local");
-      project = hit.name;
-    }
+  const hit = plain || (common && list.find((p) => p.common === common));
+  if (hit) {
+    local = path.join(ws, ".seh", "local");
+    project = hit.name;
   }
 
   const ctx = { task, name, common, launch, work, art: apart ? store : work, agents, base, gitOn };
@@ -689,7 +691,9 @@ async function setStatus(args) {
   ];
 }
 
-const tracked = (ctx, rel) => git(ctx.art, "ls-files", "--error-unmatch", "--", rel) !== null;
+// Without a repo of the project, only an artifacts dir is in a repo to ask.
+const tracked = (ctx, rel) =>
+  (ctx.common !== null || ctx.art !== ctx.launch) && git(ctx.art, "ls-files", "--error-unmatch", "--", rel) !== null;
 const relative = (ctx, file) => path.relative(ctx.art, file);
 
 // Moves one task file to docs/archive/, content unchanged. false: nothing to do.

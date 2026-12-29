@@ -85,7 +85,8 @@ git_enabled() {
     return 1
   fi
   command -v git >/dev/null 2>&1 &&
-    [ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" = "true" ]
+    [ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" = "true" ] &&
+    has_own_repo
 }
 
 require_local_config

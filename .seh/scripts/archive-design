@@ -65,7 +65,7 @@ if artifacts_apart; then
   apart=yes
   here=$(artifacts_dir)
   main=$here
-elif git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+elif has_own_repo; then
   in_git=yes
   if is_seh_worktree; then
     main=$(CDPATH= cd -- "$(abs_git_common_dir)/.." && pwd)

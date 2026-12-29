@@ -9,6 +9,7 @@ const path = require("path");
 const { spawnSync } = require("child_process");
 const codex = require("../references/codex-adapters.cjs");
 const workspace = require("./workspace.cjs");
+const { SKIPPED } = require("./version-files.cjs");
 
 class Blocked extends Error {
   constructor(reason, action) {
@@ -96,9 +97,11 @@ function ignoredPaths(project, list) {
 
 // Rule files of a project: [{ rel, base, slugPath, file }]. rel is relative to
 // the project, base is the directory in it that holds the rule directory.
-// ruleDirs: rule directory -> the extensions its hosts load.
-function findSources(project, ruleDirs) {
-  const ignored = ignoredDirs(project);
+// ruleDirs: rule directory -> the extensions its hosts load. Without a repo of
+// its own nothing says what is ignored: dependencies and build output are left
+// out by name.
+function findSources(project, ruleDirs, repo) {
+  const ignored = repo ? ignoredDirs(project) : new Set();
   const found = new Map();
 
   // Symlinks are followed only while they stay inside the project.
@@ -129,6 +132,7 @@ function findSources(project, ruleDirs) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, e.name);
       if (!e.isDirectory() || e.name === ".git" || e.name === "node_modules" || ignored.has(full)) continue;
+      if (!repo && SKIPPED.has(e.name)) continue;
       // A nested repo or worktree has its own rules, or a copy of these.
       if (fs.existsSync(path.join(full, ".git"))) continue;
       walk(full);
@@ -139,7 +143,7 @@ function findSources(project, ruleDirs) {
   // A file ignored in a shared rule directory is someone's own; a whole ignored
   // directory is how a team keeps its rules.
   const sources = [...found.values()];
-  const skip = ignoredPaths(project, [...new Set(sources.flatMap((s) => [s.real, s.top]))]);
+  const skip = repo ? ignoredPaths(project, [...new Set(sources.flatMap((s) => [s.real, s.top]))]) : new Set();
   return sources.filter((s) => skip.has(s.top) || !skip.has(s.real))
     .sort((a, b) => (a.rel < b.rel ? -1 : 1));
 }
@@ -274,11 +278,11 @@ function slug(text) {
 // One entry per distinct rule of every project: { name, project, dir, rel, description, paths }.
 function readMirrors(projects, ruleDirs, taken, warnings) {
   const mirrors = [];
-  for (const { name: project, rel, dir: full, missing } of projects) {
+  for (const { name: project, rel, dir: full, common, missing } of projects) {
     if (missing) continue;
     const dir = posix(rel);
     const seen = new Set();
-    for (const source of findSources(full, ruleDirs)) {
+    for (const source of findSources(full, ruleDirs, common !== null)) {
       const text = fs.readFileSync(source.file, "utf8");
       const scope = source.base ? `${dir}/${source.base}` : dir;
       const warn = (what) => warnings.push(`warning: unreadable ${what} in ${dir}/${source.rel}, scoped to ${scope}/**`);

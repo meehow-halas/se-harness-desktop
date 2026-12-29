@@ -190,4 +190,4 @@ function scan(files, read) {
   return { versions, notes };
 }
 
-module.exports = { parserFor, scan, walk };
+module.exports = { SKIPPED, parserFor, scan, walk };

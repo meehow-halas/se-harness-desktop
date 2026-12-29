@@ -885,6 +885,8 @@ function composed(m) {
     compose(data, files);
     const { config } = compose({ shared: data.shared, project: data.project }, files);
     config.seh = { ...config.seh, generatedFrom: "", generatedPrefix: "" };
+    // The git of the seh repo means nothing in a standalone project.
+    if (config.agents) delete config.agents.artifactsGit;
     return config;
   } catch (err) {
     if (!err.hint) throw err;
@@ -899,6 +901,12 @@ function localText(m, config) {
     .filter((data) => data !== null);
   if (!layers.length) return null;
   const data = structuredClone(layers.reduce(merge));
+  if (data.agents && data.agents.artifactsGit) {
+    delete data.agents.artifactsGit;
+    // Nothing of the user's may be left for the project.
+    if (!Object.keys(data.agents).length) delete data.agents;
+    if (!Object.keys(data).length) return null;
+  }
   // A login without a tracker connects nothing.
   if (data.agents && data.agents.tracker && !(config && config.agents && config.agents.tracker)) delete data.agents.tracker;
   return asJson(data);
@@ -964,10 +972,22 @@ function leavingLinks(m, rels) {
   return out;
 }
 
+// A returned project without its own repo is taken for a part of the repo around
+// it, or for no project of the workspace while the registry lists others.
+function unreachableReturn(m) {
+  if (isRepo(m.dest)) return false;
+  if (git(m.dest, "rev-parse", "--show-toplevel") !== null) return true;
+  const registry = readJson(path.join(m.root, REGISTRY));
+  const projects = isObject(registry) && isObject(registry.projects) ? registry.projects : {};
+  return Object.keys(projects).some((name) => name !== m.name);
+}
+
 // The names the project's .gitignore must get before a local file is written.
 function missingIgnores(m) {
   const lines = (readText(path.join(m.dest, ".gitignore")) || "").split(/\r?\n/).map((l) => l.trim());
-  return [CREDENTIALS, LOCAL_CONFIG].filter((name) => !lines.includes(name) || !ignored(m.dest, name));
+  // Only a repo of the project can say what a later line of the file undoes.
+  const repo = isRepo(m.dest);
+  return [CREDENTIALS, LOCAL_CONFIG].filter((name) => !lines.includes(name) || (repo && !ignored(m.dest, name)));
 }
 
 const ignored = (dir, rel) => gitRun(dir, ["check-ignore", "-q", "--", rel]).status === 0;
@@ -1020,6 +1040,9 @@ function openTasks(s, out) {
 
 function returnConditions(m, s) {
   const out = [...s.obstacles];
+  if (unreachableReturn(m)) {
+    out.push(new Blocked(`${m.name} has no git repository of its own and would not work outside the workspace`, `run git init in ${m.dest}, then retry`));
+  }
   if (m.clone) {
     if (nextStep(m, s) === "pull") out.push(new Blocked(`${m.name} has no seh files yet`, "pull its base branch"));
     if ((lstat(path.join(m.source, PROJECT_LOCAL)) || m.record) && localConflict(m, readJson(path.join(m.dest, CONFIG)))) {
@@ -1379,7 +1402,11 @@ function copy(m) {
   // A move back adds its ignore lines itself; a clone changes no tracked file.
   const back = m.to === "project";
   const holder = back ? m.dest : m.root;
-  if (s.move.includes(CREDENTIALS) && (!back || m.clone) && !ignored(holder, path.join(m.dest, CREDENTIALS))) {
+  // A root that is no repo cannot commit them.
+  // A project without a repo of its own cannot commit them: the repo around it
+  // is the seh repo.
+  const inRepo = back ? isRepo(holder) : git(holder, "rev-parse", "--git-dir") !== null;
+  if (inRepo && s.move.includes(CREDENTIALS) && (!back || m.clone) && !ignored(holder, path.join(m.dest, CREDENTIALS))) {
     const where = back ? "the project" : "the seh repo";
     obstacles.push(new Blocked(`${CREDENTIALS} is not ignored in ${m.dest}`, `add it to .gitignore of ${where}`));
   }

@@ -36,8 +36,8 @@ require_git() {
   if ! command -v git >/dev/null 2>&1; then
     blocked "git is not available" "install git and retry this script"
   fi
-  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    blocked "this directory is not a git repository" "run the script from the project repository"
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1 || ! has_own_repo; then
+    blocked "this directory is not a git repository" "run the script from the project repository; a project without git has an empty agents.baseBranch"
   fi
 }
 
@@ -45,14 +45,53 @@ repo_root() {
   git rev-parse --show-toplevel
 }
 
-# Project root: the git toplevel when there is a repo, else the current
-# directory. Lets the scripts read harness.config.json when git is disabled.
+# Project root: the directory of a workspace project without a repo, else the git
+# toplevel when there is a repo, else the current directory. Lets the scripts read harness.config.json when git is disabled.
+# In a workspace with artifacts whose root is no repo, a directory outside the
+# project repos belongs to that root, also when a repo around it holds both.
 project_root() {
-  if _pr=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$_pr" ]; then
+  _pr=$(git rev-parse --show-toplevel 2>/dev/null) || _pr=
+  if _pws=$(seh_find_workspace); then
+    _pp=$(seh_plain_project "$_pws" "$_pr")
+    if [ -n "$_pp" ]; then
+      printf '%s\n' "$_pp"
+      return 0
+    fi
+  fi
+  _pw=$(pwd -P)
+  while [ -n "$_pw" ] && [ "$_pw" != "$_pr" ]; do
+    if [ -f "$_pw/seh.workspace.json" ] && [ ! -e "$_pw/.git" ] && seh_has_artifacts "$_pw"; then
+      printf '%s\n' "$_pw"
+      return 0
+    fi
+    _pw=${_pw%/*}
+  done
+  if [ -n "$_pr" ]; then
     printf '%s\n' "$_pr"
     return 0
   fi
   pwd
+}
+
+# Directory of the registered project without a repo of its own that holds the
+# current directory, or nothing. $1: workspace root, $2: git toplevel or empty.
+# A repo below the root answers for itself, without asking the registry.
+seh_plain_project() {
+  case $2 in
+    "$1"/*) return 0 ;;
+  esac
+  _pd=$(pwd -P)
+  if [ "$_pd" = "$1" ] || ! command -v node >/dev/null 2>&1; then
+    return 0
+  fi
+  # A broken registry is reported by the scripts that select a project.
+  node "$SEH_LIB_DIR/workspace.cjs" at "$1" "$_pd" 2>/dev/null || true
+}
+
+# Exit 0 when the project acted in is the top level of its own git repo: else git
+# would act on a repo around it, such as the seh repo of the root.
+has_own_repo() {
+  _own=$(git rev-parse --show-toplevel 2>/dev/null) && [ "$_own" = "$(project_root)" ]
 }
 
 # Exit 0 when the registry in directory $1 has the artifacts key. Without node

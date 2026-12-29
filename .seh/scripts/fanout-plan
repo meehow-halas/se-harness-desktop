@@ -110,8 +110,10 @@ if ws=$(seh_find_workspace); then
     */*) workspace=yes ;;
     *)
       # The root itself may be a repo (artifacts).
-      if ! git rev-parse --git-dir >/dev/null 2>&1 ||
-        [ "$(seh_common_dir .)" = "$(seh_common_dir "$ws")" ]; then
+      # A project without a repo is a project here too, like one with a repo.
+      if [ -z "$(seh_plain_project "$ws" "$(git rev-parse --show-toplevel 2>/dev/null)")" ] &&
+        { ! git rev-parse --git-dir >/dev/null 2>&1 ||
+          [ "$(seh_common_dir .)" = "$(seh_common_dir "$ws")" ]; }; then
         workspace=yes
       fi
       ;;
@@ -135,7 +137,7 @@ project_kind() {
   require_local_config
   if _gb=$(_extract_base_branch "$(config_path)") && [ -z "$_gb" ]; then
     printf 'sequential'
-  elif git_op_enabled worktree; then
+  elif has_own_repo && git_op_enabled worktree; then
     printf 'parallel'
   else
     printf 'sequential'
@@ -203,7 +205,8 @@ else
   _cfg=$(config_path)
   if [ -f "$_cfg" ]; then
     _gb=$(_extract_base_branch "$_cfg") || _gb=x
-    if [ -z "$_gb" ] || ! git_op_enabled worktree; then
+    if [ -z "$_gb" ] || ! git_op_enabled worktree ||
+      { [ -n "${ws-}" ] && [ -n "$(seh_plain_project "$ws" "$(git rev-parse --show-toplevel 2>/dev/null)")" ]; }; then
       mode=sequential
       max=1
     fi

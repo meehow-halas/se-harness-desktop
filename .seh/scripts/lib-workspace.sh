@@ -39,10 +39,24 @@ seh_common_dir() {
 }
 
 # Name of the registered project whose repo (worktrees included) holds the
-# current directory, or empty.
+# current directory, else of the project without a repo that holds it (the
+# longest directory; a repo inside it answers for itself), or empty.
 seh_current_project() {
-  _c=$(seh_common_dir .) || return 0
-  printf '%s\n' "$SEH_PROJECTS" | awk -F "$SEH_TAB" -v c="$_c" '$3 == c { print $1; exit }'
+  if _c=$(seh_common_dir .); then
+    _n=$(printf '%s\n' "$SEH_PROJECTS" | awk -F "$SEH_TAB" -v c="$_c" '$3 == c { print $1; exit }')
+    if [ -n "$_n" ]; then
+      printf '%s\n' "$_n"
+      return 0
+    fi
+  fi
+  _top=$(git rev-parse --show-toplevel 2>/dev/null) || _top=
+  printf '%s\n' "$SEH_PROJECTS" | awk -F "$SEH_TAB" -v p="$(pwd -P)" -v t="$_top" '
+    $3 == "" && (p == $2 || index(p, $2 "/") == 1) && !(t != "" && (t == $2 || index(t, $2 "/") == 1)) && length($2) > n {
+      n = length($2)
+      name = $1
+    }
+    END { if (name != "") print name }
+  '
 }
 
 # Name of the registered project whose artifacts dir, kept apart from the project,

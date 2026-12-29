@@ -70,9 +70,11 @@ If the prompt has `Fan-out child: yes`, run only the one key here and skip the m
 
 ## R10 Workspace
 
-Applies only when the session's directory holds `seh.workspace.json`: the **workspace root**, one seh install for several projects, each a separate git repo. Without that file nothing in R10 applies. In a workspace R10 wins over what skills and agents say about paths, the guard and script calls.
+Applies only when the session's directory holds `seh.workspace.json`: the **workspace root**, one seh install for several projects, each a separate git repo or a directory without git. Without that file nothing in R10 applies. In a workspace R10 wins over what skills and agents say about paths, the guard and script calls.
 
 **Registry.** Run `node .seh/scripts/workspace.cjs projects .` first. On failure stop: `BLOCKED: seh.workspace.json: <what it printed> — run /_setit`.
+
+**A project without its own repo** (the third column of its line is empty) has git only when it gets one: keep `agents.baseBranch` empty there, and its git is disabled as in a single project. Run no git command in or on its directory, neither `git -C <dir>`: git there acts on the repo around it, which may be the seh repo. It has no worktree; code, tests and checks are in the project directory, and its tasks run one by one.
 
 **Project selection**, before the guard. In this order: `<project>/<key>` names it; else the request names a project, names a path under one project directory, or its content points to exactly one; else a bare key that exactly one project holds (spec basename, `tracker:` line or task worktree). Otherwise ask one question listing the project names; `autonomous`: `BLOCKED: project is ambiguous — name it as <project>/<key> or by name (<names>)`. A request that needs several projects selects each project the user named; ask before adding another (`autonomous`: leave it out and say so). Never guess. An unknown name is `BLOCKED:` with the project names.
 
@@ -82,7 +84,7 @@ Applies only when the session's directory holds `seh.workspace.json`: the **work
 
 **Task names.** `<project>/<basename>` (or `<project>/<issue key>`) in what the user and reports see and in `depends` across projects. Branch, worktree, file names and `Worktree:` use the basename. Numbers are per project.
 
-**Scripts and git.** Call `.seh/scripts/` from the root with `--project <name>` right after the script name (`.seh/scripts/start-task --project api <task>`). Where the step runs from a task worktree, also `--worktree <abs>` (`.seh/scripts/return-to-base --project api --worktree <abs>`); relative path arguments then resolve there. This covers `jira`, `ado` and `config`. Not scoped: `check-update`, `fanout-plan` (qualified keys) and `lessons-render` (no arguments, in the root). Address git as `git -C <dir>`, never `cd <dir> && git`. A task worktree is under the project's git common dir (`git -C <project dir> rev-parse --path-format=absolute --git-common-dir`, then `seh-worktrees/<task>`). Project tests and checks run in the project directory or its worktree, in a subshell (`(cd <dir> && <check>)`): the session's shell stays in the root, where `.seh/scripts/` resolves.
+**Scripts and git.** Call `.seh/scripts/` from the root with `--project <name>` right after the script name (`.seh/scripts/start-task --project api <task>`). Where the step runs from a task worktree, also `--worktree <abs>` (`.seh/scripts/return-to-base --project api --worktree <abs>`); relative path arguments then resolve there. This covers `jira`, `ado` and `config`. Not scoped: `check-update`, `fanout-plan` (qualified keys) and `lessons-render` (no arguments, in the root). Address git as `git -C <dir>` (only a project with its own repo), never `cd <dir> && git`. A task worktree is under the project's git common dir (`git -C <project dir> rev-parse --path-format=absolute --git-common-dir`, then `seh-worktrees/<task>`). Project tests and checks run in the project directory or its worktree, in a subshell (`(cd <dir> && <check>)`): the session's shell stays in the root, where `.seh/scripts/` resolves.
 
 **`depends`**, for skills and agents alike. An unqualified entry, or one prefixed with the task's own project, is in that project: the **`depends` gate** of the agent files as written, on the unprefixed key. An entry `<project>/<key>` of another project: run `.seh/scripts/dep-state <project>/<key>`; it passes only on `satisfied: yes`. With a target branch, first run `.seh/scripts/start-target --project <project> <branch> --check`: only on `exists: yes` add `--target <branch>` to `dep-state`; any other answer (`exists: no`, git disabled, `BLOCKED:`) means no `--target`. A `BLOCKED:` from `dep-state` or an unknown project is a stop.
 
@@ -106,7 +108,7 @@ A launch in a workspace root without those two lines: `BLOCKED: the launch names
 
 Applies only when `seh.workspace.json` has the `artifacts` key; “in this mode” means that. Without the key nothing here applies. In this mode it wins over the rest of R10, over `session-fanout.md`, and over what skills and agents say about paths, task files in a worktree, `commit-task`, the PR, the order after acceptance, `depends`, and “do not commit” or “do not use git”.
 
-**Two directories.** The **artifacts dir** of a project is the fourth column of `workspace.cjs projects .`: a plain directory in the root, which is a git repo of its own (the **seh repo**). The **project directory** (or the task worktree) holds only code.
+**Two directories.** The **artifacts dir** of a project is the fourth column of `workspace.cjs projects .`: a plain directory in the root, which is a git repo of its own (the **seh repo**). With `agents.artifactsGit.baseBranch` empty or `commit: false` the root may be no git repo: the seh files are then only local, `commit-artifacts` answers `git: disabled` or `git: commit disabled`, and that is no error. The **project directory** (or the task worktree) holds only code.
 
 | In the artifacts dir | In the project directory or task worktree |
 |----------------------|-------------------------------------------|
@@ -127,10 +129,10 @@ Applies only when `seh.workspace.json` has the `artifacts` key; “in this mode�
 #### Saving seh files
 
 ```text
-.seh/scripts/commit-artifacts --project <name> [<task>] [--message <text>] -- <path> ...
+.seh/scripts/commit-artifacts --project <name> [<task>] [--message <text>] [--user-request "<words>" [--push]] -- <path> ...
 ```
 
-It commits and pushes the seh repo; no other git command touches that repo. Run it from the root; it takes no `--worktree` and no `--user-request`. Paths are absolute or relative to the root.
+It commits and pushes the seh repo; no other git command touches that repo. Run it from the root; it takes no `--worktree`. It commits only on `agents.artifactsGit.baseBranch`: on another branch it is `BLOCKED:`, and you switch no branch. Add `--user-request` only when the user explicitly asked to commit the seh files although `commit` is off (words from this session or a launch line carrying them verbatim), and `--push` only when they also asked to push; seh never adds either for its own steps. Paths are absolute or relative to the root.
 
 Each write has one caller, at the point the skill or agent file names:
 
@@ -142,7 +144,7 @@ Each write has one caller, at the point the skill or agent file names:
 
 Nobody else calls it. Pass every file that you, an agent you launched or a script wrote, moved or removed for the task (removed paths too; script output such as `archived:`, `removed:` and `changelog:` is relative to the artifacts dir): only those, never a whole directory or another task’s file. An agent that does not call it ends its report with `seh files:` and those absolute paths. A config write (`harness.config.project.json`) goes with them. A file in the root does not, except what `lessons-render` wrote and the shared `harness.config.json`: that one goes with the call of the run that changed it, with `--message` naming the change. Local config files are never passed. A run that stops first (a question, `BLOCKED:`, a wait for acceptance) leaves the files; the next call for that task includes them.
 
-`BLOCKED:` from it undoes nothing and stops nothing: go on, and put the line and the command to run again in the report. `UNCHANGED` with `git: commit disabled` or `git: push disabled`: name it in the report.
+`BLOCKED:` from it undoes nothing and stops nothing: go on, and put the line and the command to run again in the report. `UNCHANGED` with `git: disabled`, `git: commit disabled` or `git: push disabled`: name it in the report.
 
 ## R11 Reviewer launch and task status
 
