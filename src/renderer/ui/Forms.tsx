@@ -107,6 +107,9 @@ export interface SelectOption {
   disabled?: boolean;
   // A second fact beside the label (111): `text` is shown after "·", `spoken` is read after a comma.
   detail?: { text: string; spoken: string };
+  // The detail of the closed select, when it differs from the list's; and one that is never cut (123).
+  closedDetail?: { text: string; spoken: string };
+  detailKept?: boolean;
   // Options with the same group stand together under it as a heading (113).
   group?: string;
   // What the closed select shows for this option, when that differs from its text in the list (113).
@@ -178,13 +181,13 @@ function optionRows(options: readonly SelectOption[], wrap: boolean): ReactEleme
   return rows;
 }
 
-function DetailedValue({ label, detail }: { label: string; detail: { text: string; spoken: string } }) {
+function DetailedValue({ label, detail, kept = false }: { label: string; detail: { text: string; spoken: string }; kept?: boolean }) {
   return (
     <>
       <span className="select__name" aria-hidden="true">
         {label}
       </span>
-      <span className="select__detail" aria-hidden="true">
+      <span className={kept ? 'select__detail select__detail--kept' : 'select__detail'} aria-hidden="true">
         {'\u00a0· '}
         {detail.text}
       </span>
@@ -223,7 +226,7 @@ export function Select(props: FieldShellProps & { id: string; selectedKey: strin
           ) : selected?.detail === undefined ? (
             <SelectValue className="select__value" />
           ) : (
-            <SelectValue className="select__value select__value--detail">{() => <DetailedValue label={selected.label} detail={selected.detail as { text: string; spoken: string }} />}</SelectValue>
+            <SelectValue className="select__value select__value--detail">{() => <DetailedValue label={selected.label} detail={selected.closedDetail ?? (selected.detail as { text: string; spoken: string })} kept={selected.detailKept} />}</SelectValue>
           )}
           <Icon name="chevron-down" className="select__chevron" />
         </Button>

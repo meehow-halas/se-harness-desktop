@@ -130,7 +130,7 @@ describe('the snapshot of a seh directory', () => {
     write(root, 'seh.workspace.json', { projects: { app: 'app', gone: 'nowhere' }, artifacts: {} });
     const snapshot = await list('root');
     expect(snapshot.seh?.projects.map((p) => p.name)).toEqual(['app', 'gone']);
-    expect(snapshot.seh?.directoryErrors).toEqual([{ path: 'nowhere', why: 'missing' }]);
+    expect(snapshot.seh?.directoryErrors).toEqual([{ path: 'nowhere/', why: 'missing', detail: '' }]);
     expect(keys(snapshot)).toEqual(['001-a']);
   });
 

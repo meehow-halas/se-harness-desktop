@@ -57,7 +57,16 @@ export function actionPlace(
   seh: SehViewDto | undefined,
 ): ActionPlace {
   // Any registered directory that cannot be used stops seh in every project; a plain prompt needs only its own (112).
-  const problems = seh === undefined ? [] : plain ? seh.directoryErrors.filter((e) => e.path === seh.projectPath && e.why === 'missing') : seh.directoryErrors;
+  const problems = seh === undefined ? [] : plain ? seh.directoryErrors.filter((e) => e.path === `${seh.projectPath}/` && e.why === 'missing') : seh.directoryErrors;
+  const directory =
+    !plain && seh?.gitMissing === true
+      ? STRINGS.tasks.sehGitMissing
+      : problems.length === 0
+        ? null
+        : plain
+          ? STRINGS.tasks.sehDirectoryError(problems[0])
+          : STRINGS.tasks.sehDirectoryProblem(problems[0].path, problems.length - 1);
+  const noRepo = plain ? undefined : seh?.noRepo;
   return {
     ended: session?.ended === true,
     noWorkspace:
@@ -70,7 +79,9 @@ export function actionPlace(
         : null,
     starting,
     plain,
-    directoryProblem: problems.length === 0 ? null : STRINGS.tasks.sehDirectoryProblem(problems[0].path, problems[0].why, problems.length - 1),
+    directoryProblem: directory,
+    baseBranch:
+      noRepo?.baseBranchSet === true ? STRINGS.tasks.sehBaseBranchSet(seh?.project ?? '', noRepo.setup, noRepo.rootRepo ? null : noRepo.path) : null,
     startedElsewhere: seh !== undefined && session !== null && context?.seh?.elsewhere === true ? seh.dir.slice(seh.dir.lastIndexOf('/') + 1) : null,
   };
 }
@@ -217,8 +228,12 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
         ? STRINGS.tasks.logNotReadTracker(task.tracker?.name ?? '')
         : STRINGS.tasks.logNotReadFile;
   const logLine = changed ? STRINGS.tasks.changedLine : unread;
-  // Two tasks in one checkout (109): only before "Run it" and "Do it", and only without seh.
-  const warns = plain && actions.some((a) => a.skill !== 'checkit');
+  // A project without git (123): the agent edits its directory, which no worktree separates.
+  const noRepo = seh?.noRepo;
+  const noRepoLine =
+    noRepo !== undefined && actions.some((a) => a.skill !== 'checkit' && a.reason === null) ? STRINGS.tasks.sehNoRepoLine(noRepo.path) : null;
+  // Two tasks in one checkout (109): only before "Run it" and "Do it", and only without seh or without git.
+  const warns = (plain || noRepo !== undefined) && actions.some((a) => a.skill !== 'checkit');
   const collisionIn = (checkout: string | undefined): Collision | null => (warns ? collision(tasks, context?.sessions ?? [], task.worktree?.checkout ?? checkout, session?.id ?? null) : null);
   const places = workspaces.map((w) => ({ id: w.id, found: collisionIn(w.checkout) }));
   // One line when every place a prompt can go to collides; with only some, their menu items say it.
@@ -231,7 +246,11 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
   const sharedText =
     shared === null
       ? null
-      : shared.more === 0
+      : noRepo !== undefined
+        ? shared.more === 0
+          ? STRINGS.tasks.sharedDirectory(shared.first.name, shared.first.taskKey, noRepo.path)
+          : STRINGS.tasks.sharedDirectoryMore(shared.first.name, shared.first.taskKey, shared.more, noRepo.path)
+        : shared.more === 0
         ? STRINGS.tasks.sharedCheckout(shared.first.name, shared.first.taskKey)
         : STRINGS.tasks.sharedCheckoutMore(shared.first.name, shared.first.taskKey, shared.more);
   const sharedDetail = (workspaceId: string): { detail?: string } => {
@@ -243,7 +262,8 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
     const index = lines.findIndex((l) => l.text === text);
     const described = skill !== undefined && logLine !== null && (changed || skill === 'checkit');
     const sharing = skill !== undefined && skill !== 'checkit' && sharedText !== null;
-    return [described ? `${id}-log` : null, index < 0 ? null : `${id}-${index}`, sharing ? `${id}-shared` : null].filter(Boolean).join(' ') || undefined;
+    const edits = skill !== undefined && skill !== 'checkit' && noRepoLine !== null;
+    return [described ? `${id}-log` : null, edits ? `${id}-norepo` : null, index < 0 ? null : `${id}-${index}`, sharing ? `${id}-shared` : null].filter(Boolean).join(' ') || undefined;
   };
   // A task opened by key that got local files keeps the sessions linked to its key.
   const sessions = context?.sessions.filter((s) => s.taskKey === task.key || s.taskKey === task.tracker?.key) ?? [];
@@ -316,6 +336,11 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
         {logLine === null ? null : (
           <p id={`${id}-log`} className="tasks-actions__reason">
             {logLine}
+          </p>
+        )}
+        {noRepoLine === null ? null : (
+          <p id={`${id}-norepo`} className="tasks-actions__reason">
+            {noRepoLine}
           </p>
         )}
         {lines.map(({ line }, index) => (

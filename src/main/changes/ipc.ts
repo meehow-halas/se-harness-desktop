@@ -98,8 +98,13 @@ export function registerChangesIpc(ipc: IpcHandleTarget, deps: ChangesIpcDeps): 
     }
   };
   // A named project whose directory cannot be used: no git runs.
-  const problemOf = (project: ViewProject | null): { state: 'project-missing' | 'project-not-repo'; message: string } | null =>
-    project === null || project.problem === null ? null : { state: `project-${project.problem}`, message: project.relative };
+  // Also a project without git (123).
+  const problemOf = (project: ViewProject | null): Pick<ChangesSnapshotDto, 'state' | 'message' | 'problem'> | null => {
+    if (project === null) return null;
+    const { problem, noRepo, relative, rootRepo } = project;
+    if (problem !== null) return { state: problem.why === 'missing' ? 'project-missing' : 'project-not-repo', message: relative, problem };
+    return noRepo ? { state: 'project-plain', message: rootRepo ? null : `${relative}/` } : null;
+  };
   const requireUsable = (project: ViewProject | null): void => {
     if (problemOf(project) !== null) throw new Error('The project directory cannot be used');
   };
@@ -107,7 +112,7 @@ export function registerChangesIpc(ipc: IpcHandleTarget, deps: ChangesIpcDeps): 
   const act = ({ key, root, project }: Target, run: (root: string) => Promise<ChangeActionResultDto>): ChangeActionResultDto | Promise<ChangeActionResultDto> => {
     if (root === null) return { ok: false, code: 'no-repo', message: 'This scope has no directory' };
     const problem = problemOf(project);
-    if (problem !== null) return { ok: false, code: 'no-repo', message: `The project directory cannot be used: ${problem.message}` };
+    if (problem !== null) return { ok: false, code: 'no-repo', message: `The project directory cannot be used: ${project?.relative ?? ''}` };
     return serial(key, () => run(root));
   };
   ipc.handle(IPC.changesStatus, async (_e, scopeValue: unknown, worktreeValue?: unknown, comparisonValue?: unknown): Promise<ChangesSnapshotDto> => {
@@ -140,7 +145,7 @@ export function registerChangesIpc(ipc: IpcHandleTarget, deps: ChangesIpcDeps): 
       registry.entries.map(async ({ name }): Promise<[string, number | null]> => {
         try {
           const view = await viewProject(directory, name, { sehDir, registry });
-          return [name, view.problem === null ? await countUncommitted(view.start) : null];
+          return [name, view.problem === null && !view.noRepo ? await countUncommitted(view.start) : null];
         } catch {
           return [name, null];
         }

@@ -7,7 +7,7 @@ import { STEPS, str, type SehTrackerConfig } from './sehConfigValues';
 import { exists, isObject, readJsonFile } from './sehDirectory';
 import { runGit } from '../changes/gitChanges';
 import { frontmatter, isArchivedDone, latest, NO_SOURCE, NOT_READ, readFiles, readSehRepo, readTasks, setupCommand, specStatus, TASK_KINDS, type DependencyState, type Files, type TaskFile, type TaskPlace, type TrackerSource } from './sehProject';
-import { locatePlace, readRegistry, type SehEntry, type SehRegistry } from './sehRegistry';
+import { directoryError, lacksGit, locatePlace, readRegistry, type SehEntry, type SehRegistry } from './sehRegistry';
 import type { SehPrompts } from './sessionTasks';
 import { refusalNote, sehSkew } from './sehVersion';
 
@@ -20,9 +20,11 @@ const COUNTED_STEPS = [STEPS.indexOf('in review'), STEPS.indexOf('implemented'),
 type Snapshot = Extract<SehSnapshotDto, { state: 'ok' }>;
 
 const problemOf = (registry: SehRegistry, entry: SehEntry) => registry.entryProblems.find((p) => p.name === entry.name)?.why ?? null;
+// Git is asked only about a project's own repository (123).
+const hasRepo = (registry: SehRegistry, entry: SehEntry): boolean => entry.git && problemOf(registry, entry) === null;
 // Without `artifacts` the files of a missing repository are gone with it.
 const gone = (registry: SehRegistry, entry: SehEntry): boolean => !registry.artifacts && problemOf(registry, entry) === 'missing';
-const worktreesOf = async (registry: SehRegistry, entry: SehEntry) => (problemOf(registry, entry) === null ? (await readSehRepo(entry.dir)).worktrees : []);
+const worktreesOf = async (registry: SehRegistry, entry: SehEntry) => (hasRepo(registry, entry) ? (await readSehRepo(entry.dir)).worktrees : []);
 
 // What the tracker reading of 101 gives the projects of a seh directory (114).
 export interface SehTrackerHooks {
@@ -196,11 +198,11 @@ export async function readSehViewSnapshot(directory: string, sehDir: string, opt
   view.taskDir = relative(entry.taskDir);
   view.projectDir = entry.dir;
   view.projectPath = relative(entry.dir);
-  view.projects = await Promise.all(names.map(async (n) => ({ name: n, count: options.count ? await options.count(n) : null })));
-  view.directoryErrors = registry.entries.flatMap((e) => {
-    const why = problemOf(registry, e);
-    return why === null ? [] : [{ path: relative(e.dir), why }];
-  });
+  view.projects = await Promise.all(
+    registry.entries.map(async (e) => ({ name: e.name, count: options.count ? await options.count(e.name) : null, ...(lacksGit(registry, e) ? { noRepo: true } : {}) })),
+  );
+  view.directoryErrors = registry.entries.flatMap((e) => directoryError(sehDir, registry, e) ?? []);
+  if (registry.gitMissing) view.gitMissing = true;
   if (gone(registry, entry)) return { ...empty, root: entry.taskDir, unreadable: true };
 
   const others = readerOfOthers(sehDir, registry, directory, options.tracker);
@@ -226,12 +228,20 @@ export async function readSehViewSnapshot(directory: string, sehDir: string, opt
       for (const dependency of met) {
         const own = registry.entries.find((e) => e.name === dependency.project);
         const settings = dependency.project === entry.name ? project : await others(dependency.project);
-        if (own === undefined || settings === null || settings.plain !== null || problemOf(registry, own) !== null) continue;
+        if (own === undefined || settings === null || settings.plain !== null || !hasRepo(registry, own)) continue;
         if (await mergeMayBeMissing(own, settings.config, dependency.key)) task.unmergedDepends = [...(task.unmergedDepends ?? []), dependency.name];
       }
     }
   }
   const home = (await exists(path.join(sehDir, '.seh'))) ? sehDir : null;
+  if (lacksGit(registry, entry)) {
+    view.noRepo = {
+      path: `${relative(entry.dir)}/`,
+      rootRepo: registry.rootRepo,
+      baseBranchSet: config.baseBranch !== '',
+      setup: await setupCommand(config.prefix || (await sharedPrefix(sehDir)), home),
+    };
+  }
   const trackerConfig = project.used?.tracker ?? null;
   const tracker =
     options.tracker === undefined || trackerConfig === null || plain !== null

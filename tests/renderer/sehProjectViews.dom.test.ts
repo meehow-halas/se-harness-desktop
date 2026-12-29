@@ -8,6 +8,7 @@ import { readComparison, saveComparison } from '../../src/renderer/changes/compa
 import { STRINGS } from '../../src/renderer/projects/strings';
 import { resetSehViews, setOutcomeToast, setProjectOnScreen, type SehProjectPick } from '../../src/renderer/seh/sehPick';
 import { TerminalWorktrees } from '../../src/renderer/shells/TerminalWorktrees';
+import { WorktreeSelect } from '../../src/renderer/worktrees/WorktreeSelect';
 import { WorktreesPanel } from '../../src/renderer/worktrees/WorktreesPanel';
 import type { ShellScopeDto } from '../../src/shared/api';
 import { EMPTY_SNAPSHOT, type ChangeActionResultDto, type ChangesSnapshotDto } from '../../src/shared/changes';
@@ -49,7 +50,7 @@ const entry = (path: string, branch: string): WorktreeEntryDto => ({
 
 const listOf = (name: string): WorktreesSnapshotDto =>
   name === 'docs'
-    ? { state: 'project-missing', message: 'docs', entries: [], seh: { own: '/seh', start: null, dir: null } }
+    ? { state: 'project-missing', message: 'docs', problem: { path: 'docs/', why: 'missing', detail: '' }, entries: [], seh: { own: '/seh', start: null, dir: null } }
     : { state: 'ok', message: null, entries: [entry(`/seh/${name}`, 'main')], seh: { own: '/seh', start: `/seh/${name}`, dir: `/seh/${name}` } };
 
 let root: Root;
@@ -182,7 +183,7 @@ it('clears the message after a success that ended elsewhere', async () => {
 
 it('names the missing directory in Worktrees and keeps the select and Refresh', async () => {
   await show(createElement(WorktreesPanel, { scope: { kind: 'session', id: 'w', project: 'docs' }, seh: pick({ project: 'docs' }), onChoose: () => undefined, onOpenInTerminal: () => undefined }));
-  await vi.waitFor(() => expect(container.querySelector('.worktrees-panel__state')?.textContent).toBe('docs: Directory not found'));
+  await vi.waitFor(() => expect(container.querySelector('.worktrees-panel__state')?.textContent).toBe('docs/: Directory not found. Create it or correct the path in seh.workspace.json.'));
   expect(container.querySelector('.seh-project')).not.toBeNull();
   expect(button(STRINGS.worktrees.refresh)).toBeDefined();
 });
@@ -201,10 +202,10 @@ async function openTerminalList(onChange: (path: string | null, project: string 
 it('groups the Terminal list by project, with a row that cannot be chosen', async () => {
   const onChange = vi.fn();
   const options = await openTerminalList(onChange);
-  expect(options.map((o) => o.textContent)).toEqual(['Session directory — /seh', 'main — /seh/app', 'main — /seh/web', 'docs: Directory not found']);
+  expect(options.map((o) => o.textContent)).toEqual(['Session directory — /seh', 'main — /seh/app', 'main — /seh/web', 'docs/: Directory not found.']);
   expect([...document.querySelectorAll('.list-section__head')].map((h) => h.textContent)).toEqual(['app', 'web', 'docs']);
   const unreadable = options[3];
-  expect(unreadable.getAttribute('aria-label')).toBe('docs: Directory not found, unavailable');
+  expect(unreadable.getAttribute('aria-label')).toBe('docs/: Directory not found, unavailable');
   expect(unreadable.getAttribute('aria-disabled')).toBe('true');
   await click(unreadable);
   await act(async () => {
@@ -284,4 +285,66 @@ it('shows the registry problem alone in Worktrees, with the git text under it in
   expect([...container.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['registry is bad', STRINGS.worktrees.sehDirGit]);
   await show(createElement(WorktreesPanel, { scope: { kind: 'session', id: 'g' }, seh: registry, onChoose: () => undefined, onOpenInTerminal: () => undefined }));
   expect([...container.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['registry is bad']);
+});
+
+// 123.
+const plain = (message: string | null): ChangesSnapshotDto => ({ ...EMPTY_SNAPSHOT, state: 'project-plain', message });
+const api = (): { changes: { status(): Promise<ChangesSnapshotDto> }; worktrees: { list(): Promise<WorktreesSnapshotDto> } } => (window as unknown as { seh: ReturnType<typeof api> }).seh;
+const changesLine = 'app has no git repository of its own, so there are no changes to show.';
+
+it.each<[string, string | null, string]>([
+  ['names git init in a root without git', 'app/', `${changesLine} To see them here, run git init in app/.`],
+  ['says only that in a root with git', null, changesLine],
+])('shows one muted line in Changes, and %s', async (name, message, expected) => {
+  api().changes.status = async () => plain(message);
+  api().worktrees.list = async () => ({ state: 'project-plain', message, entries: [] });
+  await show(changes(`p-${name}`, pick({ noRepo: ['app'] })));
+  await vi.waitFor(() => expect(container.querySelector('.changes-panel__state')?.textContent).toBe(expected));
+  const line = container.querySelector('.changes-panel__state') as HTMLElement;
+  expect(line.getAttribute('role')).toBeNull();
+  expect(container.querySelector('.changes-toolbar, input, textarea, [role="alert"], .seh-git, .worktree-select:not(.seh-project)')).toBeNull();
+  expect(container.querySelector('.seh-project .select__trigger')?.textContent).toContain('app, no git repository');
+});
+
+it('brings the commit form back with its message when the repository returns', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  await startCommit('p-form');
+  const status = api().changes.status;
+  api().changes.status = async () => plain(null);
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  await vi.waitFor(() => expect(container.querySelector('textarea')).toBeNull(), { timeout: 15_000 });
+  api().changes.status = status;
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  await vi.waitFor(() => expect((container.querySelector('textarea') as HTMLTextAreaElement | null)?.value).toBe('fix app'), { timeout: 15_000 });
+  vi.useRealTimers();
+});
+
+it('shows one line in Worktrees, with no count and with Refresh', async () => {
+  api().worktrees.list = async () => ({ state: 'project-plain', message: null, entries: [] });
+  await show(createElement(WorktreesPanel, { scope: { kind: 'session', id: 'p-w', project: 'app' }, seh: pick(), onChoose: () => undefined, onOpenInTerminal: () => undefined }));
+  await vi.waitFor(() => expect(container.querySelector('.worktrees-panel__state')?.textContent).toBe('app has no git repository of its own, so it has no worktrees.'));
+  expect(container.querySelector('.worktrees-panel__state')?.getAttribute('role')).toBeNull();
+  expect(container.querySelector('.worktrees-panel__count')?.textContent).toBe('');
+  expect(button(STRINGS.worktrees.refresh)).toBeDefined();
+});
+
+it.each([['app'], ['app', 'web']])('lists a project without git in the Terminal as no error, with %s', async (...names) => {
+  api().worktrees.list = async () => ({ state: 'project-plain', message: null, entries: [], seh: { own: '/seh', start: null, dir: null } });
+  const onChange = vi.fn();
+  const options = await openTerminalList(onChange, names);
+  const row = options[1];
+  expect(row.textContent).toBe('app: no git repository');
+  expect(row.getAttribute('aria-label')).toBe('app: no git repository');
+  expect(row.getAttribute('aria-disabled')).toBe('true');
+  await click(row);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it('names the directory problem with its fix beside Files', async () => {
+  await show(createElement(WorktreeSelect, { scope: { kind: 'session', id: 'f', project: 'docs' }, value: null, onChange: () => undefined, files: { own: false } }));
+  await vi.waitFor(() => expect(container.querySelector('.worktree-select__error')?.textContent).toBe('docs/: Directory not found. Create it or correct the path in seh.workspace.json.'));
 });

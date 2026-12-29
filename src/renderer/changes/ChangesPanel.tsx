@@ -430,9 +430,11 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
         const problem =
           next.state === 'error'
             ? STRINGS.changes.error(next.message ?? '')
-            : next.state === 'project-missing' || next.state === 'project-not-repo'
-              ? STRINGS.tasks.sehDirectoryError(next.message ?? '', next.state === 'project-missing' ? 'missing' : 'not-repo')
-              : null;
+            : next.problem !== undefined
+              ? STRINGS.tasks.sehDirectoryError(next.problem)
+              : next.state === 'project-plain'
+                ? `${switched}. ${STRINGS.tasks.sehNoRepoChanges(target.project ?? '', next.message)}`
+                : null;
         setAnnounce(problem ?? switched);
       }
       if (next.state !== 'ok') return;
@@ -1175,14 +1177,16 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const shownComparison = comparison ?? UNCOMMITTED;
   const compareValue = comparisonText(shownComparison, last?.defaultBase ?? null);
   // Without a repository or git none of the row's controls works; a seh directory's own repository is not shown (110).
-  const projectProblem = last !== null && (last.state === 'project-missing' || last.state === 'project-not-repo') ? last : null;
-  const noGit = last !== null && (last.state === 'no-repo' || last.state === 'no-git' || last.state === 'seh-dir' || projectProblem !== null);
+  const projectProblem = last?.problem !== undefined;
+  const noRepo = last !== null && last.state === 'project-plain';
+  const noGit = last !== null && (last.state === 'no-repo' || last.state === 'no-git' || last.state === 'seh-dir' || projectProblem || noRepo);
   // The shown project's number follows its list.
   const shownCounts = pick !== null && ok && worktree === null ? { ...counts, [pick.project]: snap.uncommitted } : counts;
   const offerAll = ok && snap.issue === null && shownComparison.view === 'uncommitted' && (snap.commitCount ?? 0) > 0;
 
   const worktreeSelect =
-    projectProblem !== null ? null : (
+    // Kept mounted for a chosen worktree of a project that lost its repository: it returns the view to the start (123).
+    projectProblem || (noRepo && worktree === null) ? null : (
       <WorktreeSelect
         scope={scope}
         value={worktree}
@@ -1238,7 +1242,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       </header>
       <Menu menu={menuState} label={STRINGS.changes.optionsLabel} items={menuItems} />
       <span id={reasonsId} className="visually-hidden">{reasonsLine}</span>
-      {pick !== null && pick.ownRepo ? <p className="seh-git">{STRINGS.tasks.sehGit(ok ? pick.project : null)}</p> : null}
+      {pick !== null && pick.ownRepo && !noRepo && pick.noRepo?.includes(pick.project) !== true ? <p className="seh-git">{STRINGS.tasks.sehGit(ok ? pick.project : null)}</p> : null}
       <ChosenWorktreeNote worktree={worktree} entry={viewEntry} place={viewPlace} onBack={() => onWorktreeChange?.(null)} />
       {notice !== null ? (
         <Banner role="alert" className="changes-panel__notice">
@@ -1252,11 +1256,12 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       {snap !== null && snap.state === 'no-repo' ? <p className="changes-panel__state">{STRINGS.changes.noRepo}</p> : null}
       {snap !== null && snap.state === 'no-git' ? <p className="changes-panel__state">{STRINGS.changes.noGit}</p> : null}
       {snap !== null && snap.state === 'seh-dir' ? <p role="status" className="changes-panel__state">{STRINGS.worktrees.sehDirGit}</p> : null}
-      {snap !== null && (snap.state === 'project-missing' || snap.state === 'project-not-repo') ? (
+      {snap !== null && snap.problem !== undefined ? (
         <p role="status" className="changes-panel__state">
-          {STRINGS.tasks.sehDirectoryError(snap.message ?? '', snap.state === 'project-missing' ? 'missing' : 'not-repo')}
+          {STRINGS.tasks.sehDirectoryError(snap.problem)}
         </p>
       ) : null}
+      {snap !== null && snap.state === 'project-plain' ? <p className="changes-panel__state">{STRINGS.tasks.sehNoRepoChanges(scope.project ?? '', snap.message)}</p> : null}
       {snap !== null && snap.state === 'error' ? (
         <div className="changes-panel__state" role="alert">
           <p>{STRINGS.changes.error(snap.message ?? '')}</p>

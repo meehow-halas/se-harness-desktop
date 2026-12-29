@@ -144,12 +144,24 @@ export interface SehCountDto {
   status: string;
 }
 
+// Why seh refuses a registered directory: missing, inside a repository that is not the seh directory's, or with a
+// `.git` git cannot use (123).
+export type SehDirectoryWhy = 'missing' | 'outside' | 'unreadable';
+export interface SehDirectoryErrorDto {
+  // From the seh directory, with a slash at the end.
+  path: string;
+  why: SehDirectoryWhy;
+  // `outside`: the repository around it (from the seh directory when in it). `unreadable`: git's reason, or ''.
+  detail: string;
+}
+
 // The seh directory a view is in, and the project whose tasks the snapshot holds (111).
 export interface SehViewDto {
   // The seh directory.
   dir: string;
   // The registry's projects in registry order.
-  projects: { name: string; count: SehCountDto | null }[];
+  // `noRepo`: the project has no git repository of its own (123).
+  projects: { name: string; count: SehCountDto | null; noRepo?: boolean }[];
   // The shown project; null with an empty or unusable registry.
   project: string | null;
   // Its task directory, from the seh directory.
@@ -165,7 +177,12 @@ export interface SehViewDto {
   // What is wrong with the config of the shown project; files from the seh directory.
   configErrors: { file: string; reason: string }[];
   // Every registered directory that cannot be used, from the seh directory.
-  directoryErrors: { path: string; why: 'missing' | 'not-repo' }[];
+  directoryErrors: SehDirectoryErrorDto[];
+  // Set when the shown project has no git repository (123). `path`: from the seh directory, with a slash;
+  // `rootRepo`: the seh directory has one; `setup`: the setup command, when its prefix is known.
+  noRepo?: { path: string; rootRepo: boolean; baseBranchSet: boolean; setup: string | null };
+  // Git cannot be run and seh refuses because of it (123).
+  gitMissing?: boolean;
 }
 
 // Where a view of a seh directory lies (113), for Changes, Files and Worktrees.

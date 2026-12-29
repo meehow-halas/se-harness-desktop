@@ -19,6 +19,8 @@ export interface SehProjectPick {
   // Whether Files shows the view's own directory, else the project's.
   filesOwn: boolean;
   dirs: Record<string, string>;
+  // The projects without git (123).
+  noRepo?: string[];
   choose(name: string): void;
   // The task this session works on, when it is one of another project (112).
   named: { task: string; project: string } | null;
@@ -92,6 +94,7 @@ export function useSehPick(scope: ShellScopeDto | null, tasks: SehTasksState, co
     ownRepo: place.ownRepo,
     filesOwn: place.filesOwn[project],
     dirs: place.dirs,
+    noRepo: seh.projects.filter((p) => p.noRepo).map((p) => p.name),
     choose: tasks.choose,
     named: scope?.kind === 'session' && !tasks.switching && last !== null && last.project !== project && names.includes(last.project) ? { task: `${last.project}/${last.key}`, project: last.project } : null,
   };
@@ -177,6 +180,8 @@ export function ProjectSelect({
   }, [view, pick.project]);
   if (pick.names.length < 2) return null;
   const count = counts?.[pick.project];
+  const lacking = (name: string): boolean => pick.noRepo?.includes(name) === true;
+  const mark = { text: STRINGS.tasks.sehNoRepo, spoken: STRINGS.tasks.sehNoRepo };
   return (
     <div className="worktree-select seh-project" ref={ref}>
       <span className="worktree-select__label" aria-hidden="true">
@@ -188,9 +193,11 @@ export function ProjectSelect({
         hideLabel
         className="worktree-select__control"
         selectedKey={pick.project}
-        triggerTitle={count ? `${pick.project} · ${STRINGS.tasks.sehChanged(count).text}` : pick.project}
+        triggerTitle={lacking(pick.project) ? `${pick.project} · ${mark.text}` : count ? `${pick.project} · ${STRINGS.tasks.sehChanged(count).text}` : pick.project}
+        wrapOptions
         options={pick.names.map((name) => {
           const n = counts?.[name];
+          if (lacking(name)) return { id: name, label: name, detail: mark, detailKept: true };
           return { id: name, label: name, ...(n ? { detail: STRINGS.tasks.sehChanged(n) } : {}) };
         })}
         onSelectionChange={(name) => {

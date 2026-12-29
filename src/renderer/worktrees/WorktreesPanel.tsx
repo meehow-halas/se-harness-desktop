@@ -95,7 +95,10 @@ function WorktreesPanelBody({
     // A run that a newer one overtook changes nothing.
     if (seq !== runSeq.current) return;
     const switched = takeShownAnnouncement(view);
-    if (switched !== null) setAnnounce(errored ? STRINGS.worktrees.readError : switched);
+    if (switched !== null) {
+      const plain = next?.state === 'project-plain' ? ` ${STRINGS.tasks.sehNoRepoWorktrees(scope.project ?? '')}` : '';
+      setAnnounce(errored ? STRINGS.worktrees.readError : plain === '' ? switched : `${switched}.${plain}`);
+    }
     if (next !== null) {
       setSnap(next);
       setFailed(false);
@@ -125,7 +128,7 @@ function WorktreesPanelBody({
   const entries = snap !== null && snap.state === 'ok' ? snap.entries : [];
   const countText = snap !== null && snap.state === 'ok' ? countOf(entries.length, 'worktree', 'worktrees') : '';
 
-  const projectProblem = snap !== null && (snap.state === 'project-missing' || snap.state === 'project-not-repo') ? snap : null;
+  const problem = snap?.problem;
   const count = <span className="worktrees-panel__count">{countText}</span>;
   const refresh = (
     <Button
@@ -193,9 +196,14 @@ function WorktreesPanelBody({
             <p>{STRINGS.worktrees.sehDirGit}</p>
           </div>
         ) : null}
-        {projectProblem !== null ? (
+        {problem !== undefined ? (
           <div role="status" className="worktrees-panel__state">
-            <p>{STRINGS.tasks.sehDirectoryError(projectProblem.message ?? '', projectProblem.state === 'project-missing' ? 'missing' : 'not-repo')}</p>
+            <p>{STRINGS.tasks.sehDirectoryError(problem)}</p>
+          </div>
+        ) : null}
+        {snap !== null && snap.state === 'project-plain' ? (
+          <div className="worktrees-panel__state">
+            <p>{STRINGS.tasks.sehNoRepoWorktrees(scope.project ?? '')}</p>
           </div>
         ) : null}
         {snap !== null && snap.state === 'no-git' ? (

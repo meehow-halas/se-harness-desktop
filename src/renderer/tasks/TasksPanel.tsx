@@ -239,7 +239,8 @@ function problemLines(snapshot: Snapshot, readError: string | null): { id: strin
   return [
     ...config,
     ...snapshot.folderErrors.map((e) => ({ id: `folder:${e.path}`, text: STRINGS.tasks.folderError(e.path, e.reason) })),
-    ...(seh?.directoryErrors ?? []).map((e) => ({ id: `directory:${e.path}`, text: STRINGS.tasks.sehDirectoryError(e.path, e.why) })),
+    ...(seh?.gitMissing === true ? [{ id: 'git', text: STRINGS.tasks.sehGitMissing }] : []),
+    ...(seh?.directoryErrors ?? []).map((e) => ({ id: `directory:${e.path}`, text: STRINGS.tasks.sehDirectoryError(e) })),
     ...(readError === null ? [] : [{ id: 'read', text: readError }]),
   ];
 }
@@ -350,10 +351,15 @@ function plainProject(seh: Snapshot['seh']): { project: string; sharedMissing?: 
 const saidNamed = new Set<string>();
 
 // The whole selected value, for a trigger that cuts it (111).
+// What the select says beside a project: its count, and that it has no git repository (123).
+function projectFacts({ count, noRepo }: NonNullable<Snapshot['seh']>['projects'][number]): string[] {
+  return [...(count === null ? [] : [STRINGS.tasks.sehCount(count.n, count.status)]), ...(noRepo ? [STRINGS.tasks.sehNoRepo] : [])];
+}
+
 function projectTitle(seh: NonNullable<Snapshot['seh']>): string {
   const shown = seh.projects.find((p) => p.name === seh.project);
   if (shown === undefined) return '';
-  return shown.count === null ? shown.name : `${shown.name} · ${STRINGS.tasks.sehCount(shown.count.n, shown.count.status)}`;
+  return [shown.name, ...projectFacts(shown)].join(' · ');
 }
 
 function TasksBody({
@@ -1434,11 +1440,17 @@ function TasksBody({
             selectedKey={seh.project}
             triggerTitle={projectTitle(seh)}
             wrapOptions
-            options={seh.projects.map((p) => ({
-              id: p.name,
-              label: p.name,
-              ...(p.count === null ? {} : { detail: { text: STRINGS.tasks.sehCount(p.count.n, p.count.status), spoken: STRINGS.tasks.sehCount(p.count.n, p.count.status) } }),
-            }))}
+            options={seh.projects.map((p) => {
+              const facts = projectFacts(p);
+              const mark = STRINGS.tasks.sehNoRepo;
+              return {
+                id: p.name,
+                label: p.name,
+                ...(facts.length === 0 ? {} : { detail: { text: facts.join(' · '), spoken: facts.join(', ') } }),
+                // The closed select leaves the count out, so the mark is never cut (123).
+                ...(p.noRepo ? { closedDetail: { text: mark, spoken: mark }, detailKept: true } : {}),
+              };
+            })}
             onSelectionChange={(name) => {
               if (name === seh.project) return;
               arriving.current = null;

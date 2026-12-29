@@ -179,7 +179,7 @@ describe('the seh project selector', () => {
     expect(container.textContent).toContain('No tasks yet. Specs in projects/web/docs/features appear here.');
     const banners = container.querySelectorAll('.tasks-problems');
     expect(banners).toHaveLength(1);
-    expect([...banners[0].querySelectorAll('p')].map((p) => p.textContent)).toEqual(["Can't read projects/web/harness.config.project.json. It is not valid JSON.", 'nowhere: Directory not found']);
+    expect([...banners[0].querySelectorAll('p')].map((p) => p.textContent)).toEqual(["Can't read projects/web/harness.config.project.json. It is not valid JSON.", 'nowhere/: Directory not found. Create it or correct the path in seh.workspace.json.']);
     expect(banners[0].querySelectorAll('button')).toHaveLength(1);
   });
 
@@ -328,7 +328,7 @@ describe('task actions of a seh directory (112)', () => {
     fs.rmSync(`${root}/web`, { recursive: true, force: true });
     task('app', '001-a', 'App task', 'todo');
     await shown('Run it');
-    expect(described(button('Run it'))).toContain('web: Directory not found');
+    expect(described(button('Run it'))).toContain("seh can't run in any project until web/ is fixed. See the message above the task list.");
   });
 
   it('says that no workspace belongs to the seh directory', async () => {
@@ -635,5 +635,70 @@ describe('front matter links (121)', () => {
     expect(back()).toBeNull();
     await choose('app', () => rows().includes('App task'));
     expect(back()).toBeNull();
+  });
+});
+
+// 123.
+describe('a project without git', () => {
+  const described = (label: string): string => {
+    const of = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim().startsWith(label));
+    return (of?.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+  };
+  const reasons = (): string[] => [...container.querySelectorAll('.tasks-actions__reason')].map((e) => e.textContent ?? '');
+  const line = "No git repository: the agent edits web/ directly, and Changes can't show what it did.";
+
+  async function openWeb(expected: () => boolean, over: Partial<SehTasksIpcDeps> = {}, baseBranch = ''): Promise<void> {
+    fs.rmSync(`${root}/web/.git`, { recursive: true });
+    fs.mkdirSync(`${root}/.seh`);
+    write(root, 'harness.config.json', { seh: { generatedPrefix: 'x-' }, agents: { statuses: { todo: 'todo', 'in progress': 'doing', done: 'done' } } });
+    write(root, 'projects/web/harness.config.project.json', { agents: { baseBranch } });
+    deps = { rootFor: () => `${root}/web`, workspacesOf: () => [{ id: 'w1', name: 'W', directory: root, projectId: 'p1' }], ...over };
+    (window as unknown as { seh: unknown }).seh = stub();
+    await open(() => rows().length > 0);
+    press(container.querySelector('.tasks-row') as Element);
+    await until(expected);
+  }
+
+  it('marks it in the closed select without the count, and says before a task that the directory is edited', async () => {
+    task('web', '002-w', 'Web task', 'doing');
+    await openWeb(() => described('Run it').includes(line));
+    expect(trigger()?.textContent).toContain('web, no git repository');
+    expect(trigger()?.querySelector('.select__detail--kept')?.textContent).toBe('\u00a0· no git repository');
+    expect(described('Do it')).toContain(line);
+    expect(container.querySelector('.tasks-problems')).toBeNull();
+    press(trigger() as Element);
+    await until(() => option('web')?.getAttribute('aria-label') === 'web, 1 doing, no git repository');
+  });
+
+  it('warns when another session works on a task there, also with seh', async () => {
+    const session = (id: string) => ({ taskKey: '002-w', id, name: id, workspaceId: 'w1', workspaceName: 'W', projectId: 'p1' });
+    await openWeb(() => container.querySelector('.tasks-actions__warning') !== null, { sessionsOf: () => [session('a'), session('b')] });
+    expect(container.querySelector('.tasks-actions__warning')?.textContent).toBe('"a" (task 002-w) and 1 more session also work in web/. They can overwrite each other\'s files.');
+  });
+
+  it('turns the actions off while its base branch is set, without the edit line', async () => {
+    const reason = 'web has no git repository, but its agents.baseBranch is set. Run /x-setit in a harness in the seh directory to clear it.';
+    await openWeb(() => reasons().includes(reason), {}, 'dev');
+    expect(described('Run it')).toContain(reason);
+    expect(reasons()).not.toContain(line);
+  });
+
+  it('says once that git is missing and turns the actions off for that', async () => {
+    const reason = "git is not installed, so seh can't run. Install git.";
+    const before = process.env.PATH;
+    process.env.PATH = '';
+    try {
+      await openWeb(() => reasons().includes(reason));
+      expect([...(container.querySelector('.tasks-problems')?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([reason]);
+      expect(described('Run it')).toContain(reason);
+    } finally {
+      process.env.PATH = before;
+    }
+  });
+
+  it('updates by itself after git init', async () => {
+    await openWeb(() => reasons().includes(line));
+    git(`${root}/web`, 'init', '-q');
+    await until(() => !reasons().includes(line) && !(trigger()?.textContent ?? '').includes('no git repository'));
   });
 });

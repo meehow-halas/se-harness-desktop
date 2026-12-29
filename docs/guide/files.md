@@ -21,6 +21,7 @@ Files of a session, workspace or project follows the chosen seh project; with tw
 - The tree shows your folder when it contains the project's directory, so in the seh directory you see all projects, and when it lies in that project or one of its worktrees. Otherwise it shows the project's directory.
 - Marks come only from the chosen project's repository; files of other projects have none. Project directories are not dimmed because the seh directory ignores them.
 - The **Worktree** select lists that project's worktrees, with **Session directory** when your folder is in none of them.
+- A [project without git](se-harness.md#projects-without-git) has no marks and no **Worktree** select.
 
 ## Change marks
 

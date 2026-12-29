@@ -55,7 +55,10 @@ export async function readWorktrees(cwd: string): Promise<WorktreesSnapshotDto> 
 // Terminal names a project that cannot be read with its reason.
 export async function readProjectWorktrees(view: ViewProject): Promise<WorktreesSnapshotDto> {
   const seh = { own: view.own, start: null as string | null, dir: null as string | null };
-  if (view.problem !== null) return { ...EMPTY_WORKTREES, state: `project-${view.problem}`, message: view.relative, seh };
+  if (view.problem !== null) {
+    return { ...EMPTY_WORKTREES, state: view.problem.why === 'missing' ? 'project-missing' : 'project-not-repo', message: view.relative, problem: view.problem, seh };
+  }
+  if (view.noRepo) return { ...EMPTY_WORKTREES, state: 'project-plain', message: view.rootRepo ? null : `${view.relative}/`, seh };
   const listed = await listWorktrees(view.entry.dir, view.own);
   if (!listed.ok) return { ...listed.snapshot, message: listed.failure, seh };
   for (const { path: p } of listed.snapshot.entries) {

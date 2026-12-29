@@ -56,7 +56,7 @@ export async function resolveView(directory: string, project: string | undefined
     const root = kind === 'repo' ? view.start : view.filesOwn ? view.own : view.entry.dir;
     return { root, keySuffix: prefix, project: view };
   }
-  if (view.problem !== null) throw new Error(WORKTREE_NOT_AVAILABLE);
+  if (view.problem !== null || view.noRepo) throw new Error(WORKTREE_NOT_AVAILABLE);
   const chosen = await resolveViewRoot(view.entry.dir, requested);
   return { root: chosen.root, keySuffix: prefix + chosen.keySuffix, project: view };
 }

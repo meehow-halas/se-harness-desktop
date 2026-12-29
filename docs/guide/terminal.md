@@ -19,6 +19,7 @@ The Terminal has no project choice. In a session, its **Worktree** select lists 
 - **Session directory** is offered when your session's folder is in no project's worktree.
 - With two or more projects the closed select and the bar above the terminal name the project of the chosen worktree.
 - A project whose worktrees cannot be read is listed with the reason and cannot be chosen.
+- A [project without git](se-harness.md#projects-without-git) is listed as **name: no git repository** and cannot be chosen. A session in such a project still has its shell in the session folder.
 - Choosing a worktree opens the terminal there and changes no project choice.
 
 ## Screen reader mode

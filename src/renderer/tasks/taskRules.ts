@@ -12,7 +12,7 @@ const DONE_STEP = 4;
 const STEP_SKILLS: readonly (readonly SehSkill[])[] = [['runit', 'doit'], ['runit', 'doit'], ['checkit'], ['checkit']];
 
 // In the order their lines are shown; an action has only the first that applies.
-const REASON_ORDER = ['ended', 'repo', 'directory', 'workspace', 'depends', 'design', 'prompt', 'starting', 'elsewhere'] as const;
+const REASON_ORDER = ['ended', 'repo', 'directory', 'workspace', 'baseBranch', 'depends', 'design', 'prompt', 'starting', 'elsewhere'] as const;
 export interface DisabledReason {
   kind: (typeof REASON_ORDER)[number];
   text: string;
@@ -35,6 +35,8 @@ export interface ActionPlace {
   plain?: boolean;
   // A seh directory (112): a registered directory that cannot be used.
   directoryProblem?: string | null;
+  // A seh project without git whose config sets `agents.baseBranch`, which seh refuses (123).
+  baseBranch?: string | null;
   // Session view of a seh directory: its name, when the session was not started in it.
   startedElsewhere?: string | null;
 }
@@ -93,6 +95,7 @@ export function taskActions(task: SehTaskDto, configUnreadable: boolean, place: 
     if (place.ended) return { kind: 'ended', text: STRINGS.tasks.sessionEnded };
     if (place.directoryProblem != null) return { kind: 'directory', text: place.directoryProblem };
     if (place.noWorkspace !== null) return { kind: 'workspace', text: place.noWorkspace };
+    if (place.baseBranch != null) return { kind: 'baseBranch', text: place.baseBranch };
     if (skill !== 'checkit' && task.unmetDepends.length > 0) return { kind: 'depends', text: STRINGS.tasks.needsDone(task.unmetDepends) };
     if (!plain && skill === 'doit' && task.needsDesign) return { kind: 'design', text: STRINGS.tasks.needsDesign };
     const prompt = !plain && skill === 'doit' ? noPrompt(task) : null;

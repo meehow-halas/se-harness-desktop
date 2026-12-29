@@ -15,9 +15,7 @@ const idOf = (project: string, path: string): string => `${project}\u0000${path}
 
 function reasonOf(list: WorktreesSnapshotDto | 'failed'): string {
   if (list === 'failed') return STRINGS.worktreeView.error;
-  if (list.state === 'project-missing' || list.state === 'project-not-repo') {
-    return STRINGS.tasks.sehDirectoryError(list.message ?? '', list.state === 'project-missing' ? 'missing' : 'not-repo');
-  }
+  if (list.problem !== undefined) return STRINGS.tasks.sehDirectoryCause(list.problem);
   if (list.state === 'no-git') return STRINGS.worktrees.gitMissing;
   return list.message ?? STRINGS.worktreeView.error;
 }
@@ -76,9 +74,16 @@ export function TerminalWorktrees({
     if (list === undefined) continue;
     const group = several ? name : undefined;
     if (list !== 'failed') own ??= list.seh?.own ?? null;
+    // A project without git is no error (123).
+    if (list !== 'failed' && list.state === 'project-plain') {
+      const label = STRINGS.tasks.sehNoRepoEntry(name);
+      options.push({ id: idOf(name, ''), label, group, inert: true, spoken: label });
+      continue;
+    }
     if (list === 'failed' || list.state !== 'ok') {
       const reason = reasonOf(list);
-      options.push({ id: idOf(name, ''), label: reason, group, inert: true, spoken: `${reason.startsWith(`${name}:`) ? reason : `${name}: ${reason}`}, unavailable` });
+      const named = reason.startsWith(`${name}:`) || reason.startsWith(`${name}/:`) ? reason : `${name}: ${reason}`;
+      options.push({ id: idOf(name, ''), label: reason, group, inert: true, spoken: `${named.replace(/\.$/, '')}, unavailable` });
       continue;
     }
     for (const entry of list.entries) {
@@ -99,7 +104,8 @@ export function TerminalWorktrees({
 
   const chosenList = project === null ? undefined : lists?.[project];
   const chosen = value !== null && chosenList !== undefined && chosenList !== 'failed' && chosenList.state === 'ok' ? (chosenList.entries.find((e) => e.path === value) ?? null) : null;
-  const vanished = value !== null && chosen === null && chosenList !== undefined && chosenList !== 'failed' && chosenList.state === 'ok';
+  const vanished =
+    value !== null && chosen === null && chosenList !== undefined && chosenList !== 'failed' && (chosenList.state === 'ok' || chosenList.state === 'project-plain');
   useEffect(() => {
     if (vanished) onVanished();
     // eslint-disable-next-line react-hooks/exhaustive-deps

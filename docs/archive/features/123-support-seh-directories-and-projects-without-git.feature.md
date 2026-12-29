@@ -1,7 +1,7 @@
 ---
 id: 123-support-seh-directories-and-projects-without-git
 title: Support seh directories and projects without git
-status: todo
+status: done
 type: feature
 depends: []
 relates: [107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change, 110-feature-show-tasks-of-a-seh-directory-with-several-projects, 111-feature-tasks-tab-for-the-projects-of-a-seh-directory, 112-feature-run-tasks-from-a-seh-directory-with-several-projects, 113-feature-changes-files-and-worktrees-for-the-chosen-seh-project, 124-choose-and-follow-the-directory-of-a-project-without-git]

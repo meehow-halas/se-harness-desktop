@@ -87,7 +87,7 @@ export function WorktreeSelect({
 
   // A chosen worktree that the list no longer holds: the caller resets the view and shows the alert.
   // A worktree chosen before the repository became a seh directory's own (110) is gone from the view too.
-  const vanished = value !== null && snap !== null && ((snap.state === 'ok' && chosen === null) || snap.state === 'seh-dir');
+  const vanished = value !== null && snap !== null && ((snap.state === 'ok' && chosen === null) || snap.state === 'seh-dir' || snap.state === 'project-plain');
   useEffect(() => {
     if (vanished) onVanished?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,12 +103,11 @@ export function WorktreeSelect({
     rootRef.current?.querySelector<HTMLElement>('button.select__trigger')?.focus();
   }, [enabled, scope.id]);
 
-  if (snap !== null && (snap.state === 'no-repo' || snap.state === 'seh-dir')) return null;
-  const projectProblem = snap?.state === 'project-missing' || snap?.state === 'project-not-repo';
+  if (snap !== null && (snap.state === 'no-repo' || snap.state === 'seh-dir' || snap.state === 'project-plain')) return null;
   const errorText = !unavailable
     ? null
-    : projectProblem
-      ? STRINGS.tasks.sehDirectoryError(snap.message ?? '', snap.state === 'project-missing' ? 'missing' : 'not-repo')
+    : snap?.problem !== undefined
+      ? STRINGS.tasks.sehDirectoryError(snap.problem)
       : snap?.state === 'no-git'
         ? STRINGS.worktrees.gitMissing
         : STRINGS.worktreeView.error;

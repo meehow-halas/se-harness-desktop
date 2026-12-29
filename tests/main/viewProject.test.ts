@@ -176,8 +176,10 @@ describe('seh project of a request (113)', () => {
     renameSync(path.join(root, 'web-away'), path.join(root, 'web'));
     expect((await status('web')).state).toBe('ok');
     rmSync(path.join(root, 'web'), { recursive: true });
-    mkdirSync(path.join(root, 'web'));
-    expect(await status('web')).toMatchObject({ state: 'project-not-repo', message: 'web' });
+    // A `.git` git cannot use.
+    mkdirSync(path.join(root, 'web', '.git'), { recursive: true });
+    expect(await status('web')).toMatchObject({ state: 'project-not-repo', message: 'web', problem: { path: 'web/', why: 'unreadable' } });
+    rmSync(path.join(root, 'web', '.git'), { recursive: true });
     repo(path.join(root, 'web'));
   });
 
