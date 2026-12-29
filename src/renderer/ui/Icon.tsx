@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArrowUpDown,
   Braces,
   Code,
   GitBranch,
@@ -96,6 +97,7 @@ export const ICONS = {
   'external-link': ExternalLink,
   'cloud-download': CloudDownload,
   refresh: RefreshCw,
+  sort: ArrowUpDown,
   // Scope icons of the Artifacts tree (084): project, workspace.
   package: Package,
   layers: Layers,

@@ -1,6 +1,6 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { SehDocDto, SehDocKind, SehPlain, SehSnapshotDto, SehStatusDto, SehTaskDto, SehTaskTrackerDto, SehTrackerName, SehTrackerReadDto } from '../../shared/sehTasks';
+import type { SehDocDto, SehDocKind, SehPlain, SehSnapshotDto, SehStatusDto, SehTaskDates, SehTaskDto, SehTaskTrackerDto, SehTrackerName, SehTrackerReadDto } from '../../shared/sehTasks';
 import { relativeUnder } from '../../shared/revealPath';
 import { FRONTMATTER, frontmatterList, isTaskKey } from '../../shared/frontMatter';
 import { parseWorktreePorcelain } from '../../shared/worktrees';
@@ -8,7 +8,7 @@ import { runGit } from '../changes/gitChanges';
 import { configValues, merge, STEPS, str, type SehConfig, type SehTrackerConfig } from './sehConfigValues';
 import { readProjectConfig } from './sehComposed';
 import { isObject, isSehDirectory } from './sehDirectory';
-import { openChanges } from './sehLog';
+import { logDates, openChanges } from './sehLog';
 import { locatePlace } from './sehRegistry';
 import { sehSkew } from './sehVersion';
 
@@ -322,8 +322,29 @@ export function latest(tracker: Pick<SehTaskTrackerDto, 'read' | 'item'>): SehTr
   return (item.readAt ?? '') > (read.readAt ?? '') ? (item.content ?? read.content) : (read.content ?? item.content);
 }
 
-// Whether a change is open (107). The log is read only for a built task that offers actions by its status.
-async function readChanges(task: SehTaskDto, logFile: TaskFile | undefined): Promise<Pick<SehTaskDto, 'changes' | 'logUnread'>> {
+// A task's log file: its text, or unreadable; undefined without one.
+type LogFile = { text: string | null } | undefined;
+
+async function readLog(file: TaskFile | undefined): Promise<LogFile> {
+  if (file === undefined) return undefined;
+  try {
+    return { text: await readFile(file.file, 'utf8') };
+  } catch (err) {
+    return codeOf(err) === 'ENOENT' ? undefined : { text: null };
+  }
+}
+
+const noDates = (): SehTaskDates => ({ created: null, modified: null, finished: null });
+
+function datesOf(log: LogFile, status: SehStatusDto, archived: boolean): SehTaskDates {
+  if (log === undefined || log.text === null) return noDates();
+  const dates = logDates(log.text);
+  const done = archived || (status.kind === 'group' && status.group === STEPS.length - 1);
+  return done ? dates : { ...dates, finished: null };
+}
+
+// Whether a change is open (107). The log counts only for a built task that offers actions by its status.
+function readChanges(task: SehTaskDto, log: LogFile): Pick<SehTaskDto, 'changes' | 'logUnread'> {
   const none = { changes: [], logUnread: null };
   const { status, tracker, docs } = task;
   if (task.archived || status.kind !== 'group' || !BUILT_STEPS.includes(status.group) || docs.spec.state === 'missing') return none;
@@ -334,12 +355,8 @@ async function readChanges(task: SehTaskDto, logFile: TaskFile | undefined): Pro
     if (text !== null) return { changes: openChanges(text), logUnread: null };
     return { changes: [], logUnread: tracker.read.reading || tracker.item.reading ? null : 'tracker' };
   }
-  if (logFile === undefined) return none;
-  try {
-    return { changes: openChanges(await readFile(logFile.file, 'utf8')), logUnread: null };
-  } catch (err) {
-    return codeOf(err) === 'ENOENT' ? none : { changes: [], logUnread: 'file' };
-  }
+  if (log === undefined) return none;
+  return log.text === null ? { changes: [], logUnread: 'file' } : { changes: openChanges(log.text), logUnread: null };
 }
 
 // `idle`: nothing is read from the tracker, only the keys opened by key are wanted (109).
@@ -472,6 +489,7 @@ export async function readTasks(
       tracker: item,
       byKey: false,
       docs,
+      dates: noDates(),
       needsDesign: text !== '' && config?.designer === true && ui && !UX_SECTION.test(text),
       unmetDepends: [],
       unreadDepends: [],
@@ -484,7 +502,9 @@ export async function readTasks(
       const stub = FRONTMATTER.exec(spec ?? '')?.[0].replace(/^\uFEFF/, '');
       if (stub !== undefined && ['depends', 'relates'].some((list) => frontmatterList(stub, list).length > 0)) task.stub = stub;
     }
-    Object.assign(task, await readChanges(task, files.log.get(key)));
+    const log = await readLog(files.log.get(key));
+    task.dates = datesOf(log, task.status, task.archived);
+    Object.assign(task, readChanges(task, log));
     tasks.push(task);
     if (raw === '' && kept('status')) heldThere.add(task);
     depends.set(task, [...new Set([...frontmatterList(spec ?? '', 'depends'), ...frontmatterList(remote, 'depends')])]);
@@ -505,6 +525,7 @@ export async function readTasks(
       tracker: item,
       byKey: true,
       docs: { spec: none, prompt: none, log: none, tests: { state: 'missing', path: null, absolutePath: null } },
+      dates: noDates(),
       needsDesign: config?.designer === true && frontmatter(spec, 'ui') === 'true' && !UX_SECTION.test(spec),
       unmetDepends: [],
       unreadDepends: [],
@@ -512,7 +533,7 @@ export async function readTasks(
       changes: [],
       logUnread: null,
     };
-    Object.assign(task, await readChanges(task, undefined));
+    Object.assign(task, readChanges(task, undefined));
     tasks.push(task);
     heldThere.add(task);
     depends.set(task, frontmatterList(spec, 'depends'));

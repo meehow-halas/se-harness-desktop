@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Menu as AriaMenu, MenuItem as AriaMenuItem, Popover, Separator } from 'react-aria-components';
+import { Menu as AriaMenu, MenuItem as AriaMenuItem, MenuSection, Popover, Separator } from 'react-aria-components';
+import { Icon } from './Icon';
 
 // One menu for every object (017, 026 D7): React Aria Menu inside a Popover. Opened from a button, from the
 // keyboard (focus goes to the first enabled item), from the context-menu key or a right-click (anchored at a point).
@@ -33,6 +34,10 @@ export interface MenuItem {
   // With `disabled`: the item stays focusable (aria-disabled) and is not run; `describedBy` names the element that says why.
   softDisabled?: boolean;
   describedBy?: string;
+  // With `group`: one of a set of which exactly one is checked (`menuitemradio`).
+  checked?: boolean;
+  // Names the radio set; its items stand next to each other (125).
+  group?: string;
 }
 
 export interface Box {
@@ -144,6 +149,49 @@ export function Menu({ menu, label, items, header }: { menu: MenuState; label: s
     e.currentTarget.querySelector<HTMLElement>(`[aria-keyshortcuts="${item.menuKey}"]`)?.click();
   };
 
+  const entry = (item: MenuItem): ReactNode => (
+    <Fragment key={item.key}>
+      {item.separatorBefore ? <Separator className="menu__separator" /> : null}
+      <AriaMenuItem
+        id={item.key}
+        textValue={item.label}
+        aria-label={item.ariaLabel}
+        isDisabled={item.disabled && !item.softDisabled}
+        aria-describedby={item.describedBy}
+        // React Aria drops these two as props.
+        ref={(el: HTMLDivElement | null) => {
+          if (item.softDisabled) el?.setAttribute('aria-disabled', 'true');
+          if (item.menuKey !== undefined) el?.setAttribute('aria-keyshortcuts', item.menuKey);
+        }}
+        aria-description={item.hint}
+        {...(item.hint ? { title: item.hint } : {})}
+        className={({ isFocused, isDisabled }) =>
+          ['menu__item', item.danger ? 'menu__item--danger' : null, item.group === undefined ? null : 'menu__item--radio', item.shortcut ? 'menu__item--shortcut' : null, isFocused ? 'is-focused' : null, isDisabled || item.softDisabled ? 'is-disabled' : null]
+            .filter(Boolean)
+            .join(' ')
+        }
+      >
+        {item.group === undefined ? null : <span className="menu__check">{item.checked ? <Icon name="check" /> : null}</span>}
+        <span title={item.hint}>{item.label}</span>
+        {item.detail ? <span className="menu__detail">{item.detail}</span> : null}
+        {item.shortcut ? <span className="menu__detail menu__chord">{item.shortcut}</span> : null}
+        {item.menuKey !== undefined ? (
+          <kbd className="menu__key" aria-hidden="true">
+            {item.menuKey}
+          </kbd>
+        ) : null}
+      </AriaMenuItem>
+    </Fragment>
+  );
+
+  // The items of one radio set are one entry; every other item is its own.
+  const sets: MenuItem[][] = [];
+  for (const item of items) {
+    const last = sets.at(-1);
+    if (item.group !== undefined && last?.[0].group === item.group) last.push(item);
+    else sets.push([item]);
+  }
+
   // The anchor is a zero-size box at the point or over the button: the popover positions itself against it.
   const anchorEl = createPortal(
     <span
@@ -180,39 +228,18 @@ export function Menu({ menu, label, items, header }: { menu: MenuState; label: s
               if (item && !item.disabled) run(item);
             }}
           >
-            {items.map((item) => (
-              <Fragment key={item.key}>
-                {item.separatorBefore ? <Separator className="menu__separator" /> : null}
-                <AriaMenuItem
-                  id={item.key}
-                  textValue={item.label}
-                  aria-label={item.ariaLabel}
-                  isDisabled={item.disabled && !item.softDisabled}
-                  aria-describedby={item.describedBy}
-                  // React Aria drops these two as props.
-                  ref={(el: HTMLDivElement | null) => {
-                    if (item.softDisabled) el?.setAttribute('aria-disabled', 'true');
-                    if (item.menuKey !== undefined) el?.setAttribute('aria-keyshortcuts', item.menuKey);
-                  }}
-                  aria-description={item.hint}
-                  {...(item.hint ? { title: item.hint } : {})}
-                  className={({ isFocused, isDisabled }) =>
-                    ['menu__item', item.danger ? 'menu__item--danger' : null, item.shortcut ? 'menu__item--shortcut' : null, isFocused ? 'is-focused' : null, isDisabled || item.softDisabled ? 'is-disabled' : null]
-                      .filter(Boolean)
-                      .join(' ')
-                  }
-                >
-                  <span title={item.hint}>{item.label}</span>
-                  {item.detail ? <span className="menu__detail">{item.detail}</span> : null}
-                  {item.shortcut ? <span className="menu__detail menu__chord">{item.shortcut}</span> : null}
-                  {item.menuKey !== undefined ? (
-                    <kbd className="menu__key" aria-hidden="true">
-                      {item.menuKey}
-                    </kbd>
-                  ) : null}
-                </AriaMenuItem>
-              </Fragment>
-            ))}
+            {sets.map((set) => {
+              const [first] = set;
+              if (first.group === undefined) return set.map(entry);
+              return (
+                <Fragment key={first.key}>
+                  {first.separatorBefore ? <Separator className="menu__separator" /> : null}
+                  <MenuSection aria-label={first.group} selectionMode="single" disallowEmptySelection selectedKeys={set.filter((item) => item.checked).map((item) => item.key)}>
+                    {set.map((item) => entry({ ...item, separatorBefore: false }))}
+                  </MenuSection>
+                </Fragment>
+              );
+            })}
           </AriaMenu>
         </div>
       </Popover>

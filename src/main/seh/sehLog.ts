@@ -1,6 +1,8 @@
 // seh's rule for an open change (107), mirrored from `.seh/scripts/task-state.cjs`; a contract test compares the two.
 // The app runs no project script, so it reads the log itself. Pure.
 
+import type { SehTaskDates } from '../../shared/sehTasks';
+
 export interface LogEntry {
   agent: string;
   action: string;
@@ -9,28 +11,52 @@ export interface LogEntry {
 
 const splitItems = (text: string): string[] => text.split(/<br\s*\/?>/i).map((i) => i.trim()).filter(Boolean);
 
-// Entries in log order, from the file table or the "<agent> · <entry kind>" entries of a tracker.
-export function parseLog(text: string): LogEntry[] {
-  const entries: LogEntry[] = [];
-  let current: LogEntry | null = null;
+// The day that starts a date cell, without a time; null unless it names a real day.
+function day(cell: string): string | null {
+  const found = /^(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(cell);
+  if (found === null) return null;
+  const [year, month, date] = found.slice(1).map(Number);
+  const at = new Date(Date.UTC(year, month - 1, date));
+  return at.getUTCMonth() === month - 1 && at.getUTCDate() === date ? found[0] : null;
+}
+
+// Only rows of the file table carry a date; a tracker's entries have none in their text.
+type DatedEntry = LogEntry & { date: string | null };
+
+function parseDated(text: string): DatedEntry[] {
+  const entries: DatedEntry[] = [];
+  let current: DatedEntry | null = null;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (line.startsWith('|')) {
       current = null;
       const cells = line.replace(/\|$/, '').split(/(?<!\\)\|/).slice(1);
       if (cells.length < 4) continue;
-      entries.push({ agent: cells[1].trim().toLowerCase(), action: cells[2].trim().toLowerCase(), items: splitItems(cells.slice(3).join('|')) });
+      entries.push({ date: day(cells[0].trim()), agent: cells[1].trim().toLowerCase(), action: cells[2].trim().toLowerCase(), items: splitItems(cells.slice(3).join('|')) });
       continue;
     }
     const head = /^(architect|designer|critic|implementer|consultant|reviewer) · (.+)$/i.exec(line);
     if (head) {
-      current = { agent: head[1].toLowerCase(), action: head[2].trim().toLowerCase(), items: [] };
+      current = { date: null, agent: head[1].toLowerCase(), action: head[2].trim().toLowerCase(), items: [] };
       entries.push(current);
     } else if (current && line) {
       current.items.push(...splitItems(line));
     }
   }
   return entries;
+}
+
+// Entries in log order, from the file table or the "<agent> · <entry kind>" entries of a tracker.
+export function parseLog(text: string): LogEntry[] {
+  return parseDated(text).map(({ agent, action, items }) => ({ agent, action, items }));
+}
+
+// The days a log gives its task (125): the first and last dated row, and the day it was accepted (else the last one).
+export function logDates(text: string): SehTaskDates {
+  const dated = parseDated(text).filter((e) => e.date !== null);
+  const modified = dated.at(-1)?.date ?? null;
+  const accepted = dated.filter((e) => e.agent === 'reviewer' && e.items.some((i) => /^review:\s*accepted\b/i.test(i)));
+  return { created: dated[0]?.date ?? null, modified, finished: accepted.at(-1)?.date ?? modified };
 }
 
 // An item that starts with one of these is not part of the change before it.
