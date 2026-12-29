@@ -9,7 +9,7 @@ import { Icon } from '../ui/Icon';
 import { SkeletonRows } from '../ui/Skeleton';
 import { activateEntry, isActivatable } from './worktreeRows';
 import { Menu, useMenu, type MenuItem, type MenuState } from '../ui/Menu';
-import { ProjectSelect, SehNamedNotice, SehRegistryState, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
+import { ProjectSelect, SehNamedNotice, SehRegistryState, takeRepoAnnouncement, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
 
 // The Worktrees pane (051): the git worktrees of the session's repository, read-only. The list is read when the pane is
 // shown and on Refresh (no watcher). A reload keeps the list on screen; a failed reload puts an error banner above it.
@@ -99,6 +99,9 @@ function WorktreesPanelBody({
       const plain = next?.state === 'project-plain' ? ` ${STRINGS.tasks.sehNoRepoWorktrees(scope.project ?? '')}` : '';
       setAnnounce(errored ? STRINGS.worktrees.readError : plain === '' ? switched : `${switched}.${plain}`);
     }
+    // A repository that came or went (124), said with the list that shows it.
+    const change = takeRepoAnnouncement(view, scope.project, null, { state: next?.state });
+    if (change !== null) setAnnounce(change.has ? STRINGS.worktreeView.repositoryAdded(change.project) : STRINGS.tasks.sehNoRepoWorktrees(change.project));
     if (next !== null) {
       setSnap(next);
       setFailed(false);
@@ -116,7 +119,7 @@ function WorktreesPanelBody({
       runSeq.current += 1;
     };
     // run reads the current scope; the effect is keyed on the scope's identity.
-  }, [scope.kind, scope.id, scope.project]);
+  }, [scope.kind, scope.id, scope.project, pick?.signal]);
 
   // Retry leaves the DOM when the banner goes; focus then returns to Refresh so the keyboard position is kept.
   async function retry(): Promise<void> {

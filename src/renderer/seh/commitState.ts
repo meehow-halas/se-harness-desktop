@@ -45,3 +45,12 @@ export function useCommitState(key: string, keep: boolean): { state: CommitFormS
   };
   return { state, read, set };
 }
+
+// A view that returns to its starting place takes the typed message with it, unless one is there already (124).
+export function moveCommitMessage(from: string, to: string): void {
+  const held = kept.get(from);
+  if (held === undefined || held.message === '' || (kept.get(to)?.message ?? '') !== '') return;
+  kept.set(to, { ...(kept.get(to) ?? EMPTY), message: held.message });
+  kept.set(from, { ...held, message: '' });
+  for (const listener of listeners) listener();
+}

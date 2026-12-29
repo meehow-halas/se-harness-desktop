@@ -58,7 +58,8 @@ export async function readProjectWorktrees(view: ViewProject): Promise<Worktrees
   if (view.problem !== null) {
     return { ...EMPTY_WORKTREES, state: view.problem.why === 'missing' ? 'project-missing' : 'project-not-repo', message: view.relative, problem: view.problem, seh };
   }
-  if (view.noRepo) return { ...EMPTY_WORKTREES, state: 'project-plain', message: view.rootRepo ? null : `${view.relative}/`, seh };
+  // Without git the project's directory is still a place (124).
+  if (view.noRepo) return { ...EMPTY_WORKTREES, state: 'project-plain', message: view.rootRepo ? null : `${view.relative}/`, seh: { ...seh, dir: view.entry.dir } };
   const listed = await listWorktrees(view.entry.dir, view.own);
   if (!listed.ok) return { ...listed.snapshot, message: listed.failure, seh };
   for (const { path: p } of listed.snapshot.entries) {

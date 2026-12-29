@@ -332,16 +332,16 @@ it('shows one line in Worktrees, with no count and with Refresh', async () => {
   expect(button(STRINGS.worktrees.refresh)).toBeDefined();
 });
 
-it.each([['app'], ['app', 'web']])('lists a project without git in the Terminal as no error, with %s', async (...names) => {
-  api().worktrees.list = async () => ({ state: 'project-plain', message: null, entries: [], seh: { own: '/seh', start: null, dir: null } });
+it.each([['app'], ['app', 'web']])('offers the directory of a project without git in the Terminal, with %s', async (...names) => {
+  api().worktrees.list = async () => ({ state: 'project-plain', message: null, entries: [], seh: { own: '/seh', start: null, dir: '/seh/app' } });
   const onChange = vi.fn();
   const options = await openTerminalList(onChange, names);
   const row = options[1];
-  expect(row.textContent).toBe('app: no git repository');
-  expect(row.getAttribute('aria-label')).toBe('app: no git repository');
-  expect(row.getAttribute('aria-disabled')).toBe('true');
+  expect(row.textContent).toBe('Project directory — /seh/app');
+  expect(row.getAttribute('aria-disabled')).toBeNull();
   await click(row);
-  expect(onChange).not.toHaveBeenCalled();
+  expect(onChange).toHaveBeenCalledWith('/seh/app', 'app');
+  await vi.waitFor(() => expect(container.querySelector('.worktree-select [role="status"]')?.textContent).toBe('Showing the app directory'));
 });
 
 it('names the directory problem with its fix beside Files', async () => {

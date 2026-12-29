@@ -185,6 +185,9 @@ export interface SehViewDto {
   gitMissing?: boolean;
 }
 
+// Whether a project has a repository; 'problem' while its directory cannot be used.
+export type SehRepoState = 'git' | 'none' | 'problem';
+
 // Where a view of a seh directory lies (113), for Changes, Files and Worktrees.
 export interface SehPlaceDto {
   // The view's directory belongs to the repository of the seh directory.
@@ -193,6 +196,13 @@ export interface SehPlaceDto {
   filesOwn: Record<string, boolean>;
   // By project name: the project's directory with links resolved (Files does not follow links).
   dirs: Record<string, string>;
+  // The view's own directory, resolved (124).
+  own?: string;
+  // The nearest registered project that holds `own`; null when none does (124).
+  nearest?: string | null;
+  // By project name, and for the seh directory itself (124).
+  repos?: Record<string, SehRepoState>;
+  rootRepo?: boolean;
 }
 
 // The ui_state record of a view's chosen seh project (111); `scopeKey` is `<kind>:<id>`.

@@ -32,8 +32,8 @@ import type { ComposerState, ReviewNotesApi } from '../notes/useReviewNotes';
 import { viewScopeKey } from '../worktrees/viewKey';
 import { changesExpanded, setChangesExpanded, listSearchText, setListSearchText } from '../worktrees/viewState';
 import { ChosenWorktreeNote, WorktreeSelect, type ViewPlace } from '../worktrees/WorktreeSelect';
-import { isProjectOnScreen, ProjectSelect, sayOutcome, SehNamedNotice, SehRegistryState, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
-import { useCommitState, type ActionKind } from '../seh/commitState';
+import { isProjectOnScreen, ProjectSelect, sayOutcome, SehNamedNotice, SehRegistryState, takeRepoAnnouncement, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
+import { moveCommitMessage, useCommitState, type ActionKind } from '../seh/commitState';
 import { useProjectCounts } from '../seh/useCounts';
 import { shortHead, type WorktreeEntryDto } from '../../shared/worktrees';
 
@@ -316,6 +316,14 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const commit = useCommitState(scopeKey, project !== undefined);
   const { message, form, busy, error: actionError } = commit.state;
   const setMessage = (next: string): void => commit.set({ message: next });
+  // A repository came or went (124): read now, not at the next poll.
+  const signal = pick?.signal;
+  const lastSignal = useRef(signal);
+  useEffect(() => {
+    const before = lastSignal.current;
+    lastSignal.current = signal;
+    if (before !== undefined && before !== signal) gateRef.current?.request();
+  }, [signal]);
   const { counts, reload: recount } = useProjectCounts(scope, pick !== null && pick.names.length > 1);
   const menuState = useMenu();
 
@@ -437,12 +445,15 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
                 : null;
         setAnnounce(problem ?? switched);
       }
+      // A repository that came or went (124), said with the list that shows it.
+      const change = takeRepoAnnouncement(`${target.kind}:${target.id}`, target.project, worktree, next);
+      if (change !== null) setAnnounce(change.has ? STRINGS.worktreeView.repositoryAdded(change.project) : STRINGS.tasks.sehNoRepoChanges(change.project, next.message));
       if (next.state !== 'ok') return;
       const count = next.entries.length;
       if (announceChoice.current) {
         const result = next.issue === null ? STRINGS.changes.count(count) : emptyText(next, shown);
         setAnnounce(STRINGS.changes.compare.showing(comparisonText(shown, next.defaultBase), result));
-      } else if (countRef.current !== null && countRef.current !== count) setAnnounce(STRINGS.changes.count(count));
+      } else if (change === null && countRef.current !== null && countRef.current !== count) setAnnounce(STRINGS.changes.count(count));
       announceChoice.current = false;
       countRef.current = count;
       const present = new Set(next.entries.map((e) => e.path));
@@ -1186,7 +1197,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
 
   const worktreeSelect =
     // Kept mounted for a chosen worktree of a project that lost its repository: it returns the view to the start (123).
-    projectProblem || (noRepo && worktree === null) ? null : (
+    projectProblem || (noRepo && worktree === null && !vanishedNotice) ? null : (
       <WorktreeSelect
         scope={scope}
         value={worktree}
@@ -1196,7 +1207,11 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
           setViewPlace(place);
         }}
         vanishedNotice={vanishedNotice}
-        onVanished={() => onWorktreeVanished?.()}
+        onVanished={() => {
+          moveCommitMessage(scopeKey, viewScopeKey(scope, null));
+          onWorktreeVanished?.();
+        }}
+        signal={signal}
       />
     );
 

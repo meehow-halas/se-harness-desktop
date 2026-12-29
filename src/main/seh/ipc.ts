@@ -2,7 +2,7 @@ import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { IPC, type FilePreviewDto } from '../../shared/api';
 import { relativeUnder } from '../../shared/revealPath';
-import type { SehItemSessionDto, SehOpenKeyResult, SehPlaceDto, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
+import type { SehItemSessionDto, SehOpenKeyResult, SehPlaceDto, SehRepoState, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
 import { readPreview } from '../files/preview';
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope, shellKey } from '../shells/ipc';
@@ -101,10 +101,21 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     const { sehDir } = await locatePlace(directory);
     if (sehDir === null) return null;
     const registry = await readRegistry(sehDir);
-    const filesOwn = await Promise.all(
-      registry.entries.map(async ({ name }): Promise<[string, boolean]> => [name, (await viewProject(directory, name, { sehDir, registry })).filesOwn]),
-    );
-    return { ownRepo: await inSehRepository(directory), filesOwn: Object.fromEntries(filesOwn), dirs: Object.fromEntries(registry.entries.map(({ name, dir }) => [name, dir])) };
+    const views = await Promise.all(registry.entries.map(async ({ name }) => ({ name, view: await viewProject(directory, name, { sehDir, registry }) })));
+    // The nearest project that holds the view's directory, with or without git (124).
+    let nearest: { name: string; holds: string } | null = null;
+    for (const { name, view } of views) {
+      if (view.holds !== null && (nearest === null || view.holds.length > nearest.holds.length)) nearest = { name, holds: view.holds };
+    }
+    return {
+      ownRepo: await inSehRepository(directory),
+      filesOwn: Object.fromEntries(views.map(({ name, view }) => [name, view.filesOwn])),
+      dirs: Object.fromEntries(registry.entries.map(({ name, dir }) => [name, dir])),
+      own: await realpath(directory).catch(() => directory),
+      nearest: nearest?.name ?? null,
+      repos: Object.fromEntries(views.map(({ name, view }): [string, SehRepoState] => [name, view.problem !== null ? 'problem' : view.noRepo ? 'none' : 'git'])),
+      rootRepo: registry.rootRepo,
+    };
   });
   ipc.handle(IPC.sehTasksContext, async (_e, scopeValue: unknown): Promise<SehTaskContextDto> => {
     const scope = parseShellScope(scopeValue);

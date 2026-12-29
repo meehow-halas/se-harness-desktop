@@ -40,7 +40,8 @@ import { focusPaneWhenReady } from '../shells/paneFocus';
 import { isActivatable } from '../worktrees/worktreeRows';
 import { shortHead, type WorktreeEntryDto } from '../../shared/worktrees';
 import { useReviewNotes } from '../notes/useReviewNotes';
-import { projectScope, setOutcomeToast, setProjectOnScreen, useSehPick } from '../seh/sehPick';
+import { dropRepoAnnouncement, projectScope, queueAnnouncement, setOutcomeToast, setProjectOnScreen, useRepoFocus, useSehPick } from '../seh/sehPick';
+import { onlyInSessionFolder, startingFilesPlace, type FilesPlace } from '../files/filesPlace';
 import { useFallbackToast } from '../tasks/TasksPanel';
 import { requestViewSelectFocus, viewScopeKey } from '../worktrees/viewKey';
 import { WorktreesPanel } from '../worktrees/WorktreesPanel';
@@ -614,6 +615,7 @@ export function ProjectsView() {
   const sehContext = useSehTaskContext(sehScope, sehTasks.snapshot, sehRevision);
   const sehPick = useSehPick(sehScope, sehTasks, sehContext);
   const sehProject = sehPick?.state === 'ready' ? sehPick.project : null;
+  useRepoFocus(sehPick?.state === 'ready' ? sehPick.signal : undefined);
   const sehView = sehScope === null ? null : `${sehScope.kind}:${sehScope.id}`;
   useEffect(() => {
     setProjectOnScreen(sehView === null || sehProject === null ? null : { view: sehView, project: sehProject });
@@ -636,6 +638,15 @@ export function ProjectsView() {
   // The alert "Worktree not available" of a view whose chosen worktree disappeared (D14). Kept here, not in the pane, so
   // it survives the pane's remount on the reset. Cleared by the next choice.
   const [viewVanished, setViewVanished] = useState<Record<string, boolean>>({});
+  // The directory a seh session's Files shows (124), apart from the worktree that Files, Changes and Worktrees share.
+  const [filesPlaces, setFilesPlaces] = useState<Record<string, FilesPlace>>({});
+  const filesPlaceOf = (sessionId: string): FilesPlace | null => {
+    if (sehPick?.state !== 'ready') return null;
+    const kept = filesPlaces[sessionId];
+    return kept !== undefined && kept.project === sehPick.project ? kept : startingFilesPlace(sehPick);
+  };
+  const forgetFilesPlace = (sessionId: string): void =>
+    setFilesPlaces((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== sessionId)));
   const setViewWorktree = (sessionId: string, path: string | null): void => {
     setViewWorktrees((prev) => ({ ...prev, [sessionId]: path }));
     setViewVanished((prev) => ({ ...prev, [sessionId]: false }));
@@ -648,13 +659,25 @@ export function ProjectsView() {
     const before = choiceProject.current[sessionId];
     choiceProject.current[sessionId] = sehProject;
     if (before === undefined || before === sehProject) return;
+    forgetFilesPlace(sessionId);
     setViewWorktrees((prev) => ({ ...prev, [sessionId]: null }));
     setViewVanished((prev) => ({ ...prev, [sessionId]: false }));
   }, [openSession?.id, sehProject]);
   const markViewVanished = (sessionId: string): void => {
+    // The view returns to its starting place (124), and this is all that is announced.
+    forgetFilesPlace(sessionId);
+    dropRepoAnnouncement(`session:${sessionId}`);
     setViewWorktrees((prev) => ({ ...prev, [sessionId]: null }));
     setViewVanished((prev) => ({ ...prev, [sessionId]: true }));
   };
+  // Files has shown its starting place: it is kept from here on (124). Checked after every render, since the pick is a
+  // new object each time; an unchanged place causes no render.
+  useEffect(() => {
+    if (openSession === null || sessionLayoutNow?.kind !== 'files' || sehPick?.state !== 'ready') return;
+    const sessionId = openSession.id;
+    const start = startingFilesPlace(sehPick);
+    setFilesPlaces((prev) => (prev[sessionId]?.project === start.project ? prev : { ...prev, [sessionId]: start }));
+  });
   // The row's session as the list holds it now (043): null once it is gone (deleted, archived), so its search panel hides.
   const searchNow = searchTarget ? (Object.values(sessionsByWorkspace).flat().find((s) => s.id === searchTarget.id) ?? null) : null;
   // One history panel at a time (043): a row's search replaces the open session's panel, and the open session's search
@@ -885,6 +908,7 @@ export function ProjectsView() {
       Object.fromEntries(Object.entries(record).filter(([key]) => !key.startsWith(prefix) || live.has(key.slice(prefix.length))));
     setViewWorktrees((prev) => keep(prev, ''));
     setViewVanished((prev) => keep(prev, ''));
+    setFilesPlaces((prev) => keep(prev, ''));
     setShellWorktrees((prev) => keep(prev, 'session:'));
     setShellVanished((prev) => keep(prev, 'session:'));
   }, [sessionsByWorkspace]);
@@ -901,7 +925,27 @@ export function ProjectsView() {
     const key = shellScopeKey(scope);
     setShellWorktrees((prev) => ({ ...prev, [key]: null }));
     setShellVanished((prev) => ({ ...prev, [key]: true }));
+    dropRepoAnnouncement(`${scope.kind}:${scope.id}`);
   }
+  // "Worktree not available" is gone after a switch of pane or session, and when the project has a repository again
+  // (124). A choice and a project switch clear it where they are made.
+  useEffect(() => {
+    setViewVanished({});
+    setShellVanished({});
+  }, [openSession?.id, sessionLayoutNow?.kind, shellView?.kind]);
+  const lackedRepo = useRef<readonly string[]>([]);
+  const lacking = sehPick?.state === 'ready' ? (sehPick.noRepo ?? []) : null;
+  useEffect(() => {
+    if (lacking === null) return;
+    const back = lackedRepo.current.filter((name) => !lacking.includes(name));
+    lackedRepo.current = lacking;
+    if (openSession === null || back.length === 0) return;
+    const sessionId = openSession.id;
+    const key = shellScopeKey({ kind: 'session', id: sessionId });
+    if (sehProject !== null && back.includes(sehProject)) setViewVanished((prev) => ({ ...prev, [sessionId]: false }));
+    const shellProject = shellProjects[key] ?? sehProject;
+    if (shellProject !== null && back.includes(shellProject)) setShellVanished((prev) => ({ ...prev, [key]: false }));
+  }, [lacking?.join('\u0000')]);
 
   function openShell(scope: ShellScopeDto, name: string, kind: PaneKind = 'shell', tasksFocus?: string) {
     // Artifacts live in the database, so the scope needs no directory (075).
@@ -1091,18 +1135,56 @@ export function ProjectsView() {
     setRevealRequest((prev) => (prev !== null && prev.scopeKey !== current && !prev.scopeKey.startsWith(`${current}\u0000`) ? null : prev));
   }, [openSession]);
 
-  const filesProjectScope = (scope: ShellScopeDto, worktree: string | null): ShellScopeDto =>
-    sehPick?.state === 'ready' && (!sehPick.filesOwn || worktree !== null) ? projectScope(scope, sehPick) : scope;
+  const filesProjectScope = (scope: ShellScopeDto, worktree: string | null, own?: boolean): ShellScopeDto =>
+    sehPick?.state === 'ready' && (!(own ?? sehPick.filesOwn) || worktree !== null) ? projectScope(scope, sehPick) : scope;
   // Files names the project only when its tree shows the project's files, so the tree stays when it shows the session's
   // own directory through a project switch (113).
-  function filesScopeOf(sessionId: string): ShellScopeDto {
-    return filesProjectScope({ kind: 'session', id: sessionId }, viewWorktreeOf(sessionId));
+  function filesScopeOf(sessionId: string, place = filesPlaceOf(sessionId)): ShellScopeDto {
+    return filesProjectScope({ kind: 'session', id: sessionId }, viewWorktreeOf(sessionId), place?.own);
+  }
+  // The project's directory, when the tree asks for it by its path (124).
+  function filesDirectoryOf(sessionId: string, place = filesPlaceOf(sessionId)): string | null {
+    if (sehPick?.state !== 'ready' || viewWorktreeOf(sessionId) !== null || place === null || place.own || !place.byPath) return null;
+    return sehPick.dirs[sehPick.project] ?? null;
+  }
+  // The choice between the project's directory and the session folder (124). It names a directory, so a chosen worktree
+  // is let go.
+  function chooseFilesPlace(sessionId: string, own: boolean): void {
+    if (sehPick?.state !== 'ready') return;
+    const { project } = sehPick;
+    setFilesPlaces((prev) => ({ ...prev, [sessionId]: { project, own, byPath: !own } }));
+    setViewWorktrees((prev) => ({ ...prev, [sessionId]: null }));
+    setViewVanished((prev) => ({ ...prev, [sessionId]: false }));
+    queueAnnouncement(`session:${sessionId}`, own ? STRINGS.worktreeView.showingSessionDirectory : STRINGS.worktreeView.showingProjectDirectory(project));
+  }
+
+  // The key of the Files view that shows `place`. `switched`: a switch to the session folder, not yet rendered, has let
+  // go of the project's directory as the chosen worktree (124).
+  function filesKeyOf(sessionId: string, place: FilesPlace | null, switched: boolean): string {
+    const held = viewWorktreeOf(sessionId);
+    const dropped = switched && sehPick?.state === 'ready' && held === sehPick.dirs[sehPick.project];
+    const chosen = dropped ? null : held;
+    const scope = filesProjectScope({ kind: 'session', id: sessionId }, chosen, place?.own);
+    return viewScopeKey(scope, chosen ?? filesDirectoryOf(sessionId, place));
+  }
+
+  async function revealsInSessionFolder(sessionId: string, absolutePath: string): Promise<boolean> {
+    if (sehPick?.state !== 'ready') return false;
+    return onlyInSessionFolder(sehPick, filesPlaceOf(sessionId), viewWorktreeOf(sessionId), { kind: 'session', id: sessionId }, absolutePath);
   }
 
   // The Changes pane's path button (054): show the file in the session's Files pane. The request carries the session key.
-  function revealInFiles(absolutePath: string, ref?: NoteRef): void {
+  // Files switches to the session folder when only that holds the file (124).
+  async function revealInFiles(absolutePath: string, ref?: NoteRef): Promise<void> {
     if (openSession === null) return;
-    const scopeKey = sehPick === null ? `session:${openSession.id}` : viewScopeKey(filesScopeOf(openSession.id), viewWorktreeOf(openSession.id));
+    const sessionId = openSession.id;
+    let place = filesPlaceOf(sessionId);
+    const switched = await revealsInSessionFolder(sessionId, absolutePath);
+    if (switched) {
+      chooseFilesPlace(sessionId, true);
+      place = place === null ? null : { ...place, own: true, byPath: false };
+    }
+    const scopeKey = sehPick === null ? `session:${sessionId}` : filesKeyOf(sessionId, place, switched);
     setRevealRequest((prev) => ({ scopeKey, absolutePath, token: (prev?.token ?? 0) + 1, ...(ref === undefined ? {} : { ref }) }));
     switchPaneKind('files');
   }
@@ -3289,7 +3371,7 @@ export function ProjectsView() {
                               notes={reviewNotes}
                               inputStatus={liveStatus[openNow.id]}
                               onInsertText={pasteTextIntoHarness}
-                              onJumpElsewhere={(ref) => (isArtifactRef(ref) ? openArtifactNote(ref) : revealInFiles(ref.absolutePath, ref))}
+                              onJumpElsewhere={(ref) => (isArtifactRef(ref) ? openArtifactNote(ref) : void revealInFiles(ref.absolutePath, ref))}
                             />
                           ) : sessionLayoutNow?.kind === 'worktrees' ? (
                             <WorktreesPanel
@@ -3318,7 +3400,7 @@ export function ProjectsView() {
                               onInsertText={pasteTextIntoHarness}
                               jumpRequest={artifactJump !== null && artifactJump.sessionId === openNow.id ? artifactJump : null}
                               onJumpRequestHandled={() => setArtifactJump(null)}
-                              onJumpElsewhere={(ref) => revealInFiles(ref.absolutePath, ref)}
+                              onJumpElsewhere={(ref) => void revealInFiles(ref.absolutePath, ref)}
                             />
                           ) : sessionLayoutNow?.kind === 'changes' ? (
                             <SessionChangesPane
@@ -3331,15 +3413,23 @@ export function ProjectsView() {
                               vanishedNotice={viewVanished[openNow.id] === true}
                               onWorktreeVanished={() => markViewVanished(openNow.id)}
                               name={openNow.name}
-                              onReveal={revealInFiles}
+                              onReveal={(absolutePath) => void revealInFiles(absolutePath)}
                               inputStatus={liveStatus[openNow.id]}
                               onInsertText={pasteTextIntoHarness}
                               onOpenArtifact={openArtifactNote}
                             />
                           ) : sessionLayoutNow?.kind === 'files' ? (
                             <FilesPanel
-                              key={viewScopeKey(filesScopeOf(openNow.id), viewWorktreeOf(openNow.id))}
+                              key={viewScopeKey(filesScopeOf(openNow.id), viewWorktreeOf(openNow.id) ?? filesDirectoryOf(openNow.id))}
                               scope={filesScopeOf(openNow.id)}
+                              directory={filesDirectoryOf(openNow.id)}
+                              place={filesPlaceOf(openNow.id) ?? undefined}
+                              onPlace={(own) => chooseFilesPlace(openNow.id, own)}
+                              onRevealSession={async (absolutePath, ref) => {
+                                if (!(await revealsInSessionFolder(openNow.id, absolutePath))) return false;
+                                await revealInFiles(absolutePath, ref);
+                                return true;
+                              }}
                               seh={sehPick}
                               worktree={viewWorktreeOf(openNow.id)}
                               onWorktreeChange={(path) => setViewWorktree(openNow.id, path)}

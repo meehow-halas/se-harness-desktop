@@ -25,6 +25,7 @@
 
 ### Changed
 
+- 124-choose-and-follow-the-directory-of-a-project-without-git (2026-12-29): A project without git in a seh directory can be opened in Files and the Terminal by its directory (Directory select, Project directory entry), and open views follow a repository that comes or goes; with nested projects the nearest one is the current one in the Terminal.
 - 123-support-seh-directories-and-projects-without-git (2026-12-29): A seh directory and its projects work with and without git: the app takes the rules of seh 5.1.0, runs no git for a project without git and says so in Tasks, Changes, Worktrees, selects and Terminal; incompatible: a registry that lists its own root as a project is now refused.
 - 122-open-and-update-a-tracker-item-from-one-button-in-the-tasks-tab (2026-12-28): The Tasks tab has one tracker button in the action row that opens the Jira or Azure DevOps item and, from its menu, updates from the tracker.
 - 120-context-aware-search-in-files-artifacts-tasks-changes-and-sessions (2026-12-28): Cmd+F / Ctrl+Shift+F now searches what has the focus: session history, the list of Files, Artifacts, Tasks or Changes, or the shown document or open diffs; incompatible: from the side pane it no longer opens history search, and the menu item is named Find.

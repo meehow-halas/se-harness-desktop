@@ -27,6 +27,8 @@ export interface ViewProject {
   start: string;
   // Whether `own` lies in one of the project's worktrees.
   inWorktree: boolean;
+  // The worktree or project directory that holds `own`; null when the project does not hold it (124).
+  holds: string | null;
   // Whether Files shows `own`: it holds the project's directory or lies in it or in one of its worktrees.
   filesOwn: boolean;
 }
@@ -82,6 +84,7 @@ export async function viewProject(directory: string, name: string, known?: Known
     own,
     start: holding ?? entry.dir,
     inWorktree: holding !== null,
+    holds: holding ?? (within(own, entry.dir) ? entry.dir : null),
     filesOwn: holding !== null || within(entry.dir, own) || within(own, entry.dir),
   };
 }

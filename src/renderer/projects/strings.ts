@@ -126,6 +126,15 @@ export const STRINGS = {
     backToProject: (project: string): string => `Back to ${project} directory`,
     foreignOfProject: (branch: string, project: string): string => `Viewing worktree ${branch} of ${project}, not this session's directory`,
     sessionDirectory: (path: string): string => `Session directory — ${path}`,
+    // A project without git (124).
+    projectDirectory: (path: string): string => `Project directory — ${path}`,
+    directoryLabel: 'Directory',
+    showingProjectDirectory: (project: string): string => `Showing the ${project} directory`,
+    showingSessionDirectory: 'Showing the session directory',
+    viewingProjectDirectory: (project: string): string => `Viewing the ${project} directory, not this session's directory`,
+    viewingPath: (path: string): string => `Viewing ${path}, not this session's directory`,
+    repositoryGone: (project: string): string => `${project} has no git repository`,
+    repositoryAdded: (project: string): string => `${project} now has a git repository`,
     closedOfProject: (project: string, option: string): string => `${project}: ${option}`,
     locked: 'This worktree is locked',
   },
@@ -470,7 +479,6 @@ export const STRINGS = {
     sehGitMissing: "git is not installed, so seh can't run. Install git.",
     // A project without git (123).
     sehNoRepo: 'no git repository',
-    sehNoRepoEntry: (project: string): string => `${project}: no git repository`,
     sehNoRepoLine: (path: string): string => `No git repository: the agent edits ${path} directly, and Changes can't show what it did.`,
     sehNoRepoChanges: (project: string, path: string | null): string =>
       `${project} has no git repository of its own, so there are no changes to show.${path === null ? '' : ` To see them here, run git init in ${path}.`}`,

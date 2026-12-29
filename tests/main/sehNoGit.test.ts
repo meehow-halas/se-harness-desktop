@@ -4,12 +4,13 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { IPC } from '../../src/shared/api';
 import type { ChangeActionResultDto, ChangeMarksDto, ChangesSnapshotDto } from '../../src/shared/changes';
-import type { SehSnapshotDto, SehTaskContextDto } from '../../src/shared/sehTasks';
+import type { SehPlaceDto, SehSnapshotDto, SehTaskContextDto } from '../../src/shared/sehTasks';
 import type { WorktreesSnapshotDto } from '../../src/shared/worktrees';
 import { registerChangesIpc } from '../../src/main/changes/ipc';
 import { registerSehTasksIpc } from '../../src/main/seh/ipc';
 import { directoryError, locatePlace, readRegistry } from '../../src/main/seh/sehRegistry';
 import { registerWorktreesIpc } from '../../src/main/worktrees/ipc';
+import { resolveView } from '../../src/main/worktrees/viewRoot';
 import { GIT_ENV, git, repo, tempDir, write } from './sehFixtures';
 
 // 123: seh directories and projects without git, by the rules of seh 5.1.0.
@@ -179,8 +180,29 @@ describe.each([true, false])('a project without git, root with git %s', (rootGit
     expect([context.own, context.sessions.map((s) => s.checkout)]).toEqual([at('web'), [at('web')]]);
   });
 
-  it('becomes a project with git after git init', async () => {
+  it('takes its directory, and nothing else of it, as a place for a shell and for Files', async () => {
+    for (const kind of ['repo', 'files'] as const) {
+      expect(await resolveView(cwd, 'web', at('web'), kind)).toMatchObject({ root: at('web'), keySuffix: `\u0000p:web\u0000wt:${at('web')}` });
+      for (const other of [at('web/sub'), at('web/nested'), at('api'), root, at('gone'), '']) await expect(resolveView(cwd, 'web', other, kind), other).rejects.toThrow('Worktree not available');
+    }
+    expect((await call<WorktreesSnapshotDto>(IPC.worktreesList, scope('web'))).seh?.dir).toBe(at('web'));
+  });
+
+  it('names the nearest project that holds the view, and what has a repository', async () => {
+    const place = async (): Promise<SehPlaceDto> => (await call<SehPlaceDto | null>(IPC.sehTasksPlace, scope()))!;
+    expect(await place()).toMatchObject({ own: root, nearest: null, repos: { api: 'git', web: 'none', nested: 'none' }, rootRepo: rootGit });
+    cwd = at('web/nested');
+    expect((await place()).nearest).toBe('nested');
+    cwd = at('web/sub');
+    expect((await place()).nearest).toBe('web');
+    git(at('web/nested'), 'init', '-q');
+    cwd = at('web/nested');
+    expect(await place()).toMatchObject({ nearest: 'nested', repos: { nested: 'git' } });
+  });
+
+  it('becomes a project with git after git init, with the same directory as its place', async () => {
     git(at('web'), 'init', '-q');
     expect((await call<ChangesSnapshotDto>(IPC.changesStatus, scope('web'))).state).toBe('ok');
+    expect((await resolveView(cwd, 'web', at('web'), 'repo')).root).toBe(at('web'));
   });
 });

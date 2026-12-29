@@ -1,7 +1,7 @@
 ---
 id: 124-choose-and-follow-the-directory-of-a-project-without-git
 title: Choose and follow the directory of a project without git
-status: todo
+status: done
 type: feature
 depends: [123-support-seh-directories-and-projects-without-git]
 relates: [061-feature-worktree-view-files-changes, 113-feature-changes-files-and-worktrees-for-the-chosen-seh-project]

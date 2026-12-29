@@ -116,10 +116,13 @@ export function ShellPanel({
           onChange={onWorktreeChange}
           vanishedNotice={vanished}
           onVanished={onWorktreeVanished}
+          nearest={seh.nearest}
+          shown={seh.project}
+          signal={seh.signal}
         />
       ) : null}
       {/* Without a usable registry there is no list; a shell in another worktree still leads back. */}
-      {seh?.state === 'registry' && worktree !== null && onWorktreeChange !== undefined ? <ForeignWorktreeBar branch={worktree} onBack={() => onWorktreeChange(null)} /> : null}
+      {seh?.state === 'registry' && worktree !== null && onWorktreeChange !== undefined ? <ForeignWorktreeBar branch={worktree} text={STRINGS.worktreeView.viewingPath(worktree)} onBack={() => onWorktreeChange(null)} /> : null}
       {scope.kind === 'session' && seh === null && onWorktreeChange !== undefined ? (
         <ChosenWorktreeNote worktree={worktree} entry={viewEntry} onBack={() => onWorktreeChange(null)} />
       ) : null}
