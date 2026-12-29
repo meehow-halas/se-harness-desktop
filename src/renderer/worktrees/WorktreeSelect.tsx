@@ -25,14 +25,18 @@ export function WorktreeSelect({
   vanishedNotice = false,
   onVanished,
   files,
+  signal,
 }: {
   scope: ShellScopeDto;
   value: string | null;
   onChange(path: string | null): void;
   // The entry the view shows, once the list is read (null while unknown or for the session's root without a list).
   onResolved?(entry: WorktreeEntryDto | null, place: ViewPlace): void;
-  // A seh project's Files (113): whether it shows the view's own directory. Absent in Changes and the Terminal.
-  files?: { own: boolean };
+  // A seh project's Files (113). `own`: the project holds, or is held by, the view's directory. `shown` (124): the tree
+  // shows the view's own directory; `onSession` is the choice of it. Absent in Changes and the Terminal.
+  files?: { own: boolean; shown?: boolean; onSession?(): void };
+  // Changes when a repository comes or goes; the list is then read again (124).
+  signal?: string;
   // The alert "Worktree not available" (D14). Owned by the caller, so it survives the pane's remount on the reset.
   vanishedNotice?: boolean;
   // The chosen worktree is no longer in the list: the caller returns the view to the session's root and shows the alert.
@@ -60,20 +64,24 @@ export function WorktreeSelect({
     return () => {
       cancelled = true;
     };
-  }, [scope.kind, scope.id, scope.project, value]);
+  }, [scope.kind, scope.id, scope.project, value, signal]);
 
   const entries = snap !== null && snap.state === 'ok' ? snap.entries : [];
   const chosen = value === null ? null : (entries.find((e) => e.path === value) ?? null);
   const current = entries.find((e) => e.current) ?? null;
   // Where the view starts: the entry that "no worktree chosen" stands for. '' is the "Session directory" option.
   const seh = scope.project === undefined ? undefined : snap?.seh;
-  const sessionOption = seh !== undefined && files !== undefined && files.own && current === null;
-  const startPath = seh === undefined ? (current?.path ?? null) : files === undefined ? (current?.path ?? seh.start) : sessionOption ? '' : (current?.path ?? seh.dir);
+  // Whether Files shows the view's own directory; a shown session directory stays in the list (124).
+  const ownShown = files !== undefined && (files.shown ?? files.own);
+  const sessionOption = seh !== undefined && files !== undefined && (files.own || ownShown) && current === null;
+  const startPath = seh === undefined ? (current?.path ?? null) : files === undefined ? (current?.path ?? seh.start) : !ownShown ? seh.dir : sessionOption ? '' : (current?.path ?? seh.dir);
   const shown = value === null ? (entries.find((e) => e.path === startPath) ?? null) : chosen;
   // Another entry than the starting one is "another worktree"; where the start is the project's directory, say so.
+  // The directory of a project without git is a place, not another worktree (124).
+  const plainDir = snap?.state === 'project-plain' ? (snap.seh?.dir ?? null) : null;
   const place: ViewPlace = {
-    other: value !== null && value !== startPath,
-    toProject: seh !== undefined && current === null && (files === undefined || !files.own) ? (scope.project ?? null) : null,
+    other: value !== null && value !== startPath && value !== plainDir,
+    toProject: seh !== undefined && current === null && !ownShown ? (scope.project ?? null) : null,
   };
 
   // Beside Files a chosen worktree of a project that cannot be read stays in the list (113).
@@ -87,7 +95,7 @@ export function WorktreeSelect({
 
   // A chosen worktree that the list no longer holds: the caller resets the view and shows the alert.
   // A worktree chosen before the repository became a seh directory's own (110) is gone from the view too.
-  const vanished = value !== null && snap !== null && ((snap.state === 'ok' && chosen === null) || snap.state === 'seh-dir');
+  const vanished = value !== null && value !== plainDir && snap !== null && ((snap.state === 'ok' && chosen === null) || snap.state === 'seh-dir' || snap.state === 'project-plain');
   useEffect(() => {
     if (vanished) onVanished?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,12 +111,12 @@ export function WorktreeSelect({
     rootRef.current?.querySelector<HTMLElement>('button.select__trigger')?.focus();
   }, [enabled, scope.id]);
 
-  if (snap !== null && (snap.state === 'no-repo' || snap.state === 'seh-dir')) return null;
-  const projectProblem = snap?.state === 'project-missing' || snap?.state === 'project-not-repo';
+  // "Worktree not available" stands in the select's place where the select is hidden (124).
+  if (snap !== null && (snap.state === 'no-repo' || snap.state === 'seh-dir' || snap.state === 'project-plain')) return vanishedNotice ? <WorktreeGone /> : null;
   const errorText = !unavailable
     ? null
-    : projectProblem
-      ? STRINGS.tasks.sehDirectoryError(snap.message ?? '', snap.state === 'project-missing' ? 'missing' : 'not-repo')
+    : snap?.problem !== undefined
+      ? STRINGS.tasks.sehDirectoryError(snap.problem)
       : snap?.state === 'no-git'
         ? STRINGS.worktrees.gitMissing
         : STRINGS.worktreeView.error;
@@ -117,8 +125,11 @@ export function WorktreeSelect({
   function choose(path: string | null): void {
     const picked = path === null ? undefined : entries.find((e) => e.path === path);
     const target = picked ?? current;
-    onChange(picked === undefined || picked.path === startPath ? null : picked.path);
-    setAnnounce(STRINGS.worktreeView.showing(target ? (target.branch ?? shortHead(target.head)) : ''));
+    const session = path === '';
+    // The session directory beside a tree of the project's directory is another directory, not another worktree (124).
+    if (session && !ownShown) files?.onSession?.();
+    else onChange(picked === undefined || picked.path === startPath ? null : picked.path);
+    setAnnounce(session ? STRINGS.worktreeView.showingSessionDirectory : STRINGS.worktreeView.showing(target ? (target.branch ?? shortHead(target.head)) : ''));
   }
 
   // The header (061): the select alone. Its trigger shows the active worktree (branch and path, ellipsis when narrow);
@@ -147,11 +158,23 @@ export function WorktreeSelect({
       <span role="status" aria-live="polite" className="visually-hidden">
         {announce}
       </span>
-      {vanishedNotice ? (
-        <Banner tone="error" role="alert">
-          <p>{STRINGS.worktreeView.notAvailable}</p>
-        </Banner>
-      ) : null}
+      {vanishedNotice ? <WorktreeGoneBanner /> : null}
+    </div>
+  );
+}
+
+function WorktreeGoneBanner() {
+  return (
+    <Banner tone="error" role="alert">
+      <p>{STRINGS.worktreeView.notAvailable}</p>
+    </Banner>
+  );
+}
+
+export function WorktreeGone() {
+  return (
+    <div className="worktree-select">
+      <WorktreeGoneBanner />
     </div>
   );
 }
@@ -173,11 +196,13 @@ export function ChosenWorktreeNote({ worktree, entry, place, onBack }: { worktre
   return <ForeignWorktreeBar branch={entry?.branch ?? worktree} toProject={place?.toProject ?? null} onBack={onBack} />;
 }
 
-export function ForeignWorktreeBar({ branch, toProject = null, ofProject = null, onBack }: { branch: string; toProject?: string | null; ofProject?: string | null; onBack(): void }) {
+export function ForeignWorktreeBar({ branch, toProject = null, ofProject = null, text, onBack }: { branch: string; toProject?: string | null; ofProject?: string | null; text?: string; onBack(): void }) {
   return (
     <div className="worktree-foreign" role="note">
       <span>
-        {toProject !== null
+        {text !== undefined
+          ? text
+          : toProject !== null
           ? STRINGS.worktreeView.foreignProject(branch, toProject)
           : ofProject !== null
             ? STRINGS.worktreeView.foreignOfProject(branch, ofProject)

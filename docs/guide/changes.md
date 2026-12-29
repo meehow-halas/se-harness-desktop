@@ -11,6 +11,7 @@ Changes shows the repository of one registered project, chosen as in [Tasks](se-
 - The comparison, expanded files, review notes, the commit message and a commit in progress belong to their project. A commit or push that ends while another project is shown says so in a message.
 - A note written in Files on a file in another project's directory belongs to that project: it is listed when that project is shown, and a message says so.
 - When your session's folder belongs to the seh directory's own repository, a line says that its git is left to seh and to you.
+- A [project without git](se-harness.md#projects-without-git) shows one line that says it has no git repository; in a seh directory without git the line also suggests `git init`. There is no list, search or commit form; review notes and a typed commit message are kept.
 - With an empty or unreadable registry Changes says why.
 
 ## Choose what to compare

@@ -17,8 +17,9 @@ import { useChangeMarks } from './useChangeMarks';
 import type { SourceState } from './filesStale';
 import { terminalDirectoryOf } from './terminalTarget';
 import { viewScopeKey } from '../worktrees/viewKey';
-import { ForeignWorktreeBar, WorktreeSelect, type ViewPlace } from '../worktrees/WorktreeSelect';
-import { ProjectSelect, SehNamedNotice, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
+import { ForeignWorktreeBar, WorktreeGone, WorktreeSelect, type ViewPlace } from '../worktrees/WorktreeSelect';
+import { DirectorySelect } from './DirectorySelect';
+import { ProjectSelect, SehNamedNotice, takeQueuedAnnouncement, takeRepoAnnouncement, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
 import type { WorktreeEntryDto } from '../../shared/worktrees';
 import { filesViewState, listSearchText, setFilesFolders, setFilesPreview, setListSearchText } from '../worktrees/viewState';
 import {
@@ -57,7 +58,7 @@ export function FilesPanel(props: Parameters<typeof FilesPanelBody>[0]) {
       </div>
     );
   }
-  return <FilesPanelBody key={viewScopeKey(props.scope, props.worktree ?? null)} {...props} />;
+  return <FilesPanelBody key={viewScopeKey(props.scope, props.worktree ?? props.directory ?? null)} {...props} />;
 }
 
 function FilesPanelBody({
@@ -77,8 +78,18 @@ function FilesPanelBody({
   vanishedNotice = false,
   onWorktreeVanished,
   seh = null,
+  directory = null,
+  place,
+  onPlace,
+  onRevealSession,
 }: {
   scope: ShellScopeDto;
+  // A seh session's Files without a chosen worktree (124): the project's directory when the tree shows it by its path,
+  // which directory it shows, the choice of the other, and a reveal of a file that lies only in the session folder.
+  directory?: string | null;
+  place?: { own: boolean };
+  onPlace?(own: boolean): void;
+  onRevealSession?(absolutePath: string, ref: NoteRef): Promise<boolean>;
   // The chosen worktree's path (061); null is the scope's own root. The pane is remounted when it changes.
   worktree?: string | null;
   // Choosing a worktree in the select (061); the owner keeps it per session.
@@ -111,7 +122,12 @@ function FilesPanelBody({
   const asked: ShellScopeDto = pick === null ? scope : { kind: scope.kind, id: scope.id, project: pick.project };
   const [viewPlace, setViewPlace] = useState<ViewPlace | undefined>(undefined);
   const [said, setSaid] = useState('');
-  const key = viewScopeKey(scope, worktree);
+  // The directory every read names: the chosen worktree, else the project's directory (124).
+  const root = worktree ?? directory;
+  const key = viewScopeKey(scope, root);
+  const ownShown = place?.own ?? pick?.filesOwn ?? true;
+  const plain = pick !== null && pick.noRepo?.includes(pick.project) === true;
+  const projectDir = pick?.dirs[pick.project];
   const [dirs, setDirs] = useState<Record<string, DirState | undefined>>({});
   const remembered = filesViewState(key);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(remembered.folders));
@@ -158,7 +174,11 @@ function FilesPanelBody({
   const menu = useMenu();
   const session = mode === 'session';
   // The change marks of the tree (106). The tree never waits for them.
-  const changes = useChangeMarks(asked, worktree, session, seh?.state !== 'registry');
+  // The session folder outside the shown project's repository has no marks of it.
+  const unrelatedFolder = pick !== null && worktree === null && place?.own === true && !pick.filesOwn;
+  // Where the project's directory is the default, the comparison followed is the one of no chosen worktree.
+  const comparisonOf = worktree ?? (pick?.filesOwn === false ? null : directory);
+  const changes = useChangeMarks(asked, root, session, seh?.state !== 'registry' && !unrelatedFolder, comparisonOf);
   // The session's review notes in Files (059): the shared bar, insertion through the harness with the same gate as Changes.
   const fileNotes = useFileNotes({
     session,
@@ -188,7 +208,7 @@ function FilesPanelBody({
       setDirs((d) => (quiet && d[path]?.kind === 'loaded' ? d : { ...d, [path]: { kind: 'loading' } }));
       let next: DirState;
       try {
-        next = { kind: 'loaded', entries: sortEntries(await window.seh.files.list(scope, path, worktree)) };
+        next = { kind: 'loaded', entries: sortEntries(await window.seh.files.list(scope, path, root)) };
       } catch (err) {
         next = { kind: 'error', reason: reasonOf(err) };
       }
@@ -207,7 +227,7 @@ function FilesPanelBody({
     const savedPreview = remembered.preview;
     void readFolder('').then((state) => {
       if (cancelled || state.kind !== 'loaded') return;
-      void window.seh.files.watch(scope, '', worktree).catch(() => undefined);
+      void window.seh.files.watch(scope, '', root).catch(() => undefined);
       for (const path of remembered.folders) {
         void readFolder(path).then((restored) => {
           if (cancelled) return;
@@ -221,7 +241,7 @@ function FilesPanelBody({
               });
             }
           } else {
-            void window.seh.files.watch(scope, path, worktree).catch(() => undefined);
+            void window.seh.files.watch(scope, path, root).catch(() => undefined);
           }
         });
       }
@@ -254,7 +274,7 @@ function FilesPanelBody({
       window.clearTimeout(searchTimer.current);
       searchRun.current += 1;
       // Hiding the pane or leaving the view releases every watch (031 architecture).
-      for (const path of ['', ...expandedRef.current]) void window.seh.files.unwatch(scope, path, worktree).catch(() => undefined);
+      for (const path of ['', ...expandedRef.current]) void window.seh.files.unwatch(scope, path, root).catch(() => undefined);
     };
     // The scope is the key: a new scope gets a new panel from the parent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -269,7 +289,7 @@ function FilesPanelBody({
     searchAgain.current = false;
     const done = (async () => {
       try {
-        const result = await window.seh.files.search(scope, text, worktree);
+        const result = await window.seh.files.search(scope, text, root);
         if (run !== searchRun.current) return;
         setFound({ query: normalizeQuery(text), result });
         setFailed(null);
@@ -337,7 +357,11 @@ function FilesPanelBody({
   useEffect(() => {
     if (rootState === undefined || rootState.kind === 'loading') return;
     const switched = takeShownAnnouncement(view);
-    if (switched === null) return;
+    if (switched === null) {
+      const chosen = takeQueuedAnnouncement(view);
+      if (chosen !== null) setSaid(chosen);
+      return;
+    }
     setSaid(
       rootState.kind !== 'error'
         ? switched
@@ -346,6 +370,20 @@ function FilesPanelBody({
           : STRINGS.files.cantRead(rootState.reason),
     );
   }, [pick?.project, rootState, view]);
+
+  // A repository came or went (124): the same directory is read again, and the change is said.
+  const signal = pick?.signal;
+  const lastSignal = useRef(signal);
+  useEffect(() => {
+    const before = lastSignal.current;
+    lastSignal.current = signal;
+    const change = takeRepoAnnouncement(view, pick?.project, worktree);
+    if (change !== null) setSaid(change.has ? STRINGS.worktreeView.repositoryAdded(change.project) : STRINGS.worktreeView.repositoryGone(change.project));
+    if (before === undefined || before === signal) return;
+    changes.refresh();
+    for (const path of ['', ...expandedRef.current]) void readFolder(path, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signal]);
 
   // While a search is shown, opening and closing changes only that search's rows.
   function toggleResult(path: string, value: boolean): void {
@@ -356,7 +394,7 @@ function FilesPanelBody({
     if (searchActive) return toggleResult(path, true);
     setExpanded((set) => new Set(set).add(path));
     void readFolder(path).then((state) => {
-      if (state.kind === 'loaded') void window.seh.files.watch(scope, path, worktree).catch(() => undefined);
+      if (state.kind === 'loaded') void window.seh.files.watch(scope, path, root).catch(() => undefined);
     });
   }
 
@@ -367,7 +405,7 @@ function FilesPanelBody({
       copy.delete(path);
       return copy;
     });
-    void window.seh.files.unwatch(scope, path, worktree).catch(() => undefined);
+    void window.seh.files.unwatch(scope, path, root).catch(() => undefined);
   }
 
   // Refresh re-reads the root and every expanded folder, and searches again; a selected item that no longer exists in a
@@ -417,7 +455,7 @@ function FilesPanelBody({
       settle();
     };
     void (async () => {
-      const rel = await window.seh.files.relativeTo(scope, reveal.absolutePath, worktree).catch(() => null);
+      const rel = await window.seh.files.relativeTo(scope, reveal.absolutePath, root).catch(() => null);
       if (cancelled) return settle();
       if (rel === null || rel === '') return fail();
       const segments = rel.split('/');
@@ -439,7 +477,7 @@ function FilesPanelBody({
       setNotice(null);
       setRevealed(normalizeQuery(queryRef.current) === '' ? null : rel);
       setExpanded((set) => new Set([...set, ...toExpand]));
-      for (const dir of toExpand) void window.seh.files.watch(scope, dir, worktree).catch(() => undefined);
+      for (const dir of toExpand) void window.seh.files.watch(scope, dir, root).catch(() => undefined);
       pendingFocus.current = rel;
       selectOnly(rel);
       previewIfFile(entry);
@@ -606,10 +644,10 @@ function FilesPanelBody({
   // Reads a file of the session's folder for the stale check (059). Outside the folder, or not text: skipped. A file that
   // is gone: missing. Any other failure is skipped too, so a transient error never marks a reference changed.
   async function loadSource(absolutePath: string): Promise<SourceState> {
-    const rel = await window.seh.files.relativeTo(scope, absolutePath, worktree).catch(() => null);
+    const rel = await window.seh.files.relativeTo(scope, absolutePath, root).catch(() => null);
     if (rel === null) return { kind: 'skip' };
     try {
-      const preview = await window.seh.files.readPreview(scope, rel, worktree);
+      const preview = await window.seh.files.readPreview(scope, rel, root);
       return preview.kind === 'text' ? { kind: 'text', lines: preview.text.split('\n') } : { kind: 'skip' };
     } catch (err) {
       return /ENOENT|File not found|FILE_NOT_FOUND/.test(reasonOf(err)) ? { kind: 'missing' } : { kind: 'skip' };
@@ -624,9 +662,11 @@ function FilesPanelBody({
       return;
     }
     // A seh note names its file from the session's directory (113): the tree reads it from its own root.
-    const rooted = pick === null ? ref.path : await window.seh.files.relativeTo(scope, ref.absolutePath, worktree).catch(() => null);
+    const rooted = pick === null ? ref.path : await window.seh.files.relativeTo(scope, ref.absolutePath, root).catch(() => null);
     // A path outside the session folder is absolute: POSIX, Windows drive or UNC form.
     if (rooted === null || /^([a-zA-Z]:[\\/]|[\\/])/.test(rooted)) {
+      // A file of the session folder that the project's directory does not hold is shown there (124).
+      if (await onRevealSession?.(ref.absolutePath, ref)) return;
       fileNotes.setBarWarning({ text: STRINGS.review.jumpOutside, tone: 'warning' });
       return;
     }
@@ -634,7 +674,7 @@ function FilesPanelBody({
     fileNotes.jumpTokenRef.current += 1;
     const token = fileNotes.jumpTokenRef.current;
     try {
-      await window.seh.files.readPreview(scope, rooted, worktree);
+      await window.seh.files.readPreview(scope, rooted, root);
     } catch {
       if (token === fileNotes.jumpTokenRef.current) fileNotes.setBarWarning({ text: STRINGS.review.fileNotFound, tone: 'warning' });
       return;
@@ -687,7 +727,16 @@ function FilesPanelBody({
     </Button>
   );
 
-  const select = (
+  // Without git there is no worktree, only two directories (124).
+  const directories = session && plain && (worktree === null || worktree === projectDir);
+  const select = directories ? (
+    <>
+      {pick.own !== undefined && projectDir !== undefined && pick.own !== projectDir ? (
+        <DirectorySelect scope={scope} own={pick.own} dir={projectDir} shown={worktree === null && ownShown} onChoose={(own) => onPlace?.(own)} />
+      ) : null}
+      {vanishedNotice ? <WorktreeGone /> : null}
+    </>
+  ) : (
     <WorktreeSelect
       scope={asked}
       value={worktree}
@@ -698,11 +747,12 @@ function FilesPanelBody({
       }}
       vanishedNotice={vanishedNotice}
       onVanished={() => onWorktreeVanished?.()}
-      {...(pick === null ? {} : { files: { own: pick.filesOwn } })}
+      {...(pick === null ? {} : { files: { own: pick.filesOwn, shown: ownShown, onSession: () => onPlace?.(true) } })}
+      signal={signal}
     />
   );
   const foreign =
-    worktree !== null && viewPlace?.other !== false ? (
+    worktree !== null && !directories && viewPlace?.other !== false ? (
       <ForeignWorktreeBar branch={viewEntry?.branch ?? worktree} toProject={viewPlace?.toProject ?? null} onBack={() => onWorktreeChange?.(null)} />
     ) : null;
 
@@ -735,7 +785,7 @@ function FilesPanelBody({
         preview={
           <FilePreviewer
             scope={scope}
-            worktree={worktree}
+            worktree={root}
             entry={previewEntry}
             {...fileNotes.previewProps}
           />

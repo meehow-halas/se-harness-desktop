@@ -1,10 +1,14 @@
 // The Worktrees pane (051): the git worktrees of a session's repository. Shared by the main process (git), the renderer
 // (panel) and the tests. Pure functions only.
 
+import type { SehDirectoryErrorDto } from './sehTasks';
+
 // `seh-dir`: as for Changes (110).
 // `project-missing`, `project-not-repo`: the directory of the named seh project (113); `message` is its path from the
-// seh directory.
-export type WorktreesStateDto = 'ok' | 'no-repo' | 'no-git' | 'error' | 'seh-dir' | 'project-missing' | 'project-not-repo';
+// seh directory, and `problem` says what is wrong with it.
+// `project-plain` (123): that project has no git repository; `message` is its path with a slash, null when the seh
+// directory has a repository.
+export type WorktreesStateDto = 'ok' | 'no-repo' | 'no-git' | 'error' | 'seh-dir' | 'project-missing' | 'project-not-repo' | 'project-plain';
 
 export interface WorktreeEntryDto {
   // The worktree's absolute directory, as git lists it.
@@ -28,6 +32,7 @@ export interface WorktreesSnapshotDto {
   // The git error text for the error state; null otherwise.
   message: string | null;
   entries: WorktreeEntryDto[];
+  problem?: SehDirectoryErrorDto;
   // For a named seh project (113): the view's own directory, and the listed paths of the entry that is the starting
   // place of Changes and of the one that is the project's directory.
   seh?: { own: string; start: string | null; dir: string | null };

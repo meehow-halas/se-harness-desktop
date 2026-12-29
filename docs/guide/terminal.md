@@ -19,6 +19,9 @@ The Terminal has no project choice. In a session, its **Worktree** select lists 
 - **Session directory** is offered when your session's folder is in no project's worktree.
 - With two or more projects the closed select and the bar above the terminal name the project of the chosen worktree.
 - A project whose worktrees cannot be read is listed with the reason and cannot be chosen.
+- A [project without git](se-harness.md#projects-without-git) has one entry, **Project directory — path**. Choosing it opens the terminal in that directory. When it is marked **(current)**, your session's folder lies in the project and the entry is your session's shell in that folder.
+- With nested projects only the nearest one that holds your folder is marked **(current)**.
+- `git init` in a project, or removing its `.git`, changes the entry between **Project directory** and the main worktree; a running shell keeps running and stays shown.
 - Choosing a worktree opens the terminal there and changes no project choice.
 
 ## Screen reader mode

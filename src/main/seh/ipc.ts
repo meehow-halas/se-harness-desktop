@@ -2,7 +2,7 @@ import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { IPC, type FilePreviewDto } from '../../shared/api';
 import { relativeUnder } from '../../shared/revealPath';
-import type { SehItemSessionDto, SehOpenKeyResult, SehPlaceDto, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
+import type { SehItemSessionDto, SehOpenKeyResult, SehPlaceDto, SehRepoState, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
 import { readPreview } from '../files/preview';
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope, shellKey } from '../shells/ipc';
@@ -10,7 +10,7 @@ import type { ShellScope } from '../shells/shellService';
 import { backlogFolder, sehBacklogBases, withItems } from './sehBacklog';
 import { DOC_PATH, isItemName, isPlain, locateSeh, readSehRepo, readSehSnapshot } from './sehProject';
 import { SehChoices } from './sehChoice';
-import { confinedTo, locatePlace, readRegistry } from './sehRegistry';
+import { confinedTo, lacksGit, locatePlace, readRegistry } from './sehRegistry';
 import { readProjectCount, readSehViewSnapshot } from './sehView';
 import { readProjectConfig } from './sehComposed';
 import { findSehDirectory, inSehRepository } from './sehDirectory';
@@ -101,10 +101,21 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     const { sehDir } = await locatePlace(directory);
     if (sehDir === null) return null;
     const registry = await readRegistry(sehDir);
-    const filesOwn = await Promise.all(
-      registry.entries.map(async ({ name }): Promise<[string, boolean]> => [name, (await viewProject(directory, name, { sehDir, registry })).filesOwn]),
-    );
-    return { ownRepo: await inSehRepository(directory), filesOwn: Object.fromEntries(filesOwn), dirs: Object.fromEntries(registry.entries.map(({ name, dir }) => [name, dir])) };
+    const views = await Promise.all(registry.entries.map(async ({ name }) => ({ name, view: await viewProject(directory, name, { sehDir, registry }) })));
+    // The nearest project that holds the view's directory, with or without git (124).
+    let nearest: { name: string; holds: string } | null = null;
+    for (const { name, view } of views) {
+      if (view.holds !== null && (nearest === null || view.holds.length > nearest.holds.length)) nearest = { name, holds: view.holds };
+    }
+    return {
+      ownRepo: await inSehRepository(directory),
+      filesOwn: Object.fromEntries(views.map(({ name, view }) => [name, view.filesOwn])),
+      dirs: Object.fromEntries(registry.entries.map(({ name, dir }) => [name, dir])),
+      own: await realpath(directory).catch(() => directory),
+      nearest: nearest?.name ?? null,
+      repos: Object.fromEntries(views.map(({ name, view }): [string, SehRepoState] => [name, view.problem !== null ? 'problem' : view.noRepo ? 'none' : 'git'])),
+      rootRepo: registry.rootRepo,
+    };
   });
   ipc.handle(IPC.sehTasksContext, async (_e, scopeValue: unknown): Promise<SehTaskContextDto> => {
     const scope = parseShellScope(scopeValue);
@@ -164,13 +175,16 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     const entry = registry.entries.find((e) => e.name === name);
     if (entry === undefined) return { sessions: [], workspaces: [] };
     const plain = (await readProjectConfig(sehDir, entry)).plain !== null;
+    // One directory for every task of the project: without seh (109), and without git (123).
+    const shared = plain || lacksGit(registry, entry);
     // The two directories a move of the seh files switches between. A project that another entry uses is not one.
     const others = new Set(registry.entries.filter((e) => e !== entry).flatMap((e) => [e.dir, e.taskDir]));
     const roots = [...new Set([entry.taskDir, entry.dir, path.join(sehDir, 'projects', entry.name)])].filter((r) => !others.has(r));
-    const order = plain ? (deps.sidebarOrder?.() ?? []) : [];
-    // Without seh a prompt names the project's directory to work in, so that is the checkout of its tasks' sessions.
+    const order = shared ? (deps.sidebarOrder?.() ?? []) : [];
+    // Without seh a prompt names the project's directory to work in, and without git the agent edits it: that is the
+    // checkout of the project's sessions.
     const sessions = deps.sessionsOf(...roots).map((session, index) => {
-      if (!plain) return session;
+      if (!shared) return session;
       const rank = order.indexOf(session.id);
       return { ...session, rank: rank < 0 ? order.length + index : rank, checkout: entry.dir };
     });
@@ -183,7 +197,7 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     const listed: (SehTaskContextDto['workspaces'][number])[] = [];
     for (const { id, name: label, directory: dir, projectId } of deps.workspacesOf(scope)) {
       if (dir === null || !(await inside(dir))) continue;
-      listed.push({ id, name: label, ...(plain ? { checkout: entry.dir } : {}), ...(scope.kind === 'session' && projectId !== undefined ? { projectId } : {}) });
+      listed.push({ id, name: label, ...(shared ? { checkout: entry.dir } : {}), ...(scope.kind === 'session' && projectId !== undefined ? { projectId } : {}) });
     }
     const items = await itemSessions(sehBacklogBases(sehDir, [entry]));
     if (scope.kind !== 'session') return { sessions, workspaces: listed, ...items };
@@ -196,7 +210,7 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
       sessions,
       ...items,
       workspaces: !elsewhere ? [] : mine.length > 0 ? mine : listed,
-      ...(plain ? { own: entry.dir } : {}),
+      ...(shared ? { own: entry.dir } : {}),
       seh: { elsewhere, named: named === null || named.sehDir !== sehDir ? null : { project: named.project, key: named.key }, ...(only === undefined ? {} : { confinedTo: only }) },
     };
   }
@@ -225,7 +239,7 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
         if (folder === path.dirname(file)) return readPreview(folder, name);
       }
     }
-    const roots = (await Promise.all(owners.map(async (o) => [o.taskDir, ...(await readSehRepo(o.dir)).worktrees.map((w) => w.root)]))).flat();
+    const roots = (await Promise.all(owners.map(async (o) => [o.taskDir, ...('git' in o && !o.git ? [] : (await readSehRepo(o.dir)).worktrees.map((w) => w.root))]))).flat();
     for (const base of roots) {
       const relative = relativeUnder(base, file);
       if (relative !== null && DOC_PATH.test(relative)) return readPreview(base, relative);

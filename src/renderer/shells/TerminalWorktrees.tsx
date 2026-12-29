@@ -5,6 +5,7 @@ import { STRINGS } from '../projects/strings';
 import { Banner } from '../ui/Banner';
 import { Select, type SelectOption } from '../ui/Forms';
 import { ForeignWorktreeBar, optionText } from '../worktrees/WorktreeSelect';
+import { takeRepoAnnouncement } from '../seh/sehPick';
 
 // The Worktree select of a seh session's Terminal (113): the worktrees of every registered project, under its name
 // when there are several. It has no project choice and changes none: a shell runs in a place.
@@ -15,9 +16,7 @@ const idOf = (project: string, path: string): string => `${project}\u0000${path}
 
 function reasonOf(list: WorktreesSnapshotDto | 'failed'): string {
   if (list === 'failed') return STRINGS.worktreeView.error;
-  if (list.state === 'project-missing' || list.state === 'project-not-repo') {
-    return STRINGS.tasks.sehDirectoryError(list.message ?? '', list.state === 'project-missing' ? 'missing' : 'not-repo');
-  }
+  if (list.problem !== undefined) return STRINGS.tasks.sehDirectoryCause(list.problem);
   if (list.state === 'no-git') return STRINGS.worktrees.gitMissing;
   return list.message ?? STRINGS.worktreeView.error;
 }
@@ -30,6 +29,9 @@ export function TerminalWorktrees({
   onChange,
   vanishedNotice,
   onVanished,
+  nearest,
+  shown,
+  signal,
 }: {
   scope: ShellScopeDto;
   names: readonly string[];
@@ -38,6 +40,12 @@ export function TerminalWorktrees({
   onChange(path: string | null, project: string | null): void;
   vanishedNotice: boolean;
   onVanished(): void;
+  // The nearest project that holds the session's folder (124): only its entry is the current one.
+  nearest?: string | null;
+  // The project on screen elsewhere in the view: a change of its repository is announced (124).
+  shown?: string;
+  // Changes when a repository comes or goes; the lists are then read again (124).
+  signal?: string;
 }) {
   const [lists, setLists] = useState<Lists | null>(null);
   const [announce, setAnnounce] = useState('');
@@ -65,7 +73,14 @@ export function TerminalWorktrees({
     return () => {
       cancelled = true;
     };
-  }, [load, value]);
+  }, [load, value, signal]);
+
+  useEffect(() => {
+    const change = takeRepoAnnouncement(`${kind}:${id}`, shown, project === shown ? value : null);
+    if (change !== null) setAnnounce(change.has ? STRINGS.worktreeView.repositoryAdded(change.project) : STRINGS.worktreeView.repositoryGone(change.project));
+    // Said once per change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signal]);
 
   const several = names.length > 1;
   const options: SelectOption[] = [];
@@ -76,16 +91,26 @@ export function TerminalWorktrees({
     if (list === undefined) continue;
     const group = several ? name : undefined;
     if (list !== 'failed') own ??= list.seh?.own ?? null;
+    // A project without git has one place: its directory (124).
+    if (list !== 'failed' && list.state === 'project-plain' && list.seh?.dir != null) {
+      const current = name === nearest;
+      const text = `${STRINGS.worktreeView.projectDirectory(list.seh.dir)}${current ? ` (${STRINGS.worktreeView.current})` : ''}`;
+      const optionId = idOf(name, list.seh.dir);
+      if (current) currentId = optionId;
+      options.push({ id: optionId, label: text, group, ...(several ? { closed: STRINGS.worktreeView.closedOfProject(name, text) } : {}) });
+      continue;
+    }
     if (list === 'failed' || list.state !== 'ok') {
       const reason = reasonOf(list);
-      options.push({ id: idOf(name, ''), label: reason, group, inert: true, spoken: `${reason.startsWith(`${name}:`) ? reason : `${name}: ${reason}`}, unavailable` });
+      const named = reason.startsWith(`${name}:`) || reason.startsWith(`${name}/:`) ? reason : `${name}: ${reason}`;
+      options.push({ id: idOf(name, ''), label: reason, group, inert: true, spoken: `${named.replace(/\.$/, '')}, unavailable` });
       continue;
     }
     for (const entry of list.entries) {
-      const text = optionText(entry);
-      // The session's folder lies in at most one registered project's worktree: that entry stands for it. With nested
-      // projects the first in registry order does.
-      if (entry.current) currentId ??= idOf(name, entry.path);
+      // With nested projects several hold the session's folder: the nearest one's entry stands for it (124).
+      const current = entry.current && (nearest === undefined || nearest === name);
+      const text = optionText({ ...entry, current });
+      if (current) currentId ??= idOf(name, entry.path);
       options.push({
         id: idOf(name, entry.path),
         label: text,
@@ -98,8 +123,11 @@ export function TerminalWorktrees({
   if (currentId === null && own !== null) options.unshift({ id: '', label: STRINGS.worktreeView.sessionDirectory(own) });
 
   const chosenList = project === null ? undefined : lists?.[project];
-  const chosen = value !== null && chosenList !== undefined && chosenList !== 'failed' && chosenList.state === 'ok' ? (chosenList.entries.find((e) => e.path === value) ?? null) : null;
-  const vanished = value !== null && chosen === null && chosenList !== undefined && chosenList !== 'failed' && chosenList.state === 'ok';
+  const read = chosenList === undefined || chosenList === 'failed' ? undefined : chosenList;
+  const chosen = value !== null && read?.state === 'ok' ? (read.entries.find((e) => e.path === value) ?? null) : null;
+  // The chosen place is the directory of a project without git, which is no worktree (124).
+  const plain = value !== null && read?.state === 'project-plain' && read.seh?.dir === value;
+  const vanished = value !== null && chosen === null && !plain && (read?.state === 'ok' || read?.state === 'project-plain');
   useEffect(() => {
     if (vanished) onVanished();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -111,10 +139,18 @@ export function TerminalWorktrees({
   function choose(key: string): void {
     const [name, path] = key.split('\u0000');
     const list = key === '' ? undefined : lists?.[name];
-    const entry = list === undefined || list === 'failed' ? undefined : list.entries.find((e) => e.path === path);
+    const known = list === undefined || list === 'failed' ? undefined : list;
+    const entry = known?.entries.find((e) => e.path === path);
     if (key === '' || key === currentId) onChange(null, null);
     else onChange(path, name);
-    setAnnounce(entry === undefined ? '' : STRINGS.worktreeView.showing(entry.branch ?? entry.path));
+    if (key === '') setAnnounce(STRINGS.worktreeView.showingSessionDirectory);
+    else if (known?.state === 'project-plain') setAnnounce(STRINGS.worktreeView.showingProjectDirectory(name));
+    else setAnnounce(entry === undefined ? '' : STRINGS.worktreeView.showing(entry.branch ?? entry.path));
+  }
+
+  function back(): void {
+    onChange(null, null);
+    if (plain) setAnnounce(STRINGS.worktreeView.showingSessionDirectory);
   }
 
   return (
@@ -147,7 +183,14 @@ export function TerminalWorktrees({
           </Banner>
         ) : null}
       </div>
-      {value !== null ? <ForeignWorktreeBar branch={chosen?.branch ?? value} ofProject={several ? project : null} onBack={() => onChange(null, null)} /> : null}
+      {value !== null && selectedKey !== currentId ? (
+        <ForeignWorktreeBar
+          branch={chosen?.branch ?? value}
+          ofProject={several ? project : null}
+          text={plain && project !== null ? STRINGS.worktreeView.viewingProjectDirectory(project) : undefined}
+          onBack={back}
+        />
+      ) : null}
     </>
   );
 }

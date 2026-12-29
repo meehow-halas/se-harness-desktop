@@ -45,6 +45,8 @@ describe('the registry reads as workspace.cjs reads it (AC1)', () => {
     ['no artifacts', { projects }],
     ['artifacts defaults', { projects, artifacts: {} }],
     ['artifacts dir and switches', { projects, artifacts: { dir: 'seh/files', commit: false, push: false } }],
+    ['artifacts commit not a boolean', { projects, artifacts: { commit: 'yes' } }],
+    ['artifacts push without commit', { projects, artifacts: { commit: false, push: true } }],
   ])('%s', async (_name, value) => {
     registry(value);
     const expected = script();
@@ -66,8 +68,6 @@ describe('the registry reads as workspace.cjs reads it (AC1)', () => {
     ['unknown artifacts key', { projects, artifacts: { other: 1 } }],
     ['artifacts dir outside', { projects, artifacts: { dir: '../x' } }],
     ['artifacts dir null', { projects, artifacts: { dir: null } }],
-    ['artifacts commit not a boolean', { projects, artifacts: { commit: 'yes' } }],
-    ['artifacts push without commit', { projects, artifacts: { commit: false, push: true } }],
     ['artifacts dir over a project', { projects, artifacts: { dir: 'app' } }],
     ['artifacts dir over a nested project', { projects, artifacts: { dir: 'libs' } }],
   ])('refuses %s', async (_name, value) => {
@@ -83,13 +83,6 @@ describe('the registry reads as workspace.cjs reads it (AC1)', () => {
     expect(await app()).toBeNull();
   });
 
-  it('refuses artifacts in a root that is no repository', async () => {
-    registry({ projects, artifacts: {} });
-    rmSync(path.join(dir, '.git'), { recursive: true });
-    expect(script()).toBeNull();
-    expect(await app()).toBeNull();
-  });
-
   // The three registries the script refuses and the app does not.
   it('gives the other projects when a directory is missing or is no top level of a repository', async () => {
     registry({ projects: { app: 'app', gone: 'nowhere', sub: 'app/inner', web: 'libs/web' } });
@@ -97,8 +90,8 @@ describe('the registry reads as workspace.cjs reads it (AC1)', () => {
     expect(read.problem).toBeNull();
     expect(read.projects.map((p) => p.name)).toEqual(['app', 'web']);
     expect(read.entryProblems).toEqual([
-      { name: 'gone', why: 'missing' },
-      { name: 'sub', why: 'not-repo' },
+      { name: 'gone', why: 'missing', detail: '' },
+      { name: 'sub', why: 'outside', detail: path.join(dir, 'app') },
     ]);
   });
 
@@ -109,7 +102,7 @@ describe('the registry reads as workspace.cjs reads it (AC1)', () => {
 
   it('follows the files without a restart', async () => {
     registry({ projects: { late: 'late' } });
-    expect((await readRegistry(dir)).entryProblems).toEqual([{ name: 'late', why: 'missing' }]);
+    expect((await readRegistry(dir)).entryProblems).toEqual([{ name: 'late', why: 'missing', detail: '' }]);
     repo(path.join(dir, 'late'));
     expect((await readRegistry(dir)).projects.map((p) => p.name)).toEqual(['late']);
     registry({ projects: { app: 'app' } });

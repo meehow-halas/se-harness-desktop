@@ -21,6 +21,10 @@ Files of a session, workspace or project follows the chosen seh project; with tw
 - The tree shows your folder when it contains the project's directory, so in the seh directory you see all projects, and when it lies in that project or one of its worktrees. Otherwise it shows the project's directory.
 - Marks come only from the chosen project's repository; files of other projects have none. Project directories are not dimmed because the seh directory ignores them.
 - The **Worktree** select lists that project's worktrees, with **Session directory** when your folder is in none of them.
+- A [project without git](se-harness.md#projects-without-git) has no marks and no **Worktree** select.
+- In a session's Files of such a project, the tree starts on your folder when this project is the nearest registered one that holds it, else on the project's directory. When the two directories differ, the **Directory** select offers **Project directory** and **Session directory**. Your choice stays until you switch the project or restart the app, and changes nothing in Changes, Worktrees or the Terminal.
+- In such a project, opening a file of your folder from Changes or a review note switches to **Session directory** when the project's directory does not hold it.
+- `git init` in a project, or removing its `.git`, changes the select and not the directory the tree shows. When a chosen worktree goes with its repository, Files returns to its start and says **Worktree not available**.
 
 ## Change marks
 

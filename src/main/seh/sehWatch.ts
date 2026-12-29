@@ -32,6 +32,15 @@ interface Targets {
   signature: string;
 }
 
+// Whether a `.git` is there, and which: its times change with every git command.
+async function gitMark(directory: string): Promise<string> {
+  try {
+    return `git:${directory}:${(await stat(path.join(directory, '.git'))).ino}`;
+  } catch {
+    return `git:${directory}:-`;
+  }
+}
+
 async function mark(file: string): Promise<string> {
   try {
     const st = await stat(file);
@@ -112,12 +121,16 @@ async function plainTargets(directory: string): Promise<Targets> {
 async function directoryTargets(sehDir: string): Promise<Targets> {
   const registry = await readRegistry(sehDir);
   const dirs = new Set([sehDir, path.join(sehDir, '.seh')]);
-  const marks = [JSON.stringify([registry.entries, registry.entryProblems, registry.problem, registry.artifacts])];
+  const marks = [JSON.stringify([registry.entries, registry.entryProblems, registry.problem, registry.artifacts, registry.gitMissing])];
   for (const name of [REGISTRY, ...CONFIG_FILES, '.seh/PREFIX', '.seh']) marks.push(await mark(path.join(sehDir, name)));
   for (const entry of registry.entries) {
     addUpTo(dirs, entry.dir, sehDir);
     addUpTo(dirs, entry.taskDir, sehDir);
+    // A `.git` that cannot be used yet may still be written, as by `git init`.
+    if (registry.entryProblems.some((p) => p.name === entry.name && p.why === 'unreadable')) dirs.add(path.join(entry.dir, '.git'));
   }
+  // A repository may appear or go in the seh directory, a project or a directory between them (123).
+  for (const dir of [...dirs].sort()) marks.push(await gitMark(dir));
   return { dirs: [...dirs], signature: marks.join('\n') };
 }
 
@@ -129,7 +142,7 @@ async function projectTargets(sehDir: string, name: string): Promise<Targets> {
   const marks: string[] = [];
   if (entry === undefined) return { dirs: [], signature: '' };
   await addRoot(entry.taskDir, dirs, marks);
-  if (!registry.entryProblems.some((p) => p.name === name)) {
+  if (entry.git && !registry.entryProblems.some((p) => p.name === name)) {
     const repo = await readSehRepo(entry.dir);
     if (repo.commonDir !== null) {
       dirs.add(repo.commonDir);

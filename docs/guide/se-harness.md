@@ -179,19 +179,19 @@ The log is read where it is kept: the task's log file, or the tracker once it is
 
 #### Another seh version
 
-The app mirrors the rules of seh 4.0.0. When `.seh/VERSION` of the project has a newer major version, or is missing or unreadable in an existing `.seh/`, the tab says so in one line. Nothing is disabled: seh checks its own rules when a command runs.
+The app mirrors the rules of seh 5.1.0. When `.seh/VERSION` of the project has a newer major version, or is missing or unreadable in an existing `.seh/`, the tab says so in one line. Nothing is disabled: seh checks its own rules when a command runs.
 
 ## Seh directory with several projects
 
-seh can live in a directory of its own that serves one or more project repositories, listed in `seh.workspace.json` (the registry). A directory with a registry is such a **seh directory** when it has no `.git`, or when it is a git repository whose registry has the `artifacts` key or is not valid JSON. A git repository whose registry has no `artifacts` key is an ordinary directory, and the app looks further up.
+seh can live in a directory of its own that serves one or more projects, listed in `seh.workspace.json` (the registry). A directory with a registry is such a **seh directory** when it has no `.git`, with or without `artifacts`, or when it is a git repository whose registry has the `artifacts` key or is not valid JSON. A git repository whose registry has no `artifacts` key is an ordinary directory, and the app looks further up.
 
-A seh project is the project repository itself, a task worktree of it, or its task directory. A repository below the seh directory that is not registered is an ordinary project.
+A seh project is its registered directory, a task worktree of its repository, or its task directory. In a [project without git](#projects-without-git) every directory inside it belongs to it; with nested projects the nearest one counts. A repository below the seh directory that is not registered is an ordinary project, also inside a project without git. A registry that lists its own root as a project is refused, as seh refuses it.
 
 | | With `artifacts` | Without it |
 |---|---|---|
-| Seh directory | a git repository with the seh files | a directory with the registry, usually with `.seh/` |
-| Task directory (config and `docs/`) | `<artifacts.dir>/<name>` (`artifacts.dir` defaults to `projects`) | the project repository |
-| Project repository | code only | code and task files |
+| Seh directory | a directory with the seh files, with or without git | a directory with the registry, usually with `.seh/` |
+| Task directory (config and `docs/`) | `<artifacts.dir>/<name>` (`artifacts.dir` defaults to `projects`) | the project directory |
+| Project directory | code only | code and task files |
 
 The app reads these config files itself, later ones winning; it runs no project script for it:
 
@@ -200,16 +200,26 @@ The app reads these config files itself, later ones winning; it runs no project 
 
 The **base branch** of a project's repository comes from its composed config. A changed file counts from the next read.
 
-**Git of the seh directory is left to seh and to you**, also with `artifacts.commit` off and while the registry cannot be read. The app reads, marks and dims nothing of that repository and commits and pushes nothing there. Commit the seh files yourself when seh does not.
+**Git of the seh directory is left to seh and to you**, also with `agents.artifactsGit` off and while the registry cannot be read. The app reads, marks and dims nothing of that repository and commits and pushes nothing there. Commit the seh files yourself when seh does not.
+
+### Projects without git
+
+Neither the seh directory nor a project in it needs a git repository. A project directory in no repository, or only in the seh directory's own one, is a **project without git**. That is a normal state, not a problem.
+
+- Its tasks work as those of any project, and every seh project select shows **no git repository** on it.
+- Under the actions of an unfinished task the app says that the agent edits the directory directly. When another session works on a task of the same project, it warns that both can overwrite each other's files.
+- While `agents.baseBranch` is set for it, seh refuses it, so **Run it**, **Do it** and **Check it** are off until you clear the value or run `git init` there.
+- The app runs no git operation for it: nothing of a repository around it is shown, counted, marked or compared. Changes and Worktrees say that it has no git repository.
+- A repository that appears or disappears there is seen at the next read, without a restart.
 
 ### Changes, Files, Worktrees and Terminal
 
-These tabs work on the project repositories:
+These tabs work on the project directories; what git shows comes from a project's own repository:
 
 - [Changes](changes.md#in-a-seh-directory), [Files](files.md#in-a-seh-directory), **Worktrees** and the palette's Worktrees group follow the chosen project, the same one as Tasks. With two or more projects each has the **seh project** select, and the palette heading reads **Worktrees · name**.
 - Changes counts the uncommitted files of each project in the select.
 - The [Terminal](terminal.md#worktrees-in-a-seh-directory) lists the worktrees of all projects.
-- A missing project directory is named in Changes and Worktrees.
+- A project directory that cannot be used is named in Changes, Worktrees and Files with what to do about it.
 
 ### Tasks of a seh directory
 
@@ -221,7 +231,7 @@ With two or more projects a **seh project** select stands above the search, and 
 - The choice belongs to the session, or to the workspace or project pane, and is kept after a restart. A new session starts with the project its directory lies in, else the project of the session on screen (in the same seh directory), else the project last chosen there, else the first in the registry. Changing it later changes no other session or pane.
 - When the chosen project leaves the registry, the view falls back to the last chosen one, else the first, and says so.
 
-With `artifacts`, an archived task whose status is not `done` is listed under its status, not under **Archived**, and a task with a worktree is marked **worktree** while its documents are read from the task directory. An empty or unreadable registry is said in the tab; a registered directory that is missing or is not a repository is named above the list.
+With `artifacts`, an archived task whose status is not `done` is listed under its status, not under **Archived**, and a task with a worktree is marked **worktree** while its documents are read from the task directory. An empty or unreadable registry is said in the tab. A registered directory that is missing, lies inside another repository that is not the seh directory's, or has a `.git` that git cannot use is named above the list with what to do about it. A missing git program is said once.
 
 **Actions.** **Run it**, **Do it** and **Check it** work as in an ordinary project, with these differences:
 
@@ -229,7 +239,7 @@ With `artifacts`, an archived task whose status is not `done` is listed under it
 - A new session of a task starts in the seh directory, whatever directory its workspace has. The workspaces offered are those whose directory belongs to the seh directory.
 - seh commands work only in a session started in the seh directory. In another session the actions are off, and **Run in new session** starts one that does. Plain prompts need no particular directory.
 - A project where seh is not present gets plain prompts that name the task as `<project>/<key>`, the files in the task directory and the code directory to work in. The notice says why, and its install command is for the seh directory.
-- A registered directory that is missing or is not a repository stops seh, so in a project with seh it turns the actions off in every project. A project without seh is stopped only by its own missing directory.
+- Such a directory stops seh, so in a project with seh it turns the actions off in every project. A project without seh is stopped only by its own missing directory.
 
 **Dependencies.** A `depends` entry `<project>/<key>` is read in that project. With `artifacts`, `agents.baseBranch` set, all four `agents.git` operations on and seh present in both projects, a dependency that is done in the files while its local task branch holds commits the base branch lacks shows **Merge not checked**. It disables nothing: the app looks at local branches only and does not verify the merge.
 

@@ -32,8 +32,8 @@ import type { ComposerState, ReviewNotesApi } from '../notes/useReviewNotes';
 import { viewScopeKey } from '../worktrees/viewKey';
 import { changesExpanded, setChangesExpanded, listSearchText, setListSearchText } from '../worktrees/viewState';
 import { ChosenWorktreeNote, WorktreeSelect, type ViewPlace } from '../worktrees/WorktreeSelect';
-import { isProjectOnScreen, ProjectSelect, sayOutcome, SehNamedNotice, SehRegistryState, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
-import { useCommitState, type ActionKind } from '../seh/commitState';
+import { isProjectOnScreen, ProjectSelect, sayOutcome, SehNamedNotice, SehRegistryState, takeRepoAnnouncement, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
+import { moveCommitMessage, useCommitState, type ActionKind } from '../seh/commitState';
 import { useProjectCounts } from '../seh/useCounts';
 import { shortHead, type WorktreeEntryDto } from '../../shared/worktrees';
 
@@ -316,6 +316,14 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const commit = useCommitState(scopeKey, project !== undefined);
   const { message, form, busy, error: actionError } = commit.state;
   const setMessage = (next: string): void => commit.set({ message: next });
+  // A repository came or went (124): read now, not at the next poll.
+  const signal = pick?.signal;
+  const lastSignal = useRef(signal);
+  useEffect(() => {
+    const before = lastSignal.current;
+    lastSignal.current = signal;
+    if (before !== undefined && before !== signal) gateRef.current?.request();
+  }, [signal]);
   const { counts, reload: recount } = useProjectCounts(scope, pick !== null && pick.names.length > 1);
   const menuState = useMenu();
 
@@ -430,17 +438,22 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
         const problem =
           next.state === 'error'
             ? STRINGS.changes.error(next.message ?? '')
-            : next.state === 'project-missing' || next.state === 'project-not-repo'
-              ? STRINGS.tasks.sehDirectoryError(next.message ?? '', next.state === 'project-missing' ? 'missing' : 'not-repo')
-              : null;
+            : next.problem !== undefined
+              ? STRINGS.tasks.sehDirectoryError(next.problem)
+              : next.state === 'project-plain'
+                ? `${switched}. ${STRINGS.tasks.sehNoRepoChanges(target.project ?? '', next.message)}`
+                : null;
         setAnnounce(problem ?? switched);
       }
+      // A repository that came or went (124), said with the list that shows it.
+      const change = takeRepoAnnouncement(`${target.kind}:${target.id}`, target.project, worktree, next);
+      if (change !== null) setAnnounce(change.has ? STRINGS.worktreeView.repositoryAdded(change.project) : STRINGS.tasks.sehNoRepoChanges(change.project, next.message));
       if (next.state !== 'ok') return;
       const count = next.entries.length;
       if (announceChoice.current) {
         const result = next.issue === null ? STRINGS.changes.count(count) : emptyText(next, shown);
         setAnnounce(STRINGS.changes.compare.showing(comparisonText(shown, next.defaultBase), result));
-      } else if (countRef.current !== null && countRef.current !== count) setAnnounce(STRINGS.changes.count(count));
+      } else if (change === null && countRef.current !== null && countRef.current !== count) setAnnounce(STRINGS.changes.count(count));
       announceChoice.current = false;
       countRef.current = count;
       const present = new Set(next.entries.map((e) => e.path));
@@ -1175,14 +1188,16 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const shownComparison = comparison ?? UNCOMMITTED;
   const compareValue = comparisonText(shownComparison, last?.defaultBase ?? null);
   // Without a repository or git none of the row's controls works; a seh directory's own repository is not shown (110).
-  const projectProblem = last !== null && (last.state === 'project-missing' || last.state === 'project-not-repo') ? last : null;
-  const noGit = last !== null && (last.state === 'no-repo' || last.state === 'no-git' || last.state === 'seh-dir' || projectProblem !== null);
+  const projectProblem = last?.problem !== undefined;
+  const noRepo = last !== null && last.state === 'project-plain';
+  const noGit = last !== null && (last.state === 'no-repo' || last.state === 'no-git' || last.state === 'seh-dir' || projectProblem || noRepo);
   // The shown project's number follows its list.
   const shownCounts = pick !== null && ok && worktree === null ? { ...counts, [pick.project]: snap.uncommitted } : counts;
   const offerAll = ok && snap.issue === null && shownComparison.view === 'uncommitted' && (snap.commitCount ?? 0) > 0;
 
   const worktreeSelect =
-    projectProblem !== null ? null : (
+    // Kept mounted for a chosen worktree of a project that lost its repository: it returns the view to the start (123).
+    projectProblem || (noRepo && worktree === null && !vanishedNotice) ? null : (
       <WorktreeSelect
         scope={scope}
         value={worktree}
@@ -1192,7 +1207,11 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
           setViewPlace(place);
         }}
         vanishedNotice={vanishedNotice}
-        onVanished={() => onWorktreeVanished?.()}
+        onVanished={() => {
+          moveCommitMessage(scopeKey, viewScopeKey(scope, null));
+          onWorktreeVanished?.();
+        }}
+        signal={signal}
       />
     );
 
@@ -1238,7 +1257,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       </header>
       <Menu menu={menuState} label={STRINGS.changes.optionsLabel} items={menuItems} />
       <span id={reasonsId} className="visually-hidden">{reasonsLine}</span>
-      {pick !== null && pick.ownRepo ? <p className="seh-git">{STRINGS.tasks.sehGit(ok ? pick.project : null)}</p> : null}
+      {pick !== null && pick.ownRepo && !noRepo && pick.noRepo?.includes(pick.project) !== true ? <p className="seh-git">{STRINGS.tasks.sehGit(ok ? pick.project : null)}</p> : null}
       <ChosenWorktreeNote worktree={worktree} entry={viewEntry} place={viewPlace} onBack={() => onWorktreeChange?.(null)} />
       {notice !== null ? (
         <Banner role="alert" className="changes-panel__notice">
@@ -1252,11 +1271,12 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       {snap !== null && snap.state === 'no-repo' ? <p className="changes-panel__state">{STRINGS.changes.noRepo}</p> : null}
       {snap !== null && snap.state === 'no-git' ? <p className="changes-panel__state">{STRINGS.changes.noGit}</p> : null}
       {snap !== null && snap.state === 'seh-dir' ? <p role="status" className="changes-panel__state">{STRINGS.worktrees.sehDirGit}</p> : null}
-      {snap !== null && (snap.state === 'project-missing' || snap.state === 'project-not-repo') ? (
+      {snap !== null && snap.problem !== undefined ? (
         <p role="status" className="changes-panel__state">
-          {STRINGS.tasks.sehDirectoryError(snap.message ?? '', snap.state === 'project-missing' ? 'missing' : 'not-repo')}
+          {STRINGS.tasks.sehDirectoryError(snap.problem)}
         </p>
       ) : null}
+      {snap !== null && snap.state === 'project-plain' ? <p className="changes-panel__state">{STRINGS.tasks.sehNoRepoChanges(scope.project ?? '', snap.message)}</p> : null}
       {snap !== null && snap.state === 'error' ? (
         <div className="changes-panel__state" role="alert">
           <p>{STRINGS.changes.error(snap.message ?? '')}</p>

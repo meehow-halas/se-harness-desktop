@@ -40,6 +40,14 @@ export interface View extends ViewRoot {
   project: ViewProject | null;
 }
 
+// The directory of a project without git is the one place of it that can be asked for (124): nothing else of it, and
+// only while it has no repository of its own. The path is checked as a worktree's is.
+async function resolveProjectDirectory(directory: string, requested: unknown): Promise<{ root: string }> {
+  const real = typeof requested === 'string' && requested !== '' ? await realpath(requested).catch(() => null) : null;
+  if (real !== directory) throw new Error(WORKTREE_NOT_AVAILABLE);
+  return { root: real };
+}
+
 // The key part of a named project, before the worktree's. The renderer builds the same one (viewScopeKey).
 export function projectKeySuffix(name: string | undefined): string {
   return name === undefined ? '' : `\u0000p:${name}`;
@@ -57,6 +65,7 @@ export async function resolveView(directory: string, project: string | undefined
     return { root, keySuffix: prefix, project: view };
   }
   if (view.problem !== null) throw new Error(WORKTREE_NOT_AVAILABLE);
+  if (view.noRepo) return { ...(await resolveProjectDirectory(view.entry.dir, requested)), keySuffix: prefix + worktreeKeySuffix(view.entry.dir), project: view };
   const chosen = await resolveViewRoot(view.entry.dir, requested);
   return { root: chosen.root, keySuffix: prefix + chosen.keySuffix, project: view };
 }

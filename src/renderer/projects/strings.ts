@@ -1,3 +1,4 @@
+import type { SehDirectoryErrorDto } from '../../shared/sehTasks';
 import { SESSION_NOT_RUNNING } from '../../shared/api';
 // UI text for the projects view, in one place (no i18n library in this project). Short, plain English.
 // At most three names, then how many are left (107).
@@ -125,6 +126,15 @@ export const STRINGS = {
     backToProject: (project: string): string => `Back to ${project} directory`,
     foreignOfProject: (branch: string, project: string): string => `Viewing worktree ${branch} of ${project}, not this session's directory`,
     sessionDirectory: (path: string): string => `Session directory — ${path}`,
+    // A project without git (124).
+    projectDirectory: (path: string): string => `Project directory — ${path}`,
+    directoryLabel: 'Directory',
+    showingProjectDirectory: (project: string): string => `Showing the ${project} directory`,
+    showingSessionDirectory: 'Showing the session directory',
+    viewingProjectDirectory: (project: string): string => `Viewing the ${project} directory, not this session's directory`,
+    viewingPath: (path: string): string => `Viewing ${path}, not this session's directory`,
+    repositoryGone: (project: string): string => `${project} has no git repository`,
+    repositoryAdded: (project: string): string => `${project} now has a git repository`,
     closedOfProject: (project: string, option: string): string => `${project}: ${option}`,
     locked: 'This worktree is locked',
   },
@@ -453,7 +463,31 @@ export const STRINGS = {
     sehBadRegistry: (reason: string, setup: string | null): string =>
       `Can't read seh.workspace.json. ${reason} ${setup === null ? 'Run the seh setup skill' : `Run ${setup}`} in a harness in the seh directory to fix it.`,
     sehConfigError: (file: string, reason: string): string => `Can't read ${file}. ${reason}`,
-    sehDirectoryError: (path: string, why: 'missing' | 'not-repo'): string => `${path}: ${why === 'missing' ? 'Directory not found' : 'Not a git repository'}`,
+    // The first sentence alone is what the Terminal's entry holds (123).
+    sehDirectoryCause: ({ path, why, detail }: SehDirectoryErrorDto): string =>
+      `${path}: ${why === 'missing' ? 'Directory not found' : why === 'outside' ? `Inside another git repository (${detail})` : "Git can't read this repository"}.`,
+    sehDirectoryError: (error: SehDirectoryErrorDto): string => {
+      const { path, why, detail } = error;
+      const fix =
+        why === 'missing'
+          ? 'Create it or correct the path in seh.workspace.json.'
+          : why === 'outside'
+            ? `Run git init in ${path} or correct the path in seh.workspace.json.`
+            : `${detail === '' ? '' : `${detail.replace(/\.+$/, '')}. `}Fix or remove its .git.`;
+      return `${STRINGS.tasks.sehDirectoryCause(error)} ${fix}`;
+    },
+    sehGitMissing: "git is not installed, so seh can't run. Install git.",
+    // A project without git (123).
+    sehNoRepo: 'no git repository',
+    sehNoRepoLine: (path: string): string => `No git repository: the agent edits ${path} directly, and Changes can't show what it did.`,
+    sehNoRepoChanges: (project: string, path: string | null): string =>
+      `${project} has no git repository of its own, so there are no changes to show.${path === null ? '' : ` To see them here, run git init in ${path}.`}`,
+    sehNoRepoWorktrees: (project: string): string => `${project} has no git repository of its own, so it has no worktrees.`,
+    sehBaseBranchSet: (project: string, command: string | null, path: string | null): string =>
+      `${project} has no git repository, but its agents.baseBranch is set. Run ${command ?? 'the seh setup skill'} in a harness in the seh directory to clear it${path === null ? '' : `, or run git init in ${path}`}.`,
+    sharedDirectory: (session: string, key: string, path: string): string => `"${session}" (task ${key}) also works in ${path}. Both can overwrite each other's files.`,
+    sharedDirectoryMore: (session: string, key: string, more: number, path: string): string =>
+      `"${session}" (task ${key}) and ${more} more ${more === 1 ? 'session' : 'sessions'} also work in ${path}. They can overwrite each other's files.`,
     paletteProject: (name: string): string => `Tasks · ${name}`,
     empty: 'No tasks yet. Specs in docs/features appear here.',
     refreshShort: 'Refresh',
@@ -510,8 +544,8 @@ export const STRINGS = {
     promptElsewhere: (project: string): string => `The prompt of ${project} can be read only from the seh directory or from ${project}.`,
     // A seh directory (112).
     mergeNotChecked: (keys: readonly string[]): string => `Merge not checked: ${fewNames(keys)}`,
-    sehDirectoryProblem: (path: string, why: 'missing' | 'not-repo', more: number): string =>
-      `${path}: ${why === 'missing' ? 'Directory not found' : 'Not a git repository'}${more === 0 ? '' : ` … and ${more} more directory ${more === 1 ? 'problem' : 'problems'}`}`,
+    sehDirectoryProblem: (path: string, more: number): string =>
+      `seh can't run in any project until ${path}${more === 0 ? ' is' : ` and ${more} more ${more === 1 ? 'directory are' : 'directories are'}`} fixed. See the message above the task list.`,
     startedElsewhere: (directory: string): string => `seh works only in a session started in ${directory}.`,
     runInNewSession: 'Run in new session',
     noWorkspaceSeh: 'No workspace belongs to this seh directory',

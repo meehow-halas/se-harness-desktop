@@ -2,7 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 // The seh version whose rules the app mirrors (107). Every mirrored rule uses this one declaration.
-export const MIRRORED_SEH_VERSION = '4.0.0';
+export const MIRRORED_SEH_VERSION = '5.1.0';
 
 const major = (version: string): number => Number(version.split('.')[0]);
 

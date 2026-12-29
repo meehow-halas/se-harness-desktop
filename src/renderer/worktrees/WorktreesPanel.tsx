@@ -9,7 +9,7 @@ import { Icon } from '../ui/Icon';
 import { SkeletonRows } from '../ui/Skeleton';
 import { activateEntry, isActivatable } from './worktreeRows';
 import { Menu, useMenu, type MenuItem, type MenuState } from '../ui/Menu';
-import { ProjectSelect, SehNamedNotice, SehRegistryState, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
+import { ProjectSelect, SehNamedNotice, SehRegistryState, takeRepoAnnouncement, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
 
 // The Worktrees pane (051): the git worktrees of the session's repository, read-only. The list is read when the pane is
 // shown and on Refresh (no watcher). A reload keeps the list on screen; a failed reload puts an error banner above it.
@@ -95,7 +95,13 @@ function WorktreesPanelBody({
     // A run that a newer one overtook changes nothing.
     if (seq !== runSeq.current) return;
     const switched = takeShownAnnouncement(view);
-    if (switched !== null) setAnnounce(errored ? STRINGS.worktrees.readError : switched);
+    if (switched !== null) {
+      const plain = next?.state === 'project-plain' ? ` ${STRINGS.tasks.sehNoRepoWorktrees(scope.project ?? '')}` : '';
+      setAnnounce(errored ? STRINGS.worktrees.readError : plain === '' ? switched : `${switched}.${plain}`);
+    }
+    // A repository that came or went (124), said with the list that shows it.
+    const change = takeRepoAnnouncement(view, scope.project, null, { state: next?.state });
+    if (change !== null) setAnnounce(change.has ? STRINGS.worktreeView.repositoryAdded(change.project) : STRINGS.tasks.sehNoRepoWorktrees(change.project));
     if (next !== null) {
       setSnap(next);
       setFailed(false);
@@ -113,7 +119,7 @@ function WorktreesPanelBody({
       runSeq.current += 1;
     };
     // run reads the current scope; the effect is keyed on the scope's identity.
-  }, [scope.kind, scope.id, scope.project]);
+  }, [scope.kind, scope.id, scope.project, pick?.signal]);
 
   // Retry leaves the DOM when the banner goes; focus then returns to Refresh so the keyboard position is kept.
   async function retry(): Promise<void> {
@@ -125,7 +131,7 @@ function WorktreesPanelBody({
   const entries = snap !== null && snap.state === 'ok' ? snap.entries : [];
   const countText = snap !== null && snap.state === 'ok' ? countOf(entries.length, 'worktree', 'worktrees') : '';
 
-  const projectProblem = snap !== null && (snap.state === 'project-missing' || snap.state === 'project-not-repo') ? snap : null;
+  const problem = snap?.problem;
   const count = <span className="worktrees-panel__count">{countText}</span>;
   const refresh = (
     <Button
@@ -193,9 +199,14 @@ function WorktreesPanelBody({
             <p>{STRINGS.worktrees.sehDirGit}</p>
           </div>
         ) : null}
-        {projectProblem !== null ? (
+        {problem !== undefined ? (
           <div role="status" className="worktrees-panel__state">
-            <p>{STRINGS.tasks.sehDirectoryError(projectProblem.message ?? '', projectProblem.state === 'project-missing' ? 'missing' : 'not-repo')}</p>
+            <p>{STRINGS.tasks.sehDirectoryError(problem)}</p>
+          </div>
+        ) : null}
+        {snap !== null && snap.state === 'project-plain' ? (
+          <div className="worktrees-panel__state">
+            <p>{STRINGS.tasks.sehNoRepoWorktrees(scope.project ?? '')}</p>
           </div>
         ) : null}
         {snap !== null && snap.state === 'no-git' ? (

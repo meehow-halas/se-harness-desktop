@@ -2,7 +2,8 @@ import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { parseWorktreePorcelain } from '../../shared/worktrees';
 import { repoRoot, runGit } from '../changes/gitChanges';
-import { locatePlace, readRegistry, within, type SehEntry } from '../seh/sehRegistry';
+import type { SehDirectoryErrorDto } from '../../shared/sehTasks';
+import { directoryError, lacksGit, locatePlace, readRegistry, within, type SehEntry } from '../seh/sehRegistry';
 
 // The seh project a request names (113). The window sends a name, never a directory: the directory comes from the
 // registry, and the places of the view follow from where its own directory lies.
@@ -12,8 +13,12 @@ export const PROJECT_NOT_AVAILABLE = 'Project not available';
 export interface ViewProject {
   sehDir: string;
   entry: SehEntry;
-  // Why the project's repository cannot be used; null when it can. No git runs in one that cannot.
-  problem: 'missing' | 'not-repo' | null;
+  // Why the project's directory cannot be used; null when it can. No git runs in one that cannot.
+  problem: SehDirectoryErrorDto | null;
+  // The project has no git repository (123): no git runs for it either.
+  noRepo: boolean;
+  // Whether the seh directory has a repository.
+  rootRepo: boolean;
   // The project's directory from the seh directory.
   relative: string;
   // The view's own directory, resolved.
@@ -22,6 +27,8 @@ export interface ViewProject {
   start: string;
   // Whether `own` lies in one of the project's worktrees.
   inWorktree: boolean;
+  // The worktree or project directory that holds `own`; null when the project does not hold it (124).
+  holds: string | null;
   // Whether Files shows `own`: it holds the project's directory or lies in it or in one of its worktrees.
   filesOwn: boolean;
 }
@@ -59,9 +66,10 @@ export async function viewProject(directory: string, name: string, known?: Known
   const registry = known?.registry ?? (await readRegistry(sehDir));
   const entry = registry.entries.find((e) => e.name === name);
   if (entry === undefined) throw new Error(PROJECT_NOT_AVAILABLE);
-  const problem = registry.entryProblems.find((p) => p.name === name)?.why ?? null;
+  const problem = directoryError(sehDir, registry, entry);
+  const noRepo = lacksGit(registry, entry);
   const own = await resolved(directory);
-  const listed = problem === null ? ((await listedRealPaths(entry.dir)) ?? []) : [];
+  const listed = problem === null && !noRepo ? ((await listedRealPaths(entry.dir)) ?? []) : [];
   let holding: string | null = null;
   for (const top of listed) {
     if (within(own, top) && (holding === null || top.length > holding.length)) holding = top;
@@ -70,10 +78,13 @@ export async function viewProject(directory: string, name: string, known?: Known
     sehDir,
     entry,
     problem,
+    noRepo,
+    rootRepo: registry.rootRepo,
     relative: path.relative(sehDir, entry.dir) || '.',
     own,
     start: holding ?? entry.dir,
     inWorktree: holding !== null,
+    holds: holding ?? (within(own, entry.dir) ? entry.dir : null),
     filesOwn: holding !== null || within(entry.dir, own) || within(own, entry.dir),
   };
 }

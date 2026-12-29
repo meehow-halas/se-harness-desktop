@@ -57,10 +57,11 @@ describe('with artifacts (AC6)', () => {
   beforeEach(() => {
     sehDirectory(dir, true);
     mkdirSync(path.join(dir, '.seh'));
-    write(dir, '.seh/VERSION', '4.0.0');
+    write(dir, '.seh/VERSION', '5.1.0');
   });
 
   it.each<[string, Files]>([
+    ['the keys of seh 5 that the app does not read', { shared: { ...shared(), agents: { ...shared().agents, artifactsGit: { commit: false, push: false }, gates: { timeLimit: 60, always: [{ kind: 'human', text: 'look' }] }, testCommand: 'npm test' } }, project: { agents: { baseBranch: 'trunk', testCommand: 'npm test' } } }],
     ['each value in the shared file', { shared: shared({ statuses: { todo: 'T', done: 'D' }, designer: { enabled: true } }), project: {} }],
     ['each value in the project file', { shared: shared(), project: { agents: { statuses: { todo: 'P' }, designer: { enabled: true }, baseBranch: 'trunk', tracker: jira } } }],
     ['statuses and Designer merged', { shared: shared({ statuses: { todo: 'T', done: 'D' }, designer: { enabled: true } }), project: { agents: { statuses: { done: 'P' }, designer: { enabled: false } } } }],
@@ -145,7 +146,8 @@ describe('with artifacts (AC6)', () => {
 
   // AC8.
   it.each<[string | null, string]>([
-    ['4.0.0', ''],
+    ['5.0.0', ''],
+    ['4.0.0', ' The installed seh is 4.0.0.'],
     ['9.1.0', ' The installed seh is 9.1.0.'],
     ['3.7.0', ' The installed seh is 3.7.0.'],
     [null, ' The installed seh version is unknown.'],

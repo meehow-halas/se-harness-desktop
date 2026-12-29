@@ -1,6 +1,8 @@
 // The Changes pane (050): git changed files of a session's repository, their diffs and the commit / push actions.
 // Shared by the main process (git), the renderer (panel) and the tests. Pure functions only.
 
+import type { SehDirectoryErrorDto } from './sehTasks';
+
 // Badge letter of a changed path. U = untracked, C = conflicted (unmerged).
 export type ChangeLetter = 'M' | 'A' | 'D' | 'R' | 'U' | 'C';
 
@@ -19,8 +21,8 @@ export interface ChangeEntryDto {
 
 // `seh-dir`: the repository of a seh directory, left to seh and the user (110).
 // `project-missing`, `project-not-repo`: the directory of the named seh project (113); `message` is its path from the
-// seh directory.
-export type ChangesStateDto = 'ok' | 'no-repo' | 'no-git' | 'error' | 'seh-dir' | 'project-missing' | 'project-not-repo';
+// seh directory. `project-plain` (123): as for Worktrees.
+export type ChangesStateDto = 'ok' | 'no-repo' | 'no-git' | 'error' | 'seh-dir' | 'project-missing' | 'project-not-repo' | 'project-plain';
 export type GitOperationDto = 'merge' | 'rebase' | null;
 
 // What the list is compared with (104). 'uncommitted': the working tree against HEAD. 'all': the working tree against
@@ -70,6 +72,8 @@ export interface ChangesSnapshotDto {
   state: ChangesStateDto;
   // The git error text for the error state; null otherwise.
   message: string | null;
+  // With a `project-missing` or `project-not-repo` state (123).
+  problem?: SehDirectoryErrorDto;
   // The current branch name; null when HEAD is detached or there is no repository.
   branch: string | null;
   // Upstream branch name (e.g. origin/main); null when the branch has none.
