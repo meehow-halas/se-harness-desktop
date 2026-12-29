@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IpcHandleTarget } from '../../src/main/ipc';
 import { registerSehTasksIpc } from '../../src/main/seh/ipc';
 import type { TrackerRunner } from '../../src/main/seh/trackerRunner';
+import { MIRRORED_SEH_VERSION } from '../../src/main/seh/sehVersion';
 import { TasksPanel } from '../../src/renderer/tasks/TasksPanel';
 import { setTasksViewState } from '../../src/renderer/tasks/viewState';
 import { useSehTasks } from '../../src/renderer/tasks/useSehTasks';
@@ -705,9 +706,10 @@ describe('a change made after the task was built', () => {
   }, 40_000);
 
   it('says what it knows about the seh version, above the banners', async () => {
-    await open(ALL_ON, () => write(repo, '.seh/VERSION', '5.0.0\n'));
+    const newer = `${Number(MIRRORED_SEH_VERSION.split('.')[0]) + 1}.0.0`;
+    await open(ALL_ON, () => write(repo, '.seh/VERSION', `${newer}\n`));
     const line = container.querySelector('.tasks-seh-version');
-    expect(line?.textContent).toBe('seh 5.0.0 is newer than this app knows. What you see may differ from what seh does.');
+    expect(line?.textContent).toBe(`seh ${newer} is newer than this app knows. What you see may differ from what seh does.`);
     const banner = container.querySelector('.tasks-tracker__banner');
     expect(banner && line && line.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

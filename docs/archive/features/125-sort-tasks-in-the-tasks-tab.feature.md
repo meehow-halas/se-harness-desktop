@@ -1,7 +1,7 @@
 ---
 id: 125-sort-tasks-in-the-tasks-tab
 title: Sort tasks in the Tasks tab
-status: todo
+status: done
 type: feature
 depends: []
 relates: [099-feature-tasks-tab-for-seh-projects, 102-feature-search-seh-tasks-in-the-command-palette, 115-feature-show-parked-backlog-items-in-the-tasks-tab]

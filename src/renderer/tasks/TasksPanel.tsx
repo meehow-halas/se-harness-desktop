@@ -30,6 +30,8 @@ import { PlainNotice, useKeptInPanel } from './PlainNotice';
 import { relatedTask } from './relatedTasks';
 import { namesMore, StubFrontMatter } from './StubFrontMatter';
 import { noPrompt } from './taskRules';
+import { useSortChoice } from './sortChoice';
+import { SORT_KEYS, startDirection, type SortChoice } from './taskSort';
 import { carrySharedItem, keepOwnSelection, selectionPatch, setTaskTrail, setTasksViewState, tasksViewState, taskTrail, type TaskStep, type TasksViewState } from './viewState';
 import type { SehTaskContextState, SehTasksState } from './useSehTasks';
 
@@ -173,6 +175,8 @@ export function TasksPanel(props: PanelProps) {
   }, [inSeh, kind, id]);
   useFocusInPanel();
   useFallbackToast(snapshot, switching);
+  // Read before any row is shown, so the list does not reorder after it (125).
+  const [sort, setSort] = useSortChoice();
   // A config error hides the line about seh as well (112).
   useKeptInPanel(snapshot?.state === 'ok' ? (snapshot.configError !== null ? 'config' : (snapshot.plain?.reason ?? 'seh')) : null);
   // A picked task that is gone is said in the body, also when it was the last one (102).
@@ -188,7 +192,7 @@ export function TasksPanel(props: PanelProps) {
     // Another task was taken up: the empty list is the empty state again.
     if (snapshot?.state === 'ok' && selected !== picked.current?.taskKey && snapshot.tasks.some((t) => t.key === selected)) picked.current = null;
   }
-  if (snapshot === null || snapshot.state === 'none') {
+  if (snapshot === null || snapshot.state === 'none' || sort === null) {
     return error === null ? (
       <div className="tasks-panel tasks-panel__state" role="status">
         {STRINGS.tasks.loading}
@@ -224,7 +228,7 @@ export function TasksPanel(props: PanelProps) {
     const plain = snapshot.plain === undefined ? null : <PlainNotice plain={snapshot.plain} seh={plainProject(seh)} />;
     return <State text={seh === undefined ? STRINGS.tasks.empty : STRINGS.tasks.sehEmptyProject(seh.taskDir)} plain={plain} note={sehLine(snapshot.sehSkew)} action={STRINGS.tasks.refreshShort} onAction={() => void refresh()} />;
   }
-  return <TasksBody key={shellScopeKey(props.scope)} {...props} snapshot={snapshot} />;
+  return <TasksBody key={shellScopeKey(props.scope)} {...props} snapshot={snapshot} sort={sort} onSort={setSort} />;
 }
 
 // Every current problem of the shown project, one line each (111).
@@ -382,7 +386,9 @@ function TasksBody({
   onJumpElsewhere,
   reveal,
   onRevealed,
-}: PanelProps & { snapshot: Snapshot }) {
+  sort,
+  onSort,
+}: PanelProps & { snapshot: Snapshot; sort: SortChoice; onSort(next: SortChoice): void }) {
   const key = shellScopeKey({ kind: scope.kind, id: scope.id });
   const session = mode === 'session';
   const seh = snapshot.seh;
@@ -426,7 +432,7 @@ function TasksBody({
     carriedRow.current = selectedRow(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, viewKey]);
-  const rows = taskRows(snapshot, view.search, view.opened, view.closedInSearch, backlogDefaults.current.get(viewKey) ?? false);
+  const rows = taskRows(snapshot, view.search, view.opened, view.closedInSearch, backlogDefaults.current.get(viewKey) ?? false, sort);
   const focusable =
     rows.find((r) => r.id === focusId)?.id ??
     rows.find((r) => r.id === selectedRow(view))?.id ??
@@ -457,6 +463,9 @@ function TasksBody({
   const searchRef = useRef<HTMLInputElement | null>(null);
   const refreshRef = useRef<HTMLButtonElement | null>(null);
   const withdrawMenu = useMenu();
+  const sortMenu = useMenu();
+  // Set by a choice: the selected row is brought into view once the new order is there (125).
+  const resorted = useRef(false);
   const consentId = useId();
   // Where focus goes once the target is there: a row just listed, or a control that replaces the pressed one.
   const focusNext = useRef<(() => boolean) | null>(null);
@@ -569,6 +578,11 @@ function TasksBody({
     const el = listRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(carriedRow.current)}"]`);
     carriedRow.current = null;
     el?.scrollIntoView?.({ block: 'nearest' });
+  });
+  useLayoutEffect(() => {
+    if (!resorted.current) return;
+    resorted.current = false;
+    listRef.current?.querySelector<HTMLElement>('[role="treeitem"][aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   });
   const closeRowMenu = menu.close;
   useEffect(() => {
@@ -1425,6 +1439,32 @@ function TasksBody({
     </div>
   );
 
+  const sortText = STRINGS.tasks.sort;
+  const directions = sort.by === 'name' ? sortText.name : sortText.date;
+  function resort(next: SortChoice): void {
+    resorted.current = true;
+    onSort(next);
+    setAnnouncement(sortText.said(sortText.criteria[next.by], (next.by === 'name' ? sortText.name : sortText.date)[next.dir].said));
+  }
+  const sortLabel = sortText.button(sortText.criteria[sort.by], directions[sort.dir].said);
+  const sortItems = [
+    ...SORT_KEYS.map((by) => ({
+      key: `by:${by}`,
+      label: sortText.criteria[by],
+      group: sortText.by,
+      checked: by === sort.by,
+      onSelect: () => resort({ by, dir: by === sort.by ? sort.dir : startDirection(by) }),
+    })),
+    ...(sort.by === 'name' ? (['asc', 'desc'] as const) : (['desc', 'asc'] as const)).map((dir, i) => ({
+      key: `dir:${dir}`,
+      label: directions[dir].item,
+      group: sortText.direction,
+      separatorBefore: i === 0,
+      checked: dir === sort.dir,
+      onSelect: () => resort({ by: sort.by, dir }),
+    })),
+  ];
+
   const list = (
     <div className="files-panel__tree tasks-column">
       {selector ? (
@@ -1491,6 +1531,18 @@ function TasksBody({
           onPress={() => void refresh()}
         >
           <Icon name="refresh" />
+        </Button>
+        <Button
+          type="button"
+          iconOnly
+          aria-label={sortLabel}
+          title={sortLabel}
+          className="icon-button compact"
+          aria-haspopup="menu"
+          aria-expanded={sortMenu.isOpen}
+          onPress={(e) => sortMenu.toggleFrom(e.target as HTMLElement)}
+        >
+          <Icon name="sort" />
         </Button>
         {remote !== null && allowed ? (
           <Button
@@ -1726,6 +1778,7 @@ function TasksBody({
           ]}
         />
       ) : null}
+      <Menu menu={sortMenu} label={sortText.menu} items={sortItems} />
       {remote === null ? null : (
         <Menu
           menu={withdrawMenu}

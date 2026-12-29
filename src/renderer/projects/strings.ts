@@ -492,6 +492,18 @@ export const STRINGS = {
     empty: 'No tasks yet. Specs in docs/features appear here.',
     refreshShort: 'Refresh',
     refresh: 'Refresh tasks',
+    // The order of the list (125).
+    sort: {
+      menu: 'Sort tasks',
+      by: 'Sort by',
+      direction: 'Direction',
+      criteria: { finished: 'Finished', created: 'Created', modified: 'Modified', name: 'Name' },
+      // As a menu item, and inside a sentence.
+      date: { desc: { item: 'Newest first', said: 'newest first' }, asc: { item: 'Oldest first', said: 'oldest first' } },
+      name: { asc: { item: 'A to Z', said: 'A to Z' }, desc: { item: 'Z to A', said: 'Z to A' } },
+      button: (criterion: string, direction: string): string => `Sort: ${criterion}, ${direction}`,
+      said: (criterion: string, direction: string): string => `Sorted by ${criterion}, ${direction}`,
+    },
     retry: 'Retry',
     search: 'Search tasks',
     noMatch: 'No tasks match',

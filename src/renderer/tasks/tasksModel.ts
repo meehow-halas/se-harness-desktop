@@ -1,5 +1,9 @@
 import type { SehDocKind, SehItemDto, SehSnapshotDto, SehTaskDto } from '../../shared/sehTasks';
 import { STRINGS } from '../projects/strings';
+import { taskName } from './taskName';
+import { DEFAULT_SORT, sortItems, sortTasks, type SortChoice } from './taskSort';
+
+export { taskName };
 
 // The Tasks list (099): groups, search and the chips of a row. Pure.
 
@@ -81,15 +85,17 @@ export function taskRows(
   closedInSearch: Record<string, boolean>,
   // Whether Backlog is open without a choice of the user.
   backlogDefault = false,
+  // The order inside every group, and of the flat list (125).
+  sort: SortChoice = DEFAULT_SORT,
 ): TaskRow[] {
-  const found = snapshot.tasks.filter((t) => matches(t, search));
+  const found = sortTasks(snapshot.tasks.filter((t) => matches(t, search)), sort);
   const taskRow = (task: SehTaskDto, group: string | null): TaskRow => ({ type: 'task', id: rowId(task.key), group, task });
   const key = openKeyOf(snapshot, search);
   const open: TaskRow[] = key === null ? [] : [{ type: 'open', id: OPEN_ROW_ID, key }];
   const searching = search.trim() !== '';
   const isOpen = (group: string, byDefault: boolean): boolean => (searching ? closedInSearch[group] !== true : (opened[group] ?? byDefault));
   const header = (group: string, label: string, count: number, open: boolean): TaskRow => ({ type: 'group', id: `group:${group}`, group, label, count, open });
-  const items = (snapshot.items ?? []).filter((item) => matchesItem(item, search));
+  const items = sortItems((snapshot.items ?? []).filter((item) => matchesItem(item, search)), sort);
   const backlogOpen = isOpen(BACKLOG_GROUP, backlogDefault);
   const backlog: TaskRow[] =
     items.length === 0
@@ -122,11 +128,6 @@ export function statusChip(task: SehTaskDto): string | null {
   if (status.kind === 'unknown') return status.raw;
   if (status.kind === 'tracker') return status.reading ? STRINGS.tasks.statusReading : STRINGS.tasks.statusNotRead;
   return STRINGS.tasks.noStatus;
-}
-
-// The name of a task's row (117): its key only without a title.
-export function taskName(task: SehTaskDto): string {
-  return task.title ?? task.key;
 }
 
 // Digits, or a Jira-style key, that end the key or stand before a hyphen.

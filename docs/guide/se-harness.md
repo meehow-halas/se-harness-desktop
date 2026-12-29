@@ -87,6 +87,22 @@ The side pane of a session, workspace or project has a **Tasks** tab when `harne
 
 In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a task inserts its prompt, Shift+F10 opens the row menu.
 
+### Sorting
+
+The **Sort** button next to **Refresh tasks** orders the tasks inside every group by **Finished**, **Created**, **Modified** or **Name**, in either direction. Groups, their order and their counts stay; a list without groups (unreadable configuration) is sorted as a whole. The default is **Finished**, newest first. Picking another date criterion starts with the newest first, **Name** with A. One choice applies to every project, workspace and session and is kept after a restart; if it cannot be saved, it holds until the app is closed. The command palette keeps its own order.
+
+Dates are days, without a time, from the rows of the task's log file (`docs/feature-log`, active or archived; for a task read from its worktree, the log there):
+
+- **Created**: the first dated row.
+- **Modified**: the last dated row.
+- **Finished**: only for a task that is `done` or archived: the last row in which the reviewer reports `review: accepted`, else the last dated row.
+
+**Name** is the name the row shows (the title, else the key), ignoring case, with 2 before 10.
+
+A task without the chosen date comes last in both directions. That is a task without a log file, with an unreadable log or one without dates, or with a log only in the tracker. Such tasks, and tasks with equal values, are ordered by number, newest first. So under **Finished** a group with no finished task keeps that order.
+
+[Backlog](#backlog) items follow **Created** (the item's `date`; items without a valid one last) and **Name** (the title). Under **Finished** and **Modified** Backlog keeps its order, newest first, in both directions.
+
 ### Related tasks
 
 In the formatted view of a spec, an entry of `depends` or `relates` in the front matter that names a listed task, by its key or tracker key, is a link (click, or Tab and Enter). It shows that task on its spec: the task's group opens, the list scrolls to it, and a search that hides it is cleared. An entry with no listed task, and the task's own key, stay plain text. No link reads the tracker or opens the browser by itself.

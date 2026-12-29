@@ -53,6 +53,14 @@ export interface SehItemDto {
   outsideTaskDir?: boolean;
 }
 
+// Days (`YYYY-MM-DD`) from the rows of the task's log file (125); null without one. `finished`: only for a task that is
+// done or archived.
+export interface SehTaskDates {
+  created: string | null;
+  modified: string | null;
+  finished: string | null;
+}
+
 export interface SehTaskDto {
   key: string;
   // null: no readable local title.
@@ -67,6 +75,7 @@ export interface SehTaskDto {
   // Opened by its tracker key, with no local file (101).
   byKey: boolean;
   docs: Record<SehDocKind, SehDocDto>;
+  dates: SehTaskDates;
   // The front matter block of the local stub of a spec the tracker keeps, when it names `depends` or `relates` (121).
   stub?: string;
   // seh's own gates, mirrored so an action can be disabled with its reason (100); seh still enforces them.

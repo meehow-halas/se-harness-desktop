@@ -580,6 +580,20 @@ legend {
   white-space: nowrap;
 }
 
+/* A radio item: its check mark has a column of its own, so the labels line up. */
+.menu__item.menu__item--radio {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+}
+
+.menu__check {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+}
+
 .menu__item.menu__item--shortcut {
   flex-direction: row;
   align-items: center;
