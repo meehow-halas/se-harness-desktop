@@ -120,7 +120,7 @@ export function SessionsLink({ sessions, currentId, onOpen }: { sessions: readon
 }
 
 // The controls that a change of the log, or of where actions can run, can take away (107, 112).
-const PASSING = '.split-button, .tasks-tracker-button, .tasks-changes, .tasks-changes__log, .tasks-elsewhere';
+const PASSING = '.split-button, .tasks-insert, .tasks-tracker-button, .tasks-changes, .tasks-changes__log, .tasks-elsewhere';
 
 // Keeps focus on the actions (107): when the focused one, or the one whose menu is open, goes away, the menu closes and
 // focus moves to the first action shown now. A control that stays keeps it.
@@ -214,7 +214,9 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
   const [choice, setChoice] = useState<{ skill: SehSkill; mode: TaskMode } | null>(null);
   const workspaces = context?.workspaces ?? [];
   const { actions, none } = taskActions(task, configUnreadable, actionPlace(state, session, starting, plain, seh));
-  const insert = session === null ? null : { label: STRINGS.tasks.insert, reason: noPrompt(task, plain, refusedFor) };
+  // An unready task (127) offers "Plan it" alone: nothing about building or checking is said.
+  const unready = actions.some((a) => a.skill === 'planit');
+  const insert = session === null || unready ? null : { label: STRINGS.tasks.insert, reason: noPrompt(task, plain, refusedFor) };
   const lines = reasonLines(insert === null ? actions : [...actions, insert]);
   useKeptFocus(root, [workspaceMenu, elsewhereMenu], focusFallback);
   // The actions that only the session's start directory disables (112).
@@ -227,13 +229,14 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
       : task.logUnread === 'tracker'
         ? STRINGS.tasks.logNotReadTracker(task.tracker?.name ?? '')
         : STRINGS.tasks.logNotReadFile;
-  const logLine = changed ? STRINGS.tasks.changedLine : unread;
+  const logLine = unready ? null : changed ? STRINGS.tasks.changedLine : unread;
   // A project without git (123): the agent edits its directory, which no worktree separates.
   const noRepo = seh?.noRepo;
+  const builds = (skill: SehSkill): boolean => skill === 'runit' || skill === 'doit';
   const noRepoLine =
-    noRepo !== undefined && actions.some((a) => a.skill !== 'checkit' && a.reason === null) ? STRINGS.tasks.sehNoRepoLine(noRepo.path) : null;
+    noRepo !== undefined && actions.some((a) => builds(a.skill) && a.reason === null) ? STRINGS.tasks.sehNoRepoLine(noRepo.path) : null;
   // Two tasks in one checkout (109): only before "Run it" and "Do it", and only without seh or without git.
-  const warns = (plain || noRepo !== undefined) && actions.some((a) => a.skill !== 'checkit');
+  const warns = (plain || noRepo !== undefined) && actions.some((a) => builds(a.skill));
   const collisionIn = (checkout: string | undefined): Collision | null => (warns ? collision(tasks, context?.sessions ?? [], task.worktree?.checkout ?? checkout, session?.id ?? null) : null);
   const places = workspaces.map((w) => ({ id: w.id, found: collisionIn(w.checkout) }));
   // One line when every place a prompt can go to collides; with only some, their menu items say it.
@@ -254,15 +257,15 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
         ? STRINGS.tasks.sharedCheckout(shared.first.name, shared.first.taskKey)
         : STRINGS.tasks.sharedCheckoutMore(shared.first.name, shared.first.taskKey, shared.more);
   const sharedDetail = (workspaceId: string): { detail?: string } => {
-    const found = shared === null && choice !== null && choice.skill !== 'checkit' ? places.find((p) => p.id === workspaceId)?.found : null;
+    const found = shared === null && choice !== null && builds(choice.skill) ? places.find((p) => p.id === workspaceId)?.found : null;
     return found ? { detail: STRINGS.tasks.sharedCheckoutItem(found.first.name, found.first.taskKey) } : {};
   };
   // The ids in the order the lines are shown.
   const describedBy = (text: string | undefined, skill?: SehSkill): string | undefined => {
     const index = lines.findIndex((l) => l.text === text);
     const described = skill !== undefined && logLine !== null && (changed || skill === 'checkit');
-    const sharing = skill !== undefined && skill !== 'checkit' && sharedText !== null;
-    const edits = skill !== undefined && skill !== 'checkit' && noRepoLine !== null;
+    const sharing = skill !== undefined && builds(skill) && sharedText !== null;
+    const edits = skill !== undefined && builds(skill) && noRepoLine !== null;
     return [described ? `${id}-log` : null, edits ? `${id}-norepo` : null, index < 0 ? null : `${id}-${index}`, sharing ? `${id}-shared` : null].filter(Boolean).join(' ') || undefined;
   };
   // A task opened by key that got local files keeps the sessions linked to its key.
@@ -281,10 +284,10 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
   }
 
   // Those not checked for want of consent are said apart, with the projects to choose, in registry order (114).
-  const blocked = isFinished(task) ? [] : (task.blockedDepends ?? []);
-  const unchecked = isFinished(task) ? [] : task.unreadDepends.filter((name) => !blocked.some((b) => b.name === name));
+  const blocked = isFinished(task) || unready ? [] : (task.blockedDepends ?? []);
+  const unchecked = isFinished(task) || unready ? [] : task.unreadDepends.filter((name) => !blocked.some((b) => b.name === name));
   // Said, not a reason: it disables nothing (112).
-  const unmerged = !plain && actions.some((a) => a.skill !== 'checkit') ? (task.unmergedDepends ?? []) : [];
+  const unmerged = !plain && actions.some((a) => builds(a.skill)) ? (task.unmergedDepends ?? []) : [];
   const trackers = [...new Set(blocked.map((b) => b.tracker))];
   const sentences = [
     unchecked.length === 0 ? null : STRINGS.tasks.couldNotCheck(unchecked),
@@ -321,7 +324,7 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
             />
           ))}
           {insert === null ? null : (
-            <Button type="button" compact softDisabled={insert.reason !== null} aria-describedby={describedBy(insert.reason?.text)} onPress={onInsertPrompt}>
+            <Button type="button" compact className="tasks-insert" softDisabled={insert.reason !== null} aria-describedby={describedBy(insert.reason?.text)} onPress={onInsertPrompt}>
               {insert.label}
             </Button>
           )}

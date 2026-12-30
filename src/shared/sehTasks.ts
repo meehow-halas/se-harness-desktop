@@ -2,8 +2,8 @@ import type { FilePreviewDto, ShellScopeDto } from './api';
 
 // The seh Tasks pane (099, 100). The main process reads the project's config and task files; no project file is written.
 
-// The seh skills a task's actions run (100).
-export const SEH_SKILLS = ['runit', 'doit', 'checkit'] as const;
+// The seh skills a task's actions run (100); `planit` is "Plan it" of an unready task (127).
+export const SEH_SKILLS = ['runit', 'doit', 'checkit', 'planit'] as const;
 export type SehSkill = (typeof SEH_SKILLS)[number];
 
 export function isSehSkill(value: unknown): value is SehSkill {

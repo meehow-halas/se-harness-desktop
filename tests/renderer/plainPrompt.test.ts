@@ -211,9 +211,9 @@ describe('what a task offers without seh', () => {
     expect(taskActions(base, false, place).actions.map((a) => [a.skill, a.reason])).toEqual([['runit', null], ['doit', null]]);
   });
 
-  it('is only "Run it" for a task with no spec file', () => {
+  it('is only "Plan it" for a task with no spec file (127)', () => {
     const lone = { ...base, status: { kind: 'none' } as const, docs: { ...base.docs, spec: doc('missing'), prompt: doc('file') } };
-    expect(taskActions(lone, false, place)).toMatchObject({ actions: [{ skill: 'runit' }], none: null });
+    expect(taskActions(lone, false, place)).toMatchObject({ actions: [{ skill: 'planit' }], none: null });
   });
 
   it('names the tracker that keeps the spec, the status or the prompt', () => {

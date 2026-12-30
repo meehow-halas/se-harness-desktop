@@ -740,6 +740,7 @@ describe('the name, number and file of a row (117)', () => {
   it('shows the number before the title as an element of its own, and the path alone as the tooltip', async () => {
     await open(ALL_OFF, () => {
       write(repo, 'docs/features/002-login.feature.md', spec('Login screen', 'Nowe'));
+      write(repo, 'docs/prompt/002-login.prompt.md', 'Build it.\n');
       write(repo, 'docs/features/GG-24-pay.feature.md', spec('Payments', 'Nowe'));
       write(repo, 'docs/features/2fa-login.feature.md', spec('Second factor', 'Nowe'));
       write(repo, 'docs/features/003-bare.feature.md', '---\nstatus: Nowe\n---\n');

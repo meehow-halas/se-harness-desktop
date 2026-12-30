@@ -85,7 +85,39 @@ The side pane of a session, workspace or project has a **Tasks** tab when `harne
 - A task bound to Jira or Azure DevOps has one tracker button at the right end of its action row. Its main part, **Open <KEY>** (the external-link icon), opens the item in the default browser; it needs a web address in the configuration, not tracker reading. **Update from Jira** or **Update from Azure DevOps** in its menu reads the item and shows the tracker's version in the app: it changes no file and writes nothing to the tracker, and **Back to local files** returns. A message says when the item was read; a failure shows with **Retry**. Update is offered for a task with local documents and for a task opened by key, which is read again in place. With only one of the two actions, the button is a single icon without a menu.
 - Text and status kept only there are read through the project's `.seh/scripts/jira` or `ado` `get`, once you press **Allow reading**; the banner shows the command. Nothing is written to the tracker, and **Stop reading from** in the **Tracker reading** menu takes the consent back. A changed script or tracker address asks again.
 
-In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a task inserts its prompt, Shift+F10 opens the row menu.
+In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a task inserts its prompt (on an unready task it only selects), Shift+F10 opens the row menu (open session only): **Insert prompt** (I) and **Insert path into session** (P) on a task, **Insert path into session** alone on an unready task and a backlog item.
+
+### Unready tasks
+
+A task that has no plan yet is **unready**. It is marked **no plan**, the first label of its row, and offers **Plan it** in place of **Run it**, **Do it**, **Check it** and **Insert prompt**.
+
+| seh | Unready when |
+|-----|--------------|
+| Present | the task is not `done` or archived and has no spec, or it is `todo` and has no prompt |
+| Not present | the task is not `done` or archived and has no spec; a missing prompt file changes nothing |
+
+A spec or prompt kept in the tracker is missing only once it was read and is empty; until then the task keeps its actions. With an unreadable configuration or spec, or a status seh does not map, nothing changes, and without seh neither does a task whose spec or status is kept in a tracker.
+
+**Plan it** has the same **critical questions** and **autonomously** choices as on a [backlog item](#plan-it), is disabled for the same reasons (never for an unfinished `depends`) and, like the task actions, never presses Enter.
+
+| seh | What is inserted |
+|-----|------------------|
+| Present | `/<prefix>planit <key>` (`<project>/<key>` in a seh directory), plus the `Mode:` line |
+| Not present | A plain English prompt: write the missing spec at the task's path with status `todo` (the project's first status), follow the prompt file if there is one, implement nothing, commit and push nothing. |
+
+A session started from it, or where the text is submitted, counts in **Sessions: N** and is named `Plan <task>`. When the spec or prompt appears, the row and the actions change by themselves.
+
+### Dragging a row
+
+In an open session a task or backlog row can be dragged onto the harness. The drop inserts a file reference as a drag from [Files](files.md#how-a-file-is-inserted) does, the plain-path key included, and sends nothing. **Insert path into session** in the row menu inserts the same.
+
+| Row | Inserted |
+|-----|----------|
+| Task that offers **Run it** or **Do it** | its prompt |
+| Unready task and any other task | its spec |
+| Backlog item | its own file |
+
+When that file is missing, the other of spec and prompt is used. A prompt kept only in the tracker gives the line of **Insert prompt**; where this session cannot read it, the spec is used. A row with nothing to insert cannot be dragged, and its menu says why.
 
 ### Sorting
 
@@ -115,7 +147,7 @@ When a spec is kept in the tracker and only its local stub names `depends` or `r
 
 ### Backlog
 
-Ideas parked with the `_parkit` skill are listed in a **Backlog** group above the status groups, newest `date` first, and those without a valid date last. A row shows the title (the frontmatter `title`, else the file name without `.md`) and the `type`, and its tooltip is the path of the file; search matches the title, the file name and `tags`. The group starts closed when the project has tasks and open when it has none. An item is not a task: it is not counted, and its one action is **Plan it** (below). A selected item shows its file, and review notes work as in a task document.
+Ideas parked with the `_parkit` skill are listed in a **Backlog** group above the status groups, newest `date` first, and those without a valid date last. A row shows the title (the frontmatter `title`, else the file name without `.md`) and the `type`, and its tooltip is the path of the file; search matches the title, the file name and `tags`. The group starts closed when the project has tasks and open when it has none. An item is not a task: it is not counted, and its one action is **Plan it** (below). In an open session its row can also be dragged onto the harness (see [Dragging a row](#dragging-a-row)). A selected item shows its file, and review notes work as in a task document.
 
 Listed are the `.md` files directly in `docs/backlog/`, except `README.md`; subfolders and `docs/archive/backlog/` are not.
 
@@ -155,7 +187,7 @@ seh is present when both `.seh/` and `harness.config.json` are in the project di
 | No seh in this project | neither |
 
 - Statuses come from the config. With no config, and for a step the config does not name, they are `todo`, `in progress`, `implemented`, `in review` and `done`.
-- **Run it**, **Do it** and **Check it** follow the same status rules and modes. The prompt names the spec, prompt and log files, the status names and the rows to add to the log; it lists the open changes of a changed task, and asks the agent not to commit or push. A task with a prompt or log but no spec file offers **Run it** only: the agent writes the spec first and asks you to approve it.
+- **Run it**, **Do it** and **Check it** follow the same status rules and modes. The prompt names the spec, prompt and log files, the status names and the rows to add to the log; it lists the open changes of a changed task, and asks the agent not to commit or push. A task with a prompt or log but no spec file is [unready](#unready-tasks).
 - A missing prompt file or design section disables nothing. An unfinished `depends` entry, an ended session and a starting session do.
 - If a prompt cannot be inserted, **Copy prompt** in the message copies all of it.
 - Nothing is read from a tracker. A task whose spec or status is kept there has no actions; its link works. **Insert prompt** is off for a prompt kept there.
@@ -171,6 +203,7 @@ The table and the notes below are about projects where seh is present.
 | `implemented`, `in review` | **Check it** |
 | `implemented`, `in review` with an open change | **Run it**, **Do it** (no **Check it**) |
 | status kept in the tracker | **Run it** |
+| [unready](#unready-tasks) | **Plan it** |
 | `done`, archived | none |
 
 - The main button runs the skill in its default mode. The arrow next to it offers **with critical questions** and **autonomously**, which add a `Mode:` line under the command.

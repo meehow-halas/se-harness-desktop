@@ -177,7 +177,7 @@ describe('Backlog in an ordinary project', () => {
     expect(text()).toContain('No tasks or backlog items match');
   });
 
-  it('shows a selected item without tabs, with "Plan it" alone, and Enter and the menu do nothing more', async () => {
+  it('shows a selected item without tabs, with "Plan it" alone, and Enter does nothing more', async () => {
     mode = 'session';
     spec('docs/features/001-a.feature.md', 'to do');
     item('docs/backlog/idea.md', 'title: Idea\ndate: 2026-02-03');
@@ -190,10 +190,10 @@ describe('Backlog in an ordinary project', () => {
     expect(container.querySelector('.tasks-doc__item-date')?.textContent).toBe('2026-02-03');
     expect(container.querySelector('.tasks-doc [role="tab"]')).toBeNull();
     expect(all('.tasks-actions button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(['Plan it', 'More Plan it options']);
-    press(row('Idea'), 'contextmenu');
+    // The menu of a backlog row inserts its path and has nothing else (127).
     key('F10', { shiftKey: true });
-    key('ContextMenu');
-    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect([...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((i) => i.getAttribute('aria-keyshortcuts'))).toEqual(['P']);
+    expect(document.querySelector('[role="menu"]')?.textContent).toContain('idea.md');
     expect(inserted).toEqual([]);
     expect(document.querySelector('.toast')).toBeNull();
   });

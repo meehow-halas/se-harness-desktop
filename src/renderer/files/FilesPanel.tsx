@@ -22,6 +22,7 @@ import { DirectorySelect } from './DirectorySelect';
 import { ProjectSelect, SehNamedNotice, takeQueuedAnnouncement, takeRepoAnnouncement, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
 import type { WorktreeEntryDto } from '../../shared/worktrees';
 import { filesViewState, listSearchText, setFilesFolders, setFilesPreview, setListSearchText } from '../worktrees/viewState';
+import { setDragLabel } from './dragImage';
 import {
   FILES_DRAG_TYPE,
   FOLDER_NOT_FOUND_PREFIX,
@@ -633,12 +634,7 @@ function FilesPanelBody({
     e.dataTransfer.setData(FILES_DRAG_TYPE, JSON.stringify(items.map((i) => i.absolutePath)));
     e.dataTransfer.effectAllowed = 'copy';
     // Drag image: the item name, or "N items" for several (031 D15).
-    const ghost = document.createElement('div');
-    ghost.className = 'files-drag-image';
-    ghost.textContent = items.length === 1 ? items[0].name : STRINGS.files.selectedCount(items.length);
-    document.body.appendChild(ghost);
-    e.dataTransfer.setDragImage(ghost, 8, 8);
-    requestAnimationFrame(() => ghost.remove());
+    setDragLabel(e.dataTransfer, items.length === 1 ? items[0].name : STRINGS.files.selectedCount(items.length));
   }
 
   // Reads a file of the session's folder for the stale check (059). Outside the folder, or not text: skipped. A file that

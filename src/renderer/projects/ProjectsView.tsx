@@ -46,7 +46,7 @@ import { useFallbackToast } from '../tasks/TasksPanel';
 import { requestViewSelectFocus, viewScopeKey } from '../worktrees/viewKey';
 import { WorktreesPanel } from '../worktrees/WorktreesPanel';
 import { harnessPathText, wantsPlainPath } from '../files/harnessPaths';
-import { acceptsHarnessDrop, FILES_DRAG_TYPE, insertText, osFilePaths, parseDraggedPaths } from '../files/filesModel';
+import { acceptsHarnessDrop, FILES_DRAG_TYPE, insertText, LINE_DRAG_TYPE, osFilePaths, parseDraggedPaths } from '../files/filesModel';
 import {
   backAction,
   displayedMode,
@@ -1234,6 +1234,12 @@ export function ProjectsView() {
       }
       return;
     }
+    if (e.dataTransfer.types.includes(LINE_DRAG_TYPE)) {
+      // The line of "Insert prompt" (127), pasted as it is.
+      const line = e.dataTransfer.getData(LINE_DRAG_TYPE);
+      if (line !== '') pasteIntoHarness(line);
+      return;
+    }
     const paths = e.dataTransfer.types.includes(FILES_DRAG_TYPE)
       ? parseDraggedPaths(e.dataTransfer.getData(FILES_DRAG_TYPE))
       : osFilePaths(e.dataTransfer.files, (file) => window.seh.files.pathForFile(file));
@@ -1250,6 +1256,12 @@ export function ProjectsView() {
     terminalRef.current?.paste(text);
     focusHarness();
     if (displayedMode(sessionLayoutNow, bodyPx) === 'replace') updateSessionLayout({ shellShown: false });
+  }
+
+  // "Insert path into session" of a task whose prompt is kept in its tracker (127).
+  function insertReference(line: string): void {
+    pasteTextIntoHarness(line);
+    setAnnouncement(STRINGS.tasks.referenceInserted);
   }
 
   // Pastes text into the harness input (no Enter) and moves focus there; the focus is deferred one frame so it wins over
@@ -3368,6 +3380,7 @@ export function ProjectsView() {
                               {...taskPanelProps}
                               ended={openNow.status !== 'running'}
                               onInsert={insertIntoHarness}
+                              onInsertReference={insertReference}
                               notes={reviewNotes}
                               inputStatus={liveStatus[openNow.id]}
                               onInsertText={pasteTextIntoHarness}

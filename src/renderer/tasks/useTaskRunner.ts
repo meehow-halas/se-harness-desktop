@@ -7,7 +7,7 @@ import { STRINGS } from '../projects/strings';
 import { quickStartFor } from '../sessions/quickStart';
 import { viewportCells } from '../sessions/viewportCells';
 import { useToasts } from '../ui/Toasts';
-import { plainPrompt, promptFiles } from './plainPrompt';
+import { plainPrompt, planPrompt, promptFiles } from './plainPrompt';
 import type { TaskRun } from './TaskActions';
 import { commandInMessage, commandText, type TaskMode } from './taskRules';
 
@@ -47,18 +47,17 @@ async function plainText(snapshot: Snapshot, task: SehTaskDto, skill: SehSkill, 
   const codeDir = task.worktree?.dir ?? seh?.projectDir ?? null;
   const absolute = [files.spec, ...(files.prompt === null ? [] : [files.prompt]), ...(files.log === null ? [] : [files.log]), ...(seh === undefined || codeDir === null ? [] : [codeDir])];
   const [spec, ...rest] = await window.seh.sessions.promptPaths(sessionId, absolute).catch(() => absolute);
-  return plainPrompt({
+  const input = {
     key: seh === undefined ? task.key : `${seh.project}/${task.key}`,
-    skill,
     mode,
     statuses: snapshot.groups,
     spec,
-    hasSpec: task.docs.spec.state !== 'missing',
     prompt: files.prompt === null ? null : (rest.shift() ?? null),
     log: files.log === null ? null : (rest.shift() ?? null),
     workIn: seh === undefined ? codeDir : (rest.shift() ?? null),
-    changes: task.changes,
-  });
+  };
+  if (skill === 'planit') return planPrompt(input);
+  return plainPrompt({ ...input, skill, hasSpec: task.docs.spec.state !== 'missing', changes: task.changes });
 }
 
 // The text "Plan it" inserts for a session (116): its paths are those the session's harness can open.

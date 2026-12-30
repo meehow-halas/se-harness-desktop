@@ -39,7 +39,11 @@ class NoopObserver {
 }
 
 const spec = (title: string, status: string): string => `---\ntitle: ${title}\nstatus: ${status}\n---\nbody\n`;
-const task = (project: string, key: string, title: string, status: string): void => write(root, `projects/${project}/docs/features/${key}.feature.md`, spec(title, status));
+// A todo task has a prompt too: without one it is unready (127).
+const task = (project: string, key: string, title: string, status: string): void => {
+  write(root, `projects/${project}/docs/features/${key}.feature.md`, spec(title, status));
+  if (status === 'todo') write(root, `projects/${project}/docs/prompt/${key}.prompt.md`, 'Build it.\n');
+};
 
 function stub(): unknown {
   const listeners = new Set<(event: SehTasksChangedEvent) => void>();
@@ -369,6 +373,7 @@ describe('task actions of a seh directory (112)', () => {
     const web = `${root}/web`;
     write(root, 'projects/web/harness.config.project.json', { agents: { baseBranch: 'main' } });
     write(root, 'projects/app/docs/features/002-d.feature.md', '---\ntitle: Waits\nstatus: todo\ndepends: [web/001-x, web/002-w]\n---\n');
+    write(root, 'projects/app/docs/prompt/002-d.prompt.md', 'Build it.\n');
     task('web', '001-x', 'Done there', 'done');
     git(web, 'checkout', '-q', '-b', '001-x');
     git(web, 'commit', '-q', '--allow-empty', '-m', 'work');
@@ -421,6 +426,7 @@ describe('tracker reading in a seh directory (114)', () => {
     write(root, 'projects/web/docs/features/005-t.feature.md', '---\ntitle: Remote\ntracker: AB-5\n---\n');
     write(root, 'projects/web/docs/features/006-p.feature.md', '---\ntitle: Prompted\nstatus: todo\ntracker: AB-6\n---\n');
     write(root, 'projects/app/docs/features/001-a.feature.md', '---\ntitle: App task\nstatus: todo\ndepends: [web/005-t]\n---\n');
+    write(root, 'projects/app/docs/prompt/001-a.prompt.md', 'Build it.\n');
     const chosen = new Map<string, unknown>();
     choices = new SehChoices({ get: (k, fallback) => chosen.get(k) ?? fallback, set: (k, v) => void chosen.set(k, v) });
     tracked = trackerService(memoryStore().settings, () => notify(), (scopeKey, sehDir, names, own) => choices.resolve(scopeKey, sehDir, names, own));

@@ -162,8 +162,9 @@ export function changedChips(task: SehTaskDto): string[] {
   return task.changes.length > 0 ? [STRINGS.tasks.changedChip] : [];
 }
 
-export function rowChips(task: SehTaskDto, openSessions = 0): string[] {
-  const chips = [...changedChips(task), ...originChips(task, { trackerKey: false })];
+// `unready` (127): the mark stands first.
+export function rowChips(task: SehTaskDto, openSessions = 0, unready = false): string[] {
+  const chips = [...(unready ? [STRINGS.tasks.noPlanChip] : []), ...changedChips(task), ...originChips(task, { trackerKey: false })];
   const status = statusChip(task);
   if (status !== null) chips.push(status);
   if (openSessions > 0) chips.push(STRINGS.tasks.sessions(openSessions));

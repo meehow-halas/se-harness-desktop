@@ -99,7 +99,7 @@ describe('session names from seh commands (100)', () => {
 
   it('changes nothing for an unknown task, another prefix, another slash command or a directory without seh', async () => {
     addSession('s1');
-    for (const prompt of ['/x-runit 999-nope', '/runit 002-login', '/_runit 002-login', '/x-planit 002-login', '/x-runit', '/model opus']) await tasks.onPrompt('s1', prompt);
+    for (const prompt of ['/x-runit 999-nope', '/runit 002-login', '/_runit 002-login', '/planit 002-login', '/x-planit add a dark mode', '/x-runit', '/model opus']) await tasks.onPrompt('s1', prompt);
     directory = dir;
     await tasks.onPrompt('s1', '/x-runit 002-login');
     expect(nameOf('s1')).toBe('Claude s1');
@@ -123,6 +123,23 @@ describe('session names from seh commands (100)', () => {
     addSession('s1');
     await tasks.onPrompt('s1', words);
     expect(Array.from(nameOf('s1') ?? '').length).toBeLessThanOrEqual(41);
+  });
+
+  it('names and links a session of "Plan it", opened or submitted, with seh and without it (127)', async () => {
+    addSession('opened');
+    await tasks.opened('opened', 'planit', '002-login');
+    addSession('typed');
+    await tasks.onPrompt('typed', '/x-planit ABC-7\nMode: autonomous');
+    addSession('seh-plain-line');
+    await tasks.onPrompt('seh-plain-line', 'Write the spec of task 002-login.');
+    expect(['opened', 'typed'].map(nameOf)).toEqual(['Plan 002 Login screen', 'Plan ABC-7 Bound work']);
+    expect(counted('002-login')).toEqual(['opened']);
+    expect(counted('030-bound')).toEqual(['typed']);
+    fs.rmSync(path.join(repo, '.seh'), { recursive: true });
+    addSession('plain');
+    await tasks.onPrompt('plain', 'Write the spec of task 002-login.\nImplement nothing.');
+    expect(nameOf('plain')).toBe('Plan 002 Login screen');
+    expect(counted('002-login')).toEqual(['opened', 'plain']);
   });
 
   it('names a session opened from an action at once', async () => {
