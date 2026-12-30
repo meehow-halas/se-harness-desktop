@@ -32,4 +32,4 @@ Detailed documentation for se-harness-desktop. The [README](../../README.md) has
 
 ## Product
 
-- [Product requirements](../prd.md)
+- [Product requirements](../../../projects/se-harness-desktop/docs/prd.md)

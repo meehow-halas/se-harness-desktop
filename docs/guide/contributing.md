@@ -1,6 +1,6 @@
 # Contributing
 
-This page summarises the repo rules. The full rules are in [`AGENTS.md`](../../AGENTS.md) and [`CLAUDE.md`](../../CLAUDE.md). If they differ from this page, they win.
+This page summarises the repo rules for the **application** checkout. seh (agents, config, PRD, task files, lessons) lives in the workspace next to this repo: read [`AGENTS.md`](../../../projects/se-harness-desktop/AGENTS.md) in `projects/se-harness-desktop/` and the workspace [`AGENTS.md`](../../../AGENTS.md). If those differ from this page, they win.
 
 ## Workflow
 
@@ -10,11 +10,11 @@ This page summarises the repo rules. The full rules are in [`AGENTS.md`](../../A
 
 ## seh workflow
 
-The repo uses **seh** for agent-driven work (`AGENTS.md`, `harness.config.json`).
+Agent-driven work uses seh from the **workspace root** (one directory above this repo). Config: `.seh/scripts/config --project se-harness-desktop`. Generated host files (`.claude/`, `.omp/`, …) are only there — not in this checkout.
 
-- Agent files are generated. The live skill and agent copies under `.claude/`, `.cursor/`, `.codex/`, `.opencode/`, `.agents/` are written by seh. Do not hand-edit them. Read `AGENTS.md` for the roles and skills.
-- Feature and bug work uses file-tracker artifacts (`docs/features/`, `docs/prompt/`, `docs/feature-log/`) when `agents.tracker` is absent (`AGENTS.md`, Tracker).
-- Project lessons: `AGENTS.md` links `docs/lessons/LESSONS.md`. That file is not present in this checkout.
+- Task files and PRD: `projects/se-harness-desktop/docs/` (files tracker when no external tracker).
+- Pre-v1 discovery archive: `projects/se-harness-desktop/docs/archive/brainstorming-pre-v1/` (not in this checkout).
+- Lessons: `projects/se-harness-desktop/docs/lessons/LESSONS.md`.
 
 If you are not using seh, you can still follow the rules below. The version and changelog rules apply to any change.
 
@@ -26,7 +26,7 @@ Shipped paths: `src/`, `resources/`, `package.json`. Anything under `dist/` is g
 - Changes outside shipped paths (docs, tests, tooling, CI) do not bump the version.
 - Patch (fix or copy, no new or removed behaviour or config key): bump without asking.
 - Minor (new behaviour or config key, backward compatible) and major (removed or changed behaviour or key): propose the level first and wait for approval (`AGENTS.md`).
-- Every bump extends the matching `CHANGELOG.md` entry in Keep a Changelog form (Added, Changed, Fixed, Removed). One entry per unreleased version. A shipped change without a changelog line is not finished.
+- Every bump extends the matching changelog entry in Keep a Changelog form (Added, Changed, Fixed, Removed). The file is [`CHANGELOG.md`](../../../projects/se-harness-desktop/CHANGELOG.md) in `projects/se-harness-desktop/` (seh workspace artifacts, not this repo). One entry per unreleased version. A shipped change without a changelog line is not finished.
 - Tags: after a `dev` to `main` PR merges, tag the merge commit on `main` as `v<version>`. Do not tag PRs into `dev`. Run `git fetch origin --tags` before checking whether a version is tagged. Release steps are in [Release](release.md).
 
 ## Tests
@@ -36,5 +36,6 @@ Rules for tests are in `AGENTS.md` (section "Tests") and summarised in [Testing]
 ## Docs
 
 - User pages and developer pages are in `docs/guide/`. The index is [Guide index](index.md).
-- The product requirements are in [`docs/prd.md`](../prd.md).
+- UI rules (canonical): [`projects/se-harness-desktop/docs/designs/rules/`](../../../projects/se-harness-desktop/docs/designs/rules/) and [`ux-conventions.md`](../../../projects/se-harness-desktop/docs/designs/ux-conventions.md). After edits, run `.seh/scripts/sync-design-rules` from the workspace root.
+- The product requirements are in [`docs/prd.md`](../../../projects/se-harness-desktop/docs/prd.md).
 - Changes to docs do not bump the version (see above).
