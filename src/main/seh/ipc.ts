@@ -2,13 +2,14 @@ import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { IPC, type FilePreviewDto } from '../../shared/api';
 import { relativeUnder } from '../../shared/revealPath';
-import type { SehItemSessionDto, SehOpenKeyResult, SehPlaceDto, SehRepoState, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto } from '../../shared/sehTasks';
+import type { SehItemSessionDto, SehOpenKeyResult, SehPlaceDto, SehRepoState, SehSnapshotDto, SehTaskContextDto, SehTasksChangedEvent, SehTaskSessionDto, SehTitleReadResult, SehTitleWriteResult } from '../../shared/sehTasks';
 import { readPreview } from '../files/preview';
 import type { IpcHandleTarget } from '../ipc';
 import { parseShellScope, shellKey } from '../shells/ipc';
 import type { ShellScope } from '../shells/shellService';
 import { backlogFolder, sehBacklogBases, withItems } from './sehBacklog';
 import { DOC_PATH, isItemName, isPlain, locateSeh, readSehRepo, readSehSnapshot } from './sehProject';
+import { readTitle, writeTitle } from './sehTitle';
 import { SehChoices } from './sehChoice';
 import { confinedTo, lacksGit, locatePlace, readRegistry } from './sehRegistry';
 import { readProjectCount, readSehViewSnapshot } from './sehView';
@@ -55,7 +56,7 @@ function memoryChoices(): SehChoices {
   return new SehChoices({ get: (key, fallback) => records.get(key) ?? fallback, set: (key, value) => void records.set(key, value) });
 }
 
-// The seh Tasks pane (099): read-only. A document is read only from a task folder of the scope's seh project or of one
+// The seh Tasks pane (099): read-only, but for a title (128). A document is read only from a task folder of the scope's seh project or of one
 // of its task worktrees, or from a backlog folder of the project (115).
 export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps): void {
   const choices = deps.choices ?? memoryChoices();
@@ -215,9 +216,8 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     };
   }
 
-  ipc.handle(IPC.sehTasksReadDoc, async (_e, scopeValue: unknown, absValue: unknown): Promise<FilePreviewDto> => {
-    const { directory } = directoryOf(scopeValue);
-    if (directory === null) throw new Error('This scope has no directory');
+  // The folder and the name under it of a document of the view: a task document or a parked item (115).
+  async function locateDoc(directory: string, absValue: unknown): Promise<{ base: string; relative: string }> {
     if (typeof absValue !== 'string' || !path.isAbsolute(absValue)) throw new Error('An absolute path is required');
     const { sehDir } = await locatePlace(directory);
     const root = sehDir === null ? (await locateSeh(directory)).root : null;
@@ -236,15 +236,43 @@ export function registerSehTasksIpc(ipc: IpcHandleTarget, deps: SehTasksIpcDeps)
     if (isItemName(name)) {
       for (const base of sehDir === null ? [root as string] : sehBacklogBases(sehDir, owners)) {
         const folder = await realpath(backlogFolder(base)).catch(() => null);
-        if (folder === path.dirname(file)) return readPreview(folder, name);
+        if (folder === path.dirname(file)) return { base: folder, relative: name };
       }
     }
     const roots = (await Promise.all(owners.map(async (o) => [o.taskDir, ...('git' in o && !o.git ? [] : (await readSehRepo(o.dir)).worktrees.map((w) => w.root))]))).flat();
     for (const base of roots) {
       const relative = relativeUnder(base, file);
-      if (relative !== null && DOC_PATH.test(relative)) return readPreview(base, relative);
+      if (relative !== null && DOC_PATH.test(relative)) return { base, relative };
     }
     throw new Error('Not a task document');
+  }
+
+  ipc.handle(IPC.sehTasksReadDoc, async (_e, scopeValue: unknown, absValue: unknown): Promise<FilePreviewDto> => {
+    const { directory } = directoryOf(scopeValue);
+    if (directory === null) throw new Error('This scope has no directory');
+    const { base, relative } = await locateDoc(directory, absValue);
+    return readPreview(base, relative);
+  });
+
+  // The file whose title may be changed (128): a spec or a backlog item the view lists now, never a prompt or a log.
+  async function titleFile(scopeValue: unknown, absValue: unknown): Promise<string | null> {
+    const { key, directory } = directoryOf(scopeValue);
+    if (directory === null || typeof absValue !== 'string') return null;
+    const snapshot = await withItems(await snapshotOf(key, directory), directory);
+    if (snapshot.state !== 'ok') return null;
+    const listed = snapshot.tasks.some((t) => t.docs.spec.absolutePath === absValue) || (snapshot.items ?? []).some((i) => i.absolutePath === absValue);
+    if (!listed) return null;
+    const { base, relative } = await locateDoc(directory, absValue);
+    return path.join(base, relative);
+  }
+  ipc.handle(IPC.sehTasksReadTitle, async (_e, scopeValue: unknown, absValue: unknown): Promise<SehTitleReadResult> => {
+    const file = await titleFile(scopeValue, absValue);
+    return file === null ? { ok: false, refusal: 'not-listed' } : readTitle(file);
+  });
+  ipc.handle(IPC.sehTasksWriteTitle, async (_e, scopeValue: unknown, absValue: unknown, from: unknown, to: unknown): Promise<SehTitleWriteResult> => {
+    if (typeof from !== 'string' || typeof to !== 'string') throw new Error('Expected strings');
+    const file = await titleFile(scopeValue, absValue);
+    return file === null ? { status: 'refused', refusal: 'not-listed' } : writeTitle(file, from, to);
   });
   ipc.handle(IPC.sehTasksWatch, async (_e, scopeValue: unknown): Promise<void> => {
     const { key, directory } = directoryOf(scopeValue);

@@ -1,7 +1,7 @@
 ---
 id: 128-change-the-title-of-a-task-or-backlog-item-in-the-tasks-tab
 title: Change the title of a task or backlog item in the Tasks tab
-status: todo
+status: done
 type: feature
 depends: []
 relates: [099-feature-tasks-tab-for-seh-projects, 101-feature-tracker-only-task-content-in-the-tasks-tab, 111-feature-tasks-tab-for-the-projects-of-a-seh-directory, 115-feature-show-parked-backlog-items-in-the-tasks-tab, 117-show-task-numbers-titles-and-file-paths-in-the-tasks-tree]

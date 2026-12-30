@@ -43,13 +43,17 @@ export function useSehTasks(scope: ShellScopeDto | null): SehTasksState {
     let cancelled = false;
     // Only the newest read is applied.
     let latest = 0;
-    const load = async (): Promise<void> => {
+    let newest: Promise<void> = Promise.resolve();
+    // A read overtaken by another ends with it, so `refresh` never resolves before the list is current.
+    const load = (): Promise<void> => (newest = read());
+    const read = async (): Promise<void> => {
       latest += 1;
       const mine = latest;
       const settled = answered.current;
       try {
         const snapshot = await api.list(target);
-        if (cancelled || mine !== latest) return;
+        if (cancelled) return;
+        if (mine !== latest) return newest;
         setRead({ key, snapshot, error: null });
         const seh = snapshot.state === 'ok' ? snapshot.seh : undefined;
         // Arrived, or the chosen project is not there to wait for any more.

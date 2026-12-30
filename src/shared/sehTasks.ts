@@ -304,6 +304,9 @@ export interface SehTasksApi {
   list(scope: ShellScopeDto): Promise<SehSnapshotDto>;
   context(scope: ShellScopeDto): Promise<SehTaskContextDto>;
   readDoc(scope: ShellScopeDto, absolutePath: string): Promise<FilePreviewDto>;
+  // The title of a listed spec or backlog item (128), and writing it; `from` is what was read.
+  readTitle(scope: ShellScopeDto, absolutePath: string): Promise<SehTitleReadResult>;
+  writeTitle(scope: ShellScopeDto, absolutePath: string, from: string, to: string): Promise<SehTitleWriteResult>;
   watch(scope: ShellScopeDto): Promise<void>;
   unwatch(scope: ShellScopeDto): Promise<void>;
   // The seh project shown by a view in a seh directory (111).
@@ -339,3 +342,15 @@ export interface SehTrackerFailure {
   line: string | null;
   program: string | null;
 }
+
+// Changing a title from the preview (128).
+export type SehTitleRefusal = 'empty' | 'front-matter-open' | 'multi-line' | 'not-text' | 'too-large' | 'link' | 'not-listed';
+
+// `title` is the file's own `title`, '' without one: never a fallback.
+export type SehTitleReadResult = { ok: true; title: string } | { ok: false; refusal: SehTitleRefusal };
+
+export type SehTitleWriteResult =
+  | { status: 'written' | 'unchanged' }
+  // The file's title is no longer the one the edit started from.
+  | { status: 'stale'; title: string }
+  | { status: 'refused'; refusal: SehTitleRefusal };

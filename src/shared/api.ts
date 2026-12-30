@@ -128,6 +128,9 @@ export const IPC = {
   sehTasksList: 'seh-tasks:list',
   sehTasksContext: 'seh-tasks:context',
   sehTasksReadDoc: 'seh-tasks:readDoc',
+  // The one write of the Tasks pane (128): the title of a listed spec or backlog item.
+  sehTasksReadTitle: 'seh-tasks:readTitle',
+  sehTasksWriteTitle: 'seh-tasks:writeTitle',
   sehTasksWatch: 'seh-tasks:watch',
   sehTasksChooseProject: 'seh-tasks:chooseProject',
   sehTasksWatchCounts: 'seh-tasks:watchCounts',

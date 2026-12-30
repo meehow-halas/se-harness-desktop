@@ -24,6 +24,7 @@ import { Menu, useMenu } from '../ui/Menu';
 import { TabPanelBox, Tabs } from '../ui/Tabs';
 import { ItemActions, type ItemRun } from './ItemActions';
 import { TaskActions, type TaskRun } from './TaskActions';
+import { ChangeTitleButton, ChangeTitleDialog } from './ChangeTitle';
 import { BACKLOG_GROUP, itemChips, itemRowId, matches, matchesItem, OPEN_ROW_ID, openKeyOf, rowChips, rowId, shownView, taskFile, taskGroup, taskName, taskNumber, taskRows, type TaskRow } from './tasksModel';
 import { canUpdate, failureLines, failureText, rereadingLine, trackerPromptLine, type TrackerPart } from './trackerModel';
 import { FailureBanner, TrackerItemView, TrackerPartView } from './TrackerParts';
@@ -167,7 +168,57 @@ export function useFallbackToast(snapshot: SehSnapshotDto | null, switching: boo
   }, [snapshot, switching, toasts]);
 }
 
+// The title dialog stands beside the panel's states: it stays when the preview it was opened from goes away (128).
 export function TasksPanel(props: PanelProps) {
+  const scopeKey = shellScopeKey(props.scope);
+  const [editing, setEditing] = useState<{ scopeKey: string; file: string } | null>(null);
+  // Counts the writes; the body says each one and keeps the selected row in view.
+  const [saved, setSaved] = useState(0);
+  // The file of a closed dialog, until focus has a place again.
+  const [closed, setClosed] = useState<string | null>(null);
+  // Another view was taken up: the dialog does not come back with the old one.
+  if (editing !== null && editing.scopeKey !== scopeKey) setEditing(null);
+  useEffect(() => {
+    if (closed === null) return;
+    // After the dialog has given focus back to its opener, which may be gone.
+    const frame = requestAnimationFrame(() => {
+      setClosed(null);
+      for (const selector of [`.tasks-panel [data-retitle="${CSS.escape(closed)}"]`, '.tasks-panel [role="treeitem"][aria-selected="true"]', '.tasks-panel .list-toolbar input', '.tasks-panel__state button']) {
+        const el = document.querySelector<HTMLElement>(selector);
+        if (el === null) continue;
+        el.focus();
+        return;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [closed]);
+  return (
+    <>
+      <TasksContent {...props} saved={saved} onRetitle={(file) => setEditing({ scopeKey, file })} />
+      {editing === null ? null : (
+        <ChangeTitleDialog
+          scope={{ kind: props.scope.kind, id: props.scope.id }}
+          file={editing.file}
+          onSaved={async () => {
+            await props.tasks.refresh();
+            setSaved((n) => n + 1);
+          }}
+          onClose={() => {
+            setClosed(editing.file);
+            setEditing(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+interface RetitleProps {
+  saved: number;
+  onRetitle(file: string): void;
+}
+
+function TasksContent(props: PanelProps & RetitleProps) {
   const { snapshot, error, refresh, switching } = props.tasks;
   const inSeh = snapshot?.state === 'ok' && snapshot.seh !== undefined;
   const { kind, id } = props.scope;
@@ -394,7 +445,9 @@ function TasksBody({
   onRevealed,
   sort,
   onSort,
-}: PanelProps & { snapshot: Snapshot; sort: SortChoice; onSort(next: SortChoice): void }) {
+  saved,
+  onRetitle,
+}: PanelProps & RetitleProps & { snapshot: Snapshot; sort: SortChoice; onSort(next: SortChoice): void }) {
   const key = shellScopeKey({ kind: scope.kind, id: scope.id });
   const session = mode === 'session';
   const seh = snapshot.seh;
@@ -978,14 +1031,32 @@ function TasksBody({
     if (left !== null && left !== shownPath && left === jumpedPath) setJump(null);
   }, [shownPath, jumpedPath, setJump]);
 
+  // A title was written (128): the document is read again without waiting for the watcher.
+  const rereads = useRef(new Set<() => void>());
+  const said = useRef(saved);
+  useEffect(() => {
+    if (said.current === saved) return;
+    said.current = saved;
+    // Said every time: the text has to differ to be announced.
+    setAnnouncement((last) => (last === STRINGS.tasks.retitle.done ? `${last}\u00a0` : STRINGS.tasks.retitle.done));
+    listRef.current?.querySelector<HTMLElement>('[role="treeitem"][aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    for (const reread of rereads.current) reread();
+  }, [saved]);
+
   const source: PreviewSource = {
     key: `tasks:${key}`,
     // The previewer asks by the entry's relative path; the document is read by its absolute one.
     read: (path) => window.seh.tasks.readDoc(scope, path === entry?.path ? entry.absolutePath : path),
-    onChanged: (listener) =>
-      window.seh.tasks.onChanged((event) => {
+    onChanged: (listener) => {
+      rereads.current.add(listener);
+      const stop = window.seh.tasks.onChanged((event) => {
         if (event.scopeKey === key) listener();
-      }),
+      });
+      return () => {
+        rereads.current.delete(listener);
+        stop();
+      };
+    },
   };
 
   const unreadyOf = (of: SehTaskDto): boolean => isUnready(of, snapshot.configError !== null, unreadTracker);
@@ -1365,8 +1436,11 @@ function TasksBody({
         ) : (
           <>
             <div className="tasks-doc__head">
-              <span className="tasks-doc__title" title={parkedItem.title}>
-                <strong>{parkedItem.title}</strong>
+              <span className="tasks-doc__name">
+                <span className="tasks-doc__title" title={parkedItem.title}>
+                  <strong>{parkedItem.title}</strong>
+                </span>
+                <ChangeTitleButton file={parkedItem.absolutePath} reason={null} onPress={() => onRetitle(parkedItem.absolutePath)} />
               </span>
               <span className="tasks-doc__item-line">
                 <span className="tasks-doc__item-path" title={parkedItem.path}>
@@ -1398,8 +1472,23 @@ function TasksBody({
       ) : (
         <>
           <div className="tasks-doc__head">
-            <span className="tasks-doc__title" title={task.title === null ? task.key : `${task.key} ${task.title}`}>
-              <strong>{task.key}</strong> {task.title}
+            <span className="tasks-doc__name">
+              <span className="tasks-doc__title" title={task.title === null ? task.key : `${task.key} ${task.title}`}>
+                <strong>{task.key}</strong> {task.title}
+              </span>
+              <ChangeTitleButton
+                file={task.docs.spec.absolutePath}
+                reason={
+                  task.docs.spec.state === 'tracker'
+                    ? STRINGS.tasks.retitle.keptIn(task.tracker?.name ?? '')
+                    : task.docs.spec.absolutePath === null
+                      ? STRINGS.tasks.retitle.noSpec
+                      : null
+                }
+                onPress={() => {
+                  if (task.docs.spec.absolutePath !== null) onRetitle(task.docs.spec.absolutePath);
+                }}
+              />
             </span>
             {task.worktree === null ? null : (
               <span className="tasks-doc__branch" title={task.worktree.branch}>
