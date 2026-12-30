@@ -23,6 +23,14 @@ npm ci
 npm run install:app
 ```
 
+To try a checkout next to the installed app, with its own data and tmux server:
+
+```bash
+npm run preview
+```
+
+Quitting that app ends its sessions. `npm run preview:clean` ends leftover sessions and deletes the test profile (`~/.sehd-dev`).
+
 ## Quick start
 
 1. Launch the app and add a project (a folder).

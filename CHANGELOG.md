@@ -10,6 +10,7 @@
 
 ### Added
 
+- `npm run preview` starts the app from the checkout next to an installed copy (own data directory and tmux server); quitting it ends its sessions; `npm run preview:clean` also deletes the test profile (2026-12-30).
 - 128-change-the-title-of-a-task-or-backlog-item-in-the-tasks-tab (2026-12-30): Tasks tab: the title of a task or backlog item can be changed from its preview; only the title (and a matching heading) is written to the file.
 - 127-plan-unready-tasks-and-drag-tasks-into-the-session (2026-12-30): Tasks tab: unready tasks are marked "no plan" and offer Plan it; task and backlog rows can be dragged onto the harness or inserted from their row menu.
 - 125-sort-tasks-in-the-tasks-tab (2026-12-29): Tasks tab: sort tasks inside every group by finish date, creation date, last change or name, in either direction; the choice is remembered.

@@ -11,6 +11,8 @@
     "build": "tsc -p tsconfig.main.json && node scripts/build-preload.mjs && vite build",
     "dev:renderer": "vite",
     "start": "npm run build && electron .",
+    "preview": "trap 'tmux -L seh-dev kill-server 2>/dev/null || true' EXIT; trap 'exit 130' INT TERM; SEH_TMUX_SOCKET=seh-dev npm start -- --user-data-dir=\"$HOME/.sehd-dev\"",
+    "preview:clean": "tmux -L seh-dev kill-server 2>/dev/null; rm -rf \"$HOME/.sehd-dev\"",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
     "test": "vitest run",
