@@ -73,7 +73,7 @@ Limit per orchestrator: Settings > Sessions > Agent orchestration, default 10 (s
 
 ## Tasks tab
 
-The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself), or, with no config, when such a directory holds at least one `docs/features/*.feature.md` (see [Projects without seh](#projects-without-seh)) or, with neither, at least one [parked item](#backlog). In a [seh directory](#seh-directory-with-several-projects) it shows the tasks of one of its projects (see [Tasks of a seh directory](#tasks-of-a-seh-directory)). Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. The tab changes no file, status or setting: its actions only put a command into a harness input.
+The side pane of a session, workspace or project has a **Tasks** tab when `harness.config.json` is in its directory or above it, up to the root of the git repository (outside git: in the directory itself), or, with no config, when such a directory holds at least one `docs/features/*.feature.md` (see [Projects without seh](#projects-without-seh)) or, with neither, at least one [parked item](#backlog). In a [seh directory](#seh-directory-with-several-projects) it shows the tasks of one of its projects (see [Tasks of a seh directory](#tasks-of-a-seh-directory)). Open it with **Cmd+Shift+X** (Linux: **Ctrl+Shift+X**) or **Browse tasks** in the command palette. Apart from [changing a title](#change-a-title), the tab changes no file, status or setting: its actions only put a command into a harness input.
 
 - Tasks come from `docs/features`, `docs/prompt` and `docs/feature-log`, grouped by the status strings in `agents.statuses` (with `harness.config.local.json` applied). The group names are shown with a capital first letter; commands, prompts, chips and the palette keep the configured strings. `done` and **Archived** (`docs/archive`) start collapsed. Search matches the key, the title and the tracker key.
 - A task row shows the task's number in an outlined label and then its title. The number is the key of the task's Jira or Azure DevOps item, else the digits (`001` in `001-login`) or the Jira-style key (`GG-2455` in `GG-2455-login`) its own key starts with; a task with both shows only the tracker's. The title is the spec's `title`, else the title read from the tracker; without one the row is named by the task key, and a number that key starts with is not repeated. A task with no such number shows none. In a narrow list the title goes under the number, and chips go to further lines.
@@ -86,6 +86,22 @@ The side pane of a session, workspace or project has a **Tasks** tab when `harne
 - Text and status kept only there are read through the project's `.seh/scripts/jira` or `ado` `get`, once you press **Allow reading**; the banner shows the command. Nothing is written to the tracker, and **Stop reading from** in the **Tracker reading** menu takes the consent back. A changed script or tracker address asks again.
 
 In the list, Up/Down/Home/End move, Right/Left open and close groups, Enter on a task inserts its prompt (on an unready task it only selects), Shift+F10 opens the row menu (open session only): **Insert prompt** (I) and **Insert path into session** (P) on a task, **Insert path into session** alone on an unready task and a backlog item.
+
+### Change a title
+
+The preview head of a task or backlog item has **Change title** (pencil icon) right after the title; the list has no edit action. It works for every status, also archived, with and without seh, and in a seh directory.
+
+The dialog names the file it changes: the task's spec (the worktree's copy when the task is read from there) or the backlog item's file. **Enter** saves, **Esc** and **Cancel** write nothing.
+
+- Only `title` in the front matter changes, and the first level-1 heading of the text when it repeats the old title. A missing `title` line or front matter is added. Everything else in the file stays as it was.
+- A title is one line. Pasted line breaks become spaces.
+- File names, the task key, `id`, branch, worktree, `depends` and `relates`, session names, the log and the tracker item stay. The app makes no commit.
+- When the title changed on disk after the dialog opened, nothing is written; the dialog names the current title and **Save** again replaces it.
+
+Not available:
+
+- A spec kept in Jira or Azure DevOps (also a task opened by key) and a task without a spec file: the button says why and does nothing.
+- Front matter that is not closed, a title over several lines, a file that is not UTF-8 text or is over 1 MB, and a symbolic link: the dialog says why.
 
 ### Unready tasks
 

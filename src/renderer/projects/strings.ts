@@ -492,6 +492,33 @@ export const STRINGS = {
     empty: 'No tasks yet. Specs in docs/features appear here.',
     refreshShort: 'Refresh',
     refresh: 'Refresh tasks',
+    // Changing a title (128).
+    retitle: {
+      title: 'Change title',
+      field: 'Title',
+      reading: 'Reading the file…',
+      hint: (file: string): string => `Changes ${file}. File names stay.`,
+      blank: 'Enter a title.',
+      cancel: 'Cancel',
+      save: 'Save',
+      saving: 'Saving…',
+      again: 'Try again',
+      done: 'Title changed',
+      keptIn: (tracker: string): string => `The title is kept in ${tracker}`,
+      noSpec: 'There is no spec file',
+      failed: (reason: string): string => `Could not change the title. ${reason}`,
+      stale: (current: string): string => `The title was changed to "${current}" outside this dialog. Nothing was saved. Save again to replace it.`,
+      removed: 'The title was removed outside this dialog. Nothing was saved. Save again to add it.',
+      refused: {
+        empty: 'Enter a title.',
+        'front-matter-open': 'The front matter is not closed.',
+        'multi-line': 'The title spans more than one line.',
+        'not-text': 'The file is not UTF-8 text.',
+        'too-large': 'The file is too large.',
+        link: 'The file is a symbolic link.',
+        'not-listed': 'The file is no longer listed.',
+      },
+    },
     // The order of the list (125).
     sort: {
       menu: 'Sort tasks',

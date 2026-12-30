@@ -2237,6 +2237,17 @@ button.review-chip { min-width: 0; min-height: 0; height: 1.2em; margin: 0; padd
   gap: var(--space-1) var(--space-2);
   padding: var(--space-1) var(--space-2);
 }
+/* The title and its button stay on one line; the title gives way (128). */
+.tasks-doc__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+.tasks-doc__retitle {
+  flex: none;
+}
 .tasks-doc__title,
 .tasks-doc__branch {
   min-width: 0;
