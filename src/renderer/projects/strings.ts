@@ -603,7 +603,7 @@ export const STRINGS = {
     fromWorktree: (branch: string): string => `from worktree ${branch}`,
     insert: 'Insert prompt',
     noPromptFile: 'No prompt file',
-    actions: { runit: 'Run it', doit: 'Do it', checkit: 'Check it' },
+    actions: { runit: 'Run it', doit: 'Do it', checkit: 'Check it', planit: 'Plan it' },
     moreOptions: (action: string): string => `More ${action} options`,
     withCritical: (action: string): string => `${action} with critical questions`,
     autonomously: (action: string): string => `${action} autonomously`,
@@ -612,6 +612,10 @@ export const STRINGS = {
     needsDone: (keys: readonly string[]): string => `Needs ${fewNames(keys)} to be done`,
     // A change made after the task was built (107).
     changedChip: 'changed',
+    // An unready task and what a row inserts (127).
+    noPlanChip: 'no plan',
+    noFileToInsert: 'No file to insert',
+    referenceInserted: 'Prompt reference inserted into session',
     changedLine: 'Changed after it was built. Build the change before you check the task.',
     changesHeading: 'Changes to build',
     showLog: 'Show log',

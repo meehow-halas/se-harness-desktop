@@ -10,6 +10,7 @@
 
 ### Added
 
+- 127-plan-unready-tasks-and-drag-tasks-into-the-session (2026-12-30): Tasks tab: unready tasks are marked "no plan" and offer Plan it; task and backlog rows can be dragged onto the harness or inserted from their row menu.
 - 125-sort-tasks-in-the-tasks-tab (2026-12-29): Tasks tab: sort tasks inside every group by finish date, creation date, last change or name, in either direction; the choice is remembered.
 - 121-open-related-tasks-from-the-front-matter-in-the-tasks-tab (2026-12-28): Front matter depends and relates entries in the Tasks tab link to the named task, with a back control; a tracker-kept spec shows its local front matter.
 - 120-context-aware-search-in-files-artifacts-tasks-changes-and-sessions (2026-12-28): Search fields above the Files, Artifacts and Changes lists (Files searches the whole directory), and find in the shown document and in open diffs.

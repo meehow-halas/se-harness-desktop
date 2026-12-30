@@ -35,7 +35,7 @@ describe('why an action of a seh directory is disabled', () => {
     expect(reasons({ startedElsewhere: '/seh' })).toEqual(['elsewhere', 'elsewhere']);
     expect(reasons({ startedElsewhere: '/seh', starting: true })).toEqual(['starting', 'starting']);
     expect(reasons({ startedElsewhere: '/seh' }, { unmetDepends: ['api/000-x'] })).toEqual(['depends', 'depends']);
-    const { actions } = taskActions({ ...task, docs: { ...task.docs, prompt: doc('missing') } }, false, { ...place, startedElsewhere: '/seh' });
+    const { actions } = taskActions({ ...task, status: { kind: 'group', group: 1, raw: 'doing' }, docs: { ...task.docs, prompt: doc('missing') } }, false, { ...place, startedElsewhere: '/seh' });
     expect(reasonLines(actions).map((l) => l.line.split(':')[0])).toEqual(['Do it', 'Run it']);
   });
 

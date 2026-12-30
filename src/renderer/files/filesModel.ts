@@ -193,6 +193,9 @@ export function insertText(absolutePaths: readonly string[]): string {
 // The app-specific drag type of a drag from session Files (031 D15): only this type shows the harness drop outline.
 export const FILES_DRAG_TYPE = 'application/x-seh-files';
 
+// A drag of a task whose prompt is kept in its tracker (127): a line of text, not a file.
+export const LINE_DRAG_TYPE = 'application/x-seh-line';
+
 // A payload that is not a JSON array of strings yields no paths (the drop does nothing).
 export function parseDraggedPaths(value: string): string[] {
   let parsed: unknown;
@@ -207,7 +210,7 @@ export function parseDraggedPaths(value: string): string[] {
 // The harness pane accepts a drag from session Files (FILES_DRAG_TYPE) or an OS file drag (the standard 'Files' type, 041).
 // Any other drag (text, links) is not accepted.
 export function acceptsHarnessDrop(types: ArrayLike<string>): boolean {
-  return Array.from(types).some((t) => t === FILES_DRAG_TYPE || t === 'Files' || t === ARTIFACT_DRAG_TYPE);
+  return Array.from(types).some((t) => t === FILES_DRAG_TYPE || t === LINE_DRAG_TYPE || t === 'Files' || t === ARTIFACT_DRAG_TYPE);
 }
 
 // Absolute paths of OS-dropped files (041). A File with no resolvable path (the resolver throws or gives '') is skipped,

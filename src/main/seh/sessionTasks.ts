@@ -14,7 +14,7 @@ import { readSehRepo, readSehSnapshot } from './sehProject';
 
 // Session names from seh tasks and which sessions worked on a task (100), and the same for parked items (116).
 
-const SKILL_WORD: Record<SehSkill, string> = { runit: 'Run', doit: 'Do', checkit: 'Check' };
+const SKILL_WORD: Record<SehSkill, string> = { runit: 'Run', doit: 'Do', checkit: 'Check', planit: 'Plan' };
 const COMMAND = /^\/(\S+)\s+(\S+)/;
 // The line "Insert prompt" gives for a prompt kept in the tracker (101).
 const TRACKER_LINE = /^Read the implementation prompt of (\S+) \(.*\/(?:jira|ado)'? get \1\)$/;
@@ -25,6 +25,7 @@ const PLAIN_LINES: readonly (readonly [RegExp, SehSkill])[] = [
   [/^Implement task (.+)\.$/, 'doit'],
   [/^Review task (.+) against its spec\.$/, 'checkit'],
   [/^Complete task (.+) from implementation to review\.$/, 'runit'],
+  [/^Write the spec of task (.+)\.$/, 'planit'],
 ];
 const PROMPT_FILE = /^docs\/(?:archive\/)?prompt\/([^/]+)\.prompt\.md$/;
 
@@ -100,7 +101,7 @@ async function realFile(file: string): Promise<string | null> {
 
 type ReadSnapshot = (directory: string) => Promise<SehSnapshotDto>;
 
-const isSkillCommand = (name: string): boolean => /(runit|doit|checkit)$/.test(name);
+const isSkillCommand = (name: string): boolean => /(runit|doit|checkit|planit)$/.test(name);
 
 // The task whose prompt file `file` (resolved) is, among those of one project.
 async function taskOfFile(file: string, root: string, repo: string, tasks: readonly SehTaskDto[]): Promise<SehTaskDto | null> {
@@ -167,7 +168,7 @@ export async function sehTaskOfPrompt(seh: SehPrompts, prompt: string, cwd: stri
   return { found: skill === undefined ? null : taskIn(holders[0].project, holders[0].task, skill), ambiguous };
 }
 
-// The known task a submitted prompt is about: a runit, doit or checkit command on its first line, or the prompt path of a
+// The known task a submitted prompt is about: a runit, doit, checkit or planit command on its first line, or the prompt path of a
 // task in the seh directory or in that task's worktree. null for anything else. `directory` is the session's; `cwd` is where
 // the harness worked when it took the prompt, the base of a relative reference (null: not reported).
 export async function taskOfPrompt(directory: string, prompt: string, cwd: string | null, read: ReadSnapshot = readSehSnapshot): Promise<PromptTask | null> {

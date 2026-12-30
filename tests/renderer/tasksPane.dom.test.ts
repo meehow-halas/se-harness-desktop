@@ -487,6 +487,7 @@ describe('the task actions (100)', () => {
     await inSession('002-login');
     const open = ['Run it', 'More Run it options', 'Do it', 'More Do it options', 'Insert prompt'];
     const check = ['Check it', 'More Check it options', 'Insert prompt'];
+    const plan = ['Plan it', 'More Plan it options'];
     const seen: Record<string, [string[], string[]]> = {};
     for (const key of ['002-login', '010-search', '020-coded', '021-review', '022-odd', '023-bare', '024-lone']) {
       await choose(key);
@@ -499,7 +500,7 @@ describe('the task actions (100)', () => {
       '021-review': [check, ['Insert prompt: No prompt file']],
       '022-odd': [['Insert prompt'], ['No actions: unknown status "Parked"', 'No prompt file']],
       '023-bare': [['Insert prompt'], ['No actions: no status', 'No prompt file']],
-      '024-lone': [['Insert prompt'], ['No actions: no spec file']],
+      '024-lone': [plan, []],
     });
     await click(row('Zrobione'));
     await choose('001-setup');
@@ -507,9 +508,9 @@ describe('the task actions (100)', () => {
   }, 30_000);
 
   it('disables by dependency, design and prompt, one reason per action, and a disabled button only explains itself', async () => {
-    write(repo, 'docs/features/030-ui.feature.md', spec('Needs design', 'Nowe', 'ui: true\n'));
-    write(repo, 'docs/features/031-designed.feature.md', spec('Designed', 'Nowe', 'ui: true\n') + UX);
-    write(repo, 'docs/features/032-blocked.feature.md', spec('Blocked', 'Nowe', 'ui: true\ndepends: [010-search, 001-setup, 002-login]\n'));
+    write(repo, 'docs/features/030-ui.feature.md', spec('Needs design', 'W toku', 'ui: true\n'));
+    write(repo, 'docs/features/031-designed.feature.md', spec('Designed', 'W toku', 'ui: true\n') + UX);
+    write(repo, 'docs/features/032-blocked.feature.md', spec('Blocked', 'W toku', 'ui: true\ndepends: [010-search, 001-setup, 002-login]\n'));
     write(repo, 'harness.config.json', config({ designer: { enabled: true } }));
     await inSession('030-ui');
     expect(lines()).toEqual(['Do it: Needs design first', 'Insert prompt: No prompt file']);
@@ -1136,5 +1137,128 @@ describe('the find chord (120)', () => {
     await find(window);
     await settle();
     expect(container.querySelector('#history-query, .find-bar')).toBeNull();
+  });
+});
+
+describe('unready tasks and dragging onto the harness (127)', () => {
+  const items = (): HTMLElement[] => [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  const labels = (): string[] => [...container.querySelectorAll('.tasks-actions__row button')].map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '');
+  const announced = (): string => [...document.body.querySelectorAll('[aria-live]')].map((n) => n.textContent).join(' ');
+  const chips = (key: string): string[] => [...(row(key)?.querySelectorAll('.chip:not(.chip--outline)') ?? [])].map((c) => c.textContent ?? '');
+
+  async function tasksOpen(key: string): Promise<void> {
+    await openSession();
+    await chord();
+    await until(() => expect(row(key)).toBeDefined());
+  }
+
+  // The tab remembers its groups between tests.
+  async function openBacklog(): Promise<void> {
+    await until(() => expect(row('Backlog')).toBeDefined());
+    if (row('Backlog')?.getAttribute('aria-expanded') === 'false') await click(row('Backlog'));
+    await until(() => expect(row('Idea')).toBeDefined());
+  }
+
+  // What a drag of the row carries; null when the row cannot be dragged.
+  async function drag(el: HTMLElement | undefined): Promise<Record<string, string> | null> {
+    if (el === undefined) throw new Error('no row');
+    if (el.getAttribute('draggable') !== 'true') return null;
+    const data: Record<string, string> = {};
+    const event = new Event('dragstart', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { setData: (type: string, value: string) => void (data[type] = value), setDragImage: () => undefined, effectAllowed: 'none' } });
+    await act(async () => void el.dispatchEvent(event));
+    return data;
+  }
+
+  async function drop(data: Record<string, string>): Promise<void> {
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types: Object.keys(data), getData: (type: string) => data[type] ?? '', files: [] } });
+    await act(async () => void container.querySelector('.open-view__session')?.dispatchEvent(event));
+    await settle();
+  }
+
+  it('offers only "Plan it" with the mark, inserts its command, and turns into a ready task when the prompt appears', async () => {
+    write(repo, 'harness.config.json', JSON.stringify({ seh: { generatedPrefix: 'x-' }, ...JSON.parse(config()) }));
+    write(repo, 'docs/features/040-new.feature.md', spec('New one', 'Nowe'));
+    await tasksOpen('040-new');
+    expect(chips('040-new')).toEqual(['no plan']);
+    expect(chips('002-login')).toEqual([]);
+    await click(row('040-new'));
+    await until(() => expect(labels()).toEqual(['Plan it', 'More Plan it options']));
+    await press(row('040-new') as Element, { key: 'Enter' });
+    expect(pasted).toEqual([]);
+    expect(document.body.querySelectorAll('.toast')).toHaveLength(0);
+    await press(row('040-new') as Element, { key: 'F10', shiftKey: true });
+    expect(items().map((i) => i.getAttribute('aria-keyshortcuts'))).toEqual(['P']);
+    await press(document.activeElement as Element, { key: 'Escape' });
+    await click(button('Plan it'));
+    await until(() => expect(inserted).toEqual([['s1', '/x-planit 040-new', false]]));
+    await click(row('040-new'));
+    act(() => container.querySelector<HTMLElement>('.tasks-actions .split-button__main')?.focus());
+    write(repo, 'docs/prompt/040-new.prompt.md', 'Build it.\n');
+    await until(() => expect(labels()).toContain('Run it'));
+    await until(() => expect(document.activeElement?.textContent).toBe('Run it'));
+    expect(chips('040-new')).toEqual([]);
+    // And back: a focused "Insert prompt" that goes away hands the focus to "Plan it".
+    act(() => button('Insert prompt')?.focus());
+    fs.rmSync(path.join(repo, 'docs/prompt/040-new.prompt.md'));
+    await until(() => expect(document.activeElement?.textContent).toBe('Plan it'));
+    expect(container.querySelectorAll('.tasks-actions__reason, .tasks-actions__none')).toHaveLength(0);
+  }, 30_000);
+
+  it('drops the spec, the prompt or the item file by what the task is, without sending it', async () => {
+    write(repo, 'docs/features/040-new.feature.md', spec('New one', 'Nowe'));
+    write(repo, 'docs/features/041-built.feature.md', spec('Built', 'Gotowe kodowo'));
+    write(repo, 'docs/prompt/041-built.prompt.md', 'Built.\n');
+    write(repo, 'docs/backlog/idea.md', '---\ntitle: Idea\n---\n');
+    await tasksOpen('041-built');
+    await openBacklog();
+    for (const [name, file] of [
+      ['040-new', 'docs/features/040-new.feature.md'],
+      ['002-login', 'docs/prompt/002-login.prompt.md'],
+      ['041-built', 'docs/features/041-built.feature.md'],
+      ['Idea', 'docs/backlog/idea.md'],
+    ]) {
+      pasted = [];
+      const data = await drag(row(name));
+      expect(data).not.toBeNull();
+      await drop(data ?? {});
+      await until(() => expect(pasted).toEqual([`@${file} `]));
+    }
+    expect(inserted).toEqual([]);
+    expect(row('041-built')?.getAttribute('aria-selected')).toBe('false');
+  }, 30_000);
+
+  it('inserts the same from the row menu, and the line of a prompt kept in the tracker', async () => {
+    write(repo, 'harness.config.json', config({ tracker: { kind: 'jira', url: 'https://acme.atlassian.net/', write: { prompt: true } } }));
+    write(repo, 'docs/features/042-kept.feature.md', '---\ntitle: Kept\nstatus: W toku\ntracker: ABC-9\n---\n');
+    write(repo, 'docs/backlog/idea.md', '---\ntitle: Idea\n---\n');
+    await tasksOpen('042-kept');
+    await openBacklog();
+    const fromMenu = async (name: string): Promise<void> => {
+      // The list's keys act on the row with the focus.
+      act(() => row(name)?.focus());
+      await press(row(name) as Element, { key: 'F10', shiftKey: true });
+      await click(items().find((i) => i.textContent?.includes('Insert path into session')));
+    };
+    await fromMenu('Idea');
+    await until(() => expect(pasted).toEqual(['@docs/backlog/idea.md ']));
+    await until(() => expect(announced()).toContain('Path inserted into session'));
+    pasted = [];
+    await fromMenu('042-kept');
+    await until(() => expect(pasted).toHaveLength(1));
+    expect(pasted[0]).toMatch(/^Read the implementation prompt of 042-kept \(.*jira get 042-kept\)$/);
+    await until(() => expect(announced()).toContain('Prompt reference inserted into session'));
+    const line = pasted[0];
+    pasted = [];
+    await drop((await drag(row('042-kept'))) ?? {});
+    await until(() => expect(pasted).toEqual([line]));
+  }, 30_000);
+
+  it('has nothing to drag on the canvas', async () => {
+    await openApp();
+    await chord();
+    await until(() => expect(row('002-login')).toBeDefined());
+    expect(row('002-login')?.getAttribute('draggable')).toBe('false');
   });
 });

@@ -1,7 +1,7 @@
 ---
 id: 127-plan-unready-tasks-and-drag-tasks-into-the-session
 title: Plan unready tasks and drag tasks into the session
-status: todo
+status: done
 type: feature
 depends: []
 relates: [100-feature-run-seh-skills-from-the-tasks-tab, 101-feature-tracker-only-task-content-in-the-tasks-tab, 105-feature-insert-file-paths-into-the-harness-as-at-references, 107-feature-offer-run-it-and-do-it-for-a-task-with-an-open-change, 109-feature-task-actions-without-seh-skills, 112-feature-run-tasks-from-a-seh-directory-with-several-projects, 115-feature-show-parked-backlog-items-in-the-tasks-tab, 116-feature-plan-a-parked-backlog-item-from-the-tasks-tab]

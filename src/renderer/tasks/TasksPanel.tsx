@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { FileEntryDto, ShellScopeDto } from '../../shared/api';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
 import { shellScopeKey } from '../../shared/shellScope';
@@ -6,6 +6,8 @@ import { isTaskKey } from '../../shared/frontMatter';
 import type { SehDocKind, SehItemDto, SehPlain, SehSnapshotDto, SehTaskDto, SehTaskSessionDto, SehTrackerFailure } from '../../shared/sehTasks';
 import { FilePreviewer, type PreviewSource } from '../files/FilePreviewer';
 import { FilesSplit } from '../files/FilesSplit';
+import { setDragLabel } from '../files/dragImage';
+import { FILES_DRAG_TYPE, LINE_DRAG_TYPE } from '../files/filesModel';
 import type { SourceState } from '../files/filesStale';
 import type { FrontMatterLinks } from '../files/frontMatterLinks';
 import { useFileNotes } from '../notes/useFileNotes';
@@ -29,7 +31,8 @@ import type { TrackerActions } from './TrackerButton';
 import { PlainNotice, useKeptInPanel } from './PlainNotice';
 import { relatedTask } from './relatedTasks';
 import { namesMore, StubFrontMatter } from './StubFrontMatter';
-import { noPrompt } from './taskRules';
+import { isUnready, noPrompt } from './taskRules';
+import { fileInsert, taskInsert, type RowInsert } from './taskInsert';
 import { useSortChoice } from './sortChoice';
 import { SORT_KEYS, startDirection, type SortChoice } from './taskSort';
 import { carrySharedItem, keepOwnSelection, selectionPatch, setTaskTrail, setTasksViewState, tasksViewState, taskTrail, type TaskStep, type TasksViewState } from './viewState';
@@ -82,6 +85,8 @@ interface PanelProps {
   onOpenSession(session: SehTaskSessionDto): void;
   // Inserts absolute paths into the harness input; present only in session mode.
   onInsert?(absolutePaths: string[]): void;
+  // The same for the line of a prompt kept in the tracker (127).
+  onInsertReference?(line: string): void;
   notes?: ReviewNotesApi;
   inputStatus?: string;
   onInsertText?(text: string): void;
@@ -380,6 +385,7 @@ function TasksBody({
   onOpenSession,
   snapshot,
   onInsert,
+  onInsertReference,
   notes,
   inputStatus,
   onInsertText,
@@ -982,6 +988,24 @@ function TasksBody({
       }),
   };
 
+  const unreadyOf = (of: SehTaskDto): boolean => isUnready(of, snapshot.configError !== null, unreadTracker);
+  const insertOf = (of: SehTaskDto): RowInsert => taskInsert(snapshot, of, refusedFor);
+
+  // "Insert path into session" (127): what a drag of the row drops.
+  function insertRow(what: RowInsert): void {
+    if (what.kind === 'file') onInsert?.([what.path]);
+    else if (what.kind === 'line') onInsertReference?.(what.text);
+  }
+
+  // Changes neither the selection nor the list (127).
+  function dragRow(e: DragEvent<HTMLDivElement>, what: RowInsert): void {
+    if (!session || what.kind === 'none') return;
+    if (what.kind === 'file') e.dataTransfer.setData(FILES_DRAG_TYPE, JSON.stringify([what.path]));
+    else e.dataTransfer.setData(LINE_DRAG_TYPE, what.text);
+    e.dataTransfer.effectAllowed = 'copy';
+    setDragLabel(e.dataTransfer, what.name);
+  }
+
   function insert(of: SehTaskDto): void {
     if (!session || noPrompt(of, unreadTracker, refusedFor) !== null) return;
     if (of.docs.prompt.state === 'file' && of.docs.prompt.absolutePath !== null) {
@@ -1063,8 +1087,8 @@ function TasksBody({
     else patch({ opened: { ...view.opened, [group]: open } });
   }
 
-  function openMenuFor(of: SehTaskDto, open: () => void): void {
-    setMenuKey(of.key);
+  function openMenuFor(rowKey: string, open: () => void): void {
+    setMenuKey(rowKey);
     open();
   }
 
@@ -1126,8 +1150,12 @@ function TasksBody({
     } else if (e.key === 'ArrowLeft' && row.group !== null) {
       e.preventDefault();
       focusRow(`group:${row.group}`);
+    } else if (session && ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) {
+      e.preventDefault();
+      const el = listRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(row.id)}"]`);
+      if (el) openMenuFor(row.id, () => menu.openAtElement(el));
     } else if (row.type === 'item') {
-      // No menu, no insert (115, D4).
+      // Enter selects and never inserts (115).
       if (e.key === 'Enter') {
         e.preventDefault();
         selectItem(row.item);
@@ -1135,14 +1163,12 @@ function TasksBody({
     } else if (e.key === 'Enter') {
       e.preventDefault();
       select(row.task);
+      // An unready task has no "Insert prompt" (127).
+      if (unreadyOf(row.task)) return;
       // The disabled button says why; the key says it too.
       const reason = session ? noPrompt(row.task, unreadTracker, refusedFor) : null;
       if (reason !== null) toasts.show({ text: reason.text, retry: null });
       else insert(row.task);
-    } else if (session && ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) {
-      e.preventDefault();
-      const el = listRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(row.id)}"]`);
-      if (el) openMenuFor(row.task, () => menu.openAtElement(el));
     }
   }
 
@@ -1192,7 +1218,12 @@ function TasksBody({
   });
 
   const failures = failureLines(snapshot);
-  const menuTask = snapshot.tasks.find((t) => t.key === menuKey) ?? null;
+  const menuTask = snapshot.tasks.find((t) => rowId(t.key) === menuKey) ?? null;
+  const menuItem = items.find((i) => itemRowId(i) === menuKey) ?? null;
+  const menuInsert: RowInsert =
+    menuTask !== null ? insertOf(menuTask) : menuItem !== null ? fileInsert(menuItem.absolutePath) : { kind: 'none', reason: STRINGS.tasks.noFileToInsert };
+  // A backlog item and an unready task have no prompt to insert.
+  const menuPrompt = menuItem === null && (menuTask === null || !unreadyOf(menuTask));
   // With a selector, a project with nothing to list says so by itself, not through a saved search (111).
   const nothingToSearch = selector && (tasks.switching || (snapshot.tasks.length === 0 && items.length === 0));
   const noMatch = !nothingToSearch && view.search.trim() !== '' && !snapshot.tasks.some((t) => matches(t, view.search)) && !items.some((i) => matchesItem(i, view.search));
@@ -1709,7 +1740,15 @@ function TasksBody({
                   setFocusId(row.id);
                   selectItem(row.item);
                 }}
-                onContextMenu={(e) => e.preventDefault()}
+                draggable={session}
+                onDragStart={(e) => dragRow(e, fileInsert(row.item.absolutePath))}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  if (!session) return;
+                  const el = e.currentTarget;
+                  const { clientX, clientY } = e;
+                  openMenuFor(row.id, () => menu.openAtPoint(clientX, clientY, el));
+                }}
               >
                 <RowName name={row.item.title} />
                 {itemChips(row.item, context.context?.itemSessions?.filter((s) => s.item === row.item.realPath).length).map((chip, i) => (
@@ -1718,7 +1757,8 @@ function TasksBody({
               </div>
             );
           }
-          const chips = rowChips(row.task, context.context?.sessions.filter((s) => s.taskKey === row.task.key || s.taskKey === row.task.tracker?.key).length);
+          const chips = rowChips(row.task, context.context?.sessions.filter((s) => s.taskKey === row.task.key || s.taskKey === row.task.tracker?.key).length, unreadyOf(row.task));
+          const dragged = insertOf(row.task);
           const selected = row.task.key === view.selected;
           return (
             <div
@@ -1735,12 +1775,14 @@ function TasksBody({
                 setFocusId(row.id);
                 select(row.task);
               }}
+              draggable={session && dragged.kind !== 'none'}
+              onDragStart={(e) => dragRow(e, dragged)}
               onContextMenu={(e) => {
                 if (!session) return;
                 e.preventDefault();
                 const el = e.currentTarget;
                 const { clientX, clientY } = e;
-                openMenuFor(row.task, () => menu.openAtPoint(clientX, clientY, el));
+                openMenuFor(row.id, () => menu.openAtPoint(clientX, clientY, el));
               }}
             >
               <RowName number={taskNumber(row.task)} name={taskName(row.task)} />
@@ -1765,15 +1807,31 @@ function TasksBody({
           menu={menu}
           label={STRINGS.tasks.region(name)}
           items={[
+            ...(menuPrompt
+              ? [
+                  {
+                    key: 'insert',
+                    menuKey: 'I' as const,
+                    label: STRINGS.tasks.insert,
+                    disabled: menuTask === null || noPrompt(menuTask, unreadTracker, refusedFor) !== null,
+                    hint: menuTask === null ? undefined : noPrompt(menuTask, unreadTracker, refusedFor)?.text,
+                    onSelect: () => {
+                      if (menuTask !== null) insert(menuTask);
+                    },
+                  },
+                ]
+              : []),
             {
-              key: 'insert',
-              menuKey: 'I',
-              label: STRINGS.tasks.insert,
-              disabled: menuTask === null || noPrompt(menuTask, unreadTracker, refusedFor) !== null,
-              hint: menuTask === null ? undefined : noPrompt(menuTask, unreadTracker, refusedFor)?.text,
-              onSelect: () => {
-                if (menuTask !== null) insert(menuTask);
-              },
+              key: 'path',
+              // I is "Insert prompt" here; P in every row of this list (127).
+              menuKey: 'P',
+              label: STRINGS.files.insert,
+              detail: menuInsert.kind === 'none' ? undefined : menuInsert.name,
+              // With nothing to insert it stays focusable and says why.
+              disabled: menuInsert.kind === 'none',
+              softDisabled: menuInsert.kind === 'none',
+              hint: menuInsert.kind === 'none' ? menuInsert.reason : undefined,
+              onSelect: () => insertRow(menuInsert),
             },
           ]}
         />

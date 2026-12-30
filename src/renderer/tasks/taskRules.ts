@@ -18,6 +18,22 @@ export interface DisabledReason {
   text: string;
 }
 
+// Whether a task has no plan yet (127). The actions, the mark, the row menu and the drag all ask this one rule.
+export function isUnready(task: SehTaskDto, configUnreadable: boolean, plain = false): boolean {
+  if (configUnreadable || isFinished(task)) return false;
+  if (task.status.kind === 'unreadable' || task.status.kind === 'unknown') return false;
+  // A tracker-kept part is missing only when it was read and is empty; nothing is read without seh.
+  const missing = (part: 'spec' | 'prompt'): boolean => {
+    const { state } = task.docs[part];
+    return state === 'missing' || (state === 'tracker' && task.tracker?.writes[part] === true && trackerPart(task, part) === '');
+  };
+  if (plain) {
+    const tracker = task.tracker;
+    return !(tracker !== null && (tracker.writes.spec || tracker.writes.status || task.byKey)) && task.docs.spec.state === 'missing';
+  }
+  return missing('spec') || (task.status.kind === 'group' && task.status.group === 0 && missing('prompt'));
+}
+
 export interface TaskAction {
   skill: SehSkill;
   label: string;
@@ -85,6 +101,10 @@ function whyNone(task: SehTaskDto, configUnreadable: boolean, plain: boolean): s
 export function taskActions(task: SehTaskDto, configUnreadable: boolean, place: ActionPlace): { actions: TaskAction[]; none: string | null } {
   if (isFinished(task)) return { actions: [], none: null };
   const plain = place.plain === true;
+  if (isUnready(task, configUnreadable, plain)) {
+    // Disabled by the rules of a parked item: unmet `depends` do not stop planning (127).
+    return { actions: [{ skill: 'planit', label: STRINGS.tasks.planIt, reason: placeReason(place) }], none: null };
+  }
   const none = whyNone(task, configUnreadable, plain);
   if (none !== null) return { actions: [], none };
   // A status kept in the tracker is not known here: runit finds the stage itself.
@@ -116,6 +136,11 @@ export interface ItemReason {
 export function itemReason(item: Pick<SehItemDto, 'unreadable'>, configUnreadable: boolean, place: ActionPlace): ItemReason | null {
   if (configUnreadable) return { kind: 'config', text: STRINGS.tasks.itemConfigUnreadable };
   if (item.unreadable === true) return { kind: 'item', text: STRINGS.tasks.itemUnreadable };
+  return placeReason(place);
+}
+
+// Why the place stops planning, whether of a parked item (116) or of an unready task (127).
+function placeReason(place: ActionPlace): (ItemReason & DisabledReason) | null {
   if (place.ended) return { kind: 'ended', text: STRINGS.tasks.sessionEnded };
   if (place.directoryProblem != null) return { kind: 'directory', text: place.directoryProblem };
   if (place.noWorkspace !== null) return { kind: 'workspace', text: place.noWorkspace };

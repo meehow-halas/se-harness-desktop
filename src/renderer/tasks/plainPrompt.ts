@@ -61,6 +61,23 @@ const CHECK =
   'Check each requirement and acceptance criterion in the code and tests. For each one give met or not met, with evidence (file and line, or test result).';
 const REJECTING = 'When anything is not met, write rejected instead of accepted and list every criterion that is not met in the summary, on the same line:';
 
+// "Plan it" of a task without a spec, in a project without seh (127): the content and first status of the plain prompt of
+// a parked item (116).
+export function planPrompt({ key, mode, statuses, spec, prompt, workIn }: Pick<PromptInput, 'key' | 'mode' | 'statuses' | 'spec' | 'prompt' | 'workIn'>): string {
+  const lines = [`Write the spec of task ${key}.`];
+  if (workIn !== null) lines.push(`Work in ${workIn}.`);
+  lines.push(
+    `The spec ${spec} does not exist. Write it there.${prompt === null ? '' : ` Follow ${prompt}.`}`,
+    `Give it id, title, status (${statuses[0]}) and type in the frontmatter, then an abstract, requirements and acceptance criteria.`,
+  );
+  if (mode === 'interactive') lines.push('Show me the spec and get my approval before you write it.');
+  lines.push('Implement nothing. Do not commit or push.');
+  if (mode === 'critical') {
+    lines.push('Ask me only about critical decisions: contradictory requirements, loss of data, a new dependency, or a missing fact that changes behaviour. Decide the rest and record your decisions in the spec.');
+  } else if (mode === 'autonomous') lines.push('Do not ask questions; decide and record your decisions in the spec.');
+  return lines.join('\n');
+}
+
 export function plainPrompt(input: PromptInput): string {
   const { key, skill, spec, prompt, log, changes } = input;
   const [todo, inProgress, implemented, , done] = input.statuses;
