@@ -40,6 +40,7 @@ import {
   Square,
   SquareTerminal,
   Trash2,
+  PanelRightClose,
   Pencil,
   TriangleAlert,
   X,
@@ -90,6 +91,8 @@ export const ICONS = {
   spinner: LoaderCircle,
   fit: Maximize,
   terminal: SquareTerminal,
+  // Hiding the side pane (126).
+  'pane-hide': PanelRightClose,
   off: CircleOff,
   file: FileIcon,
   link: Link2,

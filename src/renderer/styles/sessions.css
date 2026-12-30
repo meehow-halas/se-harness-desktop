@@ -1321,8 +1321,13 @@ button.archive-restore {
   font-weight: var(--weight-strong);
 }
 
-.side-pane__spacer {
-  flex: 1;
+/* The view and hide buttons (126): a tight pair at the right end. In a bar with tabs the list takes the free space; in a
+   bar with a title the auto margin pushes the pair right. No spacer, so one bar gap separates the tabs from the pair. */
+.side-pane__actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  margin-left: auto;
 }
 
 .side-pane__body {

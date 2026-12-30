@@ -68,10 +68,10 @@ export function SidePane({
       toasts.show({ text: STRINGS.paneTabs.saveFailed(reasonOf(err)), retry: null });
     });
   };
-  // The extras after the tabs: not tabs, aligned to the strip (055 D8).
+  // The extras after the tabs: not tabs, aligned to the strip (055 D8). Two icon buttons at the right end (126); a pane
+  // without the view button is a full-body one, whose button goes back.
   const extras = (
-    <>
-      <span className="side-pane__spacer" />
+    <span className="side-pane__actions">
       {split ? (
         <Button
           type="button"
@@ -83,10 +83,10 @@ export function SidePane({
           <Icon name="terminal" />
         </Button>
       ) : null}
-      <Button type="button" className="ghost compact" onPress={onHide}>
-        {hideLabel}
+      <Button type="button" iconOnly compact aria-label={hideLabel} title={hideLabel} onPress={onHide}>
+        <Icon name={split ? 'pane-hide' : 'back'} />
       </Button>
-    </>
+    </span>
   );
   return (
     <section
