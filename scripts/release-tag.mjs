@@ -1,8 +1,7 @@
 // Usage: node scripts/release-tag.mjs [--dry-run] [--yes]
 // Tags the current HEAD of the release branch with v<version>, pushes the tag,
 // and follows the release workflow run. Refuses on any failed preflight check.
-// Settings come from harness.config.json, optional "release" block:
-//   { "release": { "branch": "main", "workflow": "release.yml" } }
+// Settings: optional "release" in harness.config.json or ../projects/<repo>/harness.config.project.json
 // Defaults: branch "main", workflow "release.yml". Version: package.json "version".
 //   --dry-run  run all checks, print the plan, change nothing
 //   --yes      skip the interactive confirmation (for scripted use)
@@ -10,24 +9,34 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { existsSync } from 'node:fs';
+import path from 'node:path';
 
 const args = new Set(process.argv.slice(2));
 const dryRun = args.has('--dry-run');
 const assumeYes = args.has('--yes');
 function loadReleaseSettings() {
   let config = {};
-  if (existsSync('harness.config.json')) {
+  const legacy = 'harness.config.json';
+  const projectFile = path.join(
+    process.cwd(),
+    '..',
+    'projects',
+    path.basename(process.cwd()),
+    'harness.config.project.json',
+  );
+  for (const file of [legacy, projectFile]) {
+    if (!existsSync(file)) continue;
     try {
-      config = JSON.parse(readFileSync('harness.config.json', 'utf8'));
+      config = { ...config, ...JSON.parse(readFileSync(file, 'utf8')) };
     } catch (err) {
-      refuse(`harness.config.json is not valid JSON (${err.message})`);
+      refuse(`${file} is not valid JSON (${err.message})`);
     }
   }
   const release = config.release ?? {};
   const branch = release.branch ?? 'main';
   const workflow = release.workflow ?? 'release.yml';
-  if (typeof branch !== 'string' || branch === '') refuse('harness.config.json release.branch must be a non-empty string');
-  if (typeof workflow !== 'string' || workflow === '') refuse('harness.config.json release.workflow must be a non-empty string');
+  if (typeof branch !== 'string' || branch === '') refuse('release.branch must be a non-empty string in harness.config.project.json');
+  if (typeof workflow !== 'string' || workflow === '') refuse('release.workflow must be a non-empty string in harness.config.project.json');
   return { branch, workflow };
 }
 
