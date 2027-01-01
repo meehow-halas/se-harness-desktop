@@ -122,6 +122,8 @@ import { TreeSessionRow } from './TreeSessionRow';
 import { SkeletonRows } from '../ui/Skeleton';
 import { Icon, type IconName } from '../ui/Icon';
 import { Menu, useMenu } from '../ui/Menu';
+import { isMenuKey } from '../ui/menuKeys';
+import { useMenuFocusBack } from '../ui/useMenuFocusBack';
 import { openInTerminal } from '../files/openInTerminal';
 import { shellScopeKey } from '../../shared/shellScope';
 import { liveCollapsedIds, useClearFocusRequestOnOpen, type FocusRequest } from './viewState';
@@ -306,6 +308,12 @@ export function ProjectsView() {
   const [cursorOffer, setCursorOffer] = useState<{ projectName: string; directory: string; offer: CursorHooksOfferDto } | null>(null);
   // The "..." menu of the open session view (017).
   const openMenu = useMenu();
+  // The project menu of the view without workspaces (129).
+  const emptyCardMenu = useMenu();
+  useMenuFocusBack(emptyCardMenu);
+  const emptyCardRef = useRef<HTMLDivElement>(null);
+  // A full-body pane opened from the project menu (129): hiding it returns focus to the canvas or the card.
+  const menuPaneRef = useRef(false);
   // Workspaces with a quick start in flight; the ref blocks a second click before the next render.
   const [startingIds, setStartingIds] = useState<string[]>([]);
   const startingRef = useRef(new Set<string>());
@@ -1041,6 +1049,28 @@ export function ProjectsView() {
   }
 
   // Moves focus into the shown pane's content: the shell terminal, or the first row of the Files tree.
+  // Focus into a pane opened from the project menu (129): retried for a few frames until its first control exists.
+  function focusMenuPane(kind: PaneKind): void {
+    const selector =
+      kind === 'files'
+        ? '.files-tree [role="treeitem"][tabindex="0"]'
+        : kind === 'artifacts'
+          ? '.artifacts-panel [data-list-search] button'
+          : '.side-pane .xterm-helper-textarea';
+    setFocusRegion('pane');
+    let frames = 0;
+    const tryFocus = (): void => {
+      const el = document.querySelector<HTMLElement>(selector);
+      if (el) {
+        el.focus();
+        return;
+      }
+      frames += 1;
+      if (frames < 120) requestAnimationFrame(tryFocus);
+    };
+    requestAnimationFrame(tryFocus);
+  }
+
   function focusPaneContent(kind: PaneKind, tasksFocus = TASKS_FOCUS): void {
     setFocusRegion('pane');
     requestAnimationFrame(() => {
@@ -1330,7 +1360,14 @@ export function ProjectsView() {
   }
 
   function hideShell() {
+    const fromMenu = menuPaneRef.current;
+    menuPaneRef.current = false;
     setShellView(null);
+    if (fromMenu && openSession === null) {
+      requestAnimationFrame(() => {
+        (document.querySelector<HTMLElement>('.canvas-viewport') ?? document.querySelector<HTMLElement>('.centred-card button'))?.focus();
+      });
+    }
     if (openSession !== null) {
       hideSessionShell();
       return;
@@ -2666,13 +2703,37 @@ export function ProjectsView() {
     onOpenSession: (target: SehTaskSessionDto) => void openTaskSession(target),
   };
 
+  // The no-workspaces card's view (129): the project menu opens here, not in details, archived projects or other panes.
+  const emptyCardShown =
+    selectedProject !== null && projects.length > 0 && workspacesFor === selectedProject.id && workspaces.length === 0 && !fullPaneShown && detailsProject === null && openSession === null && !archivedOpen;
+
+  // The shown project's menu items and label, shared by the canvas and the no-workspaces card (129).
+  const shownProjectMenu =
+    selectedProject === null
+      ? null
+      : {
+          label: `Actions for ${selectedProject.name}`,
+          items: projectMenuItems((action) => onProjectMenu(selectedProject, action), !shellOk({ kind: 'project', id: selectedProject.id }), platform),
+        };
+  // The card menu closes when the card goes away, so it cannot reopen at a stale point (129).
+  useEffect(() => {
+    if (!emptyCardShown && emptyCardMenu.isOpen) emptyCardMenu.close(false);
+  }, [emptyCardShown, emptyCardMenu]);
+
   function onProjectMenu(project: ProjectDto, action: ProjectAction) {
     if (action === 'newWorkspace') setDialog({ kind: 'newWorkspace', project });
     else if (action === 'edit') setDialog({ kind: 'editProject', project });
     else if (action === 'details') openDetails(project.id);
-    else if (action === 'shell') openShell({ kind: 'project', id: project.id }, project.name);
-    else if (action === 'files') openShell({ kind: 'project', id: project.id }, project.name, 'files');
-    else if (action === 'artifacts') openShell({ kind: 'project', id: project.id }, project.name, 'artifacts');
+    else if (action === 'shell' || action === 'files' || action === 'artifacts') {
+      // A pane opened from this menu takes focus, and hiding it gives focus back to the canvas or the card (129).
+      const kind = action === 'shell' ? 'shell' : action;
+      // openShell opens nothing for a project without a directory (except artifacts); then no pane to return focus from.
+      if (kind !== 'artifacts' && !shellOk({ kind: 'project', id: project.id })) return;
+      openShell({ kind: 'project', id: project.id }, project.name, kind);
+      menuPaneRef.current = true;
+      // Non-session scope: openShell only focuses the pane for tasks; the pane's content loads later, so wait for it.
+      focusMenuPane(kind);
+    }
     else if (action === 'archive') void openArchiveProject(project);
     else setDialog({ kind: 'deleteProject', project });
   }
@@ -3123,7 +3184,18 @@ export function ProjectsView() {
       </aside>
       )}
       <div className="pane-splitter" role="separator" aria-orientation="vertical" aria-label="Resize tree" tabIndex={-1} onPointerDown={onResizeTree} />
-      <section className="viewport-pane" aria-label="Viewport">
+      <section
+        className="viewport-pane"
+        aria-label="Viewport"
+        onContextMenu={(e) => {
+          // The card view has no canvas: the whole pane around the card is the target area, the banner is not (129).
+          if (!emptyCardShown) return;
+          const t = e.target as HTMLElement;
+          if (!e.currentTarget.contains(t) || t.closest('.viewport-banner')) return;
+          e.preventDefault();
+          emptyCardMenu.openAtPoint(e.clientX, e.clientY, emptyCardRef.current?.querySelector('button') ?? null);
+        }}
+      >
         {noProjects || !selectedProject ? (
           <div className="empty-state centred-card">
             <p>{STRINGS.noProjects}</p>
@@ -3136,13 +3208,23 @@ export function ProjectsView() {
             <PendingWorkspaces error={workspacesError} onRetry={() => setWorkspacesReload((n) => n + 1)} />
           )
         ) : workspaces.length === 0 && !fullPaneShown ? (
-          <div className="empty-state centred-card">
+          <div
+            className="empty-state centred-card"
+            ref={emptyCardRef}
+            onKeyDown={(e) => {
+              const b = (e.target as HTMLElement).closest('button');
+              if (!isMenuKey(e) || !b) return;
+              e.preventDefault();
+              emptyCardMenu.openAtElement(b);
+            }}
+          >
             <p>{STRINGS.noWorkspaces}</p>
             <Button type="button" className="primary" onPress={() => setDialog({ kind: 'newWorkspace', project: selectedProject })}>
               {STRINGS.newWorkspace}
             </Button>
           </div>
         ) : null}
+        {emptyCardShown && shownProjectMenu ? <Menu menu={emptyCardMenu} label={shownProjectMenu.label} items={shownProjectMenu.items} /> : null}
         <div className="canvas-host" ref={hostRef}>
           {archivedOpen ? (
             <ArchivedProjectsView
@@ -3555,6 +3637,7 @@ export function ProjectsView() {
               startingIds={startingIds}
               collapsed={collapsedIds}
               onCollapsedChange={setCollapsedIds}
+              projectMenu={shownProjectMenu ?? undefined}
               workspaces={workspaces}
               view={currentView}
               onViewChange={setView}

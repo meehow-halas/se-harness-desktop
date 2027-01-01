@@ -17,6 +17,8 @@
 2. Enter **Name** and pick **Harness**.
 3. Click **Save**.
 
+The project's menu also opens by right-click on the canvas outside workspaces, and in the view of a project without workspaces. The ContextMenu key or Shift+F10 opens it too when the canvas or the **New workspace** button has focus.
+
 ## Sessions in the sidebar tree
 
 - Each workspace row has a chevron before its name. Click it (**Expand <workspace>** / **Collapse <workspace>**) to show or hide the workspace's sessions. Clicking the name selects the workspace and centres its frame.
