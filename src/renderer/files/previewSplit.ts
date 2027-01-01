@@ -1,7 +1,7 @@
 // The split between the previewer (left) and the tree (right) inside the Files area (032). The value is one percentage,
 // stored in the app settings key-value store. Clamping reuses the side-pane constants (sessionLayout.ts).
 
-import { clampPct, widthBounds } from '../shells/sessionLayout';
+import { clampPct, snapRightPct, widthBounds } from '../shells/sessionLayout';
 
 export const PREVIEW_SPLIT_KEY = 'files.previewSplit';
 export const DEFAULT_PREVIEW_SPLIT_PCT = 50;
@@ -20,8 +20,9 @@ export function clampSplitForWidth(pct: number, bodyWidthPx: number): number {
   return Math.min(bounds.max, Math.max(bounds.min, pct));
 }
 
-// The percentage for a pointer position inside the body.
+// The percentage for a pointer position inside the body. The snap (133) is decided on the right column's share.
 export function splitFromPointer(bodyLeftPx: number, bodyWidthPx: number, pointerXPx: number): number {
   if (bodyWidthPx <= 0) return DEFAULT_PREVIEW_SPLIT_PCT;
-  return clampSplitForWidth(((pointerXPx - bodyLeftPx) / bodyWidthPx) * 100, bodyWidthPx);
+  const pct = clampSplitForWidth(((pointerXPx - bodyLeftPx) / bodyWidthPx) * 100, bodyWidthPx);
+  return snapRightPct(100 - pct) === 50 ? 50 : pct;
 }

@@ -546,6 +546,15 @@ body.tab-dragging * {
   pointer-events: none;
 }
 
+/* The splitter drag value (133): placed next to the pointer by its own code. */
+.tooltip.drag-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Link-styled button: reads as a link, keeps the button's keyboard behaviour. */
 .link-button {
   min-height: 0;

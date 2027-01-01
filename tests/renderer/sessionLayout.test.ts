@@ -12,6 +12,7 @@ import {
   keyWidthPct,
   layoutKey,
   layoutJson,
+  snapRightPct,
   parseLayout,
   pointerWidthPct,
   SIDE_PANE_MODE_KEY,
@@ -218,5 +219,15 @@ describe('focus region (079)', () => {
     const l = shown('files');
     expect(focusSwitch(l, true, effectiveRegion(l, true, 'pane') === 'pane')).toBe('to-harness');
     expect(focusSwitch(l, true, effectiveRegion(l, true, 'harness') === 'pane')).toBe('to-pane');
+  });
+});
+
+describe('snapRightPct (133)', () => {
+  it('gives exactly 50 when the whole percent is 48 to 52', () => {
+    for (const pct of [47.5, 47.6, 49.3, 50, 52.4]) expect(snapRightPct(pct)).toBe(50);
+  });
+
+  it('leaves the width unrounded outside that range', () => {
+    for (const pct of [25, 47.4, 52.5, 52.6, 63.27]) expect(snapRightPct(pct)).toBe(pct);
   });
 });

@@ -37,6 +37,8 @@ export const MIN_PANE_PX = 320;
 export const MIN_WIDTH_PCT = 25;
 export const MAX_WIDTH_PCT = 75;
 export const KEY_STEP_PCT = 5;
+// A drag snaps to the even split when the right section's whole percent is this close to it (133).
+const SNAP_RANGE_PCT = 2;
 
 export function layoutKey(sessionId: string): string {
   return `session.shellLayout.${sessionId}`;
@@ -106,6 +108,11 @@ export function enteredLayout(layout: SessionLayout): SessionLayout {
 export function shellWidthClamped(pct: number, bodyPx: number): number {
   const bounds = widthBounds(bodyPx);
   return bounds === null ? clampPct(pct) : Math.min(bounds.max, Math.max(bounds.min, pct));
+}
+
+// The right section's width for a pointer drag, after the limits: exactly 50 near the middle, else unchanged (133).
+export function snapRightPct(rightPct: number): number {
+  return Math.abs(Math.round(rightPct) - 50) <= SNAP_RANGE_PCT ? 50 : rightPct;
 }
 
 // The shell's share of the body from a pointer position: the shell is on the right, so its width is right − x.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { KEY_STEP_PCT, MAX_WIDTH_PCT, MIN_WIDTH_PCT } from '../shells/sessionLayout';
+import { DragSplitter } from '../ui/DragSplitter';
 import { STRINGS } from '../projects/strings';
 import { FIND_EVENT, FindBar } from '../find/FindBar';
 import { PREVIEW_SPLIT_KEY, clampSplitForWidth, parsePreviewSplit, splitFromPointer, DEFAULT_PREVIEW_SPLIT_PCT } from './previewSplit';
@@ -71,10 +72,13 @@ export function FilesSplit({ preview, tree, documentKey = null }: { preview: Rea
     e.currentTarget.setPointerCapture(e.pointerId);
   }
 
-  function onPointerMove(e: PointerEvent<HTMLDivElement>) {
-    if (!dragging.current || bodyRef.current === null) return;
+  // Returns the right column's share for the drag tooltip (133).
+  function onDragMove(e: PointerEvent<HTMLDivElement>): number | null {
+    if (!dragging.current || bodyRef.current === null) return null;
     const rect = bodyRef.current.getBoundingClientRect();
-    setStored(splitFromPointer(rect.left, rect.width, e.clientX));
+    const next = splitFromPointer(rect.left, rect.width, e.clientX);
+    setStored(next);
+    return 100 - next;
   }
 
   function onPointerUp(e: PointerEvent<HTMLDivElement>) {
@@ -90,7 +94,7 @@ export function FilesSplit({ preview, tree, documentKey = null }: { preview: Rea
         {preview}
         {find > 0 ? <FindBar hostRef={previewRef} viewport=".files-preview__content" roots={roots} label={STRINGS.find.inDocument} signal={find} onClose={closeFind} /> : null}
       </div>
-      <div
+      <DragSplitter
         role="separator"
         aria-orientation="vertical"
         aria-label={STRINGS.files.previewSplitter}
@@ -101,9 +105,10 @@ export function FilesSplit({ preview, tree, documentKey = null }: { preview: Rea
         className="open-view__splitter"
         onKeyDown={onKeyDown}
         onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
+        onDragMove={onDragMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onLostPointerCapture={onPointerUp}
       />
       <div className="files-split__tree">{tree}</div>
     </div>
