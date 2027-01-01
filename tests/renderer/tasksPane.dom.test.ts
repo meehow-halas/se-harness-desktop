@@ -495,7 +495,7 @@ describe('the task actions (100)', () => {
     }
     expect(seen).toEqual({
       '002-login': [open, []],
-      '010-search': [open, ['Do it, Insert prompt: No prompt file']],
+      '010-search': [['Resume', 'More Resume options', 'Insert prompt'], [LINE, 'Insert prompt: No prompt file']],
       '020-coded': [check, ['Insert prompt: No prompt file']],
       '021-review': [check, ['Insert prompt: No prompt file']],
       '022-odd': [['Insert prompt'], ['No actions: unknown status "Parked"', 'No prompt file']],
@@ -507,18 +507,96 @@ describe('the task actions (100)', () => {
     expect([labels(), lines()]).toEqual([['Insert prompt'], ['No prompt file']]);
   }, 30_000);
 
+  const LINE = 'This task is in progress. Resume it only if nobody is working on it.';
+  const login = (status: string): void => write(repo, 'docs/features/002-login.feature.md', spec('Login screen', status));
+  const described = (of: Element | null | undefined): string[] =>
+    (of?.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '');
+
+  it('offers one secondary Resume for a task in progress, which inserts what Run it does (130)', async () => {
+    write(repo, 'harness.config.json', JSON.stringify({ seh: { generatedPrefix: 'x-' }, ...JSON.parse(config()) }));
+    write(repo, 'docs/feature-log/002-login.log.md', '| date | agent | action | note |\n|---|---|---|---|\n| 2026-12-01 | implementer | implemented | built |\n| 2026-12-02 | architect | spec change | spec change: wider |\n');
+    login('W toku');
+    taskSessions = [{ taskKey: '002-login', id: 's1', name: 'owner-task', workspaceId: 'w1', workspaceName: 'Backend', projectId: 'p1' }];
+    await inSession('002-login');
+    expect(labels()).toEqual(['Resume', 'More Resume options', 'Insert prompt', 'Sessions: 1']);
+    expect(lines()).toEqual([LINE, 'Changed after it was built. Build the change before you check the task.']);
+    expect(off(button('Resume'))).toBe(false);
+    expect(container.textContent).toContain('Changes to build');
+    expect(button('Show log')).toBeDefined();
+    expect(button('Resume')?.closest('.split-button')?.innerHTML).not.toContain('primary');
+    expect(described(button('Resume'))).toEqual(lines());
+    expect(described(more('Resume'))).toEqual(lines());
+    await click(button('Resume'));
+    for (const text of ['Resume with critical questions', 'Resume autonomously']) {
+      await click(more('Resume'));
+      expect(items().map((m) => m.textContent)).toEqual(['Resume with critical questions', 'Resume autonomously']);
+      await click(item(text));
+    }
+    expect(inserted).toEqual([
+      ['s1', '/x-runit 002-login', false],
+      ['s1', '/x-runit 002-login\nMode: critical', false],
+      ['s1', '/x-runit 002-login\nMode: autonomous', false],
+    ]);
+  }, 30_000);
+
+  it('follows a task into progress under the focus and an open menu (130)', async () => {
+    await inSession('002-login');
+    const run = button('Run it');
+    const chevron = more('Run it') as HTMLButtonElement;
+    expect(run?.closest('.split-button')?.innerHTML).toContain('primary');
+    await click(chevron);
+    login('W toku');
+    await until(() => expect(items().map((m) => m.textContent)).toEqual(['Resume with critical questions', 'Resume autonomously']));
+    expect([button('Resume') === run, more('Resume') === chevron]).toEqual([true, true]);
+    await press(document.activeElement as Element, { key: 'Escape' });
+    login('Nowe');
+    await until(() => expect(button('Do it')).toBeDefined());
+    act(() => more('Do it')?.focus());
+    await click(more('Do it'));
+    login('W toku');
+    await until(() => expect(document.activeElement).toBe(button('Resume')));
+    expect(items()).toEqual([]);
+    login('Gotowe kodowo');
+    await until(() => expect(document.activeElement).toBe(button('Check it')));
+    expect(lines()).not.toContain(LINE);
+  }, 30_000);
+
+  it('closes the workspace picker of Do it, and keeps that of Run it (130)', async () => {
+    spaces = [backend, { ...backend, id: 'w2', name: 'Frontend' }];
+    await inProject('002-login');
+    await click(button('Run it'));
+    login('W toku');
+    await until(() => expect(button('Resume')).toBeDefined());
+    expect(items().map((m) => m.textContent)).toEqual(['Backend', 'Frontend']);
+    await press(document.activeElement as Element, { key: 'Escape' });
+    login('Nowe');
+    await until(() => expect(button('Do it')).toBeDefined());
+    act(() => button('Do it')?.focus());
+    await click(button('Do it'));
+    login('W toku');
+    await until(() => expect(document.activeElement).toBe(button('Resume')));
+    expect(items()).toEqual([]);
+    expect(started).toEqual([]);
+  }, 30_000);
+
   it('disables by dependency, design and prompt, one reason per action, and a disabled button only explains itself', async () => {
-    write(repo, 'docs/features/030-ui.feature.md', spec('Needs design', 'W toku', 'ui: true\n'));
-    write(repo, 'docs/features/031-designed.feature.md', spec('Designed', 'W toku', 'ui: true\n') + UX);
-    write(repo, 'docs/features/032-blocked.feature.md', spec('Blocked', 'W toku', 'ui: true\ndepends: [010-search, 001-setup, 002-login]\n'));
+    write(repo, 'docs/features/030-ui.feature.md', spec('Needs design', 'Nowe', 'ui: true\n'));
+    write(repo, 'docs/features/031-designed.feature.md', spec('Designed', 'Nowe', 'ui: true\n') + UX);
+    write(repo, 'docs/features/032-blocked.feature.md', spec('Blocked', 'Nowe', 'ui: true\ndepends: [010-search, 001-setup, 002-login]\n'));
+    for (const key of ['030-ui', '031-designed', '032-blocked']) write(repo, `docs/prompt/${key}.prompt.md`, 'Build it.\n');
+    // A changed built task offers "Do it" also without a prompt file.
+    write(repo, 'docs/features/033-lost.feature.md', spec('Lost prompt', 'Gotowe kodowo'));
+    write(repo, 'docs/feature-log/033-lost.log.md', '| date | agent | action | note |\n|---|---|---|---|\n| 2026-12-02 | architect | spec change | spec change: wider |\n');
     write(repo, 'harness.config.json', config({ designer: { enabled: true } }));
     await inSession('030-ui');
-    expect(lines()).toEqual(['Do it: Needs design first', 'Insert prompt: No prompt file']);
+    expect(lines()).toEqual(['Do it: Needs design first']);
     expect([off(button('Run it')), off(button('Do it')), off(more('Do it'))]).toEqual([false, true, true]);
     await choose('031-designed');
-    expect(lines()).toEqual(['Do it, Insert prompt: No prompt file']);
+    expect(lines()).toEqual([]);
+    await choose('033-lost');
+    expect(lines()).toEqual(['Changed after it was built. Build the change before you check the task.', 'Do it, Insert prompt: No prompt file']);
     await choose('032-blocked');
-    expect(lines()).toEqual(['Run it, Do it: Needs 010-search, 002-login to be done', 'Insert prompt: No prompt file']);
+    expect(lines()).toEqual(['Run it, Do it: Needs 010-search, 002-login to be done']);
     const run = button('Run it');
     expect(run?.disabled).toBe(false);
     expect(document.getElementById(run?.getAttribute('aria-describedby') ?? '')?.textContent).toContain('Needs 010-search');

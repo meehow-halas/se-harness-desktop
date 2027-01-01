@@ -219,6 +219,22 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
   const insert = session === null || unready ? null : { label: STRINGS.tasks.insert, reason: noPrompt(task, plain, refusedFor) };
   const lines = reasonLines(insert === null ? actions : [...actions, insert]);
   useKeptFocus(root, [workspaceMenu, elsewhereMenu], focusFallback);
+  // A task that gets into progress under an open menu (130): what was opened for "Do it" closes, with focus on "Resume".
+  const resume = actions.some((a) => a.resume);
+  const resumed = useRef(resume);
+  const toResume = useRef(false);
+  useEffect(() => {
+    const became = resume && !resumed.current;
+    resumed.current = resume;
+    if (became && (elsewhereMenu.isOpen || (workspaceMenu.isOpen && choice?.skill === 'doit'))) {
+      toResume.current = true;
+      elsewhereMenu.close(false);
+      workspaceMenu.close(false);
+    } else if (toResume.current && !elsewhereMenu.isOpen && !workspaceMenu.isOpen) {
+      toResume.current = false;
+      root.current?.querySelector<HTMLElement>('.tasks-resume .split-button__main')?.focus();
+    }
+  });
   // The actions that only the session's start directory disables (112).
   const elsewhere = actions.filter((a) => a.reason?.kind === 'elsewhere');
   const changed = task.changes.length > 0;
@@ -261,12 +277,12 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
     return found ? { detail: STRINGS.tasks.sharedCheckoutItem(found.first.name, found.first.taskKey) } : {};
   };
   // The ids in the order the lines are shown.
-  const describedBy = (text: string | undefined, skill?: SehSkill): string | undefined => {
+  const describedBy = (text: string | undefined, skill?: SehSkill, resuming = false): string | undefined => {
     const index = lines.findIndex((l) => l.text === text);
     const described = skill !== undefined && logLine !== null && (changed || skill === 'checkit');
     const sharing = skill !== undefined && builds(skill) && sharedText !== null;
     const edits = skill !== undefined && builds(skill) && noRepoLine !== null;
-    return [described ? `${id}-log` : null, edits ? `${id}-norepo` : null, index < 0 ? null : `${id}-${index}`, sharing ? `${id}-shared` : null].filter(Boolean).join(' ') || undefined;
+    return [resuming ? `${id}-resume` : null, described ? `${id}-log` : null, edits ? `${id}-norepo` : null, index < 0 ? null : `${id}-${index}`, sharing ? `${id}-shared` : null].filter(Boolean).join(' ') || undefined;
   };
   // A task opened by key that got local files keeps the sessions linked to its key.
   const sessions = context?.sessions.filter((s) => s.taskKey === task.key || s.taskKey === task.tracker?.key) ?? [];
@@ -308,14 +324,15 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
       <div ref={root} className="tasks-actions">
         <div className="tasks-actions__row">
           {none === null ? null : <span className="tasks-actions__none">{none}</span>}
-          {actions.map(({ skill, label, reason }, index) => (
+          {actions.map(({ skill, label, reason, resume: resumes }, index) => (
             <SplitButton
               key={skill}
               label={label}
               moreLabel={STRINGS.tasks.moreOptions(label)}
-              primary={index === 0}
+              primary={index === 0 && !resumes}
+              className={resumes ? 'tasks-resume' : undefined}
               softDisabled={reason !== null}
-              describedBy={describedBy(reason?.text, skill)}
+              describedBy={describedBy(reason?.text, skill, resumes)}
               items={[
                 { key: 'critical', label: STRINGS.tasks.withCritical(label) },
                 { key: 'autonomous', label: STRINGS.tasks.autonomously(label), danger: true, separatorBefore: true },
@@ -336,6 +353,11 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
           <SessionsLink sessions={sessions} currentId={session?.id} onOpen={onOpenSession} />
           {tracker === undefined ? null : <TrackerButton {...tracker} />}
         </div>
+        {!resume ? null : (
+          <p id={`${id}-resume`} className="tasks-actions__reason">
+            {STRINGS.tasks.resumeLine}
+          </p>
+        )}
         {logLine === null ? null : (
           <p id={`${id}-log`} className="tasks-actions__reason">
             {logLine}
@@ -358,7 +380,7 @@ export function TaskActions({ task, configUnreadable, context: state, session, s
               compact
               className="tasks-elsewhere"
               softDisabled={workspaces.length === 0}
-              aria-describedby={workspaces.length === 0 ? `${id}-nowhere` : undefined}
+              aria-describedby={[resume ? `${id}-resume` : null, workspaces.length === 0 ? `${id}-nowhere` : null].filter(Boolean).join(' ') || undefined}
               aria-haspopup="menu"
               aria-expanded={elsewhereMenu.isOpen}
               onPress={(e) => elsewhereMenu.toggleFrom(e.target as HTMLElement)}

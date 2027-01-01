@@ -291,6 +291,30 @@ describe('task actions of a seh directory (112)', () => {
     expect(runs.map((r) => [r.task.key, r.skill, r.workspaceId, r.projectId])).toEqual([['001-a', 'runit', 'w1', 'p1']]);
   });
 
+  it('offers Resume in a new session, described by its line, and closes that menu when a task gets into progress (130)', async () => {
+    kind = 'session';
+    let workspaces = [{ id: 'w1', name: 'Backend', directory: root, projectId: 'p1' }];
+    deps = { rootFor: () => `${root}/app`, workspaceOf: () => 'w1', workspacesOf: () => workspaces };
+    fs.mkdirSync(`${root}/.seh`);
+    write(root, 'harness.config.json', { agents: { statuses: { todo: 'todo', 'in progress': 'doing', done: 'done' } } });
+    task('app', '001-a', 'App task', 'todo');
+    await select();
+    await until(() => button('Run in new session') !== undefined);
+    press(button('Run in new session') as Element);
+    await until(() => document.querySelector('[role="menuitem"]') !== null);
+    task('app', '001-a', 'App task', 'doing');
+    act(() => notify());
+    await until(() => document.querySelector('[role="menuitem"]') === null && document.activeElement === button('Resume'));
+    const line = 'This task is in progress. Resume it only if nobody is working on it.';
+    expect(described(button('Run in new session'))).toBe(line);
+    press(button('Run in new session') as Element);
+    await until(() => document.querySelector('[role="menuitem"]') !== null);
+    const items = [...document.querySelectorAll('[role="menuitem"]')];
+    expect(items.map((i) => i.textContent)).toEqual(['Resume', 'Resume with critical questions', 'Resume autonomously']);
+    press(items[2]);
+    expect(runs.map((r) => [r.task.key, r.skill, r.mode])).toEqual([['001-a', 'runit', 'autonomous']]);
+  });
+
   it('says which project the session works on, and shows it', async () => {
     kind = 'session';
     deps = { rootFor: () => root, namedBy: () => ({ sehDir: root, project: 'web', key: '002-w' }) };
@@ -667,10 +691,10 @@ describe('a project without git', () => {
 
   it('marks it in the closed select without the count, and says before a task that the directory is edited', async () => {
     task('web', '002-w', 'Web task', 'doing');
-    await openWeb(() => described('Run it').includes(line));
+    await openWeb(() => described('Resume').includes(line));
     expect(trigger()?.textContent).toContain('web, no git repository');
     expect(trigger()?.querySelector('.select__detail--kept')?.textContent).toBe('\u00a0· no git repository');
-    expect(described('Do it')).toContain(line);
+    expect(described('Resume')).toContain('Resume it only if nobody is working on it.');
     expect(container.querySelector('.tasks-problems')).toBeNull();
     press(trigger() as Element);
     await until(() => option('web')?.getAttribute('aria-label') === 'web, 1 doing, no git repository');

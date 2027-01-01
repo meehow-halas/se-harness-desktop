@@ -66,6 +66,15 @@ describe('the fact the window gets', () => {
     expect(found.map((t) => t.changes)).toEqual([[], [], ['a'], ['a'], []]);
   });
 
+  it('is set for a task back in progress only when its log shows that it was built (130)', async () => {
+    add('110-rebuild', 'W toku', [CLOSE, SPEC]);
+    add('111-rejected', 'W toku', [REJECT, UX]);
+    add('112-closed', 'W toku', [SPEC, CLOSE]);
+    add('113-never', 'W toku', [NO_VERDICT, SPEC]);
+    const found = await Promise.all(['110-rebuild', '111-rejected', '112-closed', '113-never'].map(task));
+    expect(found.map((t) => t.changes)).toEqual([['a'], ['b'], [], []]);
+  });
+
   it('says nothing for a missing log and that a log was not read when it cannot be', async () => {
     add('200-none', 'Gotowe kodowo', null);
     add('201-locked', 'Gotowe kodowo', [SPEC]);

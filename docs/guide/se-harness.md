@@ -80,7 +80,7 @@ The side pane of a session, workspace or project has a **Tasks** tab when `harne
 - The tooltip of a task row is the path of the first of its spec, prompt and log that is a file in the project; a document kept in the tracker does not count. A task with none of these files has no tooltip.
 - A task with its own seh worktree is read from the worktree and marked **worktree**.
 - A selected task shows **Spec**, **Prompt**, **Log** and, when `docs/tests/<key>.test.md` exists, **Tests**. Review notes work as in Files.
-- **Run it**, **Do it** and **Check it** put `/_runit`, `/_doit` or `/_checkit` with the task key into the harness input; you press Enter. See [Task actions](#task-actions).
+- **Run it**, **Do it** and **Check it** put `/_runit`, `/_doit` or `/_checkit` with the task key into the harness input; you press Enter. A task in progress offers **Resume** instead, which puts `/_runit`. See [Task actions](#task-actions).
 - **Insert prompt** (open session only) puts a reference to the prompt file into the harness input, without sending it: `@docs/prompt/<key>.prompt.md` in Claude Code and omp, which attach the file when you send it. See [How a file is inserted](files.md#how-a-file-is-inserted).
 - A task bound to Jira or Azure DevOps has one tracker button at the right end of its action row. Its main part, **Open <KEY>** (the external-link icon), opens the item in the default browser; it needs a web address in the configuration, not tracker reading. **Update from Jira** or **Update from Azure DevOps** in its menu reads the item and shows the tracker's version in the app: it changes no file and writes nothing to the tracker, and **Back to local files** returns. A message says when the item was read; a failure shows with **Retry**. Update is offered for a task with local documents and for a task opened by key, which is read again in place. With only one of the two actions, the button is a single icon without a menu.
 - Text and status kept only there are read through the project's `.seh/scripts/jira` or `ado` `get`, once you press **Allow reading**; the banner shows the command. Nothing is written to the tracker, and **Stop reading from** in the **Tracker reading** menu takes the consent back. A changed script or tracker address asks again.
@@ -105,7 +105,7 @@ Not available:
 
 ### Unready tasks
 
-A task that has no plan yet is **unready**. It is marked **no plan**, the first label of its row, and offers **Plan it** in place of **Run it**, **Do it**, **Check it** and **Insert prompt**.
+A task that has no plan yet is **unready**. It is marked **no plan**, the first label of its row, and offers **Plan it** in place of **Run it**, **Do it**, **Resume**, **Check it** and **Insert prompt**.
 
 | seh | Unready when |
 |-----|--------------|
@@ -129,7 +129,7 @@ In an open session a task or backlog row can be dragged onto the harness. The dr
 
 | Row | Inserted |
 |-----|----------|
-| Task that offers **Run it** or **Do it** | its prompt |
+| Task that offers **Run it**, **Do it** or **Resume** | its prompt |
 | Unready task and any other task | its spec |
 | Backlog item | its own file |
 
@@ -203,11 +203,11 @@ seh is present when both `.seh/` and `harness.config.json` are in the project di
 | No seh in this project | neither |
 
 - Statuses come from the config. With no config, and for a step the config does not name, they are `todo`, `in progress`, `implemented`, `in review` and `done`.
-- **Run it**, **Do it** and **Check it** follow the same status rules and modes. The prompt names the spec, prompt and log files, the status names and the rows to add to the log; it lists the open changes of a changed task, and asks the agent not to commit or push. A task with a prompt or log but no spec file is [unready](#unready-tasks).
+- **Run it**, **Do it**, **Resume** and **Check it** follow the same status rules and modes, so a task in progress offers **Resume**, which inserts the prompt of **Run it**. The prompt names the spec, prompt and log files, the status names and the rows to add to the log; it lists the open changes of a changed task, and asks the agent not to commit or push. A task with a prompt or log but no spec file is [unready](#unready-tasks).
 - A missing prompt file or design section disables nothing. An unfinished `depends` entry, an ended session and a starting session do.
 - If a prompt cannot be inserted, **Copy prompt** in the message copies all of it.
 - Nothing is read from a tracker. A task whose spec or status is kept there has no actions; its link works. **Insert prompt** is off for a prompt kept there.
-- Without seh no task has its own checkout: two tasks in one checkout can overwrite each other's files. The app warns before **Run it** and **Do it** when another open session of an unfinished task works in the same checkout.
+- Without seh no task has its own checkout: two tasks in one checkout can overwrite each other's files. The app warns before **Run it**, **Do it** and **Resume** when another open session of an unfinished task works in the same checkout.
 
 ### Task actions
 
@@ -215,13 +215,15 @@ The table and the notes below are about projects where seh is present.
 
 | Status | Actions |
 |--------|---------|
-| `todo`, `in progress` | **Run it**, **Do it** |
+| `todo` | **Run it**, **Do it** |
+| `in progress`, with or without an open change | **Resume** |
 | `implemented`, `in review` | **Check it** |
 | `implemented`, `in review` with an open change | **Run it**, **Do it** (no **Check it**) |
 | status kept in the tracker | **Run it** |
 | [unready](#unready-tasks) | **Plan it** |
 | `done`, archived | none |
 
+- **Resume** runs the same skill as **Run it** (`runit`), which finds the stage to continue from. It is not the primary button, and a line under it says: "This task is in progress. Resume it only if nobody is working on it." In a project with seh the app does not check whether a session is working on the task. To run only the implementation stage of such a task, type the command yourself.
 - The main button runs the skill in its default mode. The arrow next to it offers **with critical questions** and **autonomously**, which add a `Mode:` line under the command.
 - In an open session the command goes into that session. In a workspace or project pane it opens a new session and is inserted once the harness is ready (up to 60 seconds). With several workspaces in the same seh project you choose one.
 - A disabled action says why under the row: an unfinished `depends` entry, a missing design section (`ui: true` with the Designer on), no prompt file, or an ended session. seh checks its own rules again when the command runs.
@@ -234,9 +236,9 @@ The table and the notes below are about projects where seh is present.
 
 #### A change made after the task was built
 
-seh lets you change the spec of a built task (`spec change:` by the Architect, `ux change:` by the Designer in the log). The change is open until the Implementer logs `implemented` or the Reviewer logs a review report after it. While it is open:
+seh lets you change the spec of a built task (`spec change:` by the Architect, `ux change:` by the Designer in the log). The change is open until the Implementer logs `implemented` or the Reviewer logs a review report after it. A task that went back to `in progress` shows its open change too, when its log shows that it was built. While it is open:
 
-- the task offers **Run it** and **Do it** instead of **Check it**, so the change is built before the task is checked;
+- an `implemented` or `in review` task offers **Run it** and **Do it** instead of **Check it**, so the change is built before the task is checked; a task in progress keeps **Resume**;
 - it is marked **changed** in the list and in the command palette;
 - **Changes to build** lists the open changes under the actions, and **Show log** opens the log.
 
@@ -273,7 +275,7 @@ Neither the seh directory nor a project in it needs a git repository. A project 
 
 - Its tasks work as those of any project, and every seh project select shows **no git repository** on it.
 - Under the actions of an unfinished task the app says that the agent edits the directory directly. When another session works on a task of the same project, it warns that both can overwrite each other's files.
-- While `agents.baseBranch` is set for it, seh refuses it, so **Run it**, **Do it** and **Check it** are off until you clear the value or run `git init` there.
+- While `agents.baseBranch` is set for it, seh refuses it, so **Run it**, **Do it**, **Resume** and **Check it** are off until you clear the value or run `git init` there.
 - The app runs no git operation for it: nothing of a repository around it is shown, counted, marked or compared. Changes and Worktrees say that it has no git repository.
 - A repository that appears or disappears there is seen at the next read, without a restart.
 
@@ -298,7 +300,7 @@ With two or more projects a **seh project** select stands above the search, and 
 
 With `artifacts`, an archived task whose status is not `done` is listed under its status, not under **Archived**, and a task with a worktree is marked **worktree** while its documents are read from the task directory. An empty or unreadable registry is said in the tab. A registered directory that is missing, lies inside another repository that is not the seh directory's, or has a `.git` that git cannot use is named above the list with what to do about it. A missing git program is said once.
 
-**Actions.** **Run it**, **Do it** and **Check it** work as in an ordinary project, with these differences:
+**Actions.** **Run it**, **Do it**, **Resume** and **Check it** work as in an ordinary project, with these differences:
 
 - A command names the project with the key, `/_runit app/001-login`, with that project's skill prefix.
 - A new session of a task starts in the seh directory, whatever directory its workspace has. The workspaces offered are those whose directory belongs to the seh directory.
