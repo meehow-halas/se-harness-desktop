@@ -196,7 +196,8 @@ body.tree-dragging .tree-scroll .tree-node * {
 }
 
 /* One grid for every tree level (035 layout): each row uses the same tracks, so chevrons, names, counts and status icons
-   line up down the tree. Track 1 is the indent: 0 on the project row, --space-4 on workspace and session rows. */
+   line up down the tree. Track 1 is the indent: 0 on the project row, --space-4 on a workspace row, twice that on a
+   session row. */
 .tree-node {
   --tree-indent: 0px;
   --tree-chevron-slot: var(--control-h-sm);
@@ -230,6 +231,11 @@ body.tree-dragging .tree-scroll .tree-node * {
   grid-column: 3;
 }
 
+/* A session row has no count: its name takes the count track too, so the deeper indent costs it no width (132). */
+.session-node > button.tree-item {
+  grid-column: 3 / 5;
+}
+
 /* The project chevron is inside its row button, so that button spans the chevron and name tracks. */
 .tree-node:not(.workspace-node):not(.session-node) > button.tree-item {
   grid-column: 2 / 4;
@@ -257,10 +263,13 @@ body.tree-dragging .tree-scroll .tree-node * {
   justify-self: center;
 }
 
-/* One column grid (035 req. 10): a workspace and a session row step in by --space-4; the project row does not. */
-.workspace-node,
-.session-node {
+/* One column grid, a step of --space-4 per level (132): project, workspace, session. */
+.workspace-node {
   --tree-indent: var(--space-4);
+}
+
+.session-node {
+  --tree-indent: calc(var(--space-4) * 2);
 }
 
 .tree-node:hover {
@@ -350,9 +359,12 @@ button.icon-button.tree-chevron[aria-expanded]:active:not(:disabled) {
   box-shadow: none;
 }
 
-/* The empty chevron slot of a session row (035 layout): keeps its name in the workspace name column. */
+/* The chevron slot of a session row (132): the session mark, centred like a chevron. */
 .tree-chevron-slot {
+  display: inline-flex;
   flex: none;
+  justify-content: center;
+  color: var(--color-muted);
 }
 
 /* The reserved menu column of a session row: its status lines up with the workspace status (035 req. 12). */

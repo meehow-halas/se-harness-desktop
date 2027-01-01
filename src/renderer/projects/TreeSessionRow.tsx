@@ -38,8 +38,10 @@ export function TreeSessionRow(props: TreeSessionRowProps) {
         menu.openAtPoint(e.clientX, e.clientY, row());
       }}
     >
-      {/* Empty chevron slot (035 layout): the name starts in the workspace name column. */}
-      <span className="tree-chevron-slot" aria-hidden="true" />
+      {/* The chevron slot of a session row holds its level mark (132): decorative, not a control. */}
+      <span className="tree-chevron-slot" aria-hidden="true">
+        <Icon name="terminal" />
+      </span>
       <Button
         id={itemId}
         type="button"
@@ -63,8 +65,6 @@ export function TreeSessionRow(props: TreeSessionRowProps) {
           {props.name}
         </span>
       </Button>
-      {/* The count-chip slot of a workspace row, empty here: the status below lines up with the workspace status. */}
-      <span className="chip tree-count-chip" aria-hidden="true" />
       {/* Same status slot as a workspace row (tree-status__visual): icon, unread dot in the same place. The label is
           visually hidden here; it stays the accessible name of the badge and the row description. */}
       <span className="tree-status__visual">
