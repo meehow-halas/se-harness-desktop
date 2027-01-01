@@ -37,7 +37,8 @@ import { Icon } from '../ui/Icon';
 import { LoadError } from './loadStates';
 import { trackPointerFocus } from '../ui/pointerFocus';
 import type { FocusRequest } from './viewState';
-import { Menu, useMenu } from '../ui/Menu';
+import { Menu, useMenu, type MenuItem } from '../ui/Menu';
+import { useMenuFocusBack } from '../ui/useMenuFocusBack';
 import { isMenuKey } from '../ui/menuKeys';
 import { isMacPlatform } from '../terminal/chords';
 import { FIT_ALL_EVENT, platformOf, primaryChord } from '../../shared/shortcuts';
@@ -100,14 +101,19 @@ export interface CanvasProps {
   // Workspaces drawn collapsed to their header (020). Changes come back whole, to be stored per project.
   collapsed: readonly string[];
   onCollapsedChange(ids: string[]): void;
+  // The shown project's menu (129): opened on the canvas background by right-click or the menu keys.
+  projectMenu?: { label: string; items: readonly MenuItem[] };
 }
 
 // Frames of one project: position and size on the 8 px grid, drawn with auto-grown height. Session tiles sit in the
 // frame body (006).
 export function Canvas(props: CanvasProps) {
-  const { workspaces, currentWorkspaceId, view, onViewChange, onGeometry, onFrameAction, shellDisabled, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, onFocusHandled, sessions, sessionsLoad, sessionsError = '', onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession, startingIds, collapsed, onCollapsedChange } = props;
+  const { workspaces, currentWorkspaceId, view, onViewChange, onGeometry, onFrameAction, shellDisabled, onLayoutError, onAnnounce, profileName, selectedId, onSelect, focusRequest, onFocusHandled, sessions, sessionsLoad, sessionsError = '', onRetrySessions, thumbnails, liveStatus, staleIds, statusStale = false, unreadIds, workspaceStatus, costs, costError, onTileAction, onNewSession, startingIds, collapsed, onCollapsedChange, projectMenu } = props;
   // The one frame menu (017): which workspace it is for.
   const frameMenu = useMenu();
+  // The project menu on the background (129).
+  const projectMenuState = useMenu();
+  useMenuFocusBack(projectMenuState);
   const [menuFrame, setMenuFrame] = useState<string | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   // The unrounded zoom of wheel and pinch gestures.
@@ -270,6 +276,8 @@ export function Canvas(props: CanvasProps) {
   function onBackgroundDown(e: React.PointerEvent<HTMLDivElement>) {
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('[data-frame]')) return;
+    // On macOS Ctrl+click is a context click: it opens the project menu and must not start a pan (129).
+    if (e.ctrlKey && isMacPlatform()) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     gestureRef.current = { kind: 'pan', startX: e.clientX, startY: e.clientY, origin: latestView.current };
     onSelect('');
@@ -469,8 +477,25 @@ export function Canvas(props: CanvasProps) {
         onPointerMove={onPointerMove}
         onPointerUp={() => void onPointerUp()}
         onPointerCancel={() => void onPointerUp()}
+        onContextMenu={(e) => {
+          // A frame, a tile or a portalled menu on top of the canvas has its own menu: this is the background only.
+          if (!projectMenu || !viewportRef.current?.contains(e.target as Node)) return;
+          if ((e.target as HTMLElement).closest('[data-frame]')) return;
+          e.preventDefault();
+          // A pan in progress ends here without storing a view (129).
+          if (gestureRef.current?.kind === 'pan') gestureRef.current = null;
+          setLive(null);
+          projectMenuState.openAtPoint(e.clientX, e.clientY, viewportRef.current);
+        }}
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;
+          if (isMenuKey(e) && projectMenu && viewportRef.current) {
+            e.preventDefault();
+            const r = viewportRef.current.getBoundingClientRect();
+            // Anchored --space-2 (8 px) in from the top and left edges of the canvas (129 UX).
+            projectMenuState.openAtPoint(r.left + 8, r.top + 8, viewportRef.current);
+            return;
+          }
           const pan = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] } as Record<string, [number, number]>;
           const d = pan[e.key];
           if (!d) return;
@@ -638,6 +663,7 @@ export function Canvas(props: CanvasProps) {
         onReset={() => setZoom(100)}
         onFitAll={fitAll}
       />
+      {projectMenu ? <Menu menu={projectMenuState} label={projectMenu.label} items={projectMenu.items} /> : null}
       <Menu
         menu={frameMenu}
         label="Workspace actions"
