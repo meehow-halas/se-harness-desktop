@@ -70,11 +70,13 @@ import {
   SIDE_PANE_MODE_KEY,
   shellWidthClamped,
   sidePaneModeFrom,
+  snapRightPct,
   toggledMode,
   widthBounds,
   withDefaultMode,
   type SessionLayout,
 } from '../shells/sessionLayout';
+import { DragSplitter } from '../ui/DragSplitter';
 import type { ShellScopeDto } from '../../shared/api';
 import type { RevealRequest } from '../../shared/revealPath';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
@@ -1413,11 +1415,14 @@ export function ProjectsView() {
     e.currentTarget.setPointerCapture(e.pointerId);
   }
 
-  function onSplitterPointerMove(e: React.PointerEvent<HTMLDivElement>): void {
+  // Returns the side pane's width for the drag tooltip (133), null when no drag is running.
+  function onSplitterDragMove(e: React.PointerEvent<HTMLDivElement>): number | null {
     const body = bodyRef.current;
-    if (body === null || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    if (body === null || !e.currentTarget.hasPointerCapture(e.pointerId)) return null;
     const rect = body.getBoundingClientRect();
-    setShellWidth(pointerWidthPct(e.clientX, rect), false);
+    const pct = snapRightPct(shellWidthClamped(pointerWidthPct(e.clientX, rect), bodyPx));
+    setShellWidth(pct, false);
+    return pct;
   }
 
   function onSplitterPointerUp(e: React.PointerEvent<HTMLDivElement>): void {
@@ -3513,7 +3518,7 @@ export function ProjectsView() {
                     {shown ? (
                       <>
                         {split ? (
-                          <div
+                          <DragSplitter
                             className="open-view__splitter"
                             role="separator"
                             aria-orientation="vertical"
@@ -3523,9 +3528,10 @@ export function ProjectsView() {
                             aria-valuenow={Math.round(widthPct)}
                             tabIndex={0}
                             onPointerDown={onSplitterPointerDown}
-                            onPointerMove={onSplitterPointerMove}
+                            onDragMove={onSplitterDragMove}
                             onPointerUp={onSplitterPointerUp}
                             onPointerCancel={onSplitterPointerCancel}
+                            onLostPointerCapture={onSplitterPointerCancel}
                             onKeyDown={onSplitterKey}
                           />
                         ) : null}

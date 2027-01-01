@@ -32,6 +32,7 @@ const lines: DiffLineDto[] = [
 const splitLayout = { mode: 'split', modeOwn: true, kind: 'changes', shellWidthPct: 50, shellShown: true };
 
 let root: Root | null = null;
+let saved: [string, unknown][] = [];
 let container: HTMLDivElement;
 let ambiguous: ((event: unknown) => void) | null = null;
 let rangeBoxOriginal: typeof Range.prototype.getBoundingClientRect;
@@ -57,7 +58,9 @@ function stubSeh(): unknown {
     },
     settings: {
       get: async (key: string, fallback?: unknown) => (key === layoutKey('s1') ? splitLayout : fallback),
-      set: async () => undefined,
+      set: async (key: string, value: unknown) => {
+        saved.push([key, value]);
+      },
     },
     app: { accessibilityEnabled: async () => false, takeOpenRequest: async () => null, startupReport: async () => null },
     changes: {
@@ -272,5 +275,66 @@ describe('a task key that several seh projects hold (112)', () => {
     await settle();
     expect(document.body.textContent).toContain('001-login is in app and web. Session "Claude 1" was not linked to it. Write app/001-login or web/001-login.');
     expect(document.activeElement).toBe(focused);
+  });
+});
+
+// 133: the side pane splitter. The body is 1200 px wide from x=0, so a pointer at x gives the pane (1200 - x) / 12 %.
+describe('session splitter drag tooltip (133)', () => {
+  const tip = (): string | null => document.querySelector('.drag-tooltip')?.textContent ?? null;
+  const splitter = (): HTMLElement => {
+    const el = container.querySelector<HTMLElement>('[role="separator"].open-view__splitter');
+    if (el === null) throw new Error('no splitter');
+    return el;
+  };
+  const pointer = async (type: string, x = 0): Promise<void> => {
+    await act(async () => void splitter().dispatchEvent(new MouseEvent(type, { clientX: x, clientY: 100, bubbles: true })));
+  };
+  const savedWidth = (): unknown => saved.filter(([k]) => k === layoutKey('s1')).map(([, v]) => (v as { shellWidthPct: number }).shellWidthPct).at(-1);
+
+  beforeEach(async () => {
+    saved = [];
+    let captured = false;
+    Object.assign(HTMLElement.prototype, {
+      setPointerCapture: () => void (captured = true),
+      hasPointerCapture: () => captured,
+      releasePointerCapture: () => void (captured = false),
+    });
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(ToastProvider, null, createElement(ProjectsView))));
+    await settle();
+    await openSession();
+  });
+
+  it('shows the live percent only during the drag and stores exactly 50 when released near the middle', async () => {
+    await pointer('pointermove', 840);
+    expect(tip()).toBeNull();
+    await pointer('pointerdown', 600);
+    expect(tip()).toBeNull();
+    await pointer('pointermove', 840);
+    expect(tip()).toBe('30%');
+    await pointer('pointermove', 1100); // past the 320 px minimum
+    expect(tip()).toBe('27%');
+    await pointer('pointerup', 840);
+    expect(tip()).toBeNull();
+    // The stored width starts at 50: move it away first, so that the snapped release writes.
+    await pointer('pointerdown', 840);
+    await pointer('pointermove', 840);
+    await pointer('pointerup', 840);
+    expect(savedWidth()).toBe(30);
+    await pointer('pointerdown', 840);
+    await pointer('pointermove', 628.8); // 47.6 %
+    expect(tip()).toBe('50%');
+    await pointer('pointerup', 628.8);
+    expect(tip()).toBeNull();
+    expect(savedWidth()).toBe(50);
+  });
+
+  it('shows nothing after an arrow key, and the step does not snap', async () => {
+    await pointer('pointerdown', 600);
+    await pointer('pointermove', 636); // 47 %
+    await pointer('pointerup', 636);
+    await act(async () => void splitter().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    expect(savedWidth()).toBeCloseTo(52, 10);
+    expect(tip()).toBeNull();
   });
 });

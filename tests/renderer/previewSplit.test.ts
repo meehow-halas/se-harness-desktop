@@ -40,3 +40,12 @@ describe('splitFromPointer', () => {
     expect(splitFromPointer(200, 1000, 200 + 1000)).toBeCloseTo(100 - (MIN_PANE_PX / 1000) * 100);
   });
 });
+
+describe('splitFromPointer snap (133)', () => {
+  it('snaps on the right column share, and keeps other values as they are', () => {
+    // body 1000 px from x=100: a pointer at 100 + left * 10 gives the right column 100 - left
+    for (const right of [47.6, 49.3, 52.4]) expect(splitFromPointer(100, 1000, 100 + (100 - right) * 10)).toBe(50);
+    expect(splitFromPointer(100, 1000, 626)).toBeCloseTo(52.6, 10);
+    expect(splitFromPointer(100, 1000, 574)).toBeCloseTo(47.4, 10);
+  });
+});
