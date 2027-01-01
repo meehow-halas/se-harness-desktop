@@ -28,6 +28,13 @@ The project's menu also opens by right-click on the canvas outside workspaces, a
 - Opening a session from the tree, the palette or a needs-input button and then returning to the canvas pans the view only when the session's tile is not fully visible. The zoom does not change. Opening a session from its tile leaves the view as it was.
 - Keyboard: Up/Down move across projects, workspaces and sessions. Right expands a workspace, Left collapses it, and Left on a session moves to its workspace.
 
+## Reorder projects and workspaces
+
+- Drag a project row or a workspace row up or down in the sidebar. A line shows where it will land. **Escape** cancels.
+- Or open the row's menu in the sidebar and choose **Move up** or **Move down**.
+- A workspace stays in its project. Session rows cannot be moved.
+- The order is only the sidebar's, and is kept after a restart. The canvas does not change: frames keep their place and size.
+
 ## Move and resize a workspace
 
 - Drag the workspace frame on the canvas, or use the workspace menu's **Position and size…** (fields **X**, **Y**, **Columns**, **Height (px)**).

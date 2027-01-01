@@ -3,6 +3,7 @@ import type { SessionStatusView } from '../status/sessionStatus';
 import { Icon } from '../ui/Icon';
 import { Menu, useMenu, type MenuItem } from '../ui/Menu';
 import { isMenuKey } from '../ui/menuKeys';
+import { passArrowsOn } from '../ui/passArrowsOn';
 import { Button } from '../ui/Button';
 import { STRINGS } from './strings';
 
@@ -51,6 +52,7 @@ export function TreeSessionRow(props: TreeSessionRowProps) {
         onFocus={props.onFocus}
         onPress={props.onActivate}
         onKeyDown={(e) => {
+          passArrowsOn(e);
           if (!isMenuKey(e)) return;
           e.preventDefault();
           e.stopPropagation();

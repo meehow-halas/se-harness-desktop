@@ -53,6 +53,7 @@ import {
   workspaceSessionLimitKey,
 } from '../shared/sessionLimit';
 import { registerProjectArchiveIpc } from './projects/archiveProjectIpc';
+import { sidebarSessionIds } from './projects/sidebarSessions';
 import { SessionOutputStore } from './sessions/outputStore';
 import { SessionService } from './sessions/sessionService';
 import { IPC, type AutoArchivedEvent } from '../shared/api';
@@ -115,6 +116,7 @@ import { GLYPH_SCALE } from './notify/trayIcons';
 import { createAttentionUi, TitleFallback } from './notify/attentionUi';
 import { installAppMenu, setMenuState } from './appMenu';
 import { isMenuStateDto } from '../shared/shortcuts';
+import { SIDEBAR_ORDER_KEY } from '../shared/sidebarOrder';
 import { onModelChange, trayModel } from './notify/trayModel';
 import { revealWhenLoaded, showMainWindow } from './singleInstance';
 
@@ -513,7 +515,13 @@ async function bootstrap(): Promise<void> {
     namedBy: (sessionId) => sessionTasks.namedBy(sessionId),
     itemSessionsOf: (...folders) => sessionTasks.itemSessionsOf(...folders),
     harnessDirectoryOf: (sessionId) => harnessDirectories.get(sessionId),
-    sidebarOrder: () => projects.listProjects().flatMap((p) => projects.listWorkspaces(p.id)).flatMap((w) => sessions.list(w.id)).map((s) => s.id),
+    sidebarOrder: () =>
+      sidebarSessionIds({
+        storedOrder: () => uiState.get(SIDEBAR_ORDER_KEY),
+        projects: () => projects.listProjects(),
+        workspaces: (projectId) => projects.listWorkspaces(projectId),
+        sessions: (workspaceId) => sessions.list(workspaceId),
+      }),
     workspacesOf: (scope) => {
       const of = (): ReturnType<typeof projects.listWorkspaces> => {
         if (scope.kind === 'project') return projects.listWorkspaces(scope.id);
