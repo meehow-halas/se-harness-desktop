@@ -7,8 +7,8 @@ import { TreeSessionRow } from '../../src/renderer/projects/TreeSessionRow';
 import { sessionStatusView } from '../../src/renderer/status/sessionStatus';
 import type { SessionDto } from '../../src/shared/api';
 
-// DOM test (035 layout, requirements 2, 10, 12): a session row has an empty chevron slot before its name, a reserved
-// menu button after its status, aria-level 3. The unread mark is in the row description.
+// DOM test (035, 132): a session row has the terminal mark before its name, a reserved menu button after
+// its status and aria-level 3. The unread mark is in the row description.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
@@ -36,14 +36,14 @@ const session: SessionDto = {
   endedAt: '2026-12-07T10:05:00Z',
 };
 
-function render(unread: boolean, selected = false): HTMLElement {
+function render(unread: boolean, selected = false, shown: SessionDto = session): HTMLElement {
   root = createRoot(container);
   act(() =>
     root?.render(
       createElement(TreeSessionRow, {
         sessionId: session.id,
         name: session.name,
-        view: sessionStatusView(session, null),
+        view: sessionStatusView(shown, null),
         unread,
         selected,
         describedBy: 'tree-session-desc-s1',
@@ -59,14 +59,23 @@ function render(unread: boolean, selected = false): HTMLElement {
 }
 
 describe('session row layout (035 layout)', () => {
-  it('starts with an empty, hidden chevron slot before the name', () => {
-    const row = render(false);
+  it.each(['running', 'exited', 'lost'] as const)('starts a %s session row with the hidden terminal mark, not a control', (status) => {
+    const row = render(false, false, { ...session, status });
     const first = row.firstElementChild;
     expect(first?.classList.contains('tree-chevron-slot')).toBe(true);
     expect(first?.getAttribute('aria-hidden')).toBe('true');
+    expect(first?.querySelector('[data-icon="terminal"]')).not.toBeNull();
     expect(first?.textContent).toBe('');
-    // The name button follows the slot.
-    expect(first?.nextElementSibling?.getAttribute('role')).toBe('treeitem');
+    expect(first?.matches('button, [tabindex]') || first?.querySelector('button, [tabindex]')).toBeFalsy();
+    // The name button follows the mark, and its accessible name is the session name alone.
+    const item = first?.nextElementSibling;
+    expect(item?.getAttribute('role')).toBe('treeitem');
+    expect(item?.textContent).toBe(session.name);
+    expect(item?.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('has no count chip, so the name can take that track', () => {
+    expect(render(false).querySelector('.tree-count-chip')).toBeNull();
   });
 
   it('puts the "..." menu button in the reserved column after the status, named "Session actions"', () => {
