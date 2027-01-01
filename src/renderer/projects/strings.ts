@@ -631,6 +631,8 @@ export const STRINGS = {
     insert: 'Insert prompt',
     noPromptFile: 'No prompt file',
     actions: { runit: 'Run it', doit: 'Do it', checkit: 'Check it', planit: 'Plan it' },
+    resume: 'Resume',
+    resumeLine: 'This task is in progress. Resume it only if nobody is working on it.',
     moreOptions: (action: string): string => `More ${action} options`,
     withCritical: (action: string): string => `${action} with critical questions`,
     autonomously: (action: string): string => `${action} autonomously`,

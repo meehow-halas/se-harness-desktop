@@ -19,6 +19,8 @@ const CONFIG = 'harness.config.json';
 const LOCAL_CONFIG = 'harness.config.local.json';
 // The steps of a built task, where a change may be open (107): `implemented` and `in review`.
 const BUILT_STEPS: readonly number[] = [STEPS.indexOf('implemented'), STEPS.indexOf('in review')];
+// A task back in progress keeps its open change (130), but only when its log shows that it was built.
+const IN_PROGRESS = STEPS.indexOf('in progress');
 const TRACKER_STEP_KINDS = { spec: 'spec', prompt: 'prompt', log: 'log' } as const;
 
 const FOLDERS: Record<SehDocKind, { dir: string; suffix: string }> = {
@@ -347,16 +349,17 @@ function datesOf(log: LogFile, status: SehStatusDto, archived: boolean): SehTask
 function readChanges(task: SehTaskDto, log: LogFile): Pick<SehTaskDto, 'changes' | 'logUnread'> {
   const none = { changes: [], logUnread: null };
   const { status, tracker, docs } = task;
-  if (task.archived || status.kind !== 'group' || !BUILT_STEPS.includes(status.group) || docs.spec.state === 'missing') return none;
+  if (task.archived || status.kind !== 'group' || (!BUILT_STEPS.includes(status.group) && status.group !== IN_PROGRESS) || docs.spec.state === 'missing') return none;
+  const rebuilding = status.group === IN_PROGRESS;
   // An item without a spec yet offers only "Run it", change or not (101).
   if (docs.spec.state === 'tracker' && (tracker?.read.content?.spec ?? tracker?.item.content?.spec) === '') return none;
   if (tracker?.writes.log) {
     const text = tracker.read.content?.log ?? tracker.item.content?.log ?? null;
-    if (text !== null) return { changes: openChanges(text), logUnread: null };
+    if (text !== null) return { changes: openChanges(text, rebuilding), logUnread: null };
     return { changes: [], logUnread: tracker.read.reading || tracker.item.reading ? null : 'tracker' };
   }
   if (log === undefined) return none;
-  return log.text === null ? { changes: [], logUnread: 'file' } : { changes: openChanges(log.text), logUnread: null };
+  return log.text === null ? { changes: [], logUnread: 'file' } : { changes: openChanges(log.text, rebuilding), logUnread: null };
 }
 
 // `idle`: nothing is read from the tracker, only the keys opened by key are wanted (109).

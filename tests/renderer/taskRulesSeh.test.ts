@@ -35,12 +35,41 @@ describe('why an action of a seh directory is disabled', () => {
     expect(reasons({ startedElsewhere: '/seh' })).toEqual(['elsewhere', 'elsewhere']);
     expect(reasons({ startedElsewhere: '/seh', starting: true })).toEqual(['starting', 'starting']);
     expect(reasons({ startedElsewhere: '/seh' }, { unmetDepends: ['api/000-x'] })).toEqual(['depends', 'depends']);
-    const { actions } = taskActions({ ...task, status: { kind: 'group', group: 1, raw: 'doing' }, docs: { ...task.docs, prompt: doc('missing') } }, false, { ...place, startedElsewhere: '/seh' });
+    // A changed built task: "Do it" without a prompt is offered only there since 130.
+    const { actions } = taskActions({ ...task, status: { kind: 'group', group: 2, raw: 'built' }, changes: ['wider'], docs: { ...task.docs, prompt: doc('missing') } }, false, { ...place, startedElsewhere: '/seh' });
     expect(reasonLines(actions).map((l) => l.line.split(':')[0])).toEqual(['Do it', 'Run it']);
   });
 
   it('does not need the session to start there without seh', () => {
     expect(reasons({ startedElsewhere: '/seh', plain: true })).toEqual([undefined, undefined]);
+  });
+});
+
+describe('the actions of each status (130)', () => {
+  const offered = (of: Partial<SehTaskDto>, plain: boolean): string[] => taskActions({ ...task, ...of }, false, { ...place, plain }).actions.map((a) => a.label);
+  const at = (group: 0 | 1 | 2 | 3 | 4): Partial<SehTaskDto> => ({ status: { kind: 'group', group, raw: `own ${group}` } });
+
+  for (const plain of [false, true]) {
+    it(`offers them ${plain ? 'without' : 'with'} seh`, () => {
+      expect([0, 1, 2, 3, 4].map((g) => offered(at(g as 0), plain))).toEqual([['Run it', 'Do it'], ['Resume'], ['Check it'], ['Check it'], []]);
+      expect([1, 2, 3].map((g) => offered({ ...at(g as 1), changes: ['wider'] }, plain))).toEqual([['Resume'], ['Run it', 'Do it'], ['Run it', 'Do it']]);
+      expect(offered({ ...at(1), archived: true }, plain)).toEqual([]);
+      expect(offered({ ...at(0), docs: { ...task.docs, prompt: doc('missing') } }, plain)).toEqual(plain ? ['Run it', 'Do it'] : ['Plan it']);
+      // A task in progress needs neither a prompt nor a design to be resumed.
+      const [resume] = taskActions({ ...task, ...at(1), needsDesign: true, docs: { ...task.docs, prompt: doc('missing') } }, false, { ...place, plain }).actions;
+      expect(resume).toEqual({ skill: 'runit', label: 'Resume', reason: null, resume: true });
+    });
+  }
+
+  it('disables Resume with the reason of Run it', () => {
+    const patches: [Partial<ActionPlace>, Partial<SehTaskDto>][] = [
+      [{ ended: true }, {}], [{ directoryProblem: 'gone' }, {}], [{ noWorkspace: 'none' }, {}], [{ baseBranch: 'set' }, {}],
+      [{}, { unmetDepends: ['000-x'] }], [{ starting: true }, {}], [{ startedElsewhere: '/seh' }, {}],
+    ];
+    for (const [patch, of] of patches) {
+      expect(reasons(patch, { ...of, ...at(1) })).toEqual([reasons(patch, of)[0]]);
+      expect(reasons(patch, of)[0]).toBeDefined();
+    }
   });
 });
 

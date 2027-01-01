@@ -7,6 +7,7 @@ import { trackerPart } from './trackerModel';
 
 export type TaskMode = 'interactive' | 'critical' | 'autonomous';
 
+const IN_PROGRESS_STEP = 1;
 const DONE_STEP = 4;
 // The skills by status step: todo, in progress, implemented, in review.
 const STEP_SKILLS: readonly (readonly SehSkill[])[] = [['runit', 'doit'], ['runit', 'doit'], ['checkit'], ['checkit']];
@@ -38,6 +39,8 @@ export interface TaskAction {
   skill: SehSkill;
   label: string;
   reason: DisabledReason | null;
+  // "Resume" (130): `runit` under another name, for a task already in progress.
+  resume?: true;
 }
 
 export interface ActionPlace {
@@ -107,10 +110,12 @@ export function taskActions(task: SehTaskDto, configUnreadable: boolean, place: 
   }
   const none = whyNone(task, configUnreadable, plain);
   if (none !== null) return { actions: [], none };
+  // A task in progress is resumed, also with an open change (130): `runit` finds the stage itself.
+  const resume = task.status.kind === 'group' && task.status.group === IN_PROGRESS_STEP;
   // A status kept in the tracker is not known here: runit finds the stage itself.
   // A built task with an open change offers what `todo` offers: the change is built before it is checked (107).
   const unwritten = plain && task.docs.spec.state === 'missing';
-  const skills = task.status.kind === 'group' && !unwritten && !runOnly(task) ? STEP_SKILLS[task.changes.length > 0 ? 0 : task.status.group] : (['runit'] as const);
+  const skills = !resume && task.status.kind === 'group' && !unwritten && !runOnly(task) ? STEP_SKILLS[task.changes.length > 0 ? 0 : task.status.group] : (['runit'] as const);
   const reasonFor = (skill: SehSkill): DisabledReason | null => {
     if (place.ended) return { kind: 'ended', text: STRINGS.tasks.sessionEnded };
     if (place.directoryProblem != null) return { kind: 'directory', text: place.directoryProblem };
@@ -124,7 +129,9 @@ export function taskActions(task: SehTaskDto, configUnreadable: boolean, place: 
     // A plain prompt needs no skill, so it works wherever the session runs.
     return !plain && place.startedElsewhere != null ? { kind: 'elsewhere', text: STRINGS.tasks.startedElsewhere(place.startedElsewhere) } : null;
   };
-  return { actions: skills.map((skill) => ({ skill, label: STRINGS.tasks.actions[skill], reason: reasonFor(skill) })), none: null };
+  const action = (skill: SehSkill): TaskAction =>
+    resume ? { skill, label: STRINGS.tasks.resume, reason: reasonFor(skill), resume } : { skill, label: STRINGS.tasks.actions[skill], reason: reasonFor(skill) };
+  return { actions: skills.map(action), none: null };
 }
 
 export interface ItemReason {

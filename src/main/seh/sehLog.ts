@@ -67,9 +67,11 @@ const isReport = (e: LogEntry): boolean => e.agent === 'reviewer' && e.items.som
 const isCloseOut = (e: LogEntry): boolean => e.agent === 'implementer' && e.action === 'implemented';
 
 // The texts of the open changes, in log order, without the prefix; empty when no change is open.
-export function openChanges(text: string): string[] {
+// With `onlyAfterBuild`, a log that holds no close-out or review report yet has no open change: nothing was built (130).
+export function openChanges(text: string, onlyAfterBuild = false): string[] {
   const entries = parseLog(text);
   const closed = entries.reduce((last, e, i) => (isCloseOut(e) || isReport(e) ? i : last), -1);
+  if (onlyAfterBuild && closed < 0) return [];
   const changes: string[] = [];
   for (const { agent, items } of entries.slice(closed + 1)) {
     const prefix = Object.prototype.hasOwnProperty.call(CHANGE, agent) ? CHANGE[agent] : undefined;
