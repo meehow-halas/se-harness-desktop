@@ -62,6 +62,13 @@ export const STRINGS = {
     worktrees: 'Focus: Worktrees',
     artifacts: 'Focus: Artifacts',
   },
+  // The order of projects and workspaces in the sidebar (131).
+  sidebarOrder: {
+    moveUp: 'Move up',
+    moveDown: 'Move down',
+    moved: (name: string, position: number, count: number): string => `${name} moved, position ${position} of ${count}`,
+    saveFailed: (reason: string): string => `Could not save the sidebar order: ${reason}`,
+  },
   paneTabs: {
     menuLabel: (tab: string): string => `${tab} tab options`,
     moveLeft: 'Move left',

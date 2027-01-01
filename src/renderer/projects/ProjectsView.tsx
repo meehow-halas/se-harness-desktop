@@ -109,7 +109,10 @@ import { centreOn, DEFAULT_VIEW, returnView, scaleOf, screenToWorld, visibleWorl
 import { PositionDialog, ProjectDialog, WorkspaceDialog, type PositionValues } from './dialogs';
 import { STRINGS } from './strings';
 import { TreeRow } from './TreeRow';
-import { projectMenuItems, workspaceMenuItems, type ProjectAction, type WorkspaceAction } from './objectMenus';
+import { SIDEBAR_ORDER_KEY, inSidebarOrder, movedSidebarIds } from '../../shared/sidebarOrder';
+import { useSidebarOrder } from './useSidebarOrder';
+import { useTreeReorder } from './useTreeReorder';
+import { projectMenuItems, workspaceMenuItems, type ProjectAction, type SidebarMove, type WorkspaceAction } from './objectMenus';
 import { NeedsInputButton } from '../status/NeedsInputButton';
 import type { NeedsInputSource } from '../status/needsInput';
 import { openViewActionsFor, rowMenuItems, sessionMenuItems, sidebarActionPlan } from '../sessions/sessionMenu';
@@ -186,8 +189,7 @@ const HINT_KEY = 'keyboard.hintSeen';
 // What the Tasks chord focuses (099): the selected row, else the first one, else the search field or the state's button.
 const TASKS_FOCUS = '.tasks-list [role="treeitem"][tabindex="0"], .tasks-panel--no-rows input, .tasks-panel--empty .list-toolbar input, .tasks-panel__state button';
 
-const NEEDS_INPUT_SOURCE: NeedsInputSource = {
-  listWorkspaces: (projectId) => window.seh.projects.listWorkspaces(projectId),
+const NEEDS_INPUT_SOURCE: Omit<NeedsInputSource, 'listWorkspaces'> = {
   listSessions: (workspaceId) => window.seh.sessions.list(workspaceId),
   hookStatuses: () => window.seh.sessions.hookStatuses(),
 };
@@ -291,6 +293,17 @@ const KEYBOARD_FOCUS: FocusOptions & { focusVisible: boolean } = { focusVisible:
 export function ProjectsView() {
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [projects, setProjects] = useState<ProjectDto[]>([]);
+  // The user's order (131): applied where a list follows the sidebar. `projects` and `workspaces` keep the store order.
+  const sidebar = useSidebarOrder();
+  const orderedProjects = useMemo(() => inSidebarOrder(projects, sidebar.order.projects), [projects, sidebar.order]);
+  const orderedWorkspaces = useCallback(
+    <T extends { id: string }>(projectId: string, list: readonly T[]): T[] => inSidebarOrder(list, sidebar.order.workspaces[projectId] ?? []),
+    [sidebar.order],
+  );
+  const needsInputSource = useMemo<NeedsInputSource>(
+    () => ({ ...NEEDS_INPUT_SOURCE, listWorkspaces: async (projectId) => orderedWorkspaces(projectId, await window.seh.projects.listWorkspaces(projectId)) }),
+    [orderedWorkspaces],
+  );
   const [profiles, setProfiles] = useState<HarnessProfileDto[]>([]);
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
@@ -1577,7 +1590,7 @@ export function ProjectsView() {
     setAnnouncement(`Terminal opened: ${session.name}`);
   }
   function readTree(): Promise<TreeData> {
-    return loadTree(projects, {
+    return loadTree(orderedProjects, {
       listWorkspaces: (projectId) => window.seh.projects.listWorkspaces(projectId),
       listSessions: (workspaceId) => window.seh.sessions.list(workspaceId),
       waitingIds: () => window.seh.sessions.hookStatuses().then((held) => new Set(held.filter((h) => h.status === 'needs_input').map((h) => h.sessionId))),
@@ -1589,7 +1602,7 @@ export function ProjectsView() {
     if (!paletteOpen) return;
     let active = true;
     setPaletteTree({ status: 'loading', data: null, archived: [] });
-    void Promise.allSettled([readTree(), loadArchived(projects, { archiveList: (id) => window.seh.projects.archiveList(id) })]).then(([tree, archived]) => {
+    void Promise.allSettled([readTree(), loadArchived(orderedProjects, { archiveList: (id) => window.seh.projects.archiveList(id) })]).then(([tree, archived]) => {
       if (!active) return;
       setPaletteTree({
         status: tree.status === 'fulfilled' && archived.status === 'fulfilled' ? 'ready' : 'error',
@@ -1856,7 +1869,7 @@ export function ProjectsView() {
       name: w.name,
       context: tree?.projects.find((p) => p.id === w.projectId)?.name ?? '',
     }));
-    const projectItems: PaletteItem[] = projects.map((p) => ({ id: `project:${p.id}`, group: 'Projects', name: p.name, context: '' }));
+    const projectItems: PaletteItem[] = orderedProjects.map((p) => ({ id: `project:${p.id}`, group: 'Projects', name: p.name, context: '' }));
     // An action that cannot run now is not listed (095). `forSession`: it acts on the open session.
     const action = (id: string, name: string, extra: Partial<PaletteItem> = {}): PaletteItem => {
       const chordAction = ACTION_CHORD_IDS[id];
@@ -2339,14 +2352,17 @@ export function ProjectsView() {
   const load = useCallback(async () => {
     setLoadState('loading');
     try {
-      const [projectList, profileList, savedSelection, savedExpanded, savedWidth, savedExpandedWorkspaces] = await Promise.all([
+      const [projectList, profileList, savedSelection, savedExpanded, savedWidth, savedExpandedWorkspaces, savedOrder] = await Promise.all([
         window.seh.projects.list(),
         window.seh.harness.list(),
         window.seh.uiState.get(KEY_SELECTED),
         window.seh.uiState.get(KEY_EXPANDED),
         window.seh.uiState.get(KEY_TREE_WIDTH),
         window.seh.uiState.get(KEY_EXPANDED_WORKSPACES),
+        // An order that cannot be read is creation order, with no message.
+        window.seh.uiState.get(SIDEBAR_ORDER_KEY).catch(() => null),
       ]);
+      sidebar.restore(savedOrder);
       setProjects(projectList);
       setProfiles(profileList);
       setExpanded(asStringArray(savedExpanded));
@@ -2841,7 +2857,11 @@ export function ProjectsView() {
       cancelled = true;
     };
   }, [layoutDrift, workspacesFor]);
-  const listedIn = (projectId: string) => treeWorkspaces(projectId, workspacesFor, workspaces, readWorkspaces);
+  // As the sidebar lists them.
+  const listedIn = (projectId: string): WorkspaceDto[] | undefined => {
+    const list = treeWorkspaces(projectId, workspacesFor, workspaces, readWorkspaces);
+    return list && orderedWorkspaces(projectId, list);
+  };
 
   // The sessions of a workspace as its tree rows list them (035): the canvas list for the shown project, else the list
   // read for the open project. Undefined until read.
@@ -2854,7 +2874,7 @@ export function ProjectsView() {
   // Up/Down move; Right/Left expand and collapse; Left on a session moves to its workspace; Enter opens a session.
   const visibleNodes = useMemo(() => {
     const out: Array<{ key: string; kind: 'project' | 'workspace' | 'session'; id: string; projectId: string; workspaceId?: string }> = [];
-    for (const p of projects) {
+    for (const p of orderedProjects) {
       out.push({ key: `p:${p.id}`, kind: 'project', id: p.id, projectId: p.id });
       if (expanded.includes(p.id)) {
         for (const w of listedIn(p.id) ?? []) {
@@ -2869,7 +2889,7 @@ export function ProjectsView() {
     }
     return out;
     // sessionsOf reads the two session maps below; they are the inputs.
-  }, [projects, expanded, workspaces, workspacesFor, readWorkspaces, expandedWorkspaces, sessionsByWorkspace, knownSessions]);
+  }, [orderedProjects, sidebar.order, expanded, workspaces, workspacesFor, readWorkspaces, expandedWorkspaces, sessionsByWorkspace, knownSessions]);
 
 
   // The focused row was archived or deleted (035 UX): focus goes to the next visible row, else to its workspace. Only when
@@ -2900,6 +2920,71 @@ export function ProjectsView() {
     setTreeFocus(next.key);
     document.getElementById(`tree-${next.key}`)?.focus();
   }, [visibleNodes, treeFocus, focusRequest]);
+
+  // Moves in the sidebar (131). `projectId` null: a project among the projects, else a workspace of that project.
+  const treeRef = useRef<HTMLUListElement>(null);
+  const [moveSaid, setMoveSaid] = useState('');
+  // The focused element of the tree while a new order moves the rows: a moved element can drop its focus.
+  const heldFocus = useRef<HTMLElement | null>(null);
+  function holdFocus(): void {
+    const active = document.activeElement as HTMLElement | null;
+    heldFocus.current = active !== null && treeRef.current?.contains(active) ? active : null;
+  }
+  useLayoutEffect(() => {
+    const held = heldFocus.current;
+    heldFocus.current = null;
+    if (held?.isConnected && (document.activeElement === null || document.activeElement === document.body)) held.focus();
+  }, [sidebar.order]);
+
+  function shownIds(projectId: string | null): string[] {
+    return (projectId === null ? orderedProjects : (listedIn(projectId) ?? [])).map((item) => item.id);
+  }
+
+  // False: the gap is the item's own place, so nothing changed.
+  function moveInSidebar(projectId: string | null, id: string, gap: number): boolean {
+    const shown = shownIds(projectId);
+    const stored = projectId === null ? sidebar.order.projects : (sidebar.order.workspaces[projectId] ?? []);
+    const next = movedSidebarIds(stored, shown, id, gap);
+    if (next === null) return false;
+    holdFocus();
+    sidebar
+      .save((order) => (projectId === null ? { ...order, projects: next } : { ...order, workspaces: { ...order.workspaces, [projectId]: next } }), holdFocus)
+      .catch((err: unknown) => toasts.show({ text: STRINGS.sidebarOrder.saveFailed(reasonOf(err)), retry: null }));
+    return true;
+  }
+
+  function sidebarMove(projectId: string | null, id: string, name: string): SidebarMove {
+    const shown = shownIds(projectId);
+    const index = shown.indexOf(id);
+    return {
+      index,
+      count: shown.length,
+      to(gap) {
+        if (!moveInSidebar(projectId, id, gap)) return;
+        const key = `${projectId === null ? 'p' : 'w'}:${id}`;
+        // Cleared first: the same words twice are announced twice.
+        setMoveSaid('');
+        // A frame later, as in any browser window: the menu is gone and the rows have their new places.
+        requestAnimationFrame(() => {
+          setMoveSaid(STRINGS.sidebarOrder.moved(name, (gap > index ? gap - 1 : gap) + 1, shown.length));
+          const moved = document.getElementById(`tree-${key}`);
+          moved?.scrollIntoView?.({ block: 'nearest' });
+          if (document.activeElement === null || document.activeElement === document.body) moved?.focus();
+        });
+      },
+    };
+  }
+
+  const treeAreaRef = useRef<HTMLDivElement>(null);
+  const treeReorder = useTreeReorder(treeAreaRef, (key, gap) => {
+    const id = key.slice(2);
+    if (key.startsWith('p:')) moveInSidebar(null, id, gap);
+    else {
+      const owner = orderedProjects.find((p) => (listedIn(p.id) ?? []).some((w) => w.id === id));
+      if (owner) moveInSidebar(owner.id, id, gap);
+    }
+  });
+  const dragClass = (key: string): string | undefined => (treeReorder.drag?.key === key ? 'tree-block--dragged' : undefined);
 
   function focusTreeNode(key: string) {
     setTreeFocus(key);
@@ -3052,22 +3137,22 @@ export function ProjectsView() {
         </div>
         <NeedsInputButton
           chord={primaryChord('nextNeedsInput', platform)}
-          projects={projects}
+          projects={orderedProjects}
           summary={summary}
-          source={NEEDS_INPUT_SOURCE}
+          source={needsInputSource}
           onOpen={(entry) => void showRequested({ kind: 'session', sessionId: entry.sessionId, workspaceId: entry.workspaceId, projectId: entry.projectId })}
           onError={(text) => toasts.show({ text, retry: null })}
         />
-        <div className="tree-scroll">
+        <div className="tree-scroll" ref={treeAreaRef} {...treeReorder.areaProps}>
           {noProjects ? null : (
-            <ul role="tree" aria-label="Projects" onKeyDown={onTreeKey}>
-              {projects.map((project) => {
+            <ul role="tree" aria-label="Projects" ref={treeRef} onKeyDown={onTreeKey}>
+              {orderedProjects.map((project) => {
                 const isOpen = expanded.includes(project.id);
                 const readError = treeError(project.id, selectedProject?.id ?? null, workspacesError, treeErrors);
                 const isSelected = selection?.kind === 'project' && selection.id === project.id;
                 const key = `p:${project.id}`;
                 return (
-                  <li key={project.id} role="none">
+                  <li key={project.id} role="none" data-block={key} className={dragClass(key)}>
                     <TreeRow
                       nodeKey={key}
                       name={project.name}
@@ -3078,9 +3163,9 @@ export function ProjectsView() {
                       describedBy={treeStatusDescId('project', project.id)}
                       count={liveSummary(summary?.projects[project.id]).total}
                       countText={liveSummary(summary?.projects[project.id]).text}
-                      menuItems={projectMenuItems((action) => onProjectMenu(project, action), !shellOk({ kind: 'project', id: project.id }), platform)}
+                      menuItems={projectMenuItems((action) => onProjectMenu(project, action), !shellOk({ kind: 'project', id: project.id }), platform, sidebarMove(null, project.id, project.name))}
                       onFocus={() => setTreeFocus(key)}
-                      onActivate={() => showProject(project.id, true)}
+                      onActivate={() => treeReorder.isClick() && showProject(project.id, true)}
                     >
                       {project.directoryMissing ? <DirectoryWarning /> : null}
                       <TreeSlots
@@ -3111,7 +3196,7 @@ export function ProjectsView() {
                           const wkey = `w:${ws.id}`;
                           const wSelected = selection?.kind === 'workspace' && selection.id === ws.id;
                           return (
-                            <li key={ws.id} role="none">
+                            <li key={ws.id} role="none" data-block={wkey} className={dragClass(wkey)}>
                               <TreeRow
                                 nodeKey={wkey}
                                 name={ws.name}
@@ -3127,9 +3212,9 @@ export function ProjectsView() {
                                 describedBy={treeStatusDescId('workspace', ws.id)}
                                 count={liveSummary(summary?.workspaces[ws.id]).total}
                                 countText={liveSummary(summary?.workspaces[ws.id]).text}
-                                menuItems={workspaceMenuItems((action) => onWorkspaceMenu(project, ws, action, 'tree'), !shellOk({ kind: 'workspace', id: ws.id }), platform)}
+                                menuItems={workspaceMenuItems((action) => onWorkspaceMenu(project, ws, action, 'tree'), !shellOk({ kind: 'workspace', id: ws.id }), platform, sidebarMove(project.id, ws.id, ws.name))}
                                 onFocus={() => setTreeFocus(wkey)}
-                                onActivate={() => showWorkspace(ws)}
+                                onActivate={() => treeReorder.isClick() && showWorkspace(ws)}
                               >
                                 {ws.directoryMissing ? <DirectoryWarning /> : null}
                                 <TreeSlots
@@ -3179,6 +3264,12 @@ export function ProjectsView() {
             </ul>
           )}
         </div>
+        <div className="visually-hidden" role="status" aria-live="polite">
+          {moveSaid}
+        </div>
+        {treeReorder.drag?.line ? (
+          <div className={treeReorder.drag.key.startsWith('w:') ? 'tree-drop tree-drop--workspace' : 'tree-drop'} aria-hidden="true" style={treeReorder.drag.line} />
+        ) : null}
         {archivedLink}
         {settingsLink}
       </aside>
@@ -3730,10 +3821,12 @@ export function ProjectsView() {
             setDialog(null);
             // Focus (014 rule): the next sibling, else the previous one, else the parent (the project in the tree; the
             // frame order on the canvas, with the frame as the last resort).
-            const index = workspaces.findIndex((w) => w.id === ws.id);
-            const next = workspaces.filter((w) => w.id !== ws.id);
-            const target = next[index] ?? next[index - 1] ?? null;
-            setWorkspaces(next);
+            // From the sidebar the neighbour is the one in the shown order (131).
+            const shown = origin === 'tree' ? orderedWorkspaces(ws.projectId, workspaces) : workspaces;
+            const index = shown.findIndex((w) => w.id === ws.id);
+            const rest = shown.filter((w) => w.id !== ws.id);
+            const target = rest[index] ?? rest[index - 1] ?? null;
+            setWorkspaces(workspaces.filter((w) => w.id !== ws.id));
             setSessionsReload((n) => n + 1);
             // The workspace's sessions moved to the archive with it: an open session of it closes its view.
             setOpenSession((open) => (open !== null && open.workspaceId === ws.id ? null : open));

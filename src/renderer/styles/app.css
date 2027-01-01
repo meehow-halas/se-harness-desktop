@@ -143,6 +143,46 @@ button.needs-input:active:not(:disabled) {
   background: var(--color-need-bg);
 }
 
+/* Reordering in the sidebar (131): the dragged block dims in place and one line marks where it would land. The line is
+   fixed, so the scrolled area does not clip it. With no pointer events on the rows nothing hovers: no hover look, no
+   "..." button and no tooltip. */
+.tree-block--dragged {
+  opacity: 0.5;
+}
+
+.tree-drop {
+  position: fixed;
+  z-index: 1;
+  box-sizing: border-box;
+  height: 2px;
+  background-color: var(--color-accent);
+  background-clip: content-box;
+  pointer-events: none;
+}
+
+/* The line starts at the indent of the level it marks. */
+.tree-drop--workspace {
+  padding-left: var(--space-4);
+}
+
+@media (forced-colors: active) {
+  .tree-drop {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+}
+
+body.tree-dragging,
+body.tree-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+body.tree-dragging .tree-scroll .tree-node,
+body.tree-dragging .tree-scroll .tree-node * {
+  pointer-events: none;
+}
+
 [role='tree'],
 [role='group'] {
   margin: 0;

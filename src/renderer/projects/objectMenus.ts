@@ -45,7 +45,23 @@ function artifactsItem(run: () => void, platform?: ShortcutPlatform): MenuItem {
   };
 }
 
-export function projectMenuItems(run: (action: ProjectAction) => void, shellDisabled = false, platform?: ShortcutPlatform): MenuItem[] {
+// The place of an item in its sidebar list (131). Only the sidebar menus pass it, so no other menu has the move items.
+export interface SidebarMove {
+  index: number;
+  count: number;
+  // 0 is before the first, `count` after the last.
+  to(gap: number): void;
+}
+
+function moveItems(move: SidebarMove | undefined): MenuItem[] {
+  if (move === undefined) return [];
+  return [
+    { key: 'moveUp', label: STRINGS.sidebarOrder.moveUp, disabled: move.index === 0, onSelect: () => move.to(move.index - 1) },
+    { key: 'moveDown', label: STRINGS.sidebarOrder.moveDown, disabled: move.index === move.count - 1, onSelect: () => move.to(move.index + 2) },
+  ];
+}
+
+export function projectMenuItems(run: (action: ProjectAction) => void, shellDisabled = false, platform?: ShortcutPlatform, move?: SidebarMove): MenuItem[] {
   return [
     { key: 'newWorkspace', menuKey: 'N', label: 'New workspace', onSelect: () => run('newWorkspace') },
     { key: 'edit', menuKey: 'E', label: 'Edit…', onSelect: () => run('edit') },
@@ -53,13 +69,14 @@ export function projectMenuItems(run: (action: ProjectAction) => void, shellDisa
     shellItem(() => run('shell'), shellDisabled, platform),
     filesItem(() => run('files'), shellDisabled, platform),
     artifactsItem(() => run('artifacts'), platform),
+    ...moveItems(move),
     // Non-destructive (019 D1): reversible from the Archived projects list.
     { key: 'archive', label: 'Archive project…', onSelect: () => run('archive') },
     { key: 'delete', label: 'Delete project…', danger: true, separatorBefore: true, onSelect: () => run('delete') },
   ];
 }
 
-export function workspaceMenuItems(run: (action: WorkspaceAction) => void, shellDisabled = false, platform?: ShortcutPlatform): MenuItem[] {
+export function workspaceMenuItems(run: (action: WorkspaceAction) => void, shellDisabled = false, platform?: ShortcutPlatform, move?: SidebarMove): MenuItem[] {
   return [
     { key: 'newSession', menuKey: 'N', label: 'New session…', onSelect: () => run('newSession') },
     shellItem(() => run('shell'), shellDisabled, platform),
@@ -67,6 +84,7 @@ export function workspaceMenuItems(run: (action: WorkspaceAction) => void, shell
     artifactsItem(() => run('artifacts'), platform),
     { key: 'edit', menuKey: 'E', label: 'Edit…', onSelect: () => run('edit') },
     { key: 'position', label: 'Position and size…', onSelect: () => run('position') },
+    ...moveItems(move),
     { key: 'delete', label: 'Delete workspace…', danger: true, separatorBefore: true, onSelect: () => run('delete') },
   ];
 }
