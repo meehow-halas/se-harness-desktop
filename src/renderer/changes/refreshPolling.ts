@@ -15,12 +15,13 @@ export interface RefreshPolling {
 
 export function startRefreshPolling(run: () => Promise<void>): RefreshPolling {
   const gate = createRefreshGate(run, DEBOUNCE_MS);
-  let lastRequest = 0;
+  let lastRequest = Date.now();
   const request = (): void => {
     lastRequest = Date.now();
     gate.request();
   };
-  request();
+  // The first read starts when the view is shown, without the debounce (137).
+  gate.now();
   const timer = setInterval(() => {
     if (document.hidden) return;
     const interval = document.hasFocus() ? POLL_FOCUSED_MS : POLL_UNFOCUSED_MS;

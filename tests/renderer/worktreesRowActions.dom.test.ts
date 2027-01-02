@@ -184,3 +184,57 @@ describe('Worktrees row (061)', () => {
     expect(takeViewSelectFocus('row-focus')).toBe(false);
   });
 });
+
+describe('held worktree list (137)', () => {
+  const api = (): { list(scope: ShellScopeDto): Promise<unknown> } => (window as unknown as { seh: { worktrees: { list(scope: ShellScopeDto): Promise<unknown> } } }).seh.worktrees;
+  const leave = (): void => {
+    act(() => root?.unmount());
+    root = null;
+  };
+  const mount = async (scope: ShellScopeDto = SCOPE): Promise<void> => {
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(WorktreesPanel, { scope, onChoose: vi.fn(), onOpenInTerminal: vi.fn() })));
+  };
+
+  it('shows the last list at once with Refresh not busy, and keeps it under the error of a failed read', async () => {
+    await render(vi.fn());
+    leave();
+    let reject!: (error: Error) => void;
+    api().list = () => new Promise((_resolve, fail) => (reject = fail));
+    await mount();
+    expect(rowButton('feature/x')).not.toBeUndefined();
+    expect(container.textContent).not.toContain(STRINGS.worktrees.loading);
+    expect(container.querySelector(`[aria-label="${STRINGS.worktrees.refresh}"]`)?.getAttribute('aria-busy')).toBe('false');
+    await act(async () => reject(new Error('locked')));
+    expect(container.textContent).toContain(STRINGS.worktrees.readError);
+    leave();
+    api().list = () => new Promise(() => undefined);
+    await mount();
+    expect(rowButton('feature/x')).not.toBeUndefined();
+    expect(container.textContent).not.toContain(STRINGS.worktrees.readError);
+  });
+
+  it('moves focus to a remaining row when the fresh list no longer holds the focused one', async () => {
+    await render(vi.fn());
+    leave();
+    let answer!: (res: unknown) => void;
+    api().list = () => new Promise((resolve) => (answer = resolve));
+    await mount();
+    act(() => rowButton('feature/x')?.focus());
+    await act(async () => answer({ state: 'ok', message: null, entries: [MAIN] }));
+    expect(document.activeElement).toBe(rowButton('main'));
+  });
+
+  it('shows the loading state for a view with nothing held, never the list of another session', async () => {
+    await render(vi.fn());
+    leave();
+    api().list = () => new Promise(() => undefined);
+    await mount({ kind: 'session', id: 'row-2' });
+    expect(container.textContent).toContain(STRINGS.worktrees.loading);
+    expect(rowButton('feature/x')).toBeUndefined();
+    leave();
+    // Nor that of the same session's other seh project.
+    await mount({ ...SCOPE, project: 'billing' });
+    expect(rowButton('feature/x')).toBeUndefined();
+  });
+});

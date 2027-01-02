@@ -62,12 +62,19 @@ export function useArtifactNotes(input: ArtifactNotesInput) {
 
   // Opens the note's artifact at its place: the tab selects it and the preview scrolls there. A removed artifact is
   // "Artifact not found" and nothing opens (D5).
+  // A jump to an artifact the shown tree lacks waits for this visit's read (137).
+  const waiting = useRef<NoteRef | null>(null);
   function jumpToRef(ref: NoteRef): void {
     if (!isArtifactRef(ref)) {
       onJumpElsewhere?.(ref);
       return;
     }
     const target = ref.absolutePath;
+    waiting.current = null;
+    if (!nodesRef.current.has(target) && !treeLoadedRef.current) {
+      waiting.current = ref;
+      return;
+    }
     if (!nodesRef.current.has(target)) {
       setBarWarning({ text: STRINGS.review.artifactNotFound, tone: 'warning' });
       return;
@@ -87,6 +94,14 @@ export function useArtifactNotes(input: ArtifactNotesInput) {
     // jumpToRef reads refs and the latest state of this render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpRequest?.token, treeLoaded]);
+
+  useEffect(() => {
+    const ref = waiting.current;
+    if (!treeLoaded || ref === null) return;
+    jumpToRef(ref);
+    // Only the first read of the visit releases a waiting jump.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [treeLoaded]);
 
   function onJumpNote(note: ReviewNote): void {
     jumpToRef(note.refs[0]);

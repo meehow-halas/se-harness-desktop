@@ -3,6 +3,7 @@ import { createElement, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { FilesPanel } from '../../src/renderer/files/FilesPanel';
+import { saveComparison } from '../../src/renderer/changes/comparisonStore';
 import type { FileEntryDto, ShellScopeDto } from '../../src/shared/api';
 import { UNCOMMITTED, type ChangeMarksDto, type ComparisonDto } from '../../src/shared/changes';
 
@@ -191,5 +192,38 @@ describe('Files tree change marks', () => {
     expect(read).toHaveBeenCalledTimes(1);
     await act(async () => release(marksOf([{ path: 'a.ts', letter: 'C' }])));
     expect(chip('a.ts')?.textContent).toBe('C');
+  });
+});
+
+describe('held marks (137)', () => {
+  const session: ShellScopeDto = { kind: 'session', id: 'held-marks' };
+
+  it('reads at once, shows the last marks in the first render of a return and replaces them', async () => {
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(FilesPanel, { scope: session, mode: 'session', worktree: null, name: 'app', onOpenInTerminal: () => undefined, onInsert: () => undefined })));
+    // No timer has run: the first read does not wait for the debounce.
+    expect(read).toHaveBeenCalledTimes(1);
+    await pass(0);
+    expect(chip('a.ts')?.textContent).toBe('M');
+    act(() => root?.unmount());
+    let answerLater!: (marks: ChangeMarksDto) => void;
+    answer = () => new Promise((resolve) => (answerLater = resolve));
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(FilesPanel, { scope: session, mode: 'session', worktree: null, name: 'app', onOpenInTerminal: () => undefined, onInsert: () => undefined })));
+    expect(chip('a.ts')?.textContent).toBe('M');
+    await pass(0);
+    await act(async () => answerLater(marksOf([{ path: 'b.ts', letter: 'A' }])));
+    expect(chip('a.ts')).toBeNull();
+    expect(chip('b.ts')?.textContent).toBe('A');
+  });
+
+  it('does not show marks read for another comparison', async () => {
+    await mount({ kind: 'session', id: 'held-compare' });
+    act(() => root?.unmount());
+    await saveComparison('held-compare', null, { view: 'all', base: null, commit: null });
+    answer = () => new Promise(() => undefined);
+    await mount({ kind: 'session', id: 'held-compare' });
+    expect(row('a.ts')).not.toBeNull();
+    expect(chip('a.ts')).toBeNull();
   });
 });
