@@ -112,7 +112,11 @@ export function paletteSessionItems(input: {
   unreadIds: readonly string[];
   // When the renderer last saw each session change (ms); sessions it has not seen fall back to their creation time.
   activityAt?: Readonly<Record<string, number>>;
+  // The visit history, latest first, and the numbers the sidebar shows (135).
+  visitOrder?: readonly string[];
+  visitNumbers?: ReadonlyMap<string, number>;
 }): PaletteItem[] {
+  const rank = new Map((input.visitOrder ?? []).map((id, at) => [id, at]));
   const unread = new Set(input.unreadIds);
   const sessions = input.tree?.sessions ?? [];
   const row = (s: TreeSession, prefix: 'needs' | 'session', group: 'Needs input' | 'Sessions'): PaletteItem => ({
@@ -126,6 +130,8 @@ export function paletteSessionItems(input: {
     unread: unread.has(s.session.id),
     sessionId: s.session.id,
     recency: input.activityAt?.[s.session.id] ?? Date.parse(s.session.createdAt),
+    visitRank: rank.get(s.session.id),
+    visit: input.visitNumbers?.get(s.session.id),
   });
   const archived = input.archived.map(
     (a): PaletteItem => ({

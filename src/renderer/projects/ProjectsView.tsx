@@ -131,6 +131,7 @@ import { isMenuKey } from '../ui/menuKeys';
 import { useMenuFocusBack } from '../ui/useMenuFocusBack';
 import { openInTerminal } from '../files/openInTerminal';
 import { shellScopeKey } from '../../shared/shellScope';
+import { useVisitHistory } from './useVisitHistory';
 import { liveCollapsedIds, useClearFocusRequestOnOpen, type FocusRequest } from './viewState';
 import { Button } from '../ui/Button';
 import { setFooterExpanded } from '../notes/footerExpanded';
@@ -247,6 +248,7 @@ function TreeSlots(props: {
   statusDescId: string;
   cost: CostAggregateDto | undefined;
   costError: boolean;
+  visit: number | undefined;
 }) {
   // The cost is not shown in the row (020 D5): it is in the status icon's tooltip and the row's description.
   const cost = formatCost(props.cost, { error: props.costError });
@@ -258,6 +260,7 @@ function TreeSlots(props: {
       descId={props.statusDescId}
       costText={cost.description}
       costSummary={cost.summary}
+      visitText={props.visit === undefined ? '' : STRINGS.visits.description(props.visit)}
     />
   );
 }
@@ -634,6 +637,16 @@ export function ProjectsView() {
   const [searchTarget, setSearchTarget] = useState<SessionDto | null>(null);
   // The open session as the list shows it now (status can change without a user action).
   const openNow = openSession ? (Object.values(sessionsByWorkspace).flat().find((s) => s.id === openSession.id) ?? openSession) : null;
+  // The visit history (135): the sidebar marks and the order of the palette's recent sessions.
+  const visitOpen = openSession !== null && detailsProject === null && !archivedOpen ? openSession : null;
+  const visits = useVisitHistory({
+    open: visitOpen,
+    projects,
+    shownProjectId: workspacesFor,
+    shownWorkspaces: workspaces,
+    sessionsByWorkspace,
+    revision: sehRevision,
+  });
   // The seh project of the view on screen (113), for Changes, Files, Worktrees, the Terminal and the notes.
   const sehContext = useSehTaskContext(sehScope, sehTasks.snapshot, sehRevision);
   const sehPick = useSehPick(sehScope, sehTasks, sehContext);
@@ -1867,6 +1880,8 @@ export function ProjectsView() {
       staleIds,
       unreadIds: summary?.unread ?? NO_UNREAD,
       activityAt,
+      visitOrder: visits.history.map((v) => v.sessionId),
+      visitNumbers: visits.marks.sessions,
     });
     const workspaceItems: PaletteItem[] = (tree?.workspaces ?? []).map((w) => ({
       id: `workspace:${w.id}`,
@@ -3156,6 +3171,7 @@ export function ProjectsView() {
                 const readError = treeError(project.id, selectedProject?.id ?? null, workspacesError, treeErrors);
                 const isSelected = selection?.kind === 'project' && selection.id === project.id;
                 const key = `p:${project.id}`;
+                const visit = isOpen ? undefined : visits.marks.projects.get(project.id);
                 return (
                   <li key={project.id} role="none" data-block={key} className={dragClass(key)}>
                     <TreeRow
@@ -3165,6 +3181,7 @@ export function ProjectsView() {
                       selected={isSelected}
                       expanded={isOpen}
                       level={1}
+                      visit={visit}
                       describedBy={treeStatusDescId('project', project.id)}
                       count={liveSummary(summary?.projects[project.id]).total}
                       countText={liveSummary(summary?.projects[project.id]).text}
@@ -3180,6 +3197,7 @@ export function ProjectsView() {
                         statusDescId={treeStatusDescId('project', project.id)}
                         cost={valueFor(costs, 'projects', project.id)}
                         costError={costError}
+                        visit={visit}
                       />
                     </TreeRow>
                     {isOpen ? (
@@ -3200,6 +3218,7 @@ export function ProjectsView() {
                         {(listedIn(project.id) ?? []).map((ws) => {
                           const wkey = `w:${ws.id}`;
                           const wSelected = selection?.kind === 'workspace' && selection.id === ws.id;
+                          const wVisit = expandedWorkspaces.includes(ws.id) ? undefined : visits.marks.workspaces.get(ws.id);
                           return (
                             <li key={ws.id} role="none" data-block={wkey} className={dragClass(wkey)}>
                               <TreeRow
@@ -3208,6 +3227,7 @@ export function ProjectsView() {
                                 title={ws.directory ?? `${ws.name} (${profileName(ws.harnessProfileId)})`}
                                 selected={wSelected}
                                 level={2}
+                                visit={wVisit}
                                 chevron={{
                                   expanded: expandedWorkspaces.includes(ws.id),
                                   disabled: (sessionsOf(ws.id)?.length ?? 0) === 0,
@@ -3229,6 +3249,7 @@ export function ProjectsView() {
                                   statusDescId={treeStatusDescId('workspace', ws.id)}
                                   cost={valueFor(costs, 'workspaces', ws.id)}
                                   costError={costError}
+                                  visit={wVisit}
                                 />
                               </TreeRow>
                               {expandedWorkspaces.includes(ws.id) ? (
@@ -3242,6 +3263,7 @@ export function ProjectsView() {
                                           name={s.name}
                                           view={sessionStatusView(s, liveStatus[s.id])}
                                           unread={summary?.unread.includes(s.id) ?? false}
+                                          visit={visits.marks.sessions.get(s.id)}
                                           selected={openId === s.id}
                                           describedBy={`tree-session-desc-${s.id}`}
                                           menuItems={rowMenuItems(
@@ -3496,6 +3518,7 @@ export function ProjectsView() {
                           ref={terminalRef}
                           key={terminalKey}
                           hideExit={restarting?.id === openSession.id}
+                          onUserInput={visits.recordOpen}
                           keepFocus={keepFocusId === openSession.id || userMovedId === openSession.id}
                           onAttached={() => {
                             setKeepFocusId(null);

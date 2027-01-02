@@ -24,6 +24,8 @@ The project's menu also opens by right-click on the canvas outside workspaces, a
 - Each workspace row has a chevron before its name. Click it (**Expand <workspace>** / **Collapse <workspace>**) to show or hide the workspace's sessions. Clicking the name selects the workspace and centres its frame.
 - A new workspace starts collapsed. Adding its first session expands it once; later sessions do not change that.
 - Each session row shows its name, its status (icon and label) and an **Unread** mark. Click it, or press Enter on it, to open the session.
+- The three sessions you visited before the open one are numbered **1**, **2** and **3** (1 is the latest) in place of their row icon; with no session open, the last one you visited is 1. A collapsed workspace or project shows the lowest number among the sessions it hides. The command palette shows the same numbers.
+- A visit is a session open for 3 seconds, or one you send input to (typing, pasting or inserting text). The history covers all projects and is kept after a restart. Archived and deleted sessions leave the numbers; ended ones keep them.
 - The tree and the canvas frame collapse are separate: collapsing a frame on the canvas does not change the tree.
 - Opening a session from the tree, the palette or a needs-input button and then returning to the canvas pans the view only when the session's tile is not fully visible. The zoom does not change. Opening a session from its tile leaves the view as it was.
 - Keyboard: Up/Down move across projects, workspaces and sessions. Right expands a workspace, Left collapses it, and Left on a session moves to its workspace.

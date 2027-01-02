@@ -1,4 +1,5 @@
 // Pure target logic for the keyboard shortcuts and the command palette (018). No React, no IPC.
+import { STRINGS } from './strings';
 import { statusDisplay, type DisplayStatus } from '../status/display';
 import type { SessionStatusView } from '../status/sessionStatus';
 
@@ -146,6 +147,9 @@ export interface PaletteItem {
   sessionId?: string;
   // Session rows (025): when the renderer last saw the session change (ms); the createdAt time when it has seen none.
   recency?: number;
+  // Session rows (135): the place in the visit history (0 is the latest) and the number shown, as in the sidebar.
+  visitRank?: number;
+  visit?: number;
   // The "Show all sessions" row (025): how many sessions it lists. Enter expands the list; it is not a target.
   moreCount?: number;
 }
@@ -178,7 +182,8 @@ function searchText(item: PaletteItem): string {
 export function paletteOptionLabel(item: PaletteItem): string | undefined {
   const status = item.endedView?.label ?? (item.status !== undefined ? statusDisplay(item.status).label : item.finalStatus);
   if (status === undefined) return undefined;
-  return [item.name, item.context, status, item.unread === true ? 'unread' : null].filter((p) => p !== null && p !== '').join(', ');
+  const visit = item.visit === undefined ? null : STRINGS.visits.description(item.visit);
+  return [item.name, item.context, status, item.unread === true ? 'unread' : null, visit].filter((p) => p !== null && p !== '').join(', ');
 }
 
 function score(item: PaletteItem, tokens: readonly string[]): number {
@@ -196,7 +201,7 @@ function score(item: PaletteItem, tokens: readonly string[]): number {
 // The empty query (025, 095): Needs input, the open session's actions under "This session", then at most RECENT_LIMIT
 // live sessions (most recent first) under "Recent sessions" with a "Show all sessions" row for the rest, then Actions.
 // Workspaces, Projects and Worktrees need a query. `expanded` replaces that row with the rest under the heading
-// "Sessions": live by recency, then ended newest first.
+// "Sessions": live by recency, then ended newest first. Visited sessions come before all of that, in history order (135).
 export const RECENT_LIMIT = 5;
 
 function emptyQuerySections(items: readonly PaletteItem[], expanded: boolean): PaletteSection[] {
@@ -207,7 +212,8 @@ function emptyQuerySections(items: readonly PaletteItem[], expanded: boolean): P
   const byRecency = (a: PaletteItem, b: PaletteItem): number => (b.recency ?? 0) - (a.recency ?? 0);
   const live = sessions.filter((i) => i.endedView === undefined).sort(byRecency);
   const ended = sessions.filter((i) => i.endedView !== undefined).sort(byRecency);
-  const ordered = [...live, ...ended];
+  const visitedRows = sessions.filter((i) => i.visitRank !== undefined).sort((a, b) => (a.visitRank ?? 0) - (b.visitRank ?? 0));
+  const ordered = [...visitedRows, ...[...live, ...ended].filter((i) => i.visitRank === undefined)];
   const recent = ordered.slice(0, RECENT_LIMIT);
   const rest = ordered.slice(RECENT_LIMIT);
   const sections: PaletteSection[] = [];

@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type UIEvent } from 'react';
 import { STRINGS } from './strings';
+import { VisitMark } from './VisitMark';
 import { filterPalette, paletteOptionLabel, preselectedId, type PaletteItem } from './shortcutTargets';
 import { SessionStatusBadge, StatusBadge, UnreadDot } from '../status/StatusBadge';
 import { Icon } from '../ui/Icon';
@@ -188,6 +189,7 @@ export function CommandPalette(props: {
                 const inRun = shared && item.moreCount === undefined;
                 const task = item.group === 'Tasks';
                 const worktree = !task && item.chips !== undefined;
+                const session = item.sessionId !== undefined;
                 return (
                   <div key={item.id}>
                     {runStart ? (
@@ -200,10 +202,16 @@ export function CommandPalette(props: {
                       role="option"
                       aria-selected={i === active}
                       aria-label={optionName(item)}
-                      className={['palette__row', i === active ? 'palette__row--active' : null, worktree ? 'palette__row--worktree' : null, task ? 'palette__row--task' : null]
+                      className={[
+                        'palette__row',
+                        i === active ? 'palette__row--active' : null,
+                        worktree ? 'palette__row--worktree' : null,
+                        task ? 'palette__row--task' : null,
+                        session ? 'palette__row--session' : null,
+                      ]
                         .filter(Boolean)
                         .join(' ')}
-                      title={task ? taskTooltip(item) : worktree ? `${item.name} — ${item.context}` : undefined}
+                      title={task ? taskTooltip(item) : worktree || session ? `${item.name} — ${item.context}` : undefined}
                       onMouseMove={() => setPinned(item.id)}
                       onClick={() => activate(item)}
                     >
@@ -213,8 +221,11 @@ export function CommandPalette(props: {
                           {item.group === 'Archived sessions' ? <Icon name="archive" className="palette__icon" /> : null}
                           {item.moreCount !== undefined ? <Icon name="chevron-down" className="palette__icon" /> : null}
                           <span className="palette__name">{item.name}</span>
-                          {inRun || item.context === '' || item.moreCount !== undefined ? null : <span className="palette__context">{item.context}</span>}
+                          {inRun || item.context === '' || item.moreCount !== undefined ? null : (
+                            <span className={session && item.context.length > 6 ? 'palette__context palette__context--long' : 'palette__context'}>{item.context}</span>
+                          )}
                           {item.moreCount !== undefined ? <span className="palette__count">{item.moreCount}</span> : null}
+                          {item.visit === undefined ? null : <VisitMark number={item.visit} />}
                           {item.endedView !== undefined ? <SessionStatusBadge view={item.endedView} /> : null}
                           {item.endedView === undefined && item.status !== undefined ? <StatusBadge status={item.status} /> : null}
                           {item.unread === true ? <UnreadDot count={1} /> : null}

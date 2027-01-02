@@ -75,6 +75,7 @@ A disabled item's key does nothing. A key for an action that asks for confirmati
 
 - **Cmd+K** opens the palette. Type to search or run an action ("Search or run...").
 - With an empty field the palette lists **Needs input**, **This session** (actions for the open session), **Recent sessions** and **Actions**. Without an open session there is no **This session** group. Workspaces and projects appear once you type.
+- **Recent sessions** follows your visits, latest first; sessions you have not visited come after them, by latest activity. With nothing under **Needs input**, opening the palette and pressing Enter goes back to the previously visited session.
 - Typed results are grouped: **Needs input**, **Sessions**, **Worktrees**, **Workspaces**, **Projects**, **Actions**, and **Archived sessions** (always last). The group with the best match comes first.
 - Search matches names, context and status words.
 - **Browse tasks** is listed when its target is in a seh project; see [Working with SE Harness](se-harness.md#tasks-tab).

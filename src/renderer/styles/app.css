@@ -394,6 +394,41 @@ button.icon-button.tree-chevron[aria-expanded]:active:not(:disabled) {
   white-space: nowrap;
 }
 
+/* The visit number (135): a digit in a thin ring, in the tree and the palette. It sets its own weight, so a bold selected
+   or active row does not change it. */
+.visit-mark {
+  box-sizing: border-box;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--color-muted);
+  font: var(--text-caption);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.visit-mark--first {
+  color: var(--color-fg);
+  font-weight: var(--weight-strong);
+}
+
+/* In a session row it stands where the level mark does, centred in the chevron slot. */
+.tree-chevron-slot > .visit-mark {
+  margin-inline: auto;
+}
+
+/* In a collapsed row it ends the name track; with the button padding it is --space-2 from the count chip. */
+.tree-item > .visit-mark {
+  margin-left: auto;
+  margin-right: calc(var(--space-2) - var(--space-1));
+}
+
 .tree-count-chip {
   flex: none;
   display: inline-flex;
@@ -853,6 +888,23 @@ button.node-menu {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A session row (135): the context gives way first (to 6 characters), then the name; the visit mark stays whole. */
+.palette__row--session .palette__name {
+  flex: 1 1 auto;
+}
+
+.palette__row--session .palette__context {
+  flex: 0 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette__row--session .palette__context--long {
+  flex-shrink: 1000;
+  min-width: 6ch;
 }
 
 .palette__row--worktree .palette__context {
