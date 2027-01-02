@@ -8,6 +8,7 @@ import { registerSehTasksIpc } from '../../src/main/seh/ipc';
 import type { IpcHandleTarget } from '../../src/main/ipc';
 import { insertedPathText, promptPathTexts } from '../../src/main/sessions/insertedPaths';
 import { ProjectsView } from '../../src/renderer/projects/ProjectsView';
+import { forgetHeldTasks } from '../../src/renderer/tasks/useSehTasks';
 import { memoryStore, trackerService } from '../fixtures/sehTracker';
 import { layoutKey, type PaneKind } from '../../src/renderer/shells/sessionLayout';
 import { ToastProvider } from '../../src/renderer/ui/Toasts';
@@ -167,6 +168,7 @@ beforeEach(() => {
   openStatus = 'running';
   spaces = [backend];
   taskSessions = [];
+  forgetHeldTasks();
   contextGate = Promise.resolve();
   inserted = [];
   insertAnswer = async () => true;
