@@ -52,6 +52,7 @@ export function TreeStatus({
   descId,
   costText = '',
   costSummary = '',
+  visitText = '',
 }: {
   node: string;
   agg: StatusAggregateDto | undefined;
@@ -61,16 +62,20 @@ export function TreeStatus({
   costText?: string;
   // The short cost line of the tooltip (one line); the description keeps costText.
   costSummary?: string;
+  // The visit number of a collapsed row (135): the end of the description, not of the tooltip.
+  visitText?: string;
 }) {
   const status = loading ? '' : nodeStatusSentence(node, agg);
   const cost = loading ? '' : costText;
-  const sentence = [status, cost].filter((part) => part !== '').join(' · ');
+  // The status pill shows for a status or a cost, never for a visit number alone.
+  const hasStatus = status !== '' || cost !== '';
+  const sentence = [status, cost, visitText].filter((part) => part !== '').join(' · ');
   // The tooltip is read at a glance: each part of the status sentence and the cost on its own line. The accessible
   // description (below) stays one sentence.
   const tooltip = [...status.split('; '), loading ? '' : costSummary].filter((part) => part !== '').join('\n');
   return (
     <span className="tree-slot tree-slot-status tree-status" aria-busy={loading || undefined} title={tooltip || undefined}>
-      {sentence !== '' && agg && isDisplayStatus(agg.top) ? (
+      {hasStatus && agg && isDisplayStatus(agg.top) ? (
         <span aria-hidden="true" className="tree-status__visual">
           {agg.counts.unread > 0 ? <span className="unread-dot" /> : null}
           {agg.counts.needsInput > 0 ? (

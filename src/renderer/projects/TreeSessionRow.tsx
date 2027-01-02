@@ -6,12 +6,15 @@ import { isMenuKey } from '../ui/menuKeys';
 import { passArrowsOn } from '../ui/passArrowsOn';
 import { Button } from '../ui/Button';
 import { STRINGS } from './strings';
+import { VisitMark } from './VisitMark';
 
 export interface TreeSessionRowProps {
   sessionId: string;
   name: string;
   view: SessionStatusView;
   unread: boolean;
+  // Its visit number (135), in place of the level mark.
+  visit?: number;
   // The open session's row (aria-selected).
   selected: boolean;
   // Id of the visually hidden description: the status label and the unread mark.
@@ -28,7 +31,13 @@ export function TreeSessionRow(props: TreeSessionRowProps) {
   const nodeKey = `s:${props.sessionId}`;
   const itemId = `tree-${nodeKey}`;
   const menu = useMenu();
-  const description = props.unread ? `${props.view.label}, ${STRINGS.sessionRows.unread}` : props.view.label;
+  const description = [
+    props.view.label,
+    props.unread ? STRINGS.sessionRows.unread : null,
+    props.visit === undefined ? null : STRINGS.visits.description(props.visit),
+  ]
+    .filter((part) => part !== null)
+    .join(', ');
   const row = (): HTMLElement | null => document.getElementById(itemId);
   return (
     <div
@@ -40,7 +49,7 @@ export function TreeSessionRow(props: TreeSessionRowProps) {
     >
       {/* The chevron slot of a session row holds its level mark (132): decorative, not a control. */}
       <span className="tree-chevron-slot" aria-hidden="true">
-        <Icon name="terminal" />
+        {props.visit === undefined ? <Icon name="terminal" /> : <VisitMark number={props.visit} />}
       </span>
       <Button
         id={itemId}

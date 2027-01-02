@@ -96,6 +96,11 @@ export const STRINGS = {
     fullView: 'Full view',
     splitView: 'Split view',
   },
+  // The visit numbers (135): the tooltip of a mark and the end of a row's description or name.
+  visits: {
+    tooltip: (number: number): string => `Previously visited, ${number}`,
+    description: (number: number): string => `previously visited, ${number}`,
+  },
   // Tree session rows and workspace chevrons (035).
   sessionRows: {
     expand: (name: string): string => `Expand ${name}`,

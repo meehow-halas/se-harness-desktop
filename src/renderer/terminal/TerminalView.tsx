@@ -107,6 +107,8 @@ interface TerminalViewProps {
   keepFocus?: boolean;
   // The view has attached and its focus decision is made: `keepFocus` has served its one mount.
   onAttached?: () => void;
+  // The user sent input: keys, a paste or inserted text, never what the terminal replies by itself (135).
+  onUserInput?: () => void;
 }
 
 // The open view (006 D6, D8): one attached xterm over the viewport. Size comes from the fit addon; the tmux window
@@ -114,12 +116,27 @@ interface TerminalViewProps {
 // back to the DOM renderer without blocking output or input. Copy comes from tmux (OSC 52) or the xterm selection
 // (Cmd/Ctrl+C); paste is bracketed (term.paste).
 export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(function TerminalView(
-  { sessionId, name, screenReaderMode, readOnly, onBack, onFocusBar, onSearch, starting = false, harnessName, channel, onExited, pastesFiles = false, hideExit = false, keepFocus = false, onAttached },
+  { sessionId, name, screenReaderMode, readOnly, onBack, onFocusBar, onSearch, starting = false, harnessName, channel, onExited, pastesFiles = false, hideExit = false, keepFocus = false, onAttached, onUserInput },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
-  useImperativeHandle(ref, () => ({ focus: () => termRef.current?.focus(), paste: (text: string) => termRef.current?.paste(text) }), []);
+  const onUserInputRef = useRef(onUserInput);
+  onUserInputRef.current = onUserInput;
+  // The process of the shown terminal ended: nothing is sent to it any more.
+  const exitedRef = useRef(false);
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => termRef.current?.focus(),
+      paste: (text: string) => {
+        if (termRef.current === null) return;
+        if (canSendInput(exitedRef.current, readOnlyRef.current)) onUserInputRef.current?.();
+        termRef.current.paste(text);
+      },
+    }),
+    [],
+  );
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
   const onBackRef = useRef(onBack);
@@ -241,14 +258,26 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       );
     }
 
+    function userInput() {
+      if (canSendInput(exited, readOnlyRef.current)) onUserInputRef.current?.();
+    }
+
+    function userPaste(text: string) {
+      userInput();
+      term.paste(text);
+    }
+
     // The text route, as before 041. Called only from pasteFromClipboard, which holds the read-only guard.
     // No text (an image, or an empty clipboard): Ctrl+V goes to the harness, which reads its own clipboard image (041 D6).
     function pasteClipboardText() {
       clipboard.readText().then(
         (text) => {
           if (!active) return;
-          if (text !== '') term.paste(text);
-          else if (canSendInput(exited, readOnlyRef.current)) api.input('\x16');
+          if (text !== '') userPaste(text);
+          else if (canSendInput(exited, readOnlyRef.current)) {
+            userInput();
+            api.input('\x16');
+          }
         },
         (err: unknown) => {
           if (active) setToast({ text: `Paste failed. ${reasonOf(err)}` });
@@ -273,7 +302,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
           }
           const text = await harnessPathText(sessionId, paths);
           // The view may have closed or moved to another session meanwhile (105).
-          if (active) term.paste(text);
+          if (active) userPaste(text);
         },
         () => {
           if (active) pasteClipboardText();
@@ -287,6 +316,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       const enter = enterSequenceFor(e, isMacPlatform());
       if (enter !== null) {
         e.preventDefault();
+        userInput();
         if (canSendInput(exited, readOnlyRef.current)) api.input(enter);
         return false;
       }
@@ -320,9 +350,14 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     });
 
     let exited = false;
+    exitedRef.current = false;
     const offData = term.onData((data) => {
       if (canSendInput(exited, readOnlyRef.current)) api.input(data);
     });
+    // onData also carries focus reports and replies to queries: only these are the user's (135).
+    const offKey = term.onKey(userInput);
+    const userEvents = ['paste', 'input', 'compositionend'] as const;
+    userEvents.forEach((type) => container.addEventListener(type, userInput, true));
     const offEvent = api.onEvent((event) => {
       if (event.kind === 'data') {
         term.write(event.data);
@@ -330,6 +365,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
         return;
       }
       exited = true;
+      exitedRef.current = true;
       setExitCode(event.exitCode);
       onExitedRef.current?.(event.exitCode);
     });
@@ -368,6 +404,8 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       offTheme();
       osc52.dispose();
       offData.dispose();
+      offKey.dispose();
+      userEvents.forEach((type) => container.removeEventListener(type, userInput, true));
       offEvent();
       api.close();
       term.dispose();

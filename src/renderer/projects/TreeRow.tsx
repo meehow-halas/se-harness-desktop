@@ -4,6 +4,7 @@ import { Menu, useMenu, type MenuItem } from '../ui/Menu';
 import { isMenuKey } from '../ui/menuKeys';
 import { passArrowsOn } from '../ui/passArrowsOn';
 import { Button } from '../ui/Button';
+import { VisitMark } from './VisitMark';
 
 export interface TreeRowProps {
   // "p:<id>" or "w:<id>".
@@ -18,6 +19,8 @@ export interface TreeRowProps {
   // Workspaces only: the chevron button before the name (035). Not in the Tab order; toggles the session rows only.
   chevron?: { expanded: boolean; disabled: boolean; label: string; onToggle(): void };
   describedBy: string;
+  // The lowest visit number among the sessions a collapsed row hides (135).
+  visit?: number;
   // Live sessions of the node (025 B6): running plus needing input. Zero hides the chip; countText names what it counts.
   count?: number;
   countText?: string;
@@ -89,6 +92,7 @@ export function TreeRow(props: TreeRowProps) {
         <span className="tree-name" title={props.title}>
           {name}
         </span>
+        {props.visit === undefined ? null : <VisitMark number={props.visit} />}
       </Button>
       {/* The session count is a chip before the status icon. Every row reserves the slot, so the icons of workspace and
           project rows line up; the row description already names the count. */}
