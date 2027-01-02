@@ -261,3 +261,107 @@ describe('Files view restore (062)', () => {
     expect(container.querySelector('[data-view="json-raw"]')).not.toBeNull();
   });
 });
+
+describe('Files held contents (137)', () => {
+  // Every listing waits until the test lets it go.
+  function holdReads(): () => Promise<void> {
+    const files = (window as unknown as { seh: { files: { list(scope: ShellScopeDto, rel: string): Promise<FileEntryDto[]> } } }).seh.files;
+    const list = files.list;
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    files.list = async (scope, rel) => {
+      await gate;
+      return list(scope, rel);
+    };
+    return async () => {
+      open();
+      await flush();
+      await flush();
+    };
+  }
+  const first = async (scope: ShellScopeDto): Promise<void> => {
+    root = createRoot(container);
+    await act(async () => root?.render(panel(scope)));
+  };
+
+  it('shows the root and the expanded folders in the first render of a return, then what the fresh read holds', async () => {
+    setFilesFolders(KEY_A, ['src', 'src/app']);
+    await show(A);
+    await unmount();
+    const release = holdReads();
+    const before = tree['src/app'];
+    tree['src/app'] = [{ name: 'new.ts', path: 'src/app/new.ts', absolutePath: `${ROOT}/src/app/new.ts`, kind: 'file', ignored: false }];
+    try {
+      await first(A);
+      expect(hasRow('src/app/main.ts')).toBe(true);
+      expect(container.querySelector('.files-panel__skeleton')).toBeNull();
+      expect(container.textContent).not.toContain('Loading');
+      await release();
+      expect(hasRow('src/app/new.ts')).toBe(true);
+      expect(hasRow('src/app/main.ts')).toBe(false);
+    } finally {
+      tree['src/app'] = before;
+    }
+  });
+
+  it('shows the loading state on the first visit and never the rows of another view', async () => {
+    await show(A);
+    await unmount();
+    holdReads();
+    await first(B);
+    expect(container.querySelector('.files-panel__skeleton')).not.toBeNull();
+    expect(hasRow('README.md')).toBe(false);
+  });
+
+  it('opens a file created after the rows were held, with no message before the fresh read ends', async () => {
+    setFilesFolders(KEY_A, ['src', 'src/app']);
+    await show(A);
+    await unmount();
+    const release = holdReads();
+    const before = tree['src/app'];
+    tree['src/app'] = [...SRC_APP, { name: 'late.ts', path: 'src/app/late.ts', absolutePath: `${ROOT}/src/app/late.ts`, kind: 'file', ignored: false }];
+    try {
+      root = createRoot(container);
+      const reveal: RevealRequest = { scopeKey: KEY_A, absolutePath: `${ROOT}/src/app/late.ts`, token: 1 };
+      await act(async () => root?.render(createElement(FilesPanel, { scope: A, name: 'n', mode: 'scope', onOpenInTerminal: () => undefined, reveal })));
+      await flush();
+      expect(container.querySelector('.files-panel__notice')).toBeNull();
+      await release();
+      await flush();
+      expect(container.querySelector('[data-path="src/app/late.ts"]')?.getAttribute('aria-selected')).toBe('true');
+      expect(container.querySelector('.files-panel__notice')).toBeNull();
+    } finally {
+      tree['src/app'] = before;
+    }
+  });
+
+  it('moves focus to the tree when the fresh read no longer holds the focused row', async () => {
+    await show(A);
+    await unmount();
+    const release = holdReads();
+    const before = tree[''];
+    tree[''] = before?.filter((e) => e.path !== 'README.md');
+    try {
+      await first(A);
+      const row = container.querySelector<HTMLElement>('[data-path="README.md"]');
+      act(() => row?.focus());
+      await release();
+      expect(document.activeElement?.getAttribute('data-path')).toBe('src');
+    } finally {
+      tree[''] = before;
+    }
+  });
+
+  it('shows a failed read in place and the last rows on the next return', async () => {
+    await show(A);
+    await unmount();
+    listFailure = { path: '', message: 'Error: disk gone', once: true };
+    await show(A);
+    expect(container.textContent).toContain('disk gone');
+    await unmount();
+    holdReads();
+    await first(A);
+    expect(hasRow('README.md')).toBe(true);
+    expect(container.textContent).not.toContain('disk gone');
+  });
+});

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ShellScopeDto } from '../../shared/api';
 import { shortHead, type WorktreeEntryDto, type WorktreesSnapshotDto } from '../../shared/worktrees';
+import { heldWorktrees, worktreesKey } from '../heldContents';
 import { STRINGS } from '../projects/strings';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
@@ -42,29 +43,38 @@ export function WorktreeSelect({
   // The chosen worktree is no longer in the list: the caller returns the view to the session's root and shows the alert.
   onVanished?(): void;
 }) {
-  const [snap, setSnap] = useState<WorktreesSnapshotDto | null>(null);
-  const [failed, setFailed] = useState(false);
+  // What this mount has read. Until then the last list of the view is shown (137).
+  const listKey = worktreesKey(scope);
+  const readKey = `${listKey}\0${value ?? ''}\0${signal ?? ''}`;
+  const [read, setRead] = useState<{ key: string; list: string; snap: WorktreesSnapshotDto | null; failed: boolean } | null>(null);
   const [announce, setAnnounce] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
 
   // The list is read once per mount: per scope, and per chosen root (the pane remounts when the root changes).
   useEffect(() => {
     let cancelled = false;
-    setFailed(false);
+    const done = (res: WorktreesSnapshotDto | null): void => {
+      if (cancelled) return;
+      const failed = res === null || res.state === 'error';
+      if (!failed) heldWorktrees.set(listKey, res);
+      setRead({ key: readKey, list: listKey, snap: res, failed });
+    };
+    // An answer that cannot be read counts as a failed call.
     window.seh.worktrees
       .list(scope)
-      .then((res) => {
-        if (cancelled) return;
-        if (res.state === 'error') setFailed(true);
-        setSnap(res);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
+      .then(done)
+      .catch(() => done(null));
     return () => {
       cancelled = true;
     };
-  }, [scope.kind, scope.id, scope.project, value, signal]);
+  }, [scope.kind, scope.id, scope.project, value, signal, listKey, readKey]);
+
+  const own = read !== null && read.list === listKey ? read : null;
+  // As before 137: an error answer replaces the list, a rejected call leaves the last one.
+  const snap = own?.snap ?? heldWorktrees.get(listKey) ?? null;
+  // A failure belongs to the read that made it; `fresh` is a read of this visit that worked.
+  const failed = own !== null && own.key === readKey && own.failed;
+  const fresh = own !== null && own.key === readKey && !own.failed;
 
   const entries = snap !== null && snap.state === 'ok' ? snap.entries : [];
   const chosen = value === null ? null : (entries.find((e) => e.path === value) ?? null);
@@ -95,7 +105,7 @@ export function WorktreeSelect({
 
   // A chosen worktree that the list no longer holds: the caller resets the view and shows the alert.
   // A worktree chosen before the repository became a seh directory's own (110) is gone from the view too.
-  const vanished = value !== null && value !== plainDir && snap !== null && ((snap.state === 'ok' && chosen === null) || snap.state === 'seh-dir' || snap.state === 'project-plain');
+  const vanished = fresh && value !== null && value !== plainDir && snap !== null && ((snap.state === 'ok' && chosen === null) || snap.state === 'seh-dir' || snap.state === 'project-plain');
   useEffect(() => {
     if (vanished) onVanished?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps

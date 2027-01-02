@@ -15,8 +15,10 @@ import { ComparePicker } from './ComparePicker';
 import { comparisonText, emptyText, goneText } from './compareText';
 import { ListSearch } from '../find/ListSearchRow';
 import { FIND_EVENT, FindBar, inFindField, inSearchField } from '../find/FindBar';
+import { heldChanges, type HeldChanges } from '../heldContents';
 import { filterChanges, normalizeQuery } from '../find/listSearch';
-import { goneNotice, readComparison, saveComparison, setGoneNotice } from './comparisonStore';
+import { useKeptFocus } from '../ui/useKeptFocus';
+import { cachedComparison, goneNotice, readComparison, saveComparison, setGoneNotice } from './comparisonStore';
 import type { RefreshGate } from './refreshGate';
 import { startRefreshPolling } from './refreshPolling';
 import { takeListFocus } from './listFocus';
@@ -249,10 +251,17 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const project = scope.project;
   const view = `${scope.kind}:${scope.id}`;
   // The chosen comparison (104); null until the stored one is read. The ref is what a running read is checked against.
-  const [comparison, setComparison] = useState<ComparisonDto | null>(null);
-  const comparisonRef = useRef<ComparisonDto | null>(null);
+  const [comparison, setComparison] = useState<ComparisonDto | null>(() => cachedComparison(scope.id, worktree, project));
+  const comparisonRef = useRef<ComparisonDto | null>(comparison);
+  // What the view showed last (137), unless that list is for another comparison than the chosen one.
+  const [cached] = useState<HeldChanges | null>(() => {
+    const last = heldChanges.get(viewScopeKey(scope, worktree));
+    return last !== undefined && comparison !== null && sameComparison(last.of, comparison) ? last : null;
+  });
   // The last read and the comparison it is for.
-  const [held, setHeld] = useState<{ of: ComparisonDto; snap: ChangesSnapshotDto } | null>(null);
+  const [held, setHeld] = useState<{ of: ComparisonDto; snap: ChangesSnapshotDto } | null>(() => (cached !== null && comparison !== null ? { of: comparison, snap: cached.snap } : null));
+  // A read of this visit has ended. Until then the git actions wait: the shown list may be old.
+  const [visitRead, setVisitRead] = useState(false);
   // The last read whatever its list compares: the repository's state, for the header, the menu and the actions.
   const last = held?.snap ?? null;
   // The read of the shown comparison: null while it is loading.
@@ -272,6 +281,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const [changedWhileFrozen, setChangedWhileFrozen] = useState<Set<string>>(() => new Set());
   const [barWarning, setBarWarning] = useState<{ text: string; tone: 'blocked' | 'warning' } | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  useKeptFocus(panelRef);
   const composingRef = useRef<ComposerState | null>(null);
   composingRef.current = composing;
   const openComposerRef = useRef<() => Promise<void>>(async () => undefined);
@@ -288,7 +298,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   notesRef.current = notes.state.notes;
   // The files expanded in this view are remembered per view key (062); a path no longer listed is dropped by refresh.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(changesExpanded(viewScopeKey(scope, worktree))));
-  const [diffs, setDiffs] = useState<Record<string, DiffState>>({});
+  const [diffs, setDiffs] = useState<Record<string, DiffState>>(() => ({ ...cached?.diffs }));
   const [announce, setAnnounce] = useState('');
   const [capNote, setCapNote] = useState<string | null>(null);
   const [focusIndex, setFocusIndex] = useState(0);
@@ -334,6 +344,16 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   useEffect(() => {
     diffsRef.current = diffs;
   }, [diffs]);
+  // What a return shows first (137): the last list that was read without an error, and the diffs of its expanded files.
+  useEffect(() => {
+    if (held === null || held.of !== comparison || held.snap.state === 'error') return;
+    const ready: HeldChanges['diffs'] = {};
+    for (const path of expanded) {
+      const diff = diffs[path];
+      if (diff?.status === 'ready') ready[path] = diff;
+    }
+    heldChanges.set(scopeKey, { of: held.of, snap: held.snap, diffs: ready });
+  }, [held, comparison, diffs, expanded, scopeKey]);
 
   // Frozen while a note field is open or text is selected in the pane (058): diffs keep their content. When it
   // unfreezes, the diffs refresh by themselves.
@@ -432,6 +452,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
         void saveComparison(target.id, worktree, shown, target.project);
       }
       setHeld({ of: shown, snap: next });
+      setVisitRead(true);
       // A project switch is announced with its data, or with why it could not be read (113).
       const switched = takeShownAnnouncement(`${target.kind}:${target.id}`);
       if (switched !== null) {
@@ -930,6 +951,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const searching = normalizeQuery(query) !== '';
   const listed = filterChanges(snap?.entries ?? [], query);
   const total = listed.length;
+  const tabStop = Math.min(focusIndex, Math.max(total - 1, 0));
   const hasChanges = ok && snap.entries.length > 0;
   const hasListed = ok && total > 0;
   // No diff open: the find field has nothing to search and goes.
@@ -1031,7 +1053,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
 
   // Runs one action. The buttons are disabled while it runs; a success clears the message, a failure keeps it.
   async function runAction(kind: ActionKind): Promise<void> {
-    if (commit.read().busy !== null || last === null) return;
+    if (commit.read().busy !== null || last === null || !visitRead) return;
     const text = commit.read().message;
     commit.set({ busy: kind, error: null });
     const target = scopeRef.current;
@@ -1099,7 +1121,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   const reasonsLine = formState === null ? '' : (reasonText(formState) ?? '');
 
   function submitForm(): void {
-    if (form === null || formState === null || !formState.enabled) return;
+    if (form === null || formState === null || !formState.enabled || !visitRead) return;
     void runAction(form);
   }
 
@@ -1123,8 +1145,8 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
 
   // A button that stays focusable when disabled (aria-disabled); pressing it does nothing. Its reason is the tooltip.
   function actionButton(label: string, state: ActionState | null, onPress: () => void, extra: { variant?: 'primary'; busyLabel?: boolean; ref?: (el: HTMLButtonElement | null) => void; id: string; describe?: string }) {
-    const disabled = state === null || !state.enabled;
-    const reason = state === null ? undefined : reasonText(state);
+    const disabled = !visitRead || state === null || !state.enabled;
+    const reason = !visitRead ? STRINGS.changes.readingChanges : state === null ? undefined : reasonText(state);
     return (
       <Button
         id={extra.id}
@@ -1148,14 +1170,17 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
   }
 
   // Options menu: the git actions (disabled with the reason as hint), then the view actions.
-  const actionHint = (state: ActionState | null): string | undefined => (state === null || state.enabled ? undefined : reasonText(state));
+  const actionHint = (state: ActionState | null): string | undefined =>
+    !visitRead ? STRINGS.changes.readingChanges : state === null || state.enabled ? undefined : reasonText(state);
   const commitPushReady = last !== null ? commitPushReadyState(last, running) : null;
   const menuItems: MenuItem[] = [
     {
       key: 'commit',
       menuKey: 'C',
       label: STRINGS.changes.commit,
-      disabled: commitReady?.enabled !== true,
+      disabled: !visitRead || commitReady?.enabled !== true,
+      softDisabled: !visitRead,
+      describedBy: visitRead ? undefined : reasonsId,
       hint: actionHint(commitReady),
       onSelect: () => openForm('commit'),
     },
@@ -1163,14 +1188,18 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
       key: 'push',
       menuKey: 'P',
       label: STRINGS.changes.push,
-      disabled: pushReady?.enabled !== true,
+      disabled: !visitRead || pushReady?.enabled !== true,
+      softDisabled: !visitRead,
+      describedBy: visitRead ? undefined : reasonsId,
       hint: actionHint(pushReady),
       onSelect: () => openForm('push'),
     },
     {
       key: 'commitPush',
       label: STRINGS.changes.commitPush,
-      disabled: commitPushReady?.enabled !== true,
+      disabled: !visitRead || commitPushReady?.enabled !== true,
+      softDisabled: !visitRead,
+      describedBy: visitRead ? undefined : reasonsId,
       hint: actionHint(commitPushReady),
       onSelect: () => openForm('commitPush'),
     },
@@ -1256,7 +1285,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
         {noGit ? null : <ListSearch id={`${baseId}-search`} label={STRINGS.changes.search} value={query} onChange={setQuery} onArrowDown={() => moveFocus(0)} />}
       </header>
       <Menu menu={menuState} label={STRINGS.changes.optionsLabel} items={menuItems} />
-      <span id={reasonsId} className="visually-hidden">{reasonsLine}</span>
+      <span id={reasonsId} className="visually-hidden">{visitRead ? reasonsLine : STRINGS.changes.readingChanges}</span>
       {pick !== null && pick.ownRepo && !noRepo && pick.noRepo?.includes(pick.project) !== true ? <p className="seh-git">{STRINGS.tasks.sehGit(ok ? pick.project : null)}</p> : null}
       <ChosenWorktreeNote worktree={worktree} entry={viewEntry} place={viewPlace} onBack={() => onWorktreeChange?.(null)} />
       {notice !== null ? (
@@ -1367,7 +1396,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
                     className="changes-item__toggle"
                     aria-label={isOpen ? STRINGS.changes.hideDiff(entry.path) : STRINGS.changes.showDiff(entry.path)}
                     aria-expanded={isOpen}
-                    excludeFromTabOrder={index !== focusIndex}
+                    excludeFromTabOrder={index !== tabStop}
                     onFocus={() => setFocusIndex(index)}
                     onKeyDown={(e) => onHeaderKey(e, index, entry.path)}
                     onPress={() => setOpen(entry.path, !isOpen)}
@@ -1386,7 +1415,7 @@ function ChangesPanelBody({ scope, worktree = null, onWorktreeChange, vanishedNo
                     className="changes-item__path"
                     aria-label={STRINGS.changes.revealFile(entry.path)}
                     isDisabled={absolute === null}
-                    excludeFromTabOrder={index !== focusIndex}
+                    excludeFromTabOrder={index !== tabStop}
                     onFocus={() => setFocusIndex(index)}
                     onKeyDown={(e) => onHeaderKey(e, index, entry.path)}
                     onPress={() => {

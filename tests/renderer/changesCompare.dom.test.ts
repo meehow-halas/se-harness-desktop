@@ -3,6 +3,7 @@ import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChangesPanel } from '../../src/renderer/changes/ChangesPanel';
+import { saveComparison } from '../../src/renderer/changes/comparisonStore';
 import type { ComposerState, ReviewNotesApi } from '../../src/renderer/notes/useReviewNotes';
 import { buildInsertText, type NoteRef, type ReviewNote } from '../../src/shared/reviewNotes';
 import {
@@ -228,10 +229,14 @@ describe('the header', () => {
     await show();
     expect(container.querySelector('.changes-toolbar')?.textContent).not.toContain('+');
     unmount();
-    status = async () => ({ ...EMPTY_SNAPSHOT, state: 'no-repo' });
+    // Another view, so nothing is held for it (137); the read is answered after the first look.
+    scope = { kind: 'session', id: `${scope.id}-plain` };
+    let answer!: (snapshot: ChangesSnapshotDto) => void;
+    status = () => new Promise((resolve) => (answer = resolve));
     root = createRoot(container);
     await act(async () => root?.render(createElement(Holder, { worktree: null })));
     expect(trigger().disabled).toBe(true);
+    await act(async () => answer({ ...EMPTY_SNAPSHOT, state: 'no-repo' }));
     await until(() => container.querySelector('.changes-toolbar') === null);
     expect(container.textContent).toContain('Not a git repository');
   });
@@ -649,5 +654,163 @@ describe('review notes', () => {
     expect(composer()?.querySelector('textarea')?.value).toBe('keep me');
     await add();
     expect(notes[0]).toMatchObject({ text: 'keep me', refs: [{ compare: { base: TRUNK } }] });
+  });
+});
+
+describe('held contents (137)', () => {
+  const dirty = (path: string): ChangesSnapshotDto => ok({ entries: [file(path)] });
+  // A read that is answered when the test says so.
+  function later(): { answer(snapshot: ChangesSnapshotDto): Promise<void> } {
+    let resolve!: (snapshot: ChangesSnapshotDto) => void;
+    const promise = new Promise<ChangesSnapshotDto>((r) => (resolve = r));
+    status = () => promise;
+    return { answer: (snapshot) => act(async () => resolve(snapshot)) };
+  }
+  async function mount(worktree: string | null = null): Promise<void> {
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(Holder, { worktree })));
+  }
+  const menuItem = async (name: string): Promise<HTMLElement> => {
+    await press(byName('Changes options'));
+    await until(() => document.querySelector('[role="menu"]') !== null);
+    const found = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((el) => el.textContent?.startsWith(name));
+    if (found === undefined) throw new Error(`no item ${name}`);
+    return found;
+  };
+
+  it('shows the list and the open diff at once on return, then the fresh read, with the git actions waiting for it', async () => {
+    await show();
+    await press(byName('Show diff: shared.ts'));
+    await until(() => container.textContent?.includes('new shared.ts in uncommitted') === true);
+    unmount();
+    const read = later();
+    diff = () => new Promise(() => undefined);
+    await mount();
+    expect(paths()).toEqual(['shared.ts']);
+    expect(container.textContent).toContain('new shared.ts in uncommitted');
+    expect(container.textContent).not.toContain('Loading');
+    expect(trigger().disabled).toBe(false);
+    const commit = await menuItem('Commit');
+    expect(commit.getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(commit.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Reading changes…');
+    expect(commit.querySelector<HTMLElement>('span[title]')?.title).toBe('Reading changes…');
+    await press(commit);
+    expect(container.querySelector('.changes-panel__form')).toBeNull();
+    await until(() => document.querySelector('[role="menu"]')?.contains(document.activeElement) === true);
+    await key('Escape');
+    await until(() => document.querySelector('[role="menu"]') === null);
+    await read.answer(dirty('other.ts'));
+    await until(() => paths()[0] === 'other.ts');
+    expect((await menuItem('Commit')).getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  it('does not show a list read for another comparison', async () => {
+    await show();
+    await choose('All changes');
+    await until(() => paths().length === 3);
+    unmount();
+    // The choice changed without this view reading for it.
+    await saveComparison(scope.id, null, UNCOMMITTED);
+    later();
+    await mount();
+    expect(paths()).toEqual([]);
+    expect(container.textContent).toContain('Loading changes');
+  });
+
+  it('keeps each worktree to its own list when answers arrive late', async () => {
+    const other = `${TOP}-b`;
+    const reads: { worktree: string | null; resolve(s: ChangesSnapshotDto): void }[] = [];
+    status = (worktree) => new Promise((resolve) => reads.push({ worktree, resolve }));
+    await mount();
+    await act(async () => reads[0].resolve(dirty('a.ts')));
+    unmount();
+    await mount(other);
+    expect(paths()).toEqual([]);
+    unmount();
+    await mount();
+    expect(paths()).toEqual(['a.ts']);
+    unmount();
+    await mount(other);
+    // The answers of the views left behind arrive now.
+    await act(async () => reads[2].resolve(dirty('late-a.ts')));
+    await act(async () => reads[1].resolve(dirty('late-b.ts')));
+    expect(paths()).toEqual([]);
+    await act(async () => reads[3].resolve(dirty('b.ts')));
+    expect(paths()).toEqual(['b.ts']);
+    unmount();
+    await mount();
+    expect(paths()).toEqual(['a.ts']);
+  });
+
+  it('keeps each seh project to its own list', async () => {
+    const base = scope;
+    scope = { ...base, project: 'shop' };
+    await show();
+    unmount();
+    scope = { ...base, project: 'billing' };
+    later();
+    await mount();
+    expect(paths()).toEqual([]);
+    unmount();
+    scope = { ...base, project: 'shop' };
+    await mount();
+    expect(paths()).toEqual(['shared.ts']);
+  });
+
+  it('shows a held empty state, its count and comparison at once, and says nothing when the read brings the same', async () => {
+    status = async () => ok({ entries: [], uncommitted: 0 });
+    await show();
+    const text = container.querySelector('.changes-panel__state')?.textContent;
+    unmount();
+    const read = later();
+    await mount();
+    expect(container.querySelector('.changes-panel__state')?.textContent).toBe(text);
+    expect(container.textContent).not.toContain('Loading');
+    expect(trigger().textContent).toBe('Uncommitted');
+    expect(container.querySelector('.changes-toolbar__count')?.textContent).toContain('0 files');
+    const said = (): string => Array.from(container.querySelectorAll('[aria-live], [role="status"], [role="alert"]')).map((el) => el.textContent ?? '').join('|');
+    const before = said();
+    await read.answer(ok({ entries: [], uncommitted: 0 }));
+    expect(said()).toBe(before);
+  });
+
+  it('holds an open commit form back until the first read, with no visible text for it', async () => {
+    // An open form is kept between mounts in a seh view only.
+    scope = { ...scope, project: 'shop' };
+    await show();
+    await press(await menuItem('Commit'));
+    const submit = (): HTMLButtonElement => container.querySelector<HTMLButtonElement>('.changes-panel__actions button')!;
+    await act(async () => {
+      const area = container.querySelector('.changes-panel__form textarea');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(area, 'msg');
+      area?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    unmount();
+    const read = later();
+    await mount();
+    expect(submit().getAttribute('aria-disabled')).toBe('true');
+    expect(submit().title).toBe('Reading changes…');
+    expect(submit().disabled).toBe(false);
+    expect(document.getElementById(submit().getAttribute('aria-describedby') ?? '')?.textContent).toBe('Reading changes…');
+    expect(container.querySelector('.changes-panel__form')?.textContent).not.toContain('Reading changes');
+    await press(submit());
+    expect(committed).toEqual([]);
+    await read.answer(dirty('shared.ts'));
+    expect(submit().getAttribute('aria-disabled')).toBe('false');
+    await press(submit());
+    await until(() => committed.length === 1);
+  });
+
+  it('shows a failed read in place, and the last list without the error on the next return', async () => {
+    await show();
+    unmount();
+    status = async () => ({ ...EMPTY_SNAPSHOT, state: 'error', message: 'index locked' });
+    await mount();
+    await until(() => container.textContent?.includes('index locked') === true);
+    unmount();
+    later();
+    await mount();
+    expect(paths()).toEqual(['shared.ts']);
+    expect(container.textContent).not.toContain('index locked');
   });
 });

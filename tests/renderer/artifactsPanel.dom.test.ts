@@ -514,3 +514,71 @@ describe('Artifacts pane refresh (078 follow-up)', () => {
   });
 });
 
+
+describe('held tree (137)', () => {
+  function later(): (next: ArtifactTreeDto) => Promise<void> {
+    let resolve!: (next: ArtifactTreeDto) => void;
+    const promise = new Promise<ArtifactTreeDto>((r) => (resolve = r));
+    (window as unknown as { seh: { artifacts: { tree(): Promise<ArtifactTreeDto> } } }).seh.artifacts.tree = () => promise;
+    return async (next) => {
+      await act(async () => resolve(next));
+      await settle();
+    };
+  }
+  const leave = (): void => {
+    act(() => root?.unmount());
+    root = null;
+  };
+
+  it('shows the last tree in the first render of a return, then the fresh one, keeping focus and selection', async () => {
+    await render(panel());
+    await click(row('artifact:/plan.md'));
+    leave();
+    const answer = later();
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(ToastProvider, null, panel())));
+    expect(row('artifact:/plan.md')).not.toBeNull();
+    expect(container.querySelector('.files-panel__skeleton')).toBeNull();
+    await click(row('artifact:/plan.md'));
+    act(() => row('artifact:/plan.md').focus());
+    await answer({ supported: true, nodes: [...tree.nodes, node('artifact:/zzz.md')] });
+    expect(row('artifact:/zzz.md')).not.toBeNull();
+    expect(document.activeElement).toBe(row('artifact:/plan.md'));
+    expect(row('artifact:/plan.md').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('puts focus on the list when the fresh tree no longer holds the focused row', async () => {
+    await render(panel());
+    leave();
+    const answer = later();
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(ToastProvider, null, panel())));
+    act(() => row('artifact:/plan.md').focus());
+    await answer({ supported: true, nodes: tree.nodes.filter((n) => n.ref !== 'artifact:/plan.md') });
+    expect(document.activeElement).toBe(row('artifact:/notes/'));
+  });
+
+  it('does not say an artifact is gone before the fresh read, and opens one created since', async () => {
+    await render(panel());
+    leave();
+    setArtifactsPreview('session:x', 'artifact:/new.md');
+    const answer = later();
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(ToastProvider, null, panel())));
+    expect(container.textContent).not.toContain('This artifact was removed.');
+    await answer({ supported: true, nodes: [...tree.nodes, node('artifact:/new.md')] });
+    expect(container.querySelector('.files-preview__markdown-body h1')?.textContent).toContain('Hello artifact:/new.md');
+  });
+
+  it('keeps each scope to its own tree', async () => {
+    await render(panel());
+    leave();
+    later();
+    await act(async () => {
+      root = createRoot(container);
+      root.render(createElement(ToastProvider, null, panel('scope')));
+    });
+    expect(row('artifact:/plan.md')).toBeNull();
+    expect(container.querySelector('.files-panel__skeleton')).not.toBeNull();
+  });
+});

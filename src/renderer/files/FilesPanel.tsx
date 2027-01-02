@@ -14,6 +14,8 @@ import { useFileNotes } from '../notes/useFileNotes';
 import { isArtifactRef, type NoteRef } from '../../shared/reviewNotes';
 import { FilesSplit } from './FilesSplit';
 import { useChangeMarks } from './useChangeMarks';
+import { heldFiles, type HeldFiles } from '../heldContents';
+import { useKeptFocus } from '../ui/useKeptFocus';
 import type { SourceState } from './filesStale';
 import { terminalDirectoryOf } from './terminalTarget';
 import { viewScopeKey } from '../worktrees/viewKey';
@@ -129,7 +131,11 @@ function FilesPanelBody({
   const ownShown = place?.own ?? pick?.filesOwn ?? true;
   const plain = pick !== null && pick.noRepo?.includes(pick.project) === true;
   const projectDir = pick?.dirs[pick.project];
-  const [dirs, setDirs] = useState<Record<string, DirState | undefined>>({});
+  // What the view showed last (137): its folders, and the matches of the search that is still typed.
+  const [cached] = useState(() => heldFiles.get(key) ?? null);
+  const [dirs, setDirs] = useState<Record<string, DirState | undefined>>(() => ({ ...cached?.dirs }));
+  // The root was read in this visit: only then is anything announced about the tree.
+  const [visited, setVisited] = useState(false);
   const remembered = filesViewState(key);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(remembered.folders));
   const [selected, setSelected] = useState<string[]>([]);
@@ -143,6 +149,7 @@ function FilesPanelBody({
   const [viewEntry, setViewEntry] = useState<WorktreeEntryDto | null>(null);
   const treeRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  useKeptFocus(panelRef);
   // The message for a reveal that could not show its file (054). Cleared by the next selection of a file.
   const [notice, setNotice] = useState<string | null>(null);
   // The file a reveal selected; focus moves to its row once the row is rendered.
@@ -158,8 +165,8 @@ function FilesPanelBody({
   const searchKey = `files:${key}`;
   const [query, setQueryState] = useState(() => listSearchText(searchKey));
   const queryRef = useRef(query);
-  const [found, setFound] = useState<{ query: string; result: FileSearchDto } | null>(null);
-  const [searching, setSearching] = useState(() => normalizeQuery(query) !== '');
+  const [found, setFound] = useState<{ query: string; result: FileSearchDto } | null>(() => (cached?.found?.query === normalizeQuery(query) ? cached.found : null));
+  const [searching, setSearching] = useState(() => normalizeQuery(query) !== '' && found === null);
   const [failed, setFailed] = useState<string | null>(null);
   const failedRef = useRef(false);
   failedRef.current = failed !== null;
@@ -196,6 +203,19 @@ function FilesPanelBody({
     setFilesFolders(key, [...expanded]);
   }, [key, expanded]);
 
+  // A return shows what was read without an error: a failed folder keeps its last entries here.
+  useEffect(() => {
+    const last = heldFiles.get(key);
+    const held: HeldFiles['dirs'] = { ...last?.dirs };
+    for (const [path, state] of Object.entries(dirs)) {
+      if (state?.kind === 'loaded') held[path] = state;
+      // A folder confirmed missing does not come back; the root keeps its entries, as after any failed read.
+      else if (path !== '' && state?.kind === 'error' && state.reason.startsWith(FOLDER_NOT_FOUND_PREFIX)) delete held[path];
+    }
+    if (held[''] !== undefined) heldFiles.set(key, { dirs: held, found });
+  }, [key, dirs, found]);
+  const restoreRef = useRef<() => void>(() => undefined);
+
   // The one place the previewed file changes: it is also remembered for this view (062).
   function choosePreview(entry: FileEntryDto | null): void {
     setPreviewEntry(entry);
@@ -226,11 +246,14 @@ function FilesPanelBody({
     // A preview that a reveal (054) requests replaces the remembered one, so the remembered one is not restored then.
     const revealPending = reveal !== null && reveal.scopeKey === key;
     const savedPreview = remembered.preview;
-    void readFolder('').then((state) => {
-      if (cancelled || state.kind !== 'loaded') return;
+    // Held rows stay on screen while they are read again (137).
+    const restore = (): void => void readFolder('', true).then((state) => {
+      if (cancelled) return;
+      setVisited(true);
+      if (state.kind !== 'loaded') return;
       void window.seh.files.watch(scope, '', root).catch(() => undefined);
       for (const path of remembered.folders) {
-        void readFolder(path).then((restored) => {
+        void readFolder(path, true).then((restored) => {
           if (cancelled) return;
           // Only a folder confirmed missing is dropped (062); any other failure keeps it remembered, with its error.
           if (restored.kind === 'error') {
@@ -258,9 +281,11 @@ function FilesPanelBody({
           if (filesViewState(key).preview?.absolutePath === savedPreview.absolutePath) choosePreview(null);
         };
         if (parent === '') check(state);
-        else void readFolder(parent).then(check);
+        else void readFolder(parent, true).then(check);
       }
     });
+    restoreRef.current = restore;
+    restore();
     // A change in a watched folder re-reads that folder (031: appears without a manual refresh).
     const stop = window.seh.files.onChanged((event) => {
       if (event.scopeKey !== key) return;
@@ -356,7 +381,7 @@ function FilesPanelBody({
   const rootState = dirs[''];
   // A project switch is announced once the tree is read, or with why it could not be (113).
   useEffect(() => {
-    if (rootState === undefined || rootState.kind === 'loading') return;
+    if (!visited || rootState === undefined || rootState.kind === 'loading') return;
     const switched = takeShownAnnouncement(view);
     if (switched === null) {
       const chosen = takeQueuedAnnouncement(view);
@@ -370,7 +395,7 @@ function FilesPanelBody({
           ? STRINGS.files.notFound(rootState.reason.slice(FOLDER_NOT_FOUND_PREFIX.length))
           : STRINGS.files.cantRead(rootState.reason),
     );
-  }, [pick?.project, rootState, view]);
+  }, [pick?.project, rootState, view, visited]);
 
   // A repository came or went (124): the same directory is read again, and the change is said.
   const signal = pick?.signal;
@@ -462,14 +487,14 @@ function FilesPanelBody({
       const segments = rel.split('/');
       const toExpand: string[] = [];
       let folder = '';
-      let state = await readFolder('');
+      let state = await readFolder('', true);
       for (const segment of segments.slice(0, -1)) {
         if (cancelled || state.kind !== 'loaded') return fail();
         // A constant per step: the state updater runs later and must not see the next step's folder.
         const dir = folder === '' ? segment : `${folder}/${segment}`;
         folder = dir;
         toExpand.push(dir);
-        state = await readFolder(dir);
+        state = await readFolder(dir, true);
       }
       if (cancelled) return settle();
       if (state.kind !== 'loaded') return fail();
@@ -817,7 +842,7 @@ function FilesPanelBody({
                       ? STRINGS.files.notFound(rootState.reason.slice(FOLDER_NOT_FOUND_PREFIX.length))
                       : STRINGS.files.cantRead(rootState.reason)}
                   </span>
-                  <Button type="button" className="compact" onPress={() => void readFolder('')}>
+                  <Button type="button" className="compact" onPress={() => restoreRef.current()}>
                     {STRINGS.files.tryAgain}
                   </Button>
                 </div>

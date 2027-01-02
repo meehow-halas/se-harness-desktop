@@ -172,3 +172,22 @@ describe('Files pane with a chosen worktree (061)', () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 });
+
+describe('the held list of the select (137)', () => {
+  const api = (): { list(...args: unknown[]): Promise<unknown> } => (window as unknown as { seh: { worktrees: { list(...args: unknown[]): Promise<unknown> } } }).seh.worktrees;
+
+  it('is enabled at once and draws no "gone" from what is held: a newer worktree stays chosen until a fresh read lacks it', async () => {
+    await render(null);
+    act(() => root?.unmount());
+    let answer!: (res: unknown) => void;
+    api().list = () => new Promise((resolve) => (answer = resolve));
+    const vanished = vi.fn();
+    // Created after the list was held.
+    await render('/work/app-new', vi.fn(), { onWorktreeVanished: vanished });
+    const select = container.querySelector<HTMLButtonElement>('.worktree-select button.select__trigger');
+    expect(select?.disabled).toBe(false);
+    expect(vanished).not.toHaveBeenCalled();
+    await act(async () => answer({ state: 'ok', message: null, entries: list }));
+    expect(vanished).toHaveBeenCalledTimes(1);
+  });
+});

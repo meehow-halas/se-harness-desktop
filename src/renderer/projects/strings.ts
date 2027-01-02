@@ -351,6 +351,7 @@ export const STRINGS = {
     noGit: 'git is not available. Install git to see changes.',
     error: (reason: string): string => `Can't read git changes. ${reason}`,
     tryAgain: 'Try again',
+    readingChanges: 'Reading changes…',
     loadingDiff: 'Loading diff…',
     diffError: (reason: string): string => `Can't show this diff. ${reason}`,
     binary: 'Binary file, no preview.',

@@ -30,6 +30,8 @@ import { ListSearch } from '../find/ListSearchRow';
 import { normalizeQuery, searchArtifacts } from '../find/listSearch';
 import { STRINGS } from '../projects/strings';
 import { runExport, useExportRunning } from './exportState';
+import { heldTrees } from '../heldContents';
+import { useKeptFocus } from '../ui/useKeptFocus';
 
 const SCOPE_ICON = { project: 'package', workspace: 'layers', session: 'terminal' } as const;
 type ArtifactScope = { kind: 'session' | 'workspace' | 'project'; id: string };
@@ -81,9 +83,11 @@ function ArtifactsPanelBody({
   // A note of this list that is not about an artifact: the owner opens it in its own pane.
   onJumpElsewhere?(ref: NoteRef): void;
 }) {
-  const [tree, setTree] = useState<ArtifactTreeDto | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const viewKey = `${scope.kind}:${scope.id}`;
+  // The last tree of this view is shown at once (137); `visited` says a read of this visit has succeeded.
+  const [tree, setTree] = useState<ArtifactTreeDto | null>(() => heldTrees.get(viewKey) ?? null);
+  const [visited, setVisited] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(artifactsViewState(viewKey).folders));
   const [selected, setSelected] = useState<string[]>([]);
   const [focusRef, setFocusRef] = useState<string | null>(null);
@@ -96,6 +100,9 @@ function ArtifactsPanelBody({
   useEffect(() => {
     setArtifactsFolders(viewKey, [...expanded]);
   }, [viewKey, expanded]);
+  useEffect(() => {
+    if (visited && tree !== null) heldTrees.set(viewKey, tree);
+  }, [viewKey, tree, visited]);
   const [preview, setPreview] = useState<Preview>({ state: 'none' });
   const [busyRef, setBusyRef] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -127,6 +134,7 @@ function ArtifactsPanelBody({
     try {
       const next = await window.seh.artifacts.tree(scopeRef.current);
       setTree(next);
+      setVisited(true);
       setError(null);
     } catch (err) {
       setError(reasonOf(err));
@@ -189,6 +197,7 @@ function ArtifactsPanelBody({
   const previewNode = previewRef === null ? undefined : nodeByRef.get(previewRef);
   const previewVersion = previewNode?.version;
   const rootRef = useRef<HTMLDivElement | null>(null);
+  useKeptFocus(rootRef);
 
   // Opens an artifact from a note: its folders unfold, the row is selected and the preview shows it.
   function openArtifact(target: string): void {
@@ -227,7 +236,7 @@ function ArtifactsPanelBody({
     inputStatus,
     onInsertText,
     nodes: nodeByRef,
-    treeLoaded: tree !== null,
+    treeLoaded: visited,
     previewRef,
     openArtifact,
     rootRef,
@@ -244,7 +253,8 @@ function ArtifactsPanelBody({
     }
     if (tree === null) return;
     if (previewVersion === undefined) {
-      setPreview({ state: 'removed' });
+      // A held tree does not say that an artifact is gone.
+      setPreview(visited ? { state: 'removed' } : { state: 'loading' });
       return;
     }
     let cancelled = false;
@@ -260,7 +270,7 @@ function ArtifactsPanelBody({
     return () => {
       cancelled = true;
     };
-  }, [previewRef, previewVersion, tree === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [previewRef, previewVersion, tree === null, visited]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The name of the nearest folder above the node whose `context` is on: the node is included through it (076).
   function parentWithContext(ref: string): string | undefined {

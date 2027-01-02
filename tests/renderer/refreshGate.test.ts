@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRefreshGate } from '../../src/renderer/changes/refreshGate';
+import { startRefreshPolling } from '../../src/renderer/changes/refreshPolling';
 
 describe('refresh gate', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -84,5 +85,33 @@ describe('refresh gate', () => {
     finish?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(run).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('first read of a view (137)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
+    vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('starts without the delay; requests during it start one more run, and two never overlap', async () => {
+    let finish: () => void = () => undefined;
+    const run = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const polling = startRefreshPolling(run);
+    expect(run).toHaveBeenCalledTimes(1);
+    polling.gate.request();
+    polling.gate.request();
+    polling.gate.request();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(run).toHaveBeenCalledTimes(1);
+    finish();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(run).toHaveBeenCalledTimes(2);
+    polling.stop();
   });
 });

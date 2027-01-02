@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ShellScopeDto } from '../../shared/api';
 import { shortHead, type WorktreeEntryDto, type WorktreesSnapshotDto } from '../../shared/worktrees';
+import { heldWorktrees, worktreesKey } from '../heldContents';
 import { countOf } from '../projects/reasonOf';
 import { STRINGS } from '../projects/strings';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { SkeletonRows } from '../ui/Skeleton';
+import { useKeptFocus } from '../ui/useKeptFocus';
 import { activateEntry, isActivatable } from './worktreeRows';
 import { Menu, useMenu, type MenuItem, type MenuState } from '../ui/Menu';
 import { ProjectSelect, SehNamedNotice, SehRegistryState, takeRepoAnnouncement, takeShownAnnouncement, type SehPick } from '../seh/sehPick';
@@ -29,8 +31,8 @@ export function WorktreesPanel(props: Parameters<typeof WorktreesPanelBody>[0]) 
       </div>
     );
   }
-  // Another project is another list.
-  return <WorktreesPanelBody key={scope.project ?? ''} {...props} />;
+  // Another session or project is another list.
+  return <WorktreesPanelBody key={worktreesKey(scope)} {...props} />;
 }
 
 function WorktreesPanelBody({
@@ -52,10 +54,15 @@ function WorktreesPanelBody({
   const pick = seh?.state === 'ready' ? seh : null;
   const view = `${scope.kind}:${scope.id}`;
   const [announce, setAnnounce] = useState('');
-  const [snap, setSnap] = useState<WorktreesSnapshotDto | null>(null);
+  // The last list of this view is shown at once (137).
+  const [snap, setSnap] = useState<WorktreesSnapshotDto | null>(() => heldWorktrees.get(worktreesKey(scope)) ?? null);
+  // The first read behind a held list shows no sign of itself.
+  const quiet = useRef(snap !== null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const runSeq = useRef(0);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useKeptFocus(panelRef);
   const refreshButton = useRef<HTMLButtonElement | null>(null);
   // One menu for the pane's rows (061, D6/D7): right-click, the menu key, Shift+F10 or the row's trigger.
   const menu = useMenu();
@@ -82,7 +89,8 @@ function WorktreesPanelBody({
 
   async function run(): Promise<void> {
     const seq = ++runSeq.current;
-    setBusy(true);
+    if (!quiet.current) setBusy(true);
+    quiet.current = false;
     let next: WorktreesSnapshotDto | null = null;
     let errored = false;
     try {
@@ -103,6 +111,7 @@ function WorktreesPanelBody({
     const change = takeRepoAnnouncement(view, scope.project, null, { state: next?.state });
     if (change !== null) setAnnounce(change.has ? STRINGS.worktreeView.repositoryAdded(change.project) : STRINGS.tasks.sehNoRepoWorktrees(change.project));
     if (next !== null) {
+      heldWorktrees.set(worktreesKey(scope), next);
       setSnap(next);
       setFailed(false);
     } else {
@@ -151,7 +160,7 @@ function WorktreesPanelBody({
   );
 
   return (
-    <div className="worktrees-panel" data-seh-view={view}>
+    <div ref={panelRef} className="worktrees-panel" data-seh-view={view}>
       {pick !== null ? (
         <header className="worktrees-panel__head seh-head seh-head--bar">
           <div className="seh-head__row">

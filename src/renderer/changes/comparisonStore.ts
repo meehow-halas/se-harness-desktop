@@ -26,6 +26,12 @@ async function recordOf(sessionId: string): Promise<Record<string, ComparisonDto
 // Inside the record: the worktree path, preceded by the seh project's name in a seh view (113).
 const inRecord = (worktree: string | null, project: string | undefined): string => (project === undefined ? (worktree ?? '') : `${project}\0${worktree ?? ''}`);
 
+// The choice of a view when its record is read already, for the first render (137); null when it is not.
+export function cachedComparison(sessionId: string, worktree: string | null, project?: string): ComparisonDto | null {
+  const record = records.get(sessionId);
+  return record === undefined ? null : (record[inRecord(worktree, project)] ?? UNCOMMITTED);
+}
+
 export async function readComparison(sessionId: string, worktree: string | null, project?: string): Promise<ComparisonDto> {
   try {
     return (await recordOf(sessionId))[inRecord(worktree, project)] ?? UNCOMMITTED;
