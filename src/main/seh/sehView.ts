@@ -152,17 +152,32 @@ function readerOfOthers(sehDir: string, registry: SehRegistry, directory: string
 
 // The local sign that a done dependency may not be merged (112): its task branch still holds commits that the local base
 // branch does not. Local refs only; nothing is said when it cannot be told or when git or `pr` is off in its project.
-async function mergeMayBeMissing(entry: SehEntry, config: { baseBranch: string; git: Record<string, boolean> }, key: string): Promise<boolean> {
-  if (config.baseBranch === '' || Object.values(config.git).some((on) => !on)) return false;
-  const listed = await runGit(entry.dir, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
-  if (!listed.ok) return false;
-  // The task's branch is its basename, or `<basename>-N` when an earlier one was closed.
-  const branches = listed.stdout.split('\n').filter((b) => b === key || (b.startsWith(`${key}-`) && /^\d+$/.test(b.slice(key.length + 1))));
-  for (const branch of branches) {
-    const ahead = await runGit(entry.dir, ['rev-list', '--count', `refs/heads/${config.baseBranch}..refs/heads/${branch}`]);
-    if (ahead.ok && Number(ahead.stdout.trim()) > 0) return true;
-  }
-  return false;
+// One per read of the list: a repository's branches are listed once and a branch is counted once.
+function mergeSign(): (entry: SehEntry, config: { baseBranch: string; git: Record<string, boolean> }, key: string) => Promise<boolean> {
+  const branchesOf = new Map<string, Promise<string[]>>();
+  const aheadOf = new Map<string, Promise<boolean>>();
+  const list = async (dir: string): Promise<string[]> => {
+    const listed = await runGit(dir, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
+    return listed.ok ? listed.stdout.split('\n') : [];
+  };
+  const count = async (dir: string, base: string, branch: string): Promise<boolean> => {
+    const ahead = await runGit(dir, ['rev-list', '--count', `refs/heads/${base}..refs/heads/${branch}`]);
+    return ahead.ok && Number(ahead.stdout.trim()) > 0;
+  };
+  const once = <T>(map: Map<string, Promise<T>>, key: string, make: () => Promise<T>): Promise<T> => {
+    let value = map.get(key);
+    if (value === undefined) map.set(key, (value = make()));
+    return value;
+  };
+  return async (entry, config, key) => {
+    if (config.baseBranch === '' || Object.values(config.git).some((on) => !on)) return false;
+    // The task's branch is its basename, or `<basename>-N` when an earlier one was closed.
+    const branches = (await once(branchesOf, entry.dir, () => list(entry.dir))).filter((b) => b === key || (b.startsWith(`${key}-`) && /^\d+$/.test(b.slice(key.length + 1))));
+    for (const branch of branches) {
+      if (await once(aheadOf, [entry.dir, config.baseBranch, branch].join('\0'), () => count(entry.dir, config.baseBranch, branch))) return true;
+    }
+    return false;
+  };
 }
 
 // Every registered project of the seh directory that holds `directory`, to match a prompt against (112).
@@ -224,7 +239,10 @@ export async function readSehViewSnapshot(directory: string, sehDir: string, opt
   if (sharedMissing) view.sharedMissing = true;
   // With `artifacts` seh also needs a done dependency's pull request merged; said only with a local sign (112).
   if (registry.artifacts && plain === null) {
+    const mergeMayBeMissing = mergeSign();
     for (const [task, met] of read.met) {
+      // A finished task offers no actions and never shows the line (134).
+      if (task.archived || (task.status.kind === 'group' && task.status.group === STEPS.length - 1)) continue;
       for (const dependency of met) {
         const own = registry.entries.find((e) => e.name === dependency.project);
         const settings = dependency.project === entry.name ? project : await others(dependency.project);

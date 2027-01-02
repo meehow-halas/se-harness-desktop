@@ -1,4 +1,5 @@
-import { mkdirSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -79,6 +80,57 @@ describe('dependencies across projects (112)', () => {
     projectFile('web');
     git(web, 'merge', '-q', '--no-ff', '-m', 'm', '001-x-2');
     expect((await read('app', '002-y'))[2]).toEqual([]);
+  });
+
+  // The git calls of one read, seen by a `git` of our own on PATH.
+  const gitCalls = async (): Promise<string[]> => {
+    const bin = tempDir();
+    const log = path.join(bin, 'calls');
+    const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    writeFileSync(log, '');
+    writeFileSync(path.join(bin, 'git'), `#!/bin/sh\necho "$@" >> '${log}'\nexec '${real}' "$@"\n`);
+    chmodSync(path.join(bin, 'git'), 0o755);
+    const saved = process.env.PATH;
+    process.env.PATH = `${bin}${path.delimiter}${saved}`;
+    try {
+      await readSehViewSnapshot(root, root, { project: () => 'app' });
+      return readFileSync(log, 'utf8').split('\n').filter(Boolean);
+    } finally {
+      process.env.PATH = saved;
+      rmSync(bin, { recursive: true, force: true });
+    }
+  };
+
+  it('asks git nothing more for archived and done tasks with done dependencies (134)', async () => {
+    task('web', '001-x', 'finished');
+    task('app', '002-open', 'new', 'web/001-x');
+    // The first read also asks what later ones remember.
+    await gitCalls();
+    const before = (await gitCalls()).length;
+    for (let i = 10; i < 16; i += 1) {
+      task('web', `0${i}-dep`, 'finished');
+      // A task branch, so that looking for its missing merge would cost a git call.
+      git(path.join(root, 'web'), 'branch', `0${i}-dep`);
+      task('app', `1${i}-done`, 'finished', `web/0${i}-dep`);
+      task('app', `2${i}-archived`, 'finished', `web/0${i}-dep`, 'archive/features');
+    }
+    expect((await gitCalls()).length).toBe(before);
+  });
+
+  it('lists the branches of a repository once for several unfinished tasks (134)', async () => {
+    const web = path.join(root, 'web');
+    task('web', '001-x', 'finished');
+    task('web', '003-z', 'finished');
+    task('app', '002-y', 'new', 'web/001-x, web/003-z');
+    task('app', '004-w', 'doing', 'web/001-x');
+    git(web, 'checkout', '-q', '-b', '001-x');
+    git(web, 'commit', '-q', '--allow-empty', '-m', 'work');
+    git(web, 'checkout', '-q', 'main');
+    const calls = await gitCalls();
+    expect(calls.filter((c) => c.includes('for-each-ref'))).toHaveLength(1);
+    expect(calls.filter((c) => c.includes('rev-list'))).toHaveLength(1);
+    expect((await read('app', '002-y'))[2]).toEqual(['web/001-x']);
+    expect((await read('app', '004-w'))[2]).toEqual(['web/001-x']);
   });
 
   it('says nothing of the merge where seh is not installed', async () => {
